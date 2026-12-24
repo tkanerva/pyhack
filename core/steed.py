@@ -111,11 +111,14 @@ from .hacklib import (
     is_stunned,
 )
 from .hacklib_inflection import an
+from .ball import placebc, punished
 from .invent import SLT_ENCUMBER, addinv, freeinv, near_capacity
 from .mkobj import mksobj, sobj_at
 from .mondata import (
     amorphous,
+    attacktype,
     bigmonst,
+    dmgtype,
     humanoid,
     is_flyer,
     is_floater,
@@ -129,7 +132,9 @@ from .mondata import (
     verysmall,
 )
 from .monst import MONS, PM_NAMES
+from . import monst_defs
 from .monst_defs import (
+    AD_STCK,
     MZ_MEDIUM,
     PM_BAT,
     PM_GHOST,
@@ -1104,6 +1109,76 @@ def steed_vs_stealth(world: "World") -> None:
     return None
 
 
+# ============================================================
+# set_ustuck / unstuck (the swallow wave, Wave 250) -- C: mon.c
+# 3425-3474.  The hero-mount / position state primitives live here
+# (next to place_monster / dismount_steed); the plan named
+# core/monst.py, but that module is the pure monster-table module
+# (it imports only monst_defs / monst_data), so the World-coupled
+# primitives keep their home with the other hero-position writers.
+# ============================================================
+
+
+def set_ustuck(world: "World", mon: "Optional[Monster]") -> None:
+    """C: set_ustuck (mon.c 3425-3442) -- the hero is stuck to ``mon``
+    (None = released).  C's sanity_check / debug_fuzzer head (3428-3432)
+    is the standing wizard-debug divergence (no port home); the botl
+    flag rides the World state write."""
+    hero = world.hero
+    if mon is not None:
+        you(hero).ustuck = mon.id
+    else:
+        you(hero).ustuck = None
+    # C 3436-3437: the mid-swap marker clears (the port never enters
+    # the gulpmm swap; the field is filed so the clear has a home)
+    you(hero).ustuck_mid = 0
+    if you(hero).ustuck is None:
+        # C 3438-3441: nothing holds the hero -> the swallow state clears
+        you(hero).uswallow = False
+        you(hero).uswldtim = 0
+
+
+def unstuck(world: "World", mon: "Monster", rng=None) -> None:
+    """C: unstuck (mon.c 3444-3474) -- release the hero from ``mon`` (the
+    swallower / holder).  ``mon`` must be the current u.ustuck (C's
+    gate).  The swallowed arm moves the hero back onto the swallower's
+    square and returns the ball & chain; C's ``docrt()`` / ``newsym``
+    display calls are display no-ops in the port.  The re-hold cooldown
+    tail (3469-3472) sets ``mspec_used = rnd(2)`` -- C's draw; it is
+    spent ONLY when ``rng`` is live (the draw-audited callers pass it;
+    a rng-less call skips the die, keeping the stream clean)."""
+    hero = world.hero
+    if you(hero).ustuck != mon.id:
+        return
+    swallowed = you(hero).uswallow
+    # C 3453: set_ustuck(0) FIRST (clears uswallow / uswldtim too)
+    set_ustuck(world, None)
+    if swallowed:
+        # C 3455-3463: the swallowed arm
+        world.mswallower = None
+        # the hero's square goes back to the swallower's square
+        hero.pos = mon.pos
+        if punished(world):
+            placebc(world)
+        # C: gv.vision_full_recalc = 1 -- the port recomputes the view
+        from .vision import vision_recalc
+
+        vision_recalc(world)
+    # C 3469-3472: the re-hold cooldown tail (draw-FREE without rng)
+    if rng is not None:
+        ptr = mon.mdata
+        if (
+            mon.mspec_used == 0
+            and ptr is not None
+            and (
+                dmgtype(ptr, AD_STCK)
+                or attacktype(ptr, monst_defs.AT_ENGL)
+                or attacktype(ptr, monst_defs.AT_HUGS)
+            )
+        ):
+            mon.mspec_used = rng.randint(1, 2)  # C: rnd(2)
+
+
 __all__ = [
     "DISMOUNT_BONES",
     "DISMOUNT_BYCHOICE",
@@ -1130,5 +1205,7 @@ __all__ = [
     "rider_cant_reach",
     "steed_vs_stealth",
     "stucksteed",
+    "set_ustuck",
+    "unstuck",
     "use_saddle",
 ]

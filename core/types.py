@@ -1797,6 +1797,22 @@ class You:
     # URETREATING roll (mthrowu.c 18-19 + 1255-1259).  Wave 235.
     ux0: int = 0
     uy0: int = 0
+    # ---- the swallow state (the swallow wave, Wave 250) ----
+    # C: u.ustuck (you.h) -- the monster that is holding / swallowing the
+    # hero (its id; None when nothing holds him).  Written by
+    # core.monst.set_ustuck / unstuck; read by the grab / engulf gates.
+    ustuck: Optional[str] = None
+    # C: u.ustuck_mid -- the mid-swap marker of the gulpmm exchange
+    # (mon.c 3436-3437); set_ustuck clears it (the port never enters the
+    # swap, the field stays 0 -- filed so the clear has a home).
+    ustuck_mid: int = 0
+    # C: u.uswallow (you.h) -- the hero is INSIDE u.ustuck's gullet
+    # (core.mhitu.gulpmu sets it; core.monst.unstuck clears it).
+    uswallow: bool = False
+    # C: u.uswldtim (you.h) -- the swallow countdown: turns until the
+    # swallower regurgitates (gulpmu computes it, decrements it per
+    # attack, and the 0 tail expels the hero).
+    uswldtim: int = 0
 
 
 @dataclass
@@ -2531,6 +2547,12 @@ class World:
     # move again."), "" is C's SILENT setting (the ball drag, hack.c
     # 2987, and the gaze, detect.c 1315).
     nomovemsg: Optional[str] = None
+    # C: gm.mswallower (the swallow wave, Wave 250) -- the swallower
+    # whose gullet holds the hero right now (the display scratch C
+    # gulpmu / gulpmm / mdamageu set around the hero damage; the port
+    # keeps it on World per the all-state-in-World rule).  The id of
+    # the monster whose u.ustuck the hero is (None when not swallowed).
+    mswallower: Optional[str] = None
     # C: getpos.c's file-level statics (the coordinate prompt's callbacks,
     # hilite state, area-filter selection and cursor square) -- GetposState,
     # the role_state / u_init pattern.  Read and written by core.getpos.

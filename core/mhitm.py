@@ -1080,7 +1080,13 @@ def _engulf_target(world: World, magr: Monster, mdef: Monster) -> bool:
     passable -- obstructed / closed door / tree).
     SKIP: mhitm.c 828 -- needs ironbars -- C's IRONBARS arm of the defender-square gate (dead: no generator makes iron bars)
     SKIP: mhitm.c 839 -- needs ironbars -- C's IRONBARS arm of the aggressor-square gate (dead, same reason)
-    SKIP: mhitm.c 809 -- needs swallowed-hero -- C's uatk / udef youmonst arms (the hero is never the aggressor here -- mattackm's target is a monster); C's ``passes_walls(mdef->data)`` read reduces to the port's ``mondata.passes_walls``.
+    The uatk / udef youmonst arms (C 811 / 828-842) are LIVE as of
+    Wave 250 (the hero is the defender of ``gulpmu``'s engulf and the
+    aggressor of ``gulpum``'s): ``magr.is_hero`` / ``mdef.is_hero``
+    pick C's ``Passes_walls`` (the hero's polymorph flag) over the
+    row's ``passes_walls``; the ``u.ux / u.uy`` reads are the hero's
+    ``pos``.  C's ``passes_walls(mdef->data)`` read reduces to the
+    port's ``mondata.passes_walls``.
     """
     pd = mdef.mdata
     pa = magr.mdata
@@ -1092,7 +1098,8 @@ def _engulf_target(world: World, magr: Monster, mdef: Monster) -> bool:
     # C 820: the trapped gate (the port's stuck stand-in)
     if magr.stuck or mdef.stuck:
         return False
-    # C 828-835: the defender's square must be enterable
+    # C 828-835: the defender's square must be enterable (C's udef arm
+    # reads the hero's Passes_walls -- the port's is_polymorphed stand-in)
     if not passes_walls(pd) and _inhospitable(world, mdef.pos, pa):
         return False
     # C 836-842: the aggressor's square must be enterable too

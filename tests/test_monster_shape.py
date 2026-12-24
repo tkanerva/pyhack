@@ -164,6 +164,11 @@ YOU_FIELDS = [
     "uroleplay",  # C: u.uroleplay -- the pauper / nudist / blind conducts (u_init.c, Wave 209)
     "ux0",  # C: u.ux0 -- the hero's previous square (Wave 235)
     "uy0",  # C: u.uy0 -- the hero's previous square (Wave 235)
+    # ---- the swallow state (Wave 250) ----
+    "ustuck",  # C: u.ustuck -- the monster holding / swallowing the hero
+    "ustuck_mid",  # C: u.ustuck_mid -- the gulpmm mid-swap marker
+    "uswallow",  # C: u.uswallow -- the hero is inside u.ustuck
+    "uswldtim",  # C: u.uswldtim -- the swallow countdown
 ]
 
 GROUPS = {

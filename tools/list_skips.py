@@ -249,6 +249,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same
     # commit.
     "multi-turn": "core/detect.py (use_crystal_ball: the gazing delay's nomul / multi_reason / nomovemsg)",
+    # the hero's raw-damage entry (Wave 250: core/mhitu.py's mdamageu
+    # -- the apply_damage shape with the swallower as the source; the
+    # LAST `mdamageu` row closed, so the token left KNOWN_NEED_TOKENS
+    # and entered LANDED_SYSTEMS in the same commit).
+    "mdamageu": "core/mhitu.py (mdamageu: the hero's raw-damage entry, the apply_damage shape)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -270,7 +275,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     caitiff cancellation candles ceiling cham chest-trap
     cloud cold comes-loose commands command-queue conf-erode-flip
     conflict container-impact containers corpse corpse-look corpses
-    credit credit-report cursed-items customer-name
+    conduct credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig
     discovery disease-state
     displaced displacement display doff-wear door-block-entry door-stance
@@ -292,7 +297,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects level-specific-nocorpse luck m2-greedy mail makemon map-display
     mapseen
-    marcher martial mb_trapped mdamageu mdefend
+    marcher martial mb_trapped mdefend
     proto-registry
     orc-vs-elf role
     meateating menu message-gating mfrozen migration
@@ -323,7 +328,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
     stamina stashed-gold statue-trap steed stoning strategy
-    stun swallow swallowed-hero swallowed-monster telekinesis
+    stun swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns

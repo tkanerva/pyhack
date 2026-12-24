@@ -117,7 +117,7 @@ def test_the_ledger_size_is_pinned():
     # core/mhitm.py's one `adtyp-arms` row (its LAST row -- the token
     # leaves KNOWN_NEED_TOKENS in the same commit): 1758 -> 1730 rows,
     # 416 -> 415 tokens.
-    facts = "rows=%d (pinned 1730), tokens=%d (pinned 415), malformed=%d" % (
+    facts = "rows=%d (pinned 1722), tokens=%d (pinned 414), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -835,7 +835,34 @@ def test_the_ledger_size_is_pinned():
     # rows; the `martial` token STAYS (its 3 rows are the branch
     # duplicates), tokens 415 stand.
     # RECOUNTED STRICTLY (the scanner sees 1720 rows / 415 tokens).
-    assert len(skips) == 1720 and len(tokens) == 415 and bad == [], facts
+    # Wave 250 (the swallow system -- core/mhitu.py's gulpmu / expels /
+    # gulp_blnd_check / mdamageu + core/steed.py's set_ustuck / unstuck
+    # + core/mhitm.py's _engulf_target hero halves + core/uhitm.py's
+    # gulpum): the uhitm.c 4957-5195 `swallow` row CLOSES and SEVEN
+    # rows OPEN in core/uhitm.py for the arms the port still defers
+    # (the standing `lit-object` / `cham` / `lifesaving` / `polymorph` /
+    # `slime` tokens + the ONE new token `conduct` (uhitm.c 5016-5017,
+    # eating_conducts) joins KNOWN_NEED_TOKENS in the same commit; the
+    # `mdamageu` token RETIRES -- its last row closed -- out of
+    # KNOWN_NEED_TOKENS and into LANDED_SYSTEMS in the same commit):
+    # net 1720 - 1 (the uhitm swallow row) - 4 (the mhitu rows the
+    # previous session's checkpoint already closed: expels / gulp_blnd_check /
+    # gulpmu / mdamageu) + 7 (the new uhitm rows) = 1722 rows, tokens
+    # 415 + 1 (`conduct`) - 2 (`mdamageu` retired, the mhitu `resistances`
+    # row still stands) = 414.
+    # Wave 250 (the swallow system -- core.mhitu's gulpmu / expels /
+    # gulp_blnd_check / mdamageu + core.uhitm's gulpum + the steed
+    # set_ustuck / unstuck + the mhitm engulf gates): the mhitu rows
+    # CLOSED (expels / gulp_blnd_check / gulpmu / mdamageu / the
+    # dispatch arm) and the uhitm rows RE-OPENED for the arms that
+    # stayed (the snuff_lit loops, the vampshifter newcham, the
+    # eating_conducts call, the mlifesaver read, the corpsenm_digested
+    # / afternmv writes, the make_slimed call) + the two new
+    # start/end_engulf display rows: 1720 -> 1724 rows (the wave's
+    # comment arithmetic was off by 2 -- RECOUNTED STRICTLY: the
+    # scanner sees 1724 rows / 414 tokens; `conduct` is the one new
+    # token, `mdamageu` retired).
+    assert len(skips) == 1724 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

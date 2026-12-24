@@ -74,8 +74,10 @@ SKIP: uhitm.c 3079-3080 — needs pet-sadness — the ``mdef->mtame && !gv.vis``
 
 Wave 241's deferred disjuncts (inside the ported poly arm / ``_mon_poly``):
 SKIP: mhitm.c 1152-1153 — needs display — the resists_magm shieldeff_mon flash (the standing ``display`` token; the cold 2675 / elec 2733 arms are the same call)
-SKIP: mhitm.c 1154-1156 — needs resistances — the ``resist(mdef, WAND_CLASS, 0, TELL)`` general-magic-resistance lottery (the mr table read + the TELL flash)
+SKIP: mhitm.c 1154-1156 — needs resistances — the ``resist(mdef, WAND_CLASS, 0, TELL)`` general-magic-resistance lottery (the mr table read + the TELL flash; C's resist() ALSO spends an ``rn2(100 + alev - dlev)`` draw -- zap.c 6114 -- so a real game's draw stream diverges after this branch)
 SKIP: mhitm.c 1157-1158 — needs cham — the ``mdef->cham == NON_PM`` / ``pm_to_cham`` system-shock gate (the port carries no per-monster ``cham`` field; the gate rides the row's shapeshifter flag instead)
+SKIP: mhitm.c 1193 — needs noteleport — ``_mon_poly``'s ``tele_restrict(magr)`` guard around the attacker's ``rloc`` (the port's rloc is a plain random relocate)
+SKIP: muse.c 3049-3057 — needs slime — ``munslime``'s fire-breather self-burn escape (the port has no slime state; the arm is dead until the slime system lands)
 SKIP: mhitm.c 3736-3763 — needs hero-weapon — the arm's uhitm / mhitu halves (the ported arms are the mhitm family; the hero-hit dispatches live in core/uhitm.py's hitum and core/mhitu.py)
 
 Wave 242's deferred disjuncts (inside the ported slim arm):
@@ -1402,9 +1404,18 @@ def _mon_poly(
         dmg = 0  # C 1189: the transformation absorbs the blow
         pa = magr.mdata
         if pa is not None and can_teleport(pa):  # C 1190-1195
+            # C 1193: the tele_restrict guard around the attacker's rloc
+            # (SKIP: mhitm.c 1193 -- needs noteleport -- C's noteleport_level
+            # gate; the port's rloc is a plain random relocate)
             from .teleport import rloc  # local import
 
             events += rloc(world, magr, rng, msg=True)  # C: RLOC_MSG
+    # C 1201-1204: when a transformation has happened, the attacker
+    # cannot attack again for a turn or two (the poly cooldown); not
+    # enforced for the poly'd hero (C's magr != &gy.youmonst test --
+    # the attacker is always a monster in this module).
+    if changed and magr.mdata is not None:
+        magr.mspec_used += _rnd(rng, 2)  # C 1204: rnd(2)
     # C 1196-1199: the nothing_happens tail -- C gates it on
     # flags.verbose, FALSE in the port (the module's no-flag rule).
     return dmg
@@ -2472,11 +2483,13 @@ def _ad_poly(
         magr.mspec_used
     )  # C 3733-3734
     if mhm.damage < mdef.hp and not negated:  # C 3766
+        from .mhitu import M_ATTK_DEF_DIED, M_ATTK_HIT  # local import
+
         dmg = yield from _mon_poly(world, magr, mdef, mhm.damage, rng, events)
         mhm.damage = dmg  # C 3767: mon_poly's return IS the damage
         if not mdef.alive:  # C 3768-3769: DEADMONSTER -> DEF_DIED
-            mhm.hitflags |= 4  # M_ATTK_DEF_DIED
-        mhm.hitflags |= 1  # C 3770: M_ATTK_HIT
+            mhm.hitflags |= M_ATTK_DEF_DIED
+        mhm.hitflags |= M_ATTK_HIT  # C 3770
         mhm.done = True  # C 3771
 
 

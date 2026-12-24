@@ -1660,7 +1660,7 @@ def test_ad_poly_transforms_a_seen_defender():
     from core.monst import AD_POLY
 
     mhm, events = _adtyping(
-        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2)
+        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2, 1)
     )
     assert mhm.done
     assert mhm.damage == 0  # the transformation absorbs the blow
@@ -1748,12 +1748,37 @@ def test_ad_poly_shock_needs_a_shapeshifter_defender():
     from core.monst import AD_POLY
 
     mhm, events = _adtyping(
-        w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(9, 0, 59, 2)
+        w, att, Attack(0, AD_POLY, 1, 6), att, 3, SeqRng(9, 0, 59, 2, 1)
     )
     assert mhm.done
     assert mhm.damage == 0  # the transformation absorbed the blow
     assert att.name == "kobold"  # newcham ran (the shock did NOT)
     assert not any("shudders" in m for m in _msgs(events))  # no shock line
+
+
+def test_ad_poly_form_change_puts_the_attacker_on_poly_cooldown():
+    """C 1201-1204 (Wave 250 cleanup): after a SURVIVING form change the
+    attacker spends ``mspec_used += rnd(2)`` (the poly cooldown; C's
+    magr != &gy.youmonst test is always true in this module).  Draws:
+    the negation rn2(10)=9, the shock rn2(25)=9, the form pick
+    rn1(330,0)=59 + newmonhp rnd(4)=2, then the cooldown rnd(2)=1."""
+    w = _world(
+        monsters=[
+            _mon("goblin", pos=(8, 4), hp=30, max_hp=30),
+            _mon("orc", pos=(7, 4), hp=30, max_hp=30),
+        ]
+    )
+    gob = w.actors["goblin_0"]
+    orc = w.actors["orc_0"]
+    _sight(w)
+    from core.monst import AD_POLY
+
+    mhm, events = _adtyping(
+        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2, 1)
+    )
+    assert mhm.done
+    assert orc.name == "kobold"  # the change happened
+    assert gob.mspec_used == 1  # C 1204: the rnd(2)=1 landed on the attacker
 
 
 def test_ad_poly_magic_resistant_defender_is_unaffected():
@@ -1823,7 +1848,7 @@ def test_ad_poly_teleporting_attacker_rlocs_after_the_change():
     from core.monst import AD_POLY
 
     mhm, events = _adtyping(
-        w, qm, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2, 0, 0)
+        w, qm, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2, 0, 0, 1)
     )
     assert mhm.done
     assert orc.name == "kobold"
@@ -1993,7 +2018,7 @@ def test_ad_poly_unseen_defender_gets_the_freakish_line():
     from core.monst import AD_POLY
 
     mhm, events = _adtyping(
-        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2)
+        w, gob, Attack(0, AD_POLY, 1, 6), orc, 3, SeqRng(9, 9, 59, 2, 1)
     )
     assert mhm.done
     assert orc.name == "kobold"

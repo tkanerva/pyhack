@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 250: the swallow system -- gulpum / gulpmu / expels / the AT_ENGL dispatch
+
+**What landed** -- the hero-facing half of the swallow system:
+`core.uhitm.gulpum` (uhitm.c 4957-5195) + the `_hitum` AT_ENGL
+dispatch arm (5769-5794: the shade harmless arm, the failed_grab
+gate, the zombie/mummy sickness tail) + the monster-facing half
+(`core.mhitu.gulpmu` / `expels` / `gulp_blnd_check` / `mdamageu`,
+`core.steed.set_ustuck` / `unstuck`, `core.mhitm._engulf_target` /
+`failed_grab` / `_gulpmm`).  A purple-worm / soldier-ant form hero
+can now swallow (and totally digest) its prey; a swallower monster
+can swallow the hero and chew him down turn by turn.
+
+1. **`gulpum`** (the hero swallows a monster): the entry
+   `d(damn, damd)` FIRST (C 4962), the `engulf_target` size gate
+   (4980-4981), the C 4983 head gate (`!(u_digest && uhunger >= 1500)
+   && !uswallow`), the `fatal_gulp` petrify arm (the touch-petrifies
+   target stones the hero through `do_stone_u`), the AD_DGST total-
+   digestion arm (the forced kill, `corpse_chance`, the nutrition
+   `(cnutrit + 1) // 2`, the nomul delay, the green-slime /
+   exercise(A_CON) tail), the AD_PHYS / ACID / BLND / ELEC / COLD /
+   FIRE / DREN arms and the expel tail.  The damage rides the
+   DamageEvent INTENT (the `_ad_curs` idiom -- calling `apply_damage`
+   directly AND yielding its returned event double-applied the hit
+   through the driver's pump; found by the pins this wave).
+2. **The `_hitum` dispatch** (C 5769-5794): the hero form's AT_ENGL
+   attack routes the hit to `gulpum`; the shade arm and the
+   failed_grab gate now RETURN (C's `break` exits hitum -- the first
+   draft fell through into the weapon pipeline, a REAL core defect
+   the shade pin caught).
+3. **The ledger**: the mhitu swallow rows CLOSED (expels /
+   gulp_blnd_check / gulpmu / mdamageu / the dispatch arm); the uhitm
+   rows RE-OPENED for the arms that stayed (the snuff_lit loops, the
+   vampshifter newcham, the eating_conducts call, the mlifesaver
+   read, the corpsenm_digested / afternmv writes, the make_slimed
+   call) + the two start/end_engulf display rows.  STRICT recount:
+   **1724 rows / 414 tokens** (`conduct` is the one new token,
+   `mdamageu` retired; the wave's earlier comment arithmetic was off
+   by 2 -- the pin is re-grounded on the strict scan).
+4. **11 pins** (`tests/test_swallow_pins.py`): the dispatch routes,
+   the shade / failed_grab break arms, the AD_DGST kill + nutrition,
+   the AD_PHYS pummel / kill, the size gate, the petrify arm, the
+   zombie sickness tail.  TWO mutation gates run, BOTH caught (the
+   dispatch gate -> 10 failures; the head gate -> 7).
+5. **Fixture lessons** (the wave's hardest bugs): a polymorphed
+   hero's `exercise()` draws NOTHING (every budget drops the
+   exercise die); `newuhs` short-circuits its faint roll when
+   `uhs <= WEAK` (the faint fires draw-free); the orc's corpse
+   lottery is `rn2(3)` (geno 608 & G_FREQ 7 = 0); C's engulf_target
+   size gate refuses a defender SMALLER than the non-whirly
+   aggressor (the pins pair an orc-sized hero with an orc-sized
+   target); the purple worm's only AT_ENGL attack is AD_DGST (the
+   AD_PHYS pins hand-build the attack table).
+
+**Suite**: 4967 passed, 64 skipped; mypy / flake8 / black clean.
+
 ## Wave 249: the martial() family -- the kick bonus, the reel-back, kickdmg the generator
 
 **What landed** -- the Samurai / Monk unarmed bonus, the sasquatch

@@ -138,9 +138,14 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
 SKIP: uhitm.c 4834-4884 -- needs hero-weapon -- damageum's hero damage application (the monster-hits-you side lives in core.mhitu)
 SKIP: uhitm.c 4890-4928 -- needs hero-weapon -- explum's explosion-on-hit effect
-SKIP: uhitm.c 4930-4946 -- needs steed -- start_engulf's engulf start (paired with end_engulf)
-SKIP: uhitm.c 4948-4955 -- needs steed -- end_engulf's engulf end
-SKIP: uhitm.c 4957-5195 -- needs swallow -- gulpum's swallow-the-hero machinery (the biggest of the uhitm.c STUBs, paired with core.mhitu.gulpmu)
+SKIP: uhitm.c 4930-4946 -- needs steed -- start_engulf's tmp_at display half (the message half landed with gulpum, Wave 250)
+SKIP: uhitm.c 4948-4955 -- needs steed -- end_engulf's tmp_at display half (paired with start_engulf)
+SKIP: uhitm.c 4984-4987 -- needs lit-object -- gulpum's snuff_lit inventory loops (the port has no lit objects)
+SKIP: uhitm.c 4989-5008 -- needs cham -- gulpum's vampshifter newcham arm (the port carries no per-monster cham field)
+SKIP: uhitm.c 5016-5017 -- needs conduct -- gulpum's eating_conducts call (the port has no conduct system)
+SKIP: uhitm.c 5052-5054 -- needs lifesaving -- gulpum's mlifesaver read (the port has no lifesaving state)
+SKIP: uhitm.c 5091-5092 -- needs polymorph -- gulpum's corpsenm_digested / afternmv writes (no afternmv machinery)
+SKIP: uhitm.c 5098-5100 -- needs slime -- gulpum's make_slimed call (the port has no slimed state)
 SKIP: uhitm.c 5217-5243 -- needs mdefend -- m_is_steadfast' steadfastness test (the knockback guard)
 SKIP: uhitm.c 5246-5420 -- needs knockback -- mhitm_knockback's hero knockback from a monster hit
 SKIP: uhitm.c 5423-5860 -- needs polymorph -- hmonas' full per-type hero-as-monster table (the port returns the pmidx equality only)
@@ -176,19 +181,43 @@ from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib_inflection import s_suffix
 from .items import wielded_of
 from .mondata import (
+    amphibious,
     amorphous,
+    attacktype_fordmg,
     bigmonst,
+    breathless,
+    digests,
+    enfolds,
+    flaming,
+    haseyes,
     hates_blessings,
     hates_light,
     hates_silver,
+    is_animal,
+    is_rider,
     is_whirly,
     noncorporeal,
     poly_when_stoned,
+    resists_acid,
+    resists_cold,
+    resists_elec,
+    resists_fire,
     thick_skinned,
+    touch_petrifies,
     type_is_pname,
 )
 from .monmove import monflee
 from .monst import (
+    AD_ACID,
+    AD_ANY,
+    AD_BLND,
+    AD_COLD,
+    AD_DREN,
+    AD_DGST,
+    AD_ELEC,
+    AD_FIRE,
+    AD_PHYS,
+    AT_ENGL,
     Attack,
     FEMALE,
     G_UNIQ,
@@ -200,8 +229,17 @@ from .monst import (
     S_BLOB,
     S_EYE,
     S_FUNGUS,
+    S_MUMMY,
+    S_ZOMBIE,
     monname,
+    monsndx,
 )
+from .mhitu import (
+    M_ATTK_AGR_DIED,
+    M_ATTK_DEF_DIED,
+    M_ATTK_MISS,
+)
+from .mhitm import failed_grab
 from .hacklib import is_stoned
 from .objects import OBJECTS, Material, ObjClass
 from .objnam import cxname, the
@@ -1167,6 +1205,326 @@ def double_punch(world: World, hero: Monster, rng) -> bool:
 
 
 # ------------------------------------------------------------
+# The hero's engulf attack (C: uhitm.c 5769-5794 dispatch, 4957-5195
+# gulpum) -- the hero swallows a monster.  Wave 250 (the swallow
+# system's hero-facing half).
+# ------------------------------------------------------------
+
+
+def _hero_engulf_attack(mdata: Optional[PerMonst]) -> Optional[Attack]:
+    """C: the AT_ENGL arm of hitum's mattk switch (5769): the FIRST
+    engulf attack the hero's form carries, or None (the human hero and
+    every non-engulfer form -- the normal weapon pipeline).  C reads
+    the mattk table through the attack-type walk; the port's
+    ``attacktype_fordmg`` is the same query (the AD_ANY form)."""
+    if mdata is None:
+        return None
+    return attacktype_fordmg(mdata, AT_ENGL, AD_ANY)
+
+
+# the row indices the adtyp arms read (C's PM_FOG_CLOUD / PM_GREEN_SLIME
+# / PM_MEDUSA reads; the PM_NAMES.index house idiom)
+_PM_FOG_CLOUD = PM_NAMES.index("fog cloud")
+_PM_GREEN_SLIME = PM_NAMES.index("green slime")
+_PM_MEDUSA = PM_NAMES.index("Medusa")
+
+
+def _fatal_gulp(world: World, hero: Monster, mon: Monster, mattk: Attack) -> bool:
+    """C: fatal_gulp (5010-5014) -- the petrify-on-touch or the
+    digest-a-rider / digest-a-medusa death: TRUE when swallowing this
+    monster would kill the hero.  The stone-resistance read is the
+    standing ``prop-system`` query (the Wave-244 ``do_stone_u``
+    precedent)."""
+    pd = mon.mdata
+    assert pd is not None
+    from .objects_defs import Prop
+    from .props import has_property
+
+    stone_res = has_property(world, hero, Prop.STONE_RES)
+    if touch_petrifies(pd) and not stone_res:
+        return True
+    if mattk.adtyp == AD_DGST and is_rider(pd):
+        return True
+    if mattk.adtyp == AD_DGST and pd.pmidx == _PM_MEDUSA and not stone_res:
+        return True
+    return False
+
+
+def gulpum(
+    world: World,
+    hero: Monster,
+    mon: Monster,
+    mattk: Attack,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], int]:
+    """C: gulpum (uhitm.c 4957-5195) -- the hero swallows (or digests)
+    a monster: the hero-facing half of the swallow system, paired with
+    ``core.mhitu.gulpmu`` (the monster-facing half).
+
+    An effect-yielding generator (the mhitu idiom): it YIELDS the event
+    intents and the driver (``rules.run_effects``) applies each batch
+    before the generator resumes, so the state-dependent reads see the
+    applied world.  Returns C's ``M_ATTK_*`` bits (a normal gulp
+    returns MISS -- C's fallthrough at 5194; only the digest death and
+    the petrify kill return DEF_DIED / AGR_DIED).
+
+    Named skips (the standing tokens, one row each in the module
+    docstring): the snuff_lit loops (4984-4987 -- no lit objects), the
+    vampshifter newcham arm (4989-5008 -- no cham field), the
+    mlifesaver read (5052-5054 -- no lifesaving state), the
+    eating_conducts call (5016-5017 -- no conduct system), the
+    corpsenm_digested / afternmv writes (5091-5092), the make_slimed
+    call (5099 -- no slime state) and the start/end_engulf display
+    halves (4930-4955 -- no map display)."""
+    pd = mon.mdata
+    assert pd is not None
+    # C 4962: the entry draw comes FIRST (the mhitu gulpmu precedent)
+    dam = _dice(rng, mattk.damn, mattk.damd)
+    hpd = hero.mdata
+    u_digest = hpd is not None and digests(hpd)
+    u_enfold = hpd is not None and enfolds(hpd)
+    expel_verb = "regurgitate" if u_digest else "release" if u_enfold else "expel"
+
+    # C 4980-4981: the engulf_target gate (the hero is the aggressor)
+    from .mhitm import _engulf_target
+
+    if not _engulf_target(world, hero, mon):
+        return M_ATTK_MISS
+
+    # C 4983: the head gate -- ``!(u_digest && uhunger >= 1500) &&
+    # !uswallow``: a SATIATED digesting hero does NOT run the head (it
+    # is already inside its prey); everyone else (and a hungry
+    # digesting hero) runs the head unless the hero is ALREADY
+    # swallowed (the per-attack arm).
+    if (not (u_digest and you(hero).uhunger >= 1500)) and not you(hero).uswallow:
+        # C 4984-4987: the snuff_lit loops -- NAMED SKIP (no lit objects)
+        # C 4989-5008: the vampshifter newcham arm -- NAMED SKIP (the
+        # port carries no per-monster cham field; the standing `cham` row)
+        # C 5010-5014: fatal_gulp
+        fatal = _fatal_gulp(world, hero, mon, mattk)
+        # C 5016-5017: eating_conducts -- NAMED SKIP (no conduct system)
+        if fatal and not is_rider(pd):  # C 5019-5031: the petrify arm
+            mnam = monname(pd, _mgender(mon))
+            if not type_is_pname(pd):
+                from .hacklib_inflection import an
+
+                mnam = an(mnam)
+            events.append(
+                MessageEvent(f"You {'englut' if u_digest else 'engulf'} {mnam}.")
+            )
+            # C 5031: instapetrify(kbuf) -- the port's do_stone_u (the
+            # HERO petrifies; the kbuf killer name rides the intent's
+            # message field, the Wave-244 carrier)
+            do_stone_u(world, mon, events, rng)
+            yield from _apply_now(events)
+            return M_ATTK_AGR_DIED if not mon.alive else M_ATTK_MISS
+        # C 5032-5034: start_engulf (the message-only port; the tmp_at
+        # display is the named skip) + the adtyp switch
+        if u_digest:
+            events.append(MessageEvent(f"You swallow {_mon_nam(mon)} whole!"))
+        elif u_enfold:
+            events.append(MessageEvent(f"You enclose {_mon_nam(mon)}!"))
+        else:
+            events.append(MessageEvent(f"You engulf {_mon_nam(mon)}!"))
+        if mattk.adtyp == AD_DGST:
+            # C 5035-5045: the rider arm is DEAD in the port shape --
+            # fatal_gulp (5011-5014) catches every rider BEFORE the
+            # head's else branch, so a rider never reaches the switch
+            # (C's own 5019 `fatal_gulp && !is_rider(pd)` excludes the
+            # rider from the petrify arm, but 5037's rider arm is only
+            # reachable when fatal_gulp is FALSE for a rider -- which
+            # C 5013 makes impossible).  The port keeps C's shape: the
+            # rider is caught by the petrify head above.
+            # C 5047-5050: Slow_digestion -- named skip (no prop read)
+            # C 5052-5054: the mlifesaver read -- NAMED SKIP
+            # C 5056: newuhs(FALSE)
+            from .hunger import newuhs
+
+            events += newuhs(world, hero.id, False, rng)
+            # C 5063-5064: gm.mswallower = &gy.youmonst; xkilled(mdef,
+            # XKILL_GIVEMSG | XKILL_NOCORPSE) -- the forced kill rides
+            # the INTENT (the _ad_curs idiom: apply_damage's returned
+            # DamageEvent would be re-applied by the driver's pump)
+            world.mswallower = hero.id
+            events.append(
+                DamageEvent(
+                    target=mon.id,
+                    amount=mon.hp,
+                    damage_type=DamageType.MELEE,
+                    source=hero.id,
+                )
+            )
+            yield from _apply_now(events)
+            if not mon.alive:
+                # C 5068-5103: the total-digestion arm
+                tmp = 1 + (pd.cwt >> 8)
+                from .adarms import corpse_chance
+
+                has_corpse, cc_events = corpse_chance(world, mon, hero, rng)
+                events += cc_events
+                from .monst import G_NOCORPSE
+
+                if has_corpse and not (
+                    world.mon_state.mvitals[monsndx(pd)].mvflags & G_NOCORPSE
+                ):
+                    # C 5073: nutrition only if there can be a corpse
+                    you(hero).uhunger += (pd.cnutrit + 1) // 2
+                else:
+                    tmp = 0
+                events.append(MessageEvent(f"You totally digest {_mon_nam(mon)}."))
+                if tmp != 0:
+                    events.append(MessageEvent(f"You digest {_mon_nam(mon)}."))
+                    # C 5085-5086: Slow_digestion doubles tmp -- named skip
+                    from .hack import nomul
+
+                    events += nomul(world, -tmp)
+                    world.multi_reason = "digesting something"  # C 5088
+                    world.nomovemsg = f"You totally digest {_mon_nam(mon)}."  # C 5089
+                    # C 5091-5092: the corpsenm_digested / afternmv writes
+                    # -- NAMED SKIP (no afternmv machinery)
+                # C 5095-5102: the green-slime / exercise tail
+                if pd.pmidx == _PM_GREEN_SLIME:
+                    events.append(
+                        MessageEvent(
+                            f"{the(monname(pd, _mgender(mon)))} isn't sitting well with you."
+                        )
+                    )
+                    # C 5099: make_slimed(5L, ...) -- NAMED SKIP (no slime state)
+                else:
+                    from .attrib import A_CON
+
+                    events += exercise(world, A_CON, True, rng)
+                world.mswallower = None  # C 5104
+                # C 5105: end_engulf -- the display end is the named skip
+                yield from _apply_now(events)
+                return M_ATTK_DEF_DIED  # C 5106
+            # C 5065-5067: the monster lifesaved -- the hurried
+            # regurgitate line (the port has no lifesaving state, so
+            # this arm is dead; kept for shape)
+            events.append(
+                MessageEvent("You hurriedly regurgitate the sizzling in your stomach.")
+            )
+            yield from _apply_now(events)
+            return M_ATTK_DEF_DIED
+        elif mattk.adtyp == AD_PHYS:
+            # C 5107-5119: the fog-cloud / squashed / pummeled arms
+            if pd.pmidx == _PM_FOG_CLOUD:
+                events.append(
+                    MessageEvent(f"{_Monnam(mon)} is laden with your moisture.")
+                )
+                if (breathless(pd) or amphibious(pd)) and not flaming(pd):
+                    dam = 0
+                    events.append(MessageEvent(f"{_Monnam(mon)} seems unharmed."))
+            else:
+                events.append(
+                    MessageEvent(
+                        f"{_Monnam(mon)} is {'being squashed' if u_enfold else 'pummeled with your debris'}!"
+                    )
+                )
+        elif mattk.adtyp == AD_ACID:
+            # C 5120-5126: the goo arm
+            events.append(MessageEvent(f"{_Monnam(mon)} is covered with your goo!"))
+            if resists_acid(pd):
+                events.append(MessageEvent(f"It seems harmless to {_mon_nam(mon)}."))
+                dam = 0
+        elif mattk.adtyp == AD_BLND:
+            # C 5127-5139: the blindness arm (the port's can_blnd
+            # reduction: haseyes + not-already-blind, the _ad_blnd
+            # precedent; C's mcansee line reads the port's blind state)
+            from .rules import apply_blind
+
+            if haseyes(pd) and mon.blind <= 0:
+                events.append(MessageEvent(f"{_Monnam(mon)} can't see in there!"))
+                newdam = dam + mon.blind
+                if newdam > 127:
+                    newdam = 127
+                events += apply_blind(world, mon.id, newdam)
+            dam = 0
+        elif mattk.adtyp == AD_ELEC:
+            # C 5140-5151: the electricity arm
+            if _rn2(rng, 2) == 0:
+                events.append(
+                    MessageEvent(
+                        f"The air around {_mon_nam(mon)} crackles with electricity."
+                    )
+                )
+                if resists_elec(pd):
+                    events.append(MessageEvent(f"{_Monnam(mon)} seems unhurt."))
+                    dam = 0
+                from .monmove import golemeffects
+
+                events += golemeffects(world, mon, AD_ELEC, dam)
+            else:
+                dam = 0
+        elif mattk.adtyp == AD_COLD:
+            # C 5152-5162: the cold arm
+            if _rn2(rng, 2) == 0:
+                if resists_cold(pd):
+                    events.append(MessageEvent(f"{_Monnam(mon)} seems mildly chilly."))
+                    dam = 0
+                else:
+                    events.append(MessageEvent(f"{_Monnam(mon)} is freezing to death!"))
+                from .monmove import golemeffects
+
+                events += golemeffects(world, mon, AD_COLD, dam)
+            else:
+                dam = 0
+        elif mattk.adtyp == AD_FIRE:
+            # C 5163-5173: the fire arm
+            if _rn2(rng, 2) == 0:
+                if resists_fire(pd):
+                    events.append(MessageEvent(f"{_Monnam(mon)} seems mildly hot."))
+                    dam = 0
+                else:
+                    events.append(
+                        MessageEvent(f"{_Monnam(mon)} is burning to a crisp!")
+                    )
+                from .monmove import golemeffects
+
+                events += golemeffects(world, mon, AD_FIRE, dam)
+            else:
+                dam = 0
+        elif mattk.adtyp == AD_DREN:
+            # C 5174-5178: the energy-drain arm
+            if _rn2(rng, 4) == 0:
+                from .adarms import _xdrainenergym
+
+                _xdrainenergym(world, mon, True, rng, events)
+            dam = 0
+        # C 5180-5186: end_engulf (display named skip) + the damage
+        # application
+        from .mhitu import adtyp_to_damage
+
+        # C 5181: the damage rides the intent (the _ad_curs / _ad_tlpt
+        # idiom -- apply_damage's returned DamageEvent would be
+        # RE-APPLIED by the driver's run_effects pump, doubling the hit)
+        events.append(
+            DamageEvent(
+                target=mon.id,
+                amount=dam,
+                damage_type=adtyp_to_damage(mattk.adtyp),
+                source=hero.id,
+            )
+        )
+        yield from _apply_now(events)
+        if not mon.alive:  # C 5182-5185: DEADMONSTER -> killed -> DEF_DIED
+            return M_ATTK_DEF_DIED
+        # C 5187-5191: the expel line + the animal-taste tail
+        events.append(MessageEvent(f"You {expel_verb} {_mon_nam(mon)}!"))
+        if u_digest and hpd is not None and is_animal(hpd):
+            events.append(
+                MessageEvent(
+                    f"Obviously, you didn't like {s_suffix(_mon_nam(mon))} taste."
+                )
+            )
+        yield from _apply_now(events)
+        return M_ATTK_MISS  # C 5194: the fallthrough (a normal gulp)
+    yield from _apply_now(events)
+    return M_ATTK_MISS
+
+
+# ------------------------------------------------------------
 # hitum (C: uhitm.c 757-815) -- the hero's attack on one monster
 # ------------------------------------------------------------
 
@@ -1196,6 +1554,64 @@ def _hitum(
         twohits = 1 if twoweap else 0
     else:
         twohits = 1 if double_punch(world, hero, rng) else 0
+
+    # C 5769-5794: the AT_ENGL dispatch -- when the HERO's form carries
+    # an engulfer attack, the hit routes to gulpum (the hero swallows
+    # the monster) instead of the weapon pipeline.  C's mattk switch
+    # reads the ATTACKER's form (gy.youmonst.data->mattk), so the port
+    # reads the hero's own form row here.
+    hero_atk = _hero_engulf_attack(hero.mdata)
+    if hero_atk is not None:
+        threshold = known_hitum(mdat, hero) + _weapon_hit_bonus(
+            world, hero, weapon, mdat
+        )
+        dieroll = _rnd(rng, 20)
+        mhit = dieroll <= threshold
+        if mhit:
+            events += exercise(world, A_DEX, True, rng)
+        if mhit:
+            # C 5776-5790: the shade arm + the failed_grab gate, then
+            # gulpum
+            if mdat.pmidx == PM_SHADE:
+                # C 5776-5778: the shade arm -- the message IS the whole
+                # attack (C's break at 5794 exits hitum; the weapon
+                # pipeline must NOT run)
+                events.append(
+                    MessageEvent(f"Your attempt to surround {mon.name} is harmless.")
+                )
+                yield from _apply_now(events)
+                return mon.alive
+            elif failed_grab(hero, mon, hero_atk):
+                # C 5779-5780: the non-shade miss (the message was given
+                # inside failed_grab; C's break at 5794 exits hitum)
+                yield from _apply_now(events)
+                return mon.alive
+            else:
+                result = yield from gulpum(world, hero, mon, hero_atk, rng, events)
+                yield from _apply_now(events)
+                # C 5783-5789: the zombie / mummy sickness tail
+                if (
+                    result == M_ATTK_DEF_DIED
+                    and mdat.mlet in (S_ZOMBIE, S_MUMMY)
+                    and _rn2(rng, 5)
+                ):
+                    # C 5788: mdamageu(mon, rnd(8)) -- the damage rides
+                    # the INTENT (apply_damage's returned DamageEvent
+                    # would be re-applied by the driver's pump)
+                    events.append(
+                        DamageEvent(
+                            target=hero.id,
+                            amount=_rnd(rng, 8),
+                            damage_type=DamageType.MELEE,
+                            source=mon.id,
+                        )
+                    )
+                yield from _apply_now(events)
+                return mon.alive
+        else:
+            events += _missum(world, mon)
+            yield from _apply_now(events)
+            return mon.alive
 
     threshold = known_hitum(mdat, hero) + _weapon_hit_bonus(world, hero, weapon, mdat)
     dieroll = _rnd(rng, 20)
@@ -1309,13 +1725,6 @@ def mhitm_mgc_atk_negated(magr: Monster, mdef: Monster, verbosely: bool) -> bool
     protection negates a magical attack.  Needs the equipment /
     ``magic_negation`` machinery.  The do_wear / artifact ports."""
     raise NotImplementedError("mhitm_mgc_atk_negated: equipment is not ported yet")
-
-
-def gulpum(mon: Monster, mattk: Attack) -> int:
-    """STUB (C: gulpum, uhitm.c 4957-5195): the monster swallows the hero (the hero-side of
-    the swallow, paired with ``mhitu.gulpmu``).  Needs the swallow
-    machinery (the mon.c / swallow port)."""
-    raise NotImplementedError("gulpum: swallowing is not ported yet")
 
 
 def joust(mon: Monster, obj) -> int:

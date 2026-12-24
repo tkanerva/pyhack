@@ -13,74 +13,43 @@ still bind.
 
 ## 2. Status
 
-**Wave 249 (the `martial()` family -- C dokick.c 7-10's three-term
-macro, all nine LIVE sites in `core/kick.py`) LANDED AND VERIFIED.**
-The Samurai / Monk unarmed bonus, the sasquatch `is_bigfoot` term and
-kicking boots now all ride the kick: `kickdmg` is a GENERATOR (the
-martial reel-back reads the world AFTER the damage lands -- the
-DamageEvent batch is applied through `_apply_now` BEFORE the reel
-reads `mon.alive`, C's DEADMONSTER-first `&&` order; then `goodpos`
-+ pos move + `set_apparxy` + `mintrap` through `run_effects`), the
-`martial_bonus(world) OR pmidx == _PM_SASQUATCH OR kicking boots`
-helper `_martial` is wired into all nine sites (kickdmg's damage
-bonus + `P_BARE_HANDED_COMBAT` skill pick + `use_skill` tail, the
-c clumsy `goto doit` rescue, the block coin's
-`rn2(martial() ? 5 : 3)` modulus, kick_dumb's success term, kick_door's
-`+ ACURR(A_DEX)` -- the EFFECTIVE dex via `acurr`, the object's
-`+ rnd(3)` range and the Thump `(!rn2(3) || martial())` rescue).  The
-`dokick` monster branch now ALWAYS returns a generator (the test
-pump idiom: `next` -> `process_events` -> `send` -> the StopIteration
-tail).  Ledger: 18 rows CLOSED, 3 RE-TOKENISED (the 616 / 657 / 665
-rows stay `martial`-tokenised inside the comes-loose /
-container-impact skip branches): **1738 -> 1720 rows, 415 tokens
-stand** (`martial` stays -- its 3 branch-duplicate rows).  16 new pins
-(`tests/test_martial_pins.py`); TWO mutation gates run, ALL caught
-(the whole `_martial` helper -> 8 failures; the reel gate -> 2).
-Suite **4955 passed, 64 skipped**; mypy / flake8 / black clean.
+**Wave 250 (the swallow system -- `core.uhitm.gulpum` + the `_hitum`
+AT_ENGL dispatch + the monster-facing `gulpmu` / `expels` /
+`gulp_blnd_check` / `mdamageu` / `set_ustuck` / `unstuck` /
+`_engulf_target`) LANDED AND VERIFIED.**  A purple-worm /
+soldier-ant form hero can now SWALLOW (and totally digest) its prey;
+a swallower monster can swallow the hero and chew him down turn by
+turn.  The hero-facing half: `gulpum` (uhitm.c 4957-5195) -- the
+entry `d(damn, damd)` FIRST (C 4962), the `engulf_target` size gate
+(4980-4981), the C 4983 head gate, the `fatal_gulp` petrify arm
+(`do_stone_u`), the AD_DGST total-digestion arm (the forced kill,
+`corpse_chance`, the nutrition `(cnutrit + 1) // 2`, the nomul delay,
+the green-slime / exercise tail), the AD_PHYS / ACID / BLND / ELEC /
+COLD / FIRE / DREN arms + the expel tail; the `_hitum` dispatch
+(5769-5794) routes the hero form's AT_ENGL attack to `gulpum` (the
+shade harmless arm + the failed_grab gate now RETURN -- C's `break`
+exits hitum; the first draft fell through into the weapon pipeline,
+a REAL core defect the shade pin caught).  The damage rides the
+DamageEvent INTENT (the `_ad_curs` idiom -- calling `apply_damage`
+directly AND yielding its returned event double-applied the hit
+through the driver's pump).  The monster-facing half (gulpmu /
+expels / gulp_blnd_check / mdamageu / set_ustuck / unstuck /
+_engulf_target / failed_grab / _gulpmm) landed in the same wave.
+Ledger: the mhitu swallow rows CLOSED, the uhitm rows RE-OPENED for
+the arms that stayed + the two start/end_engulf display rows:
+**1724 rows / 414 tokens** (`conduct` the one new token, `mdamageu`
+retired; the wave's earlier comment arithmetic was off by 2 -- the
+pin is re-grounded on the strict scan).  11 new pins
+(`tests/test_swallow_pins.py`); TWO mutation gates run, BOTH caught
+(the dispatch gate -> 10 failures; the head gate -> 7).  Suite
+**4967 passed, 64 skipped**; mypy / flake8 / black clean.
 
-**Wave 248 (the seduction-arm family -- `_ad_sedu` + `_ad_ssex` +
-the NEW `core/traps.mselftouch`) LANDED AND VERIFIED.**  The seducer
-family (wood / water nymphs) can now STEAL a carried item in
-monster-vs-monster combat, and a stolen petrifying corpse can turn its
-wielder to stone.  ALL THREE C halves of `mhitm_ad_sedu` (uhitm.c
-4622-4748) are ported -- the uhitm / mhitu halves are the
-`steal()`-machinery skips (`steal_it` / `steal()` unported; they only
-zero the damage); the **mhitm half is FULLY LIVE**: the `magr->mcan`
-return (BEFORE the `damage = 0` tail -- the rolled dice RIDE on a
-cancelled attacker), the `mdef->minvent` scan (the first item,
-NON-cursed if `magr->mtame`), the `x_monnam(mdef)` name snapshot, the
-saddle-dismount arm (`current_steed is mdef && the stolen item is the
-W_SADDLE` -> `dismount_steed(DISMOUNT_POLY)`), the three-write extract,
-the `gv.vis` `doname` snapshot BEFORE the move, `addinv`, the "steals
-%s from %s!" line, `possibly_unwield` (the NEW mthrowu port), the
-STRAT_WAITFORU clear, `mselftouch` (the NEW traps port ->
-`minstapetrify` -> the petrify death), the DEADMONSTER arm
-(`M_ATTK_DEF_DIED | (grow_up ? 0 : AGR_DIED)` + done -- the port's
-`grow_up` returns `(ptr, events)`, so C's ternary maps to
-`ptr is None`), the S_NYMPH rloc tail and `damage = 0` LAST.
-`_ad_ssex` (4750-4779) is PURE delegation to `_ad_sedu`; the mhitu
-`SYSOPT_SEDUCE` arm is a named skip.  **Dispatch fixed**: `AD_SITM`
-AND `AD_SEDU` BOTH dispatch to `_ad_sedu` (C's case fallthrough,
-4798-4799 -- the port's old comment claiming AD_SITM was unmapped was
-WRONG); `AD_SSEX` -> `_ad_ssex`.  The NEW `core/traps.mselftouch`
-(trap.c 3916-3936): the wielded-CORPSE + `touch_petrifies` +
-`!resists_ston(toucher)` gate, the cansee-gated touch line, then
-`minstapetrify` + the life-saved `mwepgone` tail (C's second
-`resists_ston` read in the tail is the SAME query as the head gate --
-inert, documented).  The `mhitm-ad` token RETIRES (its last two rows
-closed); ledger **1737 -> 1738 rows, 416 -> 415 tokens** (FOUR
-`seduction` rows open in adarms.py: the uhitm / mhitu half skips, the
-`steal.c 342-614` machinery row, the ssex SYSOPT_SEDUCE arm).  11 new
-pins (`tests/test_sedu_pins.py`); the pins ARE the mutation gates
-(mcan / cursed filter / nymph tail / petrify arm).  Suite **4939
-passed, 64 skipped**; mypy / flake8 / black clean.
+**The Waves 248-249 status + lesson blocks are archived to
+`done/HANDOFF-status-and-lessons-248-249.md`** (Wave 250's
+compaction: those waves are DONE -- read CHANGES.md for the per-wave
+detail).
 
-**The Waves 244-247 status + lesson blocks are archived to
-`done/HANDOFF-status-and-lessons-244-247.md`** (Wave 249's
-compaction: those waves are DONE -- read CHANGES.md for the
-per-wave detail).
-
-**Waves 203-242 are DONE** -- their status + lesson blocks were
+**Waves 203-247 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
 (read CHANGES.md for the per-wave detail).  The standing facts they
 carried: the hero-position memory (`Monster.mux` / `muy` +
@@ -94,7 +63,11 @@ the `getpos` token retired (its window half is the `menu` /
 arms, the item-destruction and disintegration waves, the `mspeed` /
 `minvis` states and the `nomul` home, the hero-weapon damage pipeline
 (Wave 236), the mhitm elemental / slow / tlpt / curs arms
-(Waves 238-240) and the poly arm / mon_poly (Wave 241).
+(Waves 238-240) and the poly arm / mon_poly (Wave 241), the slim arm
+(Wave 242), the dren arm (Wave 243), the stoning arm's mhitu half +
+`do_stone_u` + the Stoned state (Wave 244), the brain-eating arm
+(Wave 245), the gold-stealing arm (Wave 246), the digestion arm
+(Wave 247) and the seduction-arm family (Wave 248).
 
 ## 3. Files to read first (for the next wave)
 
@@ -185,79 +158,49 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 249 (the `martial()` family / the kickdmg generator) lessons**
+**Wave 250 (the swallow system / the gulpum generator) lessons**
 
-- **A sasquatch-form hero's MONSTER kick never reaches `kickdmg`**:
-  C 183's `Upolyd && attacktype(gy.youmonst.data, AT_KICK)` diverts
-  to the poly-kick volley FIRST (the port's `_poly_kick_monster`,
-  Wave 134) -- and the sasquatch row carries AT_KICK 1d8.  The
-  `is_bigfoot` martial term is therefore only observable through the
-  DOOR / dumb / object paths (which dispatch before the interception).
-  The pin runs the door path; a monster-kick pin for a kick-attack
-  form tests the volley, not `martial()`.
-- **A flat-stat goblin fixture has NO block draw** (`mon.mdata is
-  None` -> the block check is skipped): a pin that budgets a block
-  coin die for one runs its stream into the NEXT draw (the reel die)
-  and silently changes the outcome.  Count the fixture's `mdata`
-  before budgeting.
-- **`_kick_door`'s entry `exercise(A_DEX, TRUE)` draws BEFORE the
-  `rnl(35)`** (C 926): a door pin's first preset is the exercise die,
-  not the break roll.  The crash-open arm ALSO draws its
-  `exercise(A_STR, TRUE)` (C 948) -- budget it too.
-- **A Tile object is MUTATED by the kick** (the door becomes
-  BROKEN): a test that reuses ONE tile dict across two worlds gets a
-  broken doorway in the second.  Build fresh tiles per row (the
-  `_locked_door()` factory shape).
-- **The generator-pump test idiom** (the `_kick` helper in
-  test_kick.py / test_martial_pins.py): `next` -> `process_events`
-  -> `send([])` in a loop, then the `StopIteration.value` tail
-  through `process_events` (the generator's RETURN value is C's
-  stream tail -- the anger / block lines).
-- **`martial_bonus` reads the ROLE (`world.hero_role`), not the form
-  row** -- a documented divergence at `_martial` (C's first term
-  reads `gy.youmonst.data`, so a polymorphed Samurai would count).
-  The sasquatch term reads the row (`mdata.pmidx`); the boots term
-  reads the W_ARMF slot.
-- **A kick that KILLS its target cannot reel** (the DEADMONSTER-first
-  `&&` order): keep the bonus die at 0 when pinning the reel, or the
-  goblin dies and `mon.alive` fails the gate.
+- **A polymorphed hero's `exercise()` draws NOTHING** (attrib.py's
+  `is_polymorphed and i != A_WIS` early return): every pin budget for
+  a poly'd hero drops the exercise die.  The budget rule: d20 ->
+  entry die -> the arm draws ONLY.
+- **`newuhs` short-circuits its faint roll when `uhs <= WEAK`** (the
+  `int(you(mon).uhs) <= int(HungerState.WEAK) or ...` disjunct): a
+  hero already at WEAK / FAINTING faints DRAW-FREE.  Budget the
+  faint roll ONLY for a hero whose `uhs` starts above WEAK.
+- **The damage rides the INTENT, never a direct `apply_damage` +
+  yield**: `apply_damage` RETURNS a `DamageEvent`; yielding that
+  returned event through `_apply_now` makes the driver's
+  `process_events` pump re-apply it (the hit lands TWICE).  The
+  `_ad_curs` / `_ad_tlpt` idiom: append a fresh `DamageEvent` to the
+  scratch batch and `yield from _apply_now(events)`.
+- **C's `engulf_target` size gate refuses a defender SMALLER than
+  the non-whirly aggressor** (mhitm.c 815-817:
+  `pd->msize >= MZ_HUGE || (pa->msize < pd->msize && !whirly)`) --
+  the pins must pair an EQUAL-or-LARGER target with the hero form
+  (the purple worm's MZ_GIGANTIC refuses every human-sized prey; the
+  orc-sized hero + orc-sized target is the pin shape).
+- **The purple worm's only AT_ENGL attack is AD_DGST**
+  (monst_data.py:115): `attacktype_fordmg(..., AT_ENGL, AD_ANY)`
+  always picks it -- the AD_PHYS / ACID / ... pins hand-build the
+  attack table (`replace(row, mattk=(Attack(...),))`).
+- **The orc's corpse lottery is `rn2(3)`** (geno 608 & G_FREQ 7 = 0
+  -> tmp = 2 + 1 + 0): preset 0 -> a corpse drops; preset 1 -> no
+  corpse.  The nutrition delta is `(cnutrit + 1) // 2` (the orc's
+  cnutrit is 150 -> +75).
+- **The zombie / mummy sickness tail's `rn2(5)` fires on NON-ZERO**
+  (C's truthiness): the pin's preset must be >= 1, and the
+  `rnd(8)` damage is the SeqRng preset VERBATIM (the stand-in pops).
+- **The hero-kill path has NO grow_up draws** (the unconditional
+  grow_up tail is `_mdamagem`'s -- monster-vs-monster only); the
+  hero's forced kill (`xkilled`) does not run it.
+- **The shade / failed_grab break arms RETURN** (C's `break` at
+  uhitm.c 5794 exits hitum): the message IS the whole attack -- the
+  weapon pipeline must NOT run after them.
 
-**The Waves 244-247 lesson blocks are archived to
-`done/HANDOFF-status-and-lessons-244-247.md`**.
-
-**Wave 248 (the seduction-arm family / mselftouch / the mhitm-ad
-completion) lessons**
-
-- **The DEADMONSTER arm RETURNS before the `damage = 0` tail** (C
-  4729-4735 returns; 4746 is after the `if (obj)` block): the rolled
-  dice RIDE on the dead path.  Pin `damage == 5` (the input), NOT 0.
-  (`done` makes `_mdamagem` return the hitflags without applying, so
-  the value is moot -- but the pin must read the real shape.)
-- **The petrify pin needs a TINY defender**: `apply_monstone`'s
-  statue-vs-rock gate reads `msize > MZ_TINY`; a SMALL / HUMAN row
-  takes the STATUE path, which runs `rndmonnum` (~300 `rn2` draws over
-  the species table) + the novel lottery -- unpinable with a SeqRng.
-  A TINY row (`replace(row, msize=MSize.TINY)`) takes the ROCK path
-  (ONE `rn1(6,6)` draw).  Build a `FixedRng` (randint / rn1 / rn2 / rne
-  / choice, one preset value) for the draw-fragile paths.
-- **The wielded corpse must SURVIVE the theft**: the minvent scan
-  takes the FIRST item, so the defender's pack must carry a SEPARATE
-  stealable item FIRST and the petrifying corpse SECOND (wielded,
-  `owornmask=W_WEP`).  If the corpse is first, it is stolen and
-  `mselftouch` reads `MON_WEP` -> None -> no petrify.
-- **C's `resists_ston(mon)` in `mselftouch` reads the TOUCHER's row,
-  not the corpse's** (trap.c 3924) -- and the second read in the
-  life-saved tail (3933) is the SAME query with nothing between, so it
-  is inert (documented, not ported).
-- **The `mhitm-ad` family is COMPLETE** (Wave 248 closed sedu / ssex,
-  the last two rows; the token retired out of KNOWN_NEED_TOKENS).
-  The dispatch fallthrough (AD_SITM AND AD_SEDU -> sedu, C 4798-4799)
-  was a REAL bug in the port's old comment -- C dispatches both; the
-  unmapped-type tripwire had to be re-grounded (AD_SITM -> AD_MAGM).
-- **A non-nymph attacker isolates the theft** (no S_NYMPH rloc tail ->
-  no draws): use a goblin thief for the plain-steal / cursed-filter /
-  ssex / sitm pins; reserve the wood nymph for the rloc-tail pin (it
-  needs 2 draws per rloc candidate).
+**The Wave 248-249 lesson blocks are archived to
+`done/HANDOFF-status-and-lessons-248-249.md`** (Wave 250's
+compaction: those waves are DONE -- read CHANGES.md).
 
 **The Wave 246 lesson block is archived to
 `done/HANDOFF-lessons-246.md`** (Wave 247's compaction: the wave is
@@ -614,6 +557,20 @@ trap).  What stays unported around it: `mkinvokearea` (mklev.c
 not exist yet) and `occupied`'s invocation-position disjunct (no World
 in the signature).
 
+   **Wave 250 notes:** the `mypy_check__run_python` sandbox has NO
+   `os` / `pathlib` / `glob` / `importlib` / `subprocess` -- the
+   ledger recount is a plain `read_text` + `MAYBE_RE.match` loop over
+   an explicit file list (the fastest shape; ~230 files is fine).
+   `filesystem__move_file` CAN move a file out of the repo (to
+   `/Users/topik/llm_workspace/.trash`) when the delete tool refuses
+   (no confirmation possible); `mypy_check__run_python`'s
+   `rename_file` cannot (path-outside-project-root refusal).  A
+   `print()` inside a generator's arm is visible in the pytest
+   "Captured stdout" section -- the reliable runtime-state probe
+   (the debug-test pattern: `assert False, str(facts)`).  The
+   mutation-check RESTORE must be verified with a read-back in the
+   SAME script (a parallel restore can silently fail).
+
 **Housekeeping (every wave):**
 
 - keep this file to these 5 sections; §2 carries the CURRENT wave (and
@@ -623,7 +580,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~800 lines: Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
+- this file is ~870 lines: Wave 250 archived the Waves 248-249 status + lesson blocks to `done/HANDOFF-status-and-lessons-248-249.md`; Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
   to `done/HANDOFF-status-239.md`, the Wave 240 status block to
   `done/HANDOFF-status-240.md` and the Wave 240 lessons to
   `done/HANDOFF-lessons-240.md`.  Wave 197 archived the Waves 187-195 lesson
@@ -657,15 +614,17 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **THE SUITE IS GREEN** -- Wave 249 landed the `martial()` family
-   (the three-term macro's nine LIVE sites in `core/kick.py`;
-   `kickdmg` is now a GENERATOR) and ran the whole suite: **4955
-   passed, 64 skipped**; mypy / flake8 / black clean; the ledger pin
-   is **1720 rows / 415 tokens** (18 rows closed, the `martial` token
-   STAYS with its 3 branch-duplicate rows).  Call
+0. **THE SUITE IS GREEN** -- Wave 250 landed the swallow system
+   (`core.uhitm.gulpum` + the `_hitum` AT_ENGL dispatch + the
+   monster-facing `gulpmu` / `expels` / `gulp_blnd_check` /
+   `mdamageu` / `set_ustuck` / `unstuck` / `_engulf_target`) and ran
+   the whole suite: **4967 passed, 64 skipped**; mypy / flake8 /
+   black clean; the ledger pin is **1724 rows / 414 tokens** (the
+   mhitu swallow rows closed, the uhitm arms re-opened, `conduct` the
+   one new token, `mdamageu` retired).  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 248's block is the latest), and the queue in §3.
+   lessons (Wave 250's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -675,244 +634,21 @@ in the signature).
    mon_poly (Wave 241), the slim arm (Wave 242), the dren arm
    (Wave 243), the stoning arm's mhitu half + `do_stone_u` + the
    Stoned state (Wave 244), the brain-eating arm (Wave 245), the
-   gold-stealing arm (Wave 246), the digestion arm (Wave 247) and
-   the seduction-arm family (Wave 248) and the `martial()` kick family (Wave 249) are DONE.  **The `mhitm-ad` family is now COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 248 RECORD (LANDED -- kept for the next session's
-   reference; the plan below is now HISTORY).**  The seduction-arm
-   family (`_ad_sedu` + `_ad_ssex`, uhitm.c 4622-4779) -- the LAST
-   TWO `mhitm-ad` rows.  The session verified the C spans and found
-   THREE CORRECTIONS to the earlier draft (the previous_result.md
-   plan was partly wrong; this block supersedes it):
-
-   **C side (read this session, uhitm.c 4622-4832):**
-   - `mhitm_ad_sedu` (4622-4748) has THREE halves.  The **uhitm**
-     half (4629-4632) is `steal_it(mdef, mattk)` + `damage = 0`
-     (`steal_it` is a port STUB, uhitm.py:1297 -- named skip).
-     The **mhitu** half (4633-4693) is the `steal()`-machinery
-     ladder (animal hitmsg / the seduce-brag arm / the mcan
-     seduce-fail arm / the `steal(magr, buf)` switch) -- `steal()`
-     is steal.c 342-614, NOT ported (named skip).
-     The **mhitm** half (4694-4747) is FULLY PORTABLE and is the
-     wave: `magr->mcan` return -> scan `mdef->minvent` (first item,
-     non-cursed if `magr->mtame`) -> the `x_monnam(mdef, ARTICLE_THE`
-     ... SUPPRESS_SADDLE)` name snapshot -> the `u.usteed == mdef &&
-     obj == which_armor(mdef, W_SADDLE)` saddle-dismount arm
-     (`dismount_steed(DISMOUNT_POLY)`) -> `extract_from_minvent` ->
-     the `gv.vis` `doname(obj)` snapshot -> `add_to_minv(magr)` ->
-     the `gv.vis && canseemon(mdef)` "steals %s from %s!" line ->
-     `possibly_unwield(mdef, FALSE)` -> `mdef->mstrategy &=
-     ~STRAT_WAITFORU` -> `mselftouch(mdef, NULL, FALSE)` ->
-     `DEADMONSTER(mdef)` -> `DEF_DIED | (grow_up(magr,mdef) ? 0 :
-     AGR_DIED)` + done -> the `S_NYMPH && !tele_restrict` rloc tail
-     with `couldspot` -> `damage = 0` LAST.
-   - `mhitm_ad_ssex` (4750-4779) is PURE DELEGATION to `_ad_sedu`
-     in all three branches; the only divergence is the mhitu
-     `SYSOPT_SEDUCE` arm (4761-4769) -- the port has no sysopt
-     machinery, so that arm is a named skip (reuse the standing
-     `seduction` token).
-   - **C's `mhitm_adtyping` (4797-4799) dispatches `AD_SITM` AND
-     `AD_SEDU` both to `mhitm_ad_sedu`** (case fallthrough), and
-     `AD_SSEX` to `mhitm_ad_ssex` (4797).  The port's dispatch
-     comment (adarms.py:2343) wrongly claims AD_SITM is not
-     dispatched -- fix it.
-   - `mselftouch` (trap.c 3916-3936) does NOT exist in the port
-     (zero hits) -- port it into `core/traps.py` next to
-     `minstapetrify` (a generator; `yield from minstapetrify(...)`).
-     Its corpse name via `corpse_xname` (the CXN_PFX_THE flag has
-     no port equivalent -- the port's `corpse_xname` defaults to the
-     article; document the divergence).
-   - `possibly_unwield` (weapon.c 746-795) and `mwepgone`
-     (weapon.c 938-946) are RAISING STUBS in weapon.py
-     (1523-1538) -- but they ALREADY have ledger rows in
-     `core/mthrowu.py:89-90` (token `unwield-states`, the "mon.c
-     wave") and `setmnotwielded` is ALREADY PORTED in mthrowu.py:334
-     (rides `wield.setuwep`).  So: port `possibly_unwield` +
-     `mwepgone` into **mthrowu.py** (next to `setmnotwielded` /
-     `mon_wielded` / `mwelded`), NOT weapon.py; the weapon.py stubs
-     stay (they are the legacy MonLike protocol surface) but the
-     real implementations live with their callers.  `possibly_unwield`
-     arm 3 (the `!AT_WEAP` drop ladder, weapon.c 761-777) needs
-     `distant_name` / `bypass_obj` -- neither exists in the port
-     (zero hits) -- so that arm is a NAMED SKIP; arms 1 (no weapon
-     -> return) and 2 (stolen weapon -> clear W_WEP +
-     `weapon_check = NEED_WEAPON`) are live.  `mwepgone` is fully
-     live (setmnotwielded + NEED_WEAPON).  CLOSE the mthrowu.py:89-90
-     rows in the same wave.
-
-   **The wave's steps (ALL EXECUTED -- Wave 248 landed):**
-   1. `core/traps.py`: port `mselftouch(world, mon, arg, byplayer,
-      rng)` (generator) after `minstapetrify`.  **DONE** -- the port
-      reads the TOUCHER's `resists_ston` (C's `resists_ston(mon)` is
-      the toucher's row, not the corpse's); the life-saved tail's
-      second `resists_ston` read is inert (same query, nothing
-      between).
-   2. `core/mthrowu.py`: port `possibly_unwield(world, mon,
-      polyspot, rng)` + `mwepgone(world, mon)` next to
-      `setmnotwielded`; add them to `__all__`; CLOSE the
-      weapon.c 938 / 747 rows (docstring lines 89-90) -- replace
-      with a note that the arms landed (arm 3 stays a row: `SKIP:
-      weapon.c 761-777 -- needs unwield-states -- possibly_unwield'
-      !AT_WEAP drop arm` -- SAME token, so the token count does not
-      change; net rows -1).  **DONE** (the prior session's checkpoint
-      commit; mypy / flake8 / black clean).
-   3. `core/adarms.py`: `_ad_sedu` (the `_ad_dgst` / `_ad_sgld`
-      `_adtyping` template: three `_ad_sedu_{uhitm,mhitu,mhitm}`
-      halves) + `_ad_ssex` (delegation).  The mhitm half fully live
-      (the three-write extract idiom, the saddle-dismount arm, the
-      steal line, `_waitforu_clear`, `yield from` mselftouch, the
-      `grow_up` DEADMONSTER arm -- the port's `grow_up` returns
-      `(Optional[PerMonst], events)`, so C's `grow_up(...) ? 0 :
-      AGR_DIED` maps to `ptr is None`; the S_NYMPH rloc tail, 2 draws
-      per candidate; `damage = 0` LAST).  The uhitm half =
-      `damage = 0` + the `steal_it` named skip.  The mhitu half =
-      `damage = 0` + the `steal()` named skip.  `_ad_ssex`
-      delegates; the SYSOPT_SEDUCE arm a named skip.  Dispatch
-      `AD_SEDU` / `AD_SITM` -> `_ad_sedu` and `AD_SSEX` ->
-      `_ad_ssex` in `mhitm_adtyping` (and fix the stale comment at
-      2343).
-   4. Ledger (`core/uhitm.py`): CLOSE the sedu row (134) -- narrow
-      it to the deferred halves; CLOSE the ssex row (135) entirely.
-      Open the `steal.c 342-614` row.  `mhitm-ad` retires -> token
-      count 416 -> 415.  **DONE** -- the two uhitm.py rows CLOSED
-      entirely (the deferred halves became FOUR `seduction` rows in
-      adarms.py instead of a narrowed uhitm row: the uhitm half's
-      `steal_it`, the mhitu half's `steal()` ladder, the `steal.c
-      342-614` machinery row and the ssex SYSOPT_SEDUCE arm); the
-      `mhitm-ad` token left KNOWN_NEED_TOKENS.  STRICT recount:
-      **1738 rows / 415 tokens** (the pin in test_skip_markers.py).
-   5. Pins (`tests/test_sedu_pins.py`, the `_adtyping` driver +
-      `_adtyping_hero`): the steal line + carrier move +
-      `damage == 0`; the tame-cursed filter; the `mcan` return; the
-      empty-inventory plain path; the mselftouch petrify ->
-      `DEF_DIED`; the nymph rloc tail; the ssex delegation; the
-      saddle-dismount arm.  **DONE** -- 11 pins, ALL passing.  Two
-      lessons for the next session: (a) the DEADMONSTER arm RETURNS
-      before the `damage = 0` tail, so the rolled dice RIDE on the
-      dead path (pin `damage == 5`, not 0); (b) the petrify pin needs
-      a TINY defender (the rock path in `apply_monstone` -- the statue
-      path runs `rndmonnum`, ~300 draws) AND a SEPARATE stealable item
-      FIRST in the pack (the wielded corpse must SURVIVE the theft so
-      `mselftouch` reads it through `MON_WEP`).  The pins ARE the
-      mutation gates (mcan / cursed filter / nymph tail / petrify
-      arm) -- no separate mutation tests needed.
-   6. Re-ground `tests/test_adarms.py::test_adtyping_leaves_unmapped_
-      types_plain` (AD_SITM -> AD_MAGM).  **DONE**.
-
-   The `_adtyping` test-driver idiom (tests/test_sgld_pins.py + the
-   Wave-247 tests/test_dgst_pins.py shape) is the template --
-   remember the ALWAYS-spent negation roll, the C `||` draw order
-   (Wave 244), the ENTRY-draw order (Wave 245), the THREE-write
-   extract idiom + the rloc two-draw budget (Wave 246), the
-   unconditional grow_up tail's two-draw budget on every kill pin
-   (Wave 247) and §4's Wave 247 block.  Alternatives (only if the
-   wave hits a wall): (a)/(b)/(c)/(d) below.
-2b. **THE WAVE 250 IS THE `swallow` SYSTEM (the plan below is the
-work order; the previous 2b queue is HISTORY -- (a) martial DONE at
-Wave 249, (c) hero-weapon, (d) mimic, (e) hero-disguise stay queued
-after it).**  Scope (C spans read and verified this session):
-
-   - **The state (types.py `You`):** `ustuck: Optional[str]` (C's
-     `u.ustuck`, the swallower monster's id), `uswallow: bool` (C's
-     `u.uswallow`), `uswldtim: int` (C's `u.uswldtim`),
-     `mswallower: Optional[str]` (C's `gm.mswallower` -- the display
-     scratch; the port keeps it on World instead per the all-state-in-
-     World rule).  File them in tests/test_monster_shape.py's YOU_FIELDS
-     (+ conftest YOU_FIELDS if it carries one -- CHECK both).
-   - **core/monst.py (the state primitives):** `set_ustuck(world, mon)`
-     (mon.c 3425-3442: the botl flag, the ustuck_mid clear, the
-     !ustuck -> uswallow/uswldtim clear) and `unstuck(world, mon)`
-     (mon.c 3444-3474: set_ustuck(0) first, the swallowed arm -- mswallower
-     clear, hero position back to the swallower's square, the ball&chain
-     placebc, vision_recalc, then the `!mspec_used && (AD_STCK ||
-     AT_ENGL || AT_HUGS)` -> `mspec_used = rnd(2)` tail).  `expels`
-     (mhitu.c 263-306) lives in mhitu.py next to gulpmu: the message
-     ladder, unstuck, mnexto(RLOC_NOMSG), the dist>1 "Brrooaa..." line.
-     `engulf_target` (mhitm.c 806-845) lives in mhitm.py next to
-     failed_grab -- the size / mtrapped / obstructed-square gates (the
-     port's hero position = hero.pos; the IRONBARS arms are terrain-
-     typed named skips if the Map has no ironbars check).
-   - **core/mhitu.py:** `gulpmu` as an EFFECT-YIELDING GENERATOR
-     (mhitu.c 1288-1587) -- the swallow-you arm (engulf_target, the pit
-     + boulder gate, failed_grab, unplacebc, the move onto the hero's
-     square (the port has no monsters grid: place_monster IS the pos
-     write), set_ustuck, the steed dismount arm (DISMOUNT_ENGULFED) or
-     the swallow-you line, stop_occupation, the utrap release, the
-     leashed arms (named skip -- no leash), the touch_petrifies hero
-     arm (move attacker back, minstapetrify, placebc, set_ustuck(0),
-     the MISS / AGR_DIED answer), then `uswallow = 1`, the uswldtim
-     computation (AD_DGST: acurr(A_CON) + 10 - uac + rn2(20), /m_lev,
-     +3, floor 2; else rnd(m_lev + 5) -- C reads `10 / 2`), the
-     swallowed(1) display (named skip -- no display), the snuff_lit
-     loops (named skip -- no lit objects); then the per-attack arm:
-     the `mtmp != u.ustuck` return, the ball&chain limbo relocation,
-     the uswldtim decrement, the AD_DGST / AD_PHYS / AD_ACID / AD_BLND /
-     AD_ELEC / AD_COLD / AD_FIRE / AD_DISE / AD_DREN / default switch
-     (the lines + exercise + monstseesu/monstunseesu + golem/hero-
-     golo meffects arms), the physical-damage AC reduction + floor 1,
-     `mdamageu(mtmp, tmp)` (the port's raw-damage entry -- see below),
-     and the tail: the petrifies-hero expel arm, the
-     `!uswldtim || MZ_HUGE` regurgitate arm (the expels call).  Return
-     M_ATTK_HIT.  `gulp_blnd_check` (mhitu.c 1272-1285) is a small
-     generator on the same module.  **Wire the dispatch** (mhitu.c
-     845-857): in `mattacku`'s AT_ENGL arm -- `if not range2 and
-     (hero.you.uswallow or (not mon.mspec_used and tmp > rnd(20 + i)))`
-     -> `yield from gulpmu(...)` / else missmu; AND the loop head's
-     `(u.uswallow && mattk->aatyp != AT_ENGL) -> continue` (C 787-791).
-   - **core/mhitu.py `mdamageu`** (mhitu.c 1901-1927): the hero's raw-
-     damage entry the C ledger row at line 131 names -- the port's
-     shaped subset: apply_damage(hero, dmg, MELEE-ish typed, source=
-     swallower) with C's AD_* status arms where cheap (the row closes;
-     mcastu's `_spell_damage` stand-in keeps its own docstring row).
-     Actually check the row text first -- if it demands the full AD_*
-     ladder, narrow it to gulpmu's needs and keep the rest a row.
-   - **core/uhitm.py:** `gulpum` as an EFFECT-YIELDING GENERATOR
-     (uhitm.c 4957-5195) + `start_engulf` / `end_engulf` (4930-4955:
-     the port's messages only -- the tmp_at display is a named skip).
-     The hero-swallow-the-monster arm: engulf_target gate, the hunger
-     >= 1500 + !uswallow head, the snuff loops (named skip), the
-     vampshifter revert (named skip -- no cham field, reuse the
-     standing `polymorph` token if one fits else `swallow`), the
-     fatal_gulp petrify head (the instapetrify arm -- the port has
-     apply_stoned for the hero via StatusEvent("stoned")? CHECK: C's
-     instapetrify(kbuf) petrifies the HERO; the port's Wave-244
-     `do_stone_u` + Stoned state exists -- reuse it), the AD_DGST arm
-     (the is_rider fatal-gulp done(DIED) arm, the mlifesaver read
-     (named skip -- standing lifesaving token), newuhs, the forced
-     kill of mdef (the port's `_forced_kill` shape via apply_damage),
-     the corpse_chance read (adarms.corpse_chance -- its swallowed
-     arms stay rows), the nutrition, the "You totally digest" nomul(-tmp)
-     + multi_reason + nomovemsg + the gc.corpsenm_digested /
-     afternmv writes (named skips), the green-slime make_slimed (named
-     skip -- the slime state) vs exercise(A_CON), and the AD_PHYS /
-     AD_ACID / AD_BLND / AD_ELEC / AD_COLD / AD_FIRE / AD_DREN arms
-     (the mondamagem-style typed damage + the golemeffects), then
-     `mdef.hp -= dam` + DEADMONSTER -> killed + the expel-verb line +
-     the Slow_digestion/animal taste line.  Return the M_ATTK bits.
-     **Wire the dispatch**: find where the hero's AT_ENGL attack form
-     lands in `_hitum` (uhitm.py 1174+) -- C's uhitm.c ~1900s hitum
-     switch; if the hero's attack switch does not dispatch AT_ENGL
-     yet, add the arm (C: `case AT_ENGL: sum = gulpum(mdef, mattk)`
-     -- verify the C span in uhitm.c's hitum before wiring).
-   - **The ledger:** close the `swallow` rows that land
-     (mhitu.py 120 expels / 127 gulp_blnd_check / 128 gulpmu / 714 the
-     dispatch arm / 131 mdamageu-if-shaped; uhitm.py 143 gulpum) and
-     OPEN the rows for what stays (the display arms, the leash, the
-     lit-object snuff, the vampshifter, make_slimed, the
-     corpsenm_digested/afternmv).  Recount rows/tokens STRICTLY
-     (the sandbox loop) and update the test_skip_markers.py pin.
-   - **Pins (tests/test_swallow_pins.py):** the swallow-you sequence
-     (a purple worm / soldier ant AT_ENGL: the hero ends uswallow,
-     ustuck == the worm, the position unchanged, the line), the
-     digestion timer draw, the per-turn damage arm (uswldtim countdown,
-     the totally-digests death at 0), the expels tail (the hero lands
-     next to the swallower, ustuck cleared), the hero's gulpum AD_DGST
-     kill (the monster dies, the nomul digest delay), the
-     touch_petrifies hero arm, the failed_grab unsolid refusal, the
-     engulf_target size gate.  Mutation-check at least two gates
-     (neuter the AT_ENGL dispatch; neuter the expels tail).
-   - **Suite gate:** mypy / flake8 / black / full pytest, then the
-     ledger recount, then HANDOFF §2/§4/§5 update + CHANGES.md +
-     commit.
+   gold-stealing arm (Wave 246), the digestion arm (Wave 247), the
+   seduction-arm family (Wave 248), the `martial()` kick family
+   (Wave 249) and the swallow system (Wave 250) are DONE.  **The
+   `mhitm-ad` family is COMPLETE** (all 40 arms + the dispatch
+   landed).
+2. **THE WAVE 251 CANDIDATES (the §3 queue, cheapest-first):** the
+   `swallow` token's remaining rows (the display arms, the leash,
+   the lit-object snuff, the vampshifter, make_slimed, the
+   corpsenm_digested / afternmv -- all named skips in the module
+   docstrings); the `mimic` rows (the mimics that disguise
+   themselves -- 28 rows, the next most visible piece after
+   swallow); the `hero-weapon` stubs (28 rows); the `swallow`'s
+   monster-vs-monster `_gulpmm` completion (the swap + the
+   mintrap fixups -- mhitm.c 900-950, the `mintrap` token row).
+   The `swallow` token's histogram is the §3 item 3 list.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,

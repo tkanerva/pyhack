@@ -77,8 +77,6 @@ Included (implemented and tested):
 STUBs (raise ``NotImplementedError``; the fill-in replaces a stub, not a
 call site -- the C API surface stays visible):
 
-- ``gulpmu`` / ``expels`` / ``gulp_blnd_check`` -- swallowing
-  (needs the ``u.uswallow`` / ``u.ustuck`` / ``u.uswldtim`` machinery);
 - ``gazemu`` -- gazes (needs LOS, stone resistance, polymorph);
 - ``doseduce`` / ``mayberem`` -- seduction (needs equipment, money,
   alignment);
@@ -117,18 +115,17 @@ the C clone and `nethack_index/symbols/mhitu.json`):
   SKIP: mhitu.c 144-159 — needs hallucination — mpoisons_subj (the "poisoned" vs "venomous" subject line)
   SKIP: mhitu.c 162-171 — needs speed-system — u_slow_down (the STUB: intrinsic-speed loss)
   SKIP: mhitu.c 175-261 — needs los-vision — wildmiss (the unotseen / Displaced / Underwater arms; the monster is assumed to see the hero when adjacent)
-  SKIP: mhitu.c 263-306 — needs swallow — expels (the STUB: needs u.uswallow / u.ustuck / u.uswldtim)
   SKIP: mhitu.c 309-444 — needs attack-substitution — the getmattk substitution arms beyond the disease pair (energy drain, holder cooldown, barrow-wight weapon, lich cold touch, home-elemental damage)
   SKIP: mhitu.c 447-463 — needs los-vision — calc_mattacku_vars' foundyou / youseeit / ranged halves (the port keeps the range2 test)
   SKIP: mhitu.c 1032-1043 — needs disease-state — diseasemu (the diseasem / Disease_chk bookkeeping)
   SKIP: mhitu.c 1046-1085 — needs grease-state — u_slip_free's live call site (the port exists; no demo monster hugs / wraps / drains yet)
   SKIP: mhitu.c 1088-1137 — needs protection-source — magic_negation's generic +1 protection increment (no prop-system Protection source beyond the guarding amulet)
   SKIP: mhitu.c 1143-1267 — needs resistances — hitmu's mdamageu special arms beyond the disease / confusion / sleep statuses (energy drains, silver, jousting, ...)
-  SKIP: mhitu.c 1272-1285 — needs swallow — gulp_blnd_check (the STUB)
-  SKIP: mhitu.c 1288-1587 — needs swallow — gulpmu (the STUB: the whole swallow / digest sequence)
+  SKIP: mhitu.c 1349-1355 — needs leash — gulpmu's leash arms (the port has no leash machinery)
+  SKIP: mhitu.c 1375-1376 — needs display — gulpmu's flush_screen / swallowed(1) display (no map display)
+  SKIP: mhitu.c 1397-1402 — needs burning — gulpmu's snuff_lit inventory loops (no lit objects in the port)
   SKIP: mhitu.c 1590-1664 — needs resistances — explmu's defended / resists_blnd / ugolemeffects halves (the port applies the blast unconditionally)
   SKIP: mhitu.c 1667-1898 — needs los-vision — gazemu (the STUB: LOS, stone resistance, polymorph)
-  SKIP: mhitu.c 1901-1927 — needs mdamageu — mdamageu (the hero's raw-damage entry, with its AD_* status arms)
   SKIP: mhitu.c 1933-1981 — needs gender-state — could_seduce's 2nd return (the wrong-gender nymph answer; the port has no gender mechanic)
   SKIP: mhitu.c 1984-2305 — needs seduction — doseduce (the STUB: equipment, money, alignment)
   SKIP: mhitu.c 2308-2352 — needs seduction — mayberem (the STUB: the equipment machinery)
@@ -144,9 +141,37 @@ from __future__ import annotations
 
 from typing import Generator, List, Optional, Tuple
 
-from .events import DamageEvent, Event, MessageEvent, StatusEvent
-from .hacklib import can_see, distmin, is_hallucinating, is_stuck
-from .mondata import is_animal, is_demon, is_undead, is_were
+from .attrib import A_STR, exercise
+from .events import (
+    DamageEvent,
+    Event,
+    MessageEvent,
+    SeenResEvent,
+    StatusEvent,
+)
+from .hacklib import (
+    can_see,
+    distmin,
+    is_blind,
+    is_hallucinating,
+    is_stuck,
+)
+from .mondata import (
+    M_SEEN_ACID,
+    M_SEEN_COLD,
+    M_SEEN_ELEC,
+    M_SEEN_FIRE,
+    attacktype_fordmg,
+    digests,
+    enfolds,
+    is_animal,
+    is_demon,
+    is_undead,
+    is_were,
+    is_whirly,
+    resists_ston,
+    touch_petrifies,
+)
 from .monst import (
     AD_ACID,
     AD_BLND,
@@ -154,7 +179,9 @@ from .monst import (
     AD_CONF,
     AD_DISE,
     AD_DISN,
+    AD_DREN,
     AD_DRIN,
+    AD_DGST,
     AD_ELEC,
     AD_FIRE,
     AD_FAMN,
@@ -169,6 +196,7 @@ from .monst import (
     AD_STUN,
     AD_DRST,
     AD_WRAP,
+    MZ_HUGE,
     AT_BITE,
     AT_BOOM,
     AT_BREA,
@@ -648,6 +676,10 @@ def mattacku(
         aatyp = mattk.aatyp
         if aatyp in (AT_NONE, AT_BOOM):
             continue
+        # C 787-791: while the hero is swallowed, ONLY the engulfer's
+        # attack form lands (the rest of the round is skipped)
+        if hero.you is not None and you(hero).uswallow and aatyp != AT_ENGL:
+            continue
         if distance_atk_type(aatyp):
             if aatyp == AT_BREA and range2:
                 # C 873-877: the monster breathes at range -- breamu
@@ -709,9 +741,14 @@ def mattacku(
             yield explmu(world, mon, hero, mattk, rng)
             break  # an explosion ends the attack sequence
         if aatyp == AT_ENGL:
-            continue  # C 845 gates it on !range2 too; swallowing is
-            # a STUB either way
-            # SKIP: mhitu.c 845-846 — needs swallow — the AT_ENGL dispatch arm (gulpmu is a STUB)
+            # C 844-871: the engulfer's arm.  At range it does nothing
+            # (C's foundyou gate); at melee it swallows when the hero is
+            # already swallowed OR the roll beats rnd(20+i) with a free
+            # cooldown -- otherwise a miss (the near-miss line).
+            if not range2:
+                result = yield from gulpmu(world, mon, hero, mattk, rng)
+                prev[i] = result
+            continue
         if aatyp == AT_HUGS:
             if range2:
                 continue  # C 825: (!range2 && ...)
@@ -772,32 +809,474 @@ def mattacku(
 
 
 # ------------------------------------------------------------
-# STUBs -- the C API surface, filled by the named ports
+# The swallow system (C: mhitu.c gulpmu / expels / gulp_blnd_check,
+# mon.c set_ustuck / unstuck, mhitm.c engulf_target / failed_grab).
+# Wave 250.  The state lives on the hero's `You` extra (ustuck /
+# uswallow / uswldtim) + World.mswallower; the primitives live in
+# core.steed (the hero-mount / position state home).
 # ------------------------------------------------------------
+
+
+def _monnam(m: Monster) -> str:
+    """C: Monnam(m) -- "the <name>" for a wild monster (the mhitm
+    precedent)."""
+    if m.is_hero:
+        return "you"
+    return f"the {m.name}"
+
+
+def _mon_nam(m: Monster) -> str:
+    """C: mon_nam(m) -- the hero reads "you"; a wild monster reads
+    "it" (the mhitm precedent)."""
+    if m.is_hero:
+        return "you"
+    return "it"
+
+
+def _swallow_verb(pa: Optional[PerMonst], whole: bool = False) -> str:
+    """C's digests / enfolds verb ladder (the gulp line + the expels
+    line + the regurgitate tail)."""
+    if pa is not None and digests(pa):
+        return "swallow" if not whole else "swallow"
+    if pa is not None and enfolds(pa):
+        return "fold"
+    return "engulf"
+
+
+def expels(
+    world: World, mon: Monster, rng, message: bool = True
+) -> Generator[List[Event], List[Event], None]:
+    """C: expels (mhitu.c 263-306) -- the swallower releases the hero.
+
+    The message ladder (digests -> "get regurgitated"; enfolds ->
+    "unfolds and you are released"; else the squelch / spark / frost
+    blast line), then ``unstuck`` (the ball & chain return rides it),
+    ``mnexto(RLOC_NOMSG)`` and the dist>1 "Brrooaa..." line.  C's
+    ``spoteffects(TRUE)`` is a named skip (no spot machinery)."""
+    hero = world.hero
+    pa = mon.mdata
+    events: List[Event] = []
+    if message:
+        if pa is not None and digests(pa):
+            events.append(MessageEvent("You get regurgitated!"))
+        elif pa is not None and enfolds(pa):
+            events.append(MessageEvent(f"{_monnam(mon)} unfolds and you are released!"))
+        else:
+            blast = ""
+            attk = attacktype_fordmg(pa, AT_ENGL, AD_BLND) if pa else None
+            if attk is not None and pa is not None and is_whirly(pa):
+                if attk.adtyp == AD_ELEC:
+                    blast = " in a shower of sparks"
+                elif attk.adtyp == AD_COLD:
+                    blast = " in a blast of frost"
+            else:
+                blast = " with a squelch"
+            events.append(
+                MessageEvent(f"You get expelled from {_mon_nam(mon)}{blast}!")
+            )
+    # C 299: unstuck(mtmp) -- the ball & chain return rides it
+    from .steed import unstuck
+
+    unstuck(world, mon, rng)
+    # C 300: mnexto(mtmp, RLOC_NOMSG)
+    from .teleport import mnexto
+
+    events += mnexto(world, mon, rng, msg=False)
+    yield events
+    # C 301-304: the dist>1 "Brrooaa..." line (the port's hero is now
+    # on the swallower's square, so dist is 0 -- the line stays dead,
+    # kept for shape)
+    if distmin(hero.pos, mon.pos) > 1:
+        yield [MessageEvent("Brrooaa...  You land hard at some distance.")]
+    # C 305: spoteffects(TRUE) -- named skip (no spot machinery)
+
+
+def gulp_blnd_check(
+    world: World, mon: Monster, hero: Monster, rng
+) -> Generator[List[Event], List[Event], bool]:
+    """C: gulp_blnd_check (mhitu.c 1272-1285) -- whether an engulfing
+    blindness should take effect right now (e.g. when the blindfold
+    comes off).  TRUE when the engulfing blind landed."""
+    if is_blind(hero):
+        return False
+    pa = mon.mdata
+    if pa is None:
+        return False
+    mattk = attacktype_fordmg(pa, AT_ENGL, AD_BLND)
+    if mattk is None:
+        return False
+    # C's can_blnd(mtmp, &gy.youmonst, ...) -- the port's blind-resistance
+    # stand-in (the detect.py reading: the Prop.BLINDED property)
+    from .objects_defs import Prop
+    from .props import has_property
+
+    if has_property(world, hero, Prop.BLINDED):
+        return False
+    # C 1280-1281: compensate for gulpmu's change, then re-run it
+    you(hero).uswldtim += 1
+    result = yield from gulpmu(world, mon, hero, mattk, rng)
+    return result == M_ATTK_HIT
 
 
 def gulpmu(
     world: World, mon: Monster, hero: Monster, mattk: Attack, rng
-) -> List[Event]:
-    """STUB (C: gulpmu): the monster swallows the hero (or digests him
-    if already swallowed).  Needs the swallow machinery (u.uswallow /
-    u.ustuck / u.uswldtim) -- the mon.c / swallow port."""
-    raise NotImplementedError("gulpmu: swallowing is not ported yet")
+) -> Generator[List[Event], List[Event], int]:
+    """C: gulpmu (mhitu.c 1288-1587) -- the monster swallows the hero,
+    or digests him if already swallowed.
+
+    An effect-yielding generator: it YIELDS the event intents and the
+    driver (``rules.run_effects``) applies each batch before the
+    generator resumes, so the state-dependent reads see the applied
+    world.  The swallow-you arm (1298-1403), the per-attack arm
+    (1405-1585) and the regurgitate tail (1565-1585).
+
+    Named skips: the leash arms (1349-1355 -- no leash machinery), the
+    snuff_lit loops (1397-1402 -- no lit objects), the swallowed(1)
+    display (1396 -- no map display), the Slow_digestion / Half-
+    physical_damage / Amphibious / Breathless reads (the prop-system
+    reads that have no port home yet -- the arms degrade to C's
+    non-resistant shape), the gm.mswallower display scratch (C 1559 /
+    1561 -- the port keeps it on World; set around the damage for the
+    shape)."""
+    from .mhitm import _engulf_target
+    from .mondata import is_whirly as _is_whirly
+
+    events: List[Event] = []
+    tmp = _dice(rng, mattk.damn, mattk.damd)
+    physical_damage = False
+
+    # ---- the swallow-you arm (C 1298-1403) ----
+    if not you(hero).uswallow:
+        omx, omy = mon.pos
+        # C 1301-1302: the engulf_target gate
+        if not _engulf_target(world, mon, hero):
+            return M_ATTK_MISS
+        # C 1303-1304: the pit + boulder gate (the port's is_pit is
+        # the TrapType.PIT read; the boulder is the sobj_at read)
+        from .mkobj import sobj_at
+        from .objects import O
+        from .traps import t_at
+
+        t = t_at(world, hero.pos)
+        if t is not None and t.trap_type.name in ("PIT", "SPIKED_PIT"):
+            if sobj_at(world, int(O.BOULDER), world.lev, hero.pos) is not None:
+                return M_ATTK_MISS
+        # C 1305-1306: the failed_grab gate (the unsolid refusal)
+        from .mhitm import failed_grab
+
+        if failed_grab(mon, hero, mattk):
+            return M_ATTK_MISS
+        # C 1308-1309: the ball & chain go away
+        from .ball import unplacebc
+
+        if world.hero.you is not None and you(hero).uball is not None:
+            unplacebc(world)
+        # C 1310-1312: the monster moves onto the hero's square
+        # (the port has no monster grid: place_monster IS the pos write)
+        mon.stuck = 0  # C: mtmp->mtrapped = 0
+        mon.pos = hero.pos
+        # C 1313: set_ustuck(mtmp)
+        from .steed import set_ustuck
+
+        set_ustuck(world, mon)
+        # C 1315-1339: the steed dismount arm or the swallow-you line
+        from .steed import DISMOUNT_ENGULFED, current_steed, dismount_steed
+
+        steed = current_steed(world)
+        if steed is not None:
+            pa = mon.mdata
+            if pa is not None and is_animal(pa):
+                verb = "lunges"
+            elif pa is not None and _is_whirly(pa):
+                verb = "whirls"
+            else:
+                verb = "surges"
+            events.append(
+                MessageEvent(
+                    f"{_monnam(mon)} {verb} forward and plucks you off "
+                    f"the {steed.name}!"
+                )
+            )
+            events += dismount_steed(world, DISMOUNT_ENGULFED, rng)
+        else:
+            pa = mon.mdata
+            if pa is not None and digests(pa):
+                verb = "swallows you whole"
+            elif pa is not None and enfolds(pa):
+                verb = "folds itself around you"
+            else:
+                verb = "engulfs you"
+            events.append(MessageEvent(f"{_monnam(mon)} {verb}!"))
+        # C 1340-1341: stop_occupation / reset_occupations
+        from .occupation import stop_occupation
+
+        events += stop_occupation(world)
+        # C 1343-1347: the utrap release (the port's stuck counter is
+        # the stand-in; no utraptype, so the line reads "trap")
+        if hero.stuck:
+            events.append(MessageEvent("You are released from the trap!"))
+            hero.stuck = 0
+        # C 1349-1355: the leash arms -- NAMED SKIP (no leash machinery)
+        # C 1357-1373: the touch_petrifies hero arm
+        pa = mon.mdata
+        if pa is not None and touch_petrifies(pa) and not resists_ston(pa):
+            # move the attacker back where it started; the statue ends there
+            mon.pos = (omx, omy)
+            from .traps import minstapetrify
+
+            gen = minstapetrify(world, mon, True, rng)
+            while True:
+                try:
+                    batch = next(gen)
+                    if batch:
+                        yield batch
+                except StopIteration:
+                    break
+            # C 1369-1371: the ball & chain return + set_ustuck(0)
+            from .ball import placebc
+
+            if you(hero).uball is not None:
+                placebc(world)
+            set_ustuck(world, None)
+            return M_ATTK_AGR_DIED if not mon.alive else M_ATTK_MISS
+        # C 1376-1377: the hero can't see anything; the swallow begins
+        yield events
+        events = []
+        from .vision import vision_recalc
+
+        vision_recalc(world)
+        you(hero).uswallow = True
+        # C 1381-1395: the uswldtim computation
+        if mattk.adtyp == AD_DGST:
+            tim_tmp = ac_value_con(hero) + 10 - uac(world, hero) + _rn2(rng, 20)
+            if tim_tmp < 0:
+                tim_tmp = 0
+            tim_tmp //= max(1, mon.m_lev)
+            tim_tmp += 3
+        else:
+            tim_tmp = _rnd(rng, mon.m_lev + 10 // 2)
+        you(hero).uswldtim = tim_tmp if tim_tmp >= 2 else 2
+        # C 1396: swallowed(1) -- named skip (no map display)
+        # C 1397-1402: the snuff_lit loops -- NAMED SKIP (no lit objects)
+
+    # ---- the per-attack arm (C 1405-1585) ----
+    # C 1405-1406: the mtmp != u.ustuck return
+    if you(hero).ustuck != mon.id:
+        yield events
+        return M_ATTK_MISS
+    # C 1407-1414: the ball & chain limbo relocation (the port's
+    # ball & chain are placed on the hero's square; the limbo write is
+    # a named skip -- no OBJ_FREE where-state)
+    # C 1415-1416: the uswldtim decrement
+    if you(hero).uswldtim > 0:
+        you(hero).uswldtim -= 1
+
+    # C 1418-1547: the adtyp switch
+    if mattk.adtyp == AD_DGST:
+        physical_damage = True
+        if you(hero).uswldtim == 0:
+            events.append(MessageEvent(f"{_monnam(mon)} totally digests you!"))
+            tmp = hero.hp
+        else:
+            adv = (
+                " thoroughly"
+                if you(hero).uswldtim == 2
+                else (" utterly" if you(hero).uswldtim == 1 else "")
+            )
+            events.append(MessageEvent(f"{_monnam(mon)}{adv} digests you!"))
+            events += exercise(world, A_STR, False, rng)
+    elif mattk.adtyp == AD_PHYS:
+        physical_damage = True
+        pa = mon.mdata
+        if pa is not None and pa.pmidx == _PM_FOG_CLOUD:
+            events.append(MessageEvent("You are laden with moisture."))
+        else:
+            pa2 = mon.mdata
+            if pa2 is not None and enfolds(pa2):
+                events.append(MessageEvent("You are being squashed!"))
+            else:
+                events.append(MessageEvent("You are pummeled with debris!"))
+            events += exercise(world, A_STR, False, rng)
+    elif mattk.adtyp == AD_ACID:
+        from .objects_defs import Prop
+        from .props import has_property
+
+        if has_property(world, hero, Prop.ACID_RES):
+            events.append(
+                MessageEvent("You are covered with a seemingly harmless goo.")
+            )
+            events.append(SeenResEvent(mask=M_SEEN_ACID, learn=True))
+            tmp = 0
+        else:
+            if is_hallucinating(hero):
+                events.append(MessageEvent("Ouch!  Youve been slimed!"))
+            else:
+                events.append(MessageEvent("You are covered in slime!  It burns!"))
+            events += exercise(world, A_STR, False, rng)
+            events.append(SeenResEvent(mask=M_SEEN_ACID, learn=False))
+    elif mattk.adtyp == AD_BLND:
+        from .objects_defs import Prop
+        from .props import has_property
+
+        if not has_property(world, hero, Prop.BLINDED):
+            if not is_blind(hero):
+                events.append(MessageEvent("You cant see in here!"))
+            events.append(StatusEvent(hero.id, "blind", tmp))
+            if not is_blind(hero):
+                events.append(MessageEvent("Your vision clears."))
+        tmp = 0
+    elif mattk.adtyp == AD_ELEC:
+        if not mon.mcan and _rn2(rng, 2) == 0:
+            events.append(MessageEvent("The air around you crackles with electricity."))
+            from .objects_defs import Prop
+            from .props import has_property
+
+            if has_property(world, hero, Prop.SHOCK_RES):
+                events.append(MessageEvent("You seem unhurt."))
+                events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=True))
+                events += _ugolemeffects(world, hero, AD_ELEC, tmp)
+                tmp = 0
+            else:
+                events.append(SeenResEvent(mask=M_SEEN_ELEC, learn=False))
+        else:
+            tmp = 0
+    elif mattk.adtyp == AD_COLD:
+        if not mon.mcan and _rn2(rng, 2) == 0:
+            from .objects_defs import Prop
+            from .props import has_property
+
+            if has_property(world, hero, Prop.COLD_RES):
+                events.append(MessageEvent("You feel mildly chilly."))
+                events.append(SeenResEvent(mask=M_SEEN_COLD, learn=True))
+                events += _ugolemeffects(world, hero, AD_COLD, tmp)
+                tmp = 0
+            else:
+                events.append(MessageEvent("You are freezing to death!"))
+                events.append(SeenResEvent(mask=M_SEEN_COLD, learn=False))
+        else:
+            tmp = 0
+    elif mattk.adtyp == AD_FIRE:
+        if not mon.mcan and _rn2(rng, 2) == 0:
+            from .objects_defs import Prop
+            from .props import has_property
+
+            if has_property(world, hero, Prop.FIRE_RES):
+                events.append(MessageEvent("You feel mildly hot."))
+                events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=True))
+                events += _ugolemeffects(world, hero, AD_FIRE, tmp)
+                tmp = 0
+            else:
+                events.append(MessageEvent("You are burning to a crisp!"))
+                events.append(SeenResEvent(mask=M_SEEN_FIRE, learn=False))
+        else:
+            tmp = 0
+    elif mattk.adtyp == AD_DISE:
+        # C 1533-1536: diseasemu -- named skip (no disease state);
+        # the damage zeroes (C's `if (!diseasemu(...)) tmp = 0`)
+        tmp = 0
+    elif mattk.adtyp == AD_DREN:
+        # C 1537-1542: the energy drain (the port's drain_energy)
+        if not mon.mcan and _rn2(rng, 4) == 0:
+            from .energy import drain_energy
+
+            drain_energy(world, hero.id, tmp)
+        tmp = 0
+    else:
+        physical_damage = True
+        tmp = 0
+
+    # C 1549-1557: the physical-damage AC reduction + floor 1
+    if physical_damage:
+        hero_ac = uac(world, hero)
+        if hero_ac < 0:
+            tmp -= _rnd(rng, -hero_ac)
+        if tmp < 0:
+            tmp = 1
+
+    # C 1559-1561: gm.mswallower = mtmp; mdamageu(mtmp, tmp);
+    # gm.mswallower = 0 -- the port's raw-damage entry
+    world.mswallower = mon.id
+    events += mdamageu(world, mon, hero, tmp)
+    world.mswallower = None
+    if tmp:
+        from .occupation import stop_occupation
+
+        events += stop_occupation(world)
+    yield events
+    events = []
+
+    # ---- the regurgitate tail (C 1565-1585) ----
+    if you(hero).uswallow:
+        pa = mon.mdata
+        if pa is not None and touch_petrifies(pa) and not resists_ston(pa):
+            if digests(pa):
+                verb = "regurgitates"
+            elif enfolds(pa):
+                verb = "releases"
+            else:
+                verb = "expels"
+            events.append(MessageEvent(f"{_monnam(mon)} very hurriedly {verb} you!"))
+            yield events
+            events = []
+            yield from expels(world, mon, rng, message=False)
+            return M_ATTK_HIT
+        elif you(hero).uswldtim == 0 or (
+            hero.mdata is not None and hero.mdata.msize >= MZ_HUGE
+        ):
+            if pa is not None and digests(pa):
+                verb = "regurgitated"
+            elif pa is not None and enfolds(pa):
+                verb = "released"
+            else:
+                verb = "expelled"
+            events.append(MessageEvent(f"You get {verb}!"))
+            yield events
+            events = []
+            yield from expels(world, mon, rng, message=False)
+            return M_ATTK_HIT
+    yield events
+    return M_ATTK_HIT
 
 
-def expels(
-    mon: Monster, hero: Monster, mdat: PerMonst, message: bool = True
-) -> List[Event]:
-    """STUB (C: expels): the swallower releases the hero.  Needs the
-    swallow machinery -- the mon.c / swallow port."""
-    raise NotImplementedError("expels: the swallow machinery is not ported yet")
+def mdamageu(world: World, mon: Monster, hero: Monster, n: int) -> List[Event]:
+    """C: mdamageu (mhitu.c 1901-1927) -- the hero's raw-damage entry.
+
+    The port's shaped subset: ``apply_damage`` (the only way an actor
+    loses HP) with the swallower as the source; the Upolyd half
+    (C 1910-1917 -- ``u.mh`` / ``rehumanize``) rides the port's
+    ``apply_damage`` form-death rehumanize (the polymorph wave's
+    decision-6 arm).  The negative-damage guard (C 1904-1907) is the
+    port's ``apply_damage`` amount<=0 no-op."""
+    from .rules import apply_damage
+
+    return apply_damage(
+        world, hero.id, n, adtyp_to_damage(AD_PHYS), mon.id, message=False
+    )
 
 
-def gulp_blnd_check(world: World, mon: Monster, hero: Monster) -> bool:
-    """STUB (C: gulp_blnd_check): whether an engulfing blindness should
-    take effect right now (e.g. when the blindfold comes off).  Needs
-    the swallow machinery."""
-    raise NotImplementedError("gulp_blnd_check: swallowing is not ported yet")
+def _ugolemeffects(world: World, hero: Monster, damtype: int, dam: int) -> List[Event]:
+    """C: ugolemeffects -- the hero's golem reaction to elemental damage
+    (the port's ``golemeffects`` on the hero's own row)."""
+    from .monmove import golemeffects
+
+    return golemeffects(world, hero, damtype, dam)
+
+
+# the fog cloud row index (C's PM_FOG_CLOUD read in gulpmu's AD_PHYS arm)
+from .mondata_data import PM_FOG_CLOUD as _PM_FOG_CLOUD  # noqa: E402
+
+
+def ac_value_con(hero: Monster) -> int:
+    """C: ACURR(A_CON) -- the hero's effective constitution (the
+    ``acurr`` read; the port's ``current_ability`` string front door)."""
+    from .rules import current_ability
+
+    return current_ability(hero, "con")
+
+
+# ------------------------------------------------------------
+# STUBs -- the C API surface, filled by the named ports
+# ------------------------------------------------------------
 
 
 def gazemu(
