@@ -862,7 +862,23 @@ def test_the_ledger_size_is_pinned():
     # comment arithmetic was off by 2 -- RECOUNTED STRICTLY: the
     # scanner sees 1724 rows / 414 tokens; `conduct` is the one new
     # token, `mdamageu` retired).
-    assert len(skips) == 1724 and len(tokens) == 414 and bad == [], facts
+    # Wave 251 (the swallowed-hero interactions, part 1 -- core/kick.py's
+    # dokick uswallow head (dokick.c 1335-1351), core/mondata.py's
+    # monstseesu / monstunseesu uswallow early-outs (mondata.c
+    # 1562 / 1576), core/lock.py's pick_lock uswallow refusal (lock.c
+    # 408-412), core/tame.py's seffect_taming swallowed-reader arm
+    # (read.c 1686-1688), core/scrolls.py's earth-scroll containment
+    # chain (read.c 1934-1935 / 2305-2308 / 2365-2368 / 2376-2377 /
+    # 2398-2403) and core/mhitm.py's AT_ENGL engulfing_u arm (mhitm.c
+    # 525-527)): 8 `swallow` rows CLOSED (the kick.py x2, the mondata
+    # row, the lock row, the tame row, the scrolls 1934-1935 x2, the
+    # mhitm row) and 2 rows RE-TOKENISED to standing tokens (the
+    # scrolls 2294-2339 row -> ONE `lifesaving` row (Maybe_Half_Phys,
+    # read.c 2338); the 2341-2411 row -> TWO `display` rows (the
+    # map_invisible 2364 + newsym 2408)): 8 closed - 2 re-tokenised
+    # + 1 new lifesaving + 1 second display row = 1724 - 6 = 1718.
+    # RECOUNTED STRICTLY: the scanner sees 1718 rows / 414 tokens.
+    assert len(skips) == 1718 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

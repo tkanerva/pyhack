@@ -1780,10 +1780,15 @@ def m_clearseenres(mon, mask: int) -> None:
 
 def monstseesu(world, seenres: int) -> None:
     """C: monstseesu (mondata.c 1556-1568) -- every live monster that
-    can see the hero learns the hero's resistance `seenres`.
-    SKIP: mondata.c 1562 — needs swallow — the `u.uswallow` early-out (no swallowing in the port).
+    can see the hero learns the hero's resistance `seenres`.  C's
+    `u.uswallow` early-out (1562) is LIVE since Wave 251: a swallowed
+    hero teaches nobody (the monsters cannot see him).
     """
     if seenres == M_SEEN_NOTHING:
+        return
+    from .types import you  # local import: mondata keeps types out of its header
+
+    if you(world.hero).uswallow:
         return
     from .vision import m_can_see_u
 
@@ -1796,8 +1801,13 @@ def monstseesu(world, seenres: int) -> None:
 
 def monstunseesu(world, seenres: int) -> None:
     """C: monstunseesu (mondata.c 1570-1582) -- the mirror: every
-    seeing monster FORGETS the hero's resistance to `seenres`."""
+    seeing monster FORGETS the hero's resistance to `seenres`.  C's
+    `u.uswallow` early-out (1576) is LIVE since Wave 251."""
     if seenres == M_SEEN_NOTHING:
+        return
+    from .types import you  # local import: the monstseesu shape
+
+    if you(world.hero).uswallow:
         return
     from .vision import m_can_see_u
 

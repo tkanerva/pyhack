@@ -30,7 +30,7 @@ from .hacklib import is_hallucinating
 from .mondata import attacktype, is_covetous, is_demon, is_human
 from .mondata_data import PM_MEDUSA
 from .monst_defs import AT_WEAP, M3_WANTSARTI
-from .types import DamageType, Monster, World
+from .types import DamageType, Monster, World, you
 
 
 def tamedog(
@@ -277,7 +277,6 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
     square (i == 0, j == 0) is scanned too, which is vacuous without
     the steed arm:
     SKIP: read.c 1701 — needs steed — the `u.usteed` reader of the (0, 0) square (no steeds)
-    SKIP: read.c 1686-1688 — needs swallow — the swallowed-reader arm (no u.uswallow).
 
     The tail (1710-1719): no result -- "Nothing interesting happens."
     with no candidate, "Nothing interesting seems to happen." with one
@@ -293,6 +292,33 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
     results = 0
     vis_results = 0
     events: List = []  # C's pline stream (the setmangry anger lines ride it, Wave 144)
+    # C 1686-1688: the swallowed reader's single candidate is u.ustuck
+    # itself -- Wave 251: LIVE (the swallow state).
+    if you(mon).uswallow:
+        stuck_id = you(mon).ustuck
+        stuck = world.actors.get(stuck_id or "") if stuck_id is not None else None
+        if stuck is not None and not stuck.is_hero:
+            candidates = 1
+            res, tame_events = maybe_tame(world, stuck, scroll, rng)
+            events.extend(tame_events)
+            results = res
+            if _canspotmon(world, stuck):
+                vis_results = res
+        if not results:
+            events.append(
+                MessageEvent(
+                    "Nothing interesting "
+                    f"{'happens' if not candidates else 'seems to happen'}."
+                )
+            )
+            return events
+        events.append(
+            MessageEvent(
+                f"The neighborhood {'is' if vis_results else 'seems'} "
+                f"{'un' if results < 0 else ''}friendlier."
+            )
+        )
+        return events
     for i in range(-bd, bd + 1):
         for j in range(-bd, bd + 1):
             pos = (mon.pos[0] + i, mon.pos[1] + j)

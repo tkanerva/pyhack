@@ -88,8 +88,8 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 1293-1308 -- needs utrap-type -- the u.utrap switch (the port's stuck counter omits WHICH trap held him)
     SKIP: dokick.c 1309-1311 -- needs uball -- the sobj_at(BOULDER, u.ux, u.uy) refusal
     SKIP: dokick.c 1314-1318 -- needs ecmd-fail -- ECMD_FAIL (no turn for a refused kick); the house rule spends the turn
-  - the swallow and pit-side heads (nothing swallows the hero; the pit arm needs the trap type the stuck counter omits):
-    SKIP: dokick.c 1335-1351 -- needs swallow -- the u.uswallow head (the three-way roll, digests, the burp line)
+  - the pit-side head (the pit arm needs the trap type the stuck counter
+    omits; the swallow head LANDED in Wave 251 -- dokick.c 1335-1351):
     SKIP: dokick.c 1352-1356 -- needs utrap-type -- the TT_PIT pit-side kick ("You kick at the side of the pit.")
   - the Levitation arms (no levitation intrinsic yet):
     SKIP: dokick.c 876-877 -- needs levitation -- the kick_dumb recoil hurtle on the air level
@@ -232,6 +232,7 @@ from .mkobj import place_object, splitobj, weight
 from .mondata import (
     attacktype,
     bigmonst,
+    digests,
     haseyes,
     is_mercenary,
     likes_gold,
@@ -1514,7 +1515,6 @@ def dokick(
     SKIP: dokick.c 1293-1308 -- needs utrap-type -- the u.utrap switch
     SKIP: dokick.c 1309-1311 -- needs uball -- the boulder-on-your-square refusal
     SKIP: dokick.c 1314-1318 -- needs ecmd-fail -- ECMD_FAIL (no turn for a refused kick)
-    SKIP: dokick.c 1335-1351 -- needs swallow -- the u.uswallow head
     SKIP: dokick.c 1352-1356 -- needs utrap-type -- the TT_PIT pit-side kick
     SKIP: dokick.c 1357-1372 -- needs levitation -- the bracing check
     SKIP: dokick.c 125-143 -- needs attack-checks -- maybe_kick_monster
@@ -1543,7 +1543,7 @@ def dokick(
     # SKIP: dokick.c 1309-1311 -- needs uball -- the boulder refusal
     # SKIP: dokick.c 1314-1318 -- needs ecmd-fail -- ECMD_FAIL (no turn)
 
-    # C: avrg_attrib -- the kicking boots always succeed
+    # C: avrg_attrib -- the kicking boots always succeed (1329-1333)
     boots = _kicking_boots(hero)
     avrg = (
         99
@@ -1551,7 +1551,23 @@ def dokick(
         else (you(hero).ustr + you(hero).udex + you(hero).ucon) // 3
     )
 
-    # SKIP: dokick.c 1335-1351 -- needs swallow -- the u.uswallow head
+    # C 1335-1351: the swallowed hero's kick -- the three-way roll
+    # (rn2(3)): case 0 "You can't move your legs!", case 1 the digests
+    # burp ("%s burps loudly."), else / fall-through the feeble kick.
+    # Wave 251: LIVE (the swallow state landed in Wave 250).
+    if you(hero).uswallow:
+        stuck = (
+            world.actors.get(you(hero).ustuck or "")
+            if you(hero).ustuck is not None
+            else None
+        )
+        roll = _rnl(rng, 3)
+        if roll == 0:
+            return [MessageEvent("You can't move your legs!")]
+        if roll == 1 and stuck is not None and stuck.mdata is not None:
+            if digests(stuck.mdata):
+                return [MessageEvent(f"{stuck.name} burps loudly.")]
+        return [MessageEvent("Your feeble kick has no effect.")]
     # SKIP: dokick.c 1352-1356 -- needs utrap-type -- the TT_PIT pit-side kick
     # SKIP: dokick.c 1357-1372 -- needs levitation -- the bracing check
 

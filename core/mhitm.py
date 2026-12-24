@@ -94,7 +94,7 @@ SKIP: mhitm.c 520-523 -- needs steed -- the AT_ENGL u.usteed arm (no steeds)
 SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- no trapped-monster state beyond the ``stuck`` stand-in the ``mtrapped`` gate reads)
 SKIP: mhitm.c 875-890 -- needs poly -- the vampirshifter newcham arm (no polymorph)
 SKIP: mhitm.c 870-873 -- needs lit-object -- the flaming snuff loop (no lit objects in packs)
-SKIP: mhitm.c 525-527 -- needs swallow -- the engulfing_u arm (the hero is never swallowed);
+
   - SKIP: mhitm.c 460-473 -- needs clone-mon -- the pudding-splitting arm (clone_mon)
 SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping (the gz.zombify write + the corpse-shape reads)
 SKIP: mhitm.c 1083-1084 -- needs corpse -- the troll-bane corpse flag (gm.mkcorpstat_norevive)
@@ -1070,6 +1070,20 @@ def _gazemm(
 # ------------------------------------------------------------
 
 
+def _engulfing_u_mhero(world: World, magr: Monster) -> bool:
+    """C: engulfing_u(magr) (monst.h 261: ``u.uswallow && (u.ustuck ==
+    (magr))``) -- is ``magr`` the engulfer that holds the hero right
+    now?  C's mattackm AT_ENGL arm (525-527) refuses a second engulf
+    attempt through it.  Wave 251: LIVE (the swallow state landed in
+    Wave 250)."""
+    from .types import you  # local import: mhitm keeps types out of its header
+
+    hero = world.hero
+    if not you(hero).uswallow:
+        return False
+    return you(hero).ustuck == magr.id
+
+
 def _engulf_target(world: World, magr: Monster, mdef: Monster) -> bool:
     """C: engulf_target (807-845): may the aggressor swallow the
     defender?  The live subset: the size gate (813-817: a huge
@@ -1345,14 +1359,20 @@ def mattackm(
             # C 492-496: the gaze (Wave 64: gazemm's live subset)
             res[i] = yield from _gazemm(world, magr, mdef, mattk, events, rng)
         elif aatyp == AT_ENGL:
-            # C 510-536: the engulf attempt (Wave 64: the live
-            # subset -- the shade / steed / engulfing_u arms are
-            # dead, the module docstring)
+            # C 510-536: the engulf attempt (Wave 64: the live subset
+            # -- the shade / steed arms stay dead; the engulfing_u arm
+            # landed in Wave 251)
             # C 522-524: the D distance gate
             if distmin(magr.pos, mdef.pos) > 1:
                 continue
+            # C 525-527: an engulfer already holding the hero does NOT
+            # attempt another engulf -- strike = 0, NO to-hit draw
+            # (Wave 251: LIVE; engulfing_u reads the hero's swallow
+            # state against the ATTACKER).
+            if _engulfing_u_mhero(world, magr):
+                pass
             # C 528-535: the to-hit + the grab gate + gulpmm
-            if tmp > _rnd(rng, 20 + i):
+            elif tmp > _rnd(rng, 20 + i):
                 if failed_grab(magr, mdef, mattk):
                     pass  # C 530: the purple worm can't swallow the unsolid
                 else:

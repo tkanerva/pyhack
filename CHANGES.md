@@ -5,6 +5,67 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 251: the swallowed-hero interactions, part 1
+
+**What landed** -- the six cheapest `swallow` follow-ups from the
+Wave-250 handoff: every arm that reads the hero's `uswallow` / `ustuck`
+state (landed in Wave 250) and was a named skip for lack of it.
+
+1. **`core/kick.py`** -- dokick's `u.uswallow` head (dokick.c
+   1335-1351): the three-way `rn2(3)` roll -- case 0 "You can't move
+   your legs!", case 1 the `digests(ustuck)` burp ("%s burps loudly.")
+   with the fall-through, default "Your feeble kick has no effect."
+   Inserted after the `avrg_attrib` computation (C's order).  Closes
+   3 ledger rows (kick.py 92 / 1517 / 1554).
+2. **`core/mondata.py`** -- `monstseesu` / `monstunseesu`'s
+   `u.uswallow` early-out (mondata.c 1562 / 1576): a swallowed hero
+   teaches / reminds nobody.  Closes 1 row.  The `you` import is
+   function-local (mondata keeps core.types out of its header).
+3. **`core/lock.py`** -- `pick_lock`'s uswallow refusal (lock.c
+   408-412): "You can't lock or unlock the <mon>." (the CREDIT_CARD
+   arm's "" prefix -- "You can't unlock ...").  Closes 1 row.
+4. **`core/tame.py`** -- `seffect_taming`'s swallowed-reader arm
+   (read.c 1686-1688): the single candidate is `u.ustuck` itself;
+   the tail lines read the candidate / visible-result counts as C
+   does.  Closes 1 row.
+5. **`core/scrolls.py`** -- the earth-scroll containment chain:
+   - `_seffect_earth`'s `u.uswallow` arm -> "You hear rumbling."
+     (read.c 1934-1935) -- closes 2 rows (the docstring pair);
+   - `drop_boulder_on_player`'s `skip_uswallow` parameter + the head
+     (read.c 2305-2308): a swallowed hero's boulder hits the engulfer
+     instead; the bounce-back caller passes TRUE; the earth walk's
+     hero call passes FALSE -- retokenises the 2294-2339 row to
+     `lifesaving` (the Maybe_Half_Phys tail stays);
+   - `drop_boulder_on_monster`'s `engulfing_u` arm (read.c
+     2398-2403: the non-corporeal engulfer -- the boulder is freed
+     via `delobj` (C's obfree) and the call falls through to the hero
+     with `skip_uswallow=True`) + the You_hear arm (2365-2368,
+     "You hear something hit <its> stomach over your head!") + the
+     Deaf clanging line (2376-2377) -- retokenises the 2341-2411 row
+     to `display` x2 (the map_invisible + newsym rows stay).
+   - **NEW: the `victim` parameter of `drop_boulder_on_monster`** --
+     C's `m_at` on the SHARED hero / engulfer square answers the
+     engulfer, but the port's `monster_at` answers the HERO first (the
+     standing lesson), so the bounce-head names the victim explicitly.
+6. **`core/mhitm.py`** -- the AT_ENGL `engulfing_u` arm (mhitm.c
+   525-527): an engulfer already holding the hero does NOT attempt
+   another engulf -- `strike = 0`, NO to-hit draw.  Closes 1 row.
+
+**Ledger**: 8 `swallow` rows CLOSED, 2 RE-TOKENISED (the scrolls
+2294-2339 -> `lifesaving`, the 2341-2411 -> `display` x2); **1718
+rows / 414 tokens** (strict recount; the pin re-grounded in
+`tests/test_skip_markers.py`).
+
+**Pins**: 16 new (`tests/test_swallow251_pins.py`); SIX mutation
+gates run, ALL caught (the kick head -> 4 failures; the mhitm
+engulfing_u -> 1; the lock refusal -> 2; the mondata early-out -> 1;
+the tame arm -> 2; the scrolls bounce-head -> 2 + the earth rumbling
+arm -> 1 + the engulfing_u free-the-boulder arm -> 1 after a
+STRENGTHENED pin -- the first draft's ghost-on-the-hero's-square
+shape was masked by the port's hero-first `monster_at`, and the
+strengthened pin drives the bounce-head with the explicit victim).
+Suite **4983 passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 250: the swallow system -- gulpum / gulpmu / expels / the AT_ENGL dispatch
 
 **What landed** -- the hero-facing half of the swallow system:

@@ -425,8 +425,9 @@ SKIP: detect.c 351-400 -- needs steed -- gold_detect's steed / steedgold arms an
 SKIP: detect.c 1371-1444 -- needs map-display -- show_map_spot / do_mapping's display tail (room_discovered #overview memory 1417-1418; unconstrain_map / browse_map / map_redisplay / flush_screen -- the port's renderer reads the memory)
 SKIP: read.c 2147-2149 -- needs map-display -- seffect_magic_mapping's notice_mon_off / notice_mon_on pair around do_mapping (display-side bookkeeping; the port has no monster-on-map display state)
 SKIP: read.c 2157-2189 -- needs mail -- seffect_mail (no mail / quest-mail system)
-SKIP: read.c 2294-2339 -- needs swallow -- drop_boulder_on_player's u.uswallow head (2305-2308) and its Maybe_Half_Phys life-tube arm
-SKIP: read.c 2341-2411 -- needs swallow -- drop_boulder_on_monster's engulfing_u arm (2398-2403), the Deaf clanging line, the invisible-monster map update and newsym
+SKIP: read.c 2338-2338 -- needs lifesaving -- drop_boulder_on_player's Maybe_Half_Phys life-tube arm
+SKIP: read.c 2364-2364 -- needs display -- drop_boulder_on_monster's invisible-monster map update (map_invisible)
+SKIP: read.c 2408-2408 -- needs display -- drop_boulder_on_monster's newsym (the renderer redraws every frame)
 SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
 SKIP: read.c 2491-2636 -- needs lamp-state -- litroom's carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
 SKIP: read.c 2504-2542 -- needs swallow -- litroom's darkening uswallow arms and the still_lit dimmer line
@@ -575,7 +576,7 @@ from .events import (
 )
 from .experience import more_experienced
 from .hacklib import dist2, is_blind, is_confused, is_hallucinating
-from .hacklib_inflection import makeplural
+from .hacklib_inflection import makeplural, s_suffix
 from .invent import (
     delobj,
     identify_pack,
@@ -1453,6 +1454,24 @@ def _mon_visible(world: World, mon: Monster) -> bool:
     return mon_visible(world, mon)
 
 
+def _engulfing_u(world: World, mon: Optional[Monster]) -> bool:
+    """C: engulfing_u(mon) (monst.h 261: ``u.uswallow && (u.ustuck ==
+    (mon))``) -- is ``mon`` the engulfer that holds the hero right now?
+    Wave 251: LIVE (the swallow state landed in Wave 250)."""
+    if mon is None or not you(world.hero).uswallow:
+        return False
+    return you(world.hero).ustuck == mon.id
+
+
+def _you_hear(world: World, text: str) -> Optional[MessageEvent]:
+    """C: pline.c#You_hear (436-452) -- the "You hear ..." prefix
+    ladder (the mcastu._you_hear shape: a deaf hero hears nothing, an
+    unaware hero's line is the dream form)."""
+    from .mcastu import _you_hear as _mcastu_you_hear
+
+    return _mcastu_you_hear(world, text)
+
+
 def litroom(
     world: World, mon: Monster, on: bool, scroll: Optional[Item] = None
 ) -> List[Event]:
@@ -2272,8 +2291,8 @@ def _seffect_earth(world: World, mon: Monster, scroll: Item, rng) -> List[Event]
     precedent: "every level answers has-one"), so the gate always holds
     -- a named simplification, not a blocked branch.
 
-    The read line: C's ``u.uswallow`` arm ("rumbling.") is a named skip
-    (no swallow state) and ``avoid_ceiling`` is C's ``In_quest ||
+    The read line: C's ``u.uswallow`` arm ("rumbling.") is LIVE since
+    Wave 251 (the swallow state); ``avoid_ceiling`` is C's ``In_quest ||
     !has_ceiling`` -- always FALSE here (not a quest, ceiling above),
     so the live arm is the plain rumble: "The %s rumbles above you!"
     plain / cursed, "... around you!" blessed.  The ``avoid_ceiling``
@@ -2293,19 +2312,25 @@ def _seffect_earth(world: World, mon: Monster, scroll: Item, rng) -> List[Event]
     blessed-with-zero-boulders prints "But nothing else happens.".
 
     SKIP: read.c 1919-1974 -- needs level-system -- the rogue / has_ceiling / endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
-    SKIP: read.c 1934-1935 -- needs swallow -- the u.uswallow "rumbling." arm
     SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (always-FALSE here, not a quest)
     SKIP: read.c 1951-1952 -- needs sokoban -- the gk.known / sokoban_guilt bookkeeping
     """
     confused = is_confused(mon)
     events: List[Event] = []
-    # C 1937-1940: the live arm (avoid_ceiling FALSE -- not a quest)
-    where = "around" if scroll.blessed else "above"
-    events.append(
-        MessageEvent(
-            f"The {ceiling(world.map.tile_at(mon.pos).typ)} " f"rumbles {where} you!"
+    if you(mon).uswallow:
+        # C 1934-1935: the swallowed hero hears the rumble, not sees it
+        ev = _you_hear(world, "rumbling.")
+        if ev is not None:
+            events.append(ev)
+    else:
+        # C 1937-1940: the live arm (avoid_ceiling FALSE -- not a quest)
+        where = "around" if scroll.blessed else "above"
+        events.append(
+            MessageEvent(
+                f"The {ceiling(world.map.tile_at(mon.pos).typ)} "
+                f"rumbles {where} you!"
+            )
         )
-    )
     # C 1955-1967: the 3x3 walk, x-outer / y-inner.  C's isok is the
     # LEVEL's bounds (dungeon.c's COLNO/ROWNO); the port's per-map
     # bounds are the stand-in (the demo's single 12x8 level).
@@ -2326,21 +2351,30 @@ def _seffect_earth(world: World, mon: Monster, scroll: Item, rng) -> List[Event]
                     or pos == mon.pos
                 ):
                     continue
-                ev, dropped = drop_boulder_on_monster(world, mon, pos, confused, rng)
-                events += ev
+                mon_ev, dropped = drop_boulder_on_monster(
+                    world, mon, pos, confused, rng
+                )
+                events += mon_ev
                 nboulders += dropped
     # C 1969-1972: the hero's hit, unless blessed.  C passes
     # ``!scursed`` as helmet_protects (1970) -- a cursed scroll's
     # boulder ignores a worn helmet's protection entirely.
     if not scroll.blessed:
-        events += drop_boulder_on_player(world, mon, confused, not scroll.cursed, rng)
+        events += drop_boulder_on_player(
+            world, mon, confused, not scroll.cursed, False, rng
+        )
     elif not nboulders:
         events.append(MessageEvent("But nothing else happens."))
     return events
 
 
 def drop_boulder_on_monster(
-    world: World, hero: Monster, pos, confused: bool, rng
+    world: World,
+    hero: Monster,
+    pos,
+    confused: bool,
+    rng,
+    victim: Optional[Monster] = None,
 ) -> Tuple[List[Event], int]:
     """C: drop_boulder_on_monster (src/read.c 2341-2411).
 
@@ -2353,12 +2387,18 @@ def drop_boulder_on_monster(
     BOULDER (no merge).
 
     The monster gate is C's ``mtmp && !amorphous && !passes_walls &&
-    !noncorporeal && !unsolid``; the engulfing_u arm (2398-2403) is a
-    named skip (no swallow state).  The death goes through the port's
-    DamageEvent choke point with ``source = hero id`` -- C's
-    ``killed(mtmp)`` kill-XP hook rides apply_damage (the fire-scroll
-    precedent).  The invisible-monster map update, the Deaf arm and
-    ``newsym`` are named skips (no invisible state / deaf / display).
+    !noncorporeal && !unsolid``; the engulfing_u arm (2398-2403) is
+    LIVE since Wave 251: an engulfer ALREADY holding the hero frees the
+    boulder (C's obfree -> delobj) and falls through to the hero with
+    ``skip_uswallow=TRUE`` (the boulder lands on the hero's own square
+    -- the engulfer is on it too, but C's drop_boulder_on_player makes
+    a SECOND boulder for the hero; the port matches: the freed boulder
+    is gone and drop_boulder_on_player builds its own).  The death goes
+    through the port's DamageEvent choke point with ``source = hero
+    id`` -- C's ``killed(mtmp)`` kill-XP hook rides apply_damage (the
+    fire-scroll precedent).  The invisible-monster map update and
+    ``newsym`` are named skips (display bookkeeping); the Deaf clanging
+    line is LIVE since Wave 251 (the port has the DEAF property).
 
     Draw order: the mksobj class init's draws (the BOULDER / ROCK
     rows are ObjClass.ROCK, whose init is draw-free; the confused
@@ -2366,7 +2406,8 @@ def drop_boulder_on_monster(
     confused quan draw (rn1(5, 2), 2..6), then per hit monster one
     ``dmgval`` (its base die, rnd(wsdam/wldam)).
 
-    SKIP: read.c 2341-2411 -- needs swallow -- the engulfing_u arm (2398-2403), the Deaf clanging line, the invisible-monster map update and newsym
+    SKIP: read.c 2364-2364 -- needs display -- the invisible-monster map update (map_invisible; display.c 377-385)
+    SKIP: read.c 2408-2408 -- needs display -- newsym (the renderer redraws every frame)
     """
     events: List[Event] = []
     # C 2348: mksobj(otyp, FALSE, FALSE) -- the NO-init shape (C's
@@ -2387,14 +2428,27 @@ def drop_boulder_on_monster(
     # hero's square answers the hero, whom the gate below refuses).
     # C's gate is the monster's DATA only -- a bare demo monster (no
     # mdata) is still hit (the Wave-47 scare precedent: "the wake tests'
-    # monsters carry no mdata").
-    mtmp = world.monster_at(pos)
+    # monsters carry no mdata").  The ``victim`` parameter is the
+    # bounce-head's (C 2305-2308): C's m_at on the SHARED hero / engulfer
+    # square answers the engulfer, but the port's monster_at answers the
+    # HERO first (the standing lesson), so the caller names the victim
+    # explicitly (Wave 251).
+    mtmp = victim if victim is not None else world.monster_at(pos)
     if mtmp is not None and not mtmp.is_hero and _is_corporeal_mbody(mtmp):
         # C 2361-2362: the hit line (C's cansee(mtmp->mx, mtmp->my);
         # the port's cansee reads the hero's own vision matrix).  C's
         # name is doname ("a boulder" / "2 rocks"), not xname.
         if can_see(world, pos):
             events.append(MessageEvent(f"{mtmp.name} is hit by {doname(world, otmp)}!"))
+        elif _engulfing_u(world, mtmp):
+            # C 2365-2368: the swallowed hero HEARS the hit over his
+            # head (Wave 251: LIVE).
+            ev = _you_hear(
+                world,
+                f"something hit {s_suffix(mtmp.name)} stomach over your head!",
+            )
+            if ev is not None:
+                events.append(ev)
         # C 2358 + 2370: the helmet, then dmgval * quan.  C's every
         # monster carries a mons[].data row (dmgval reads it); a
         # mdata-less port monster cannot answer the table, so it is
@@ -2413,6 +2467,12 @@ def drop_boulder_on_monster(
                             f"Fortunately, {mtmp.name} is wearing a " "hard helmet."
                         )
                     )
+                else:
+                    # C 2376-2377: the Deaf-gated clang (Wave 251: LIVE)
+                    if not has_property(world, world.hero, Prop.DEAF):
+                        ev = _you_hear(world, "a clanging sound.")
+                        if ev is not None:
+                            events.append(ev)
                 if mdmg > 2:
                     mdmg = 2
             elif _mon_visible(world, mtmp):
@@ -2450,6 +2510,15 @@ def drop_boulder_on_monster(
             )
         # C 2397: the noise (wake_nearto(x, y, 4 * 4), dist2 < 16)
         events += _wake_nearto(world, hero, pos, 4 * 4)
+    elif _engulfing_u(world, mtmp):
+        # C 2398-2403: an engulfer that is NOT corporeal but holds the
+        # hero -- the boulder is freed (C's obfree) and the call falls
+        # through to the hero with skip_uswallow=TRUE (Wave 251: LIVE).
+        # C's obfree makes NO second object; drop_boulder_on_player
+        # builds its own (C 2310) -- draw-neutral here.
+        delobj(world, otmp.id)
+        events += drop_boulder_on_player(world, hero, confused, True, True, rng)
+        return events, 1
     # C 2404-2409: the landing chain (flooreffects -> place_object ->
     # stackobj; newsym a named skip)
     if not flooreffects(world, otmp, pos[0], pos[1], "fall"):
@@ -2459,12 +2528,20 @@ def drop_boulder_on_monster(
 
 
 def drop_boulder_on_player(
-    world: World, hero: Monster, confused: bool, helmet_protects: bool, rng
+    world: World,
+    hero: Monster,
+    confused: bool,
+    helmet_protects: bool,
+    skip_uswallow: bool,
+    rng,
 ) -> List[Event]:
     """C: drop_boulder_on_player (src/read.c 2294-2339).
 
-    C's ``u.uswallow`` head (2305-2308) is a named skip (no swallow
-    state; the scroll's own call passes skip_uswallow FALSE anyway).
+    C's ``u.uswallow`` head (2305-2308) is LIVE since Wave 251: a
+    swallowed hero's boulder hits the ENGLUFFER instead (C's
+    ``drop_boulder_on_monster(u.ux, u.uy, confused, byu)``); C's
+    bounce-back caller (drop_boulder_on_monster's engulfing_u arm,
+    2398-2403) passes skip_uswallow TRUE to stop the recursion.
     The confused reader's pile is the ROCK swap with C's ``rn1(5, 2)``
     quan; the plain one a single BOULDER.
 
@@ -2484,9 +2561,18 @@ def drop_boulder_on_player(
     source string, the fire-scroll precedent); ``Maybe_Half_Phys`` is
     the life-tube arm and a named skip (no life magic).
 
-    SKIP: read.c 2294-2339 -- needs swallow -- the u.uswallow head (2305-2308) and the Maybe_Half_Phys life-tube arm
+    SKIP: read.c 2338-2338 -- needs lifesaving -- the Maybe_Half_Phys life-tube arm (no life magic)
     """
     events: List[Event] = []
+    # C 2305-2308: the swallowed hero's boulder hits the engulfer
+    if you(hero).uswallow and not skip_uswallow:
+        stuck_id = you(hero).ustuck
+        stuck = world.actors.get(stuck_id or "") if stuck_id is not None else None
+        if stuck is not None and not stuck.is_hero:
+            ev, _dropped = drop_boulder_on_monster(
+                world, hero, stuck.pos, confused, rng, victim=stuck
+            )
+            return events + ev
     # C 2310: mksobj(otyp, FALSE, FALSE) -- the no-init shape; the
     # port's mksobj always runs the class init (the BUC-roll divergence
     # documented in drop_boulder_on_monster)

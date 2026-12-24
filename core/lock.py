@@ -96,7 +96,6 @@ STUBs / named skips (each with its C span; none is silent):
     locked / unlocked transitions (a locked door blocks exactly as a
     closed one did -- only the trapped door's destruction changes the
     vision, and that keeps its unblock_point).
-    SKIP: lock.c 408-412 — needs swallow — the u.uswallow refusal ("You can't lock or unlock <the> ...")
 
 Simplifications (documented, not bugs):
 
@@ -401,6 +400,14 @@ def pick_lock(
     if mdata is not None and nohands(mdata):
         # C: You_cant("hold %s -- you have no hands!", doname(pick))
         return [MessageEvent(f"You can't hold the {item.name} -- you have no hands!")]
+    elif you(hero).uswallow:
+        # C 408-412: You_cant("%sunlock %s.", card ? "" : "lock or ",
+        # mon_nam(u.ustuck)) -- Wave 251: LIVE (the swallow state)
+        stuck_id = you(hero).ustuck
+        stuck = world.actors.get(stuck_id or "") if stuck_id is not None else None
+        victim = stuck.name if stuck is not None else "the monster"
+        word = "unlock" if picktyp == ObjType.CREDIT_CARD.value else "lock or unlock"
+        return [MessageEvent(f"You can't {word} the {victim}.")]
     if not confirm:
         # C: the 'n' at the ynq -- DID_NOTHING, no message, no turn
         # (the house rule spends the turn on it)
