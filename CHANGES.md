@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 249: the martial() family -- the kick bonus, the reel-back, kickdmg the generator
+
+**What landed** -- the Samurai / Monk unarmed bonus, the sasquatch
+`is_bigfoot` term and kicking boots all ride the kick now (C
+dokick.c 7-10's three-term `martial()` macro, all nine LIVE sites in
+`core/kick.py`).  The most visible playability piece of the §3 queue
+after the mhitm-ad family.
+
+1. **`_martial(world)`** (`core/kick.py`) -- the macro verbatim:
+   `martial_bonus(world)` (the Samurai / Monk role read) OR the
+   sasquatch row (`hero.mdata.pmidx == _PM_SASQUATCH`, C 7's
+   `is_bigfoot`) OR kicking boots (the W_ARMF slot + the otyp).
+   Documented divergence: C's first term reads `gy.youmonst.data`,
+   the port reads the ROLE.
+2. **`kickdmg` is a GENERATOR** (the Wave-249 producer): the die
+   first (`rnd(dmg)`), the bonus `rn2(ACURR(A_DEX)/2+1)` riding the
+   rolled value, the `P_BARE_HANDED_COMBAT` skill pick (`dmg > 1`),
+   the unconditional `exercise(A_DEX)`, then the REEL-BACK hop
+   (C 96-114): the DamageEvent batch is applied through `_apply_now`
+   BEFORE the reel reads `mon.alive` (C's DEADMONSTER-first `&&`
+   order), then `goodpos` + pos move + `set_apparxy` + `mintrap`
+   through `run_effects`, and the `use_skill` tail.  The non-martial
+   hero's stream is unchanged; `dokick`'s monster branch now ALWAYS
+   returns a generator (the test pump: `next` -> `process_events`
+   -> `send` -> the StopIteration tail).
+3. **The other eight sites**: `_encumbrance_clumsy` returns
+   `(clumsy, events, no_damage)` and `kick_monster` runs C's
+   `goto doit` rescue (C 238-239 -- the martial hero never sees "Your
+   clumsy kick does no damage."); the block coin's
+   `rn2(martial() ? 5 : 3)` modulus (C 262); `kick_dumb`'s success
+   term (C 867); `_kick_door`'s `+ ACURR(A_DEX)` -- the EFFECTIVE dex
+   via `acurr`, not the base (C 930); `_kick_object`'s `+ rnd(3)`
+   range (C 578-579) and the Thump `(!rn2(3) || martial())` rescue
+   (C 689 -- res 1 on a 0 die, martial always done).
+4. **Ledger** -- 18 rows CLOSED, 3 RE-TOKENISED (the 616 / 657 / 665
+   rows stay `martial`-tokenised inside the comes-loose /
+   container-impact skip branches): 1738 -> **1720 rows, 415 tokens
+   stand** (the `martial` token stays -- its 3 branch-duplicate
+   rows; `tools/list_skips.py` needed no change).
+5. **Pins** (`tests/test_martial_pins.py`, 16): the damage bonus +
+   skill pick + use_skill advance; the reel-back (+ the die /
+   big-monster short-circuits); the boots / sasquatch terms; the
+   clumsy rescue (+ control); the block modulus; kick_dumb; the door
+   bonus (the exercise-first draw order); the object range; the Thump
+   rescue.  The sasquatch pin runs the DOOR path -- a kick-attack
+   form's monster kick is intercepted by C 183's poly-kick volley
+   before `kickdmg` (the Wave-134 diversion), so `is_bigfoot` is only
+   observable through the door / dumb / object paths.
+6. **Mutation gates** -- TWO runs, ALL caught: neutering the whole
+   `_martial` helper (8 failures) and the reel gate (2 failures);
+   both restored with same-script read-backs.
+7. **Suite** 4955 passed, 64 skipped (up from 4939 -- the 16 new
+   pins); mypy / flake8 / black clean.  HANDOFF compacted: the Waves
+   244-247 status + lesson blocks archived to
+   `done/HANDOFF-status-and-lessons-244-247.md`.
+
+**Why** -- the user's directive: groups 3-8 to C parity, most visible
+playability first.  The martial kick is the Samurai / Monk role's
+identity and the kicking boots / sasquatch forms' whole point.
+
 ## Wave 248: the seduction-arm family -- _ad_sedu + _ad_ssex + mselftouch
 
 **What landed** -- the seducer family (wood / water nymphs) can now

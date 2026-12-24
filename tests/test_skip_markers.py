@@ -823,7 +823,19 @@ def test_the_ledger_size_is_pinned():
     #     the ssex SYSOPT_SEDUCE arm): net 1736 - 2 + 4 = 1738 rows,
     #     tokens 416 - 1 = 415.
     # RECOUNTED STRICTLY (the scanner sees 1738 rows / 415 tokens).
-    assert len(skips) == 1738 and len(tokens) == 415 and bad == [], facts
+    # Wave 249 (the martial() family -- core/kick.py: the three-term
+    # `martial()` macro's nine LIVE sites: kickdmg's damage bonus +
+    # P_MARTIAL_ARTS pick + reel-back hop + use_skill, the clumsy
+    # no-damage `goto doit` rescue, the block coin's
+    # rn2(martial() ? 5 : 3), the object's + rnd(3) range, the Thump
+    # rescue, kick_dumb's success term, kick_door's + ACURR(A_DEX)):
+    # 18 rows CLOSED, 3 RE-TOKENISED (the 616 / 657 / 665 rows live
+    # inside the comes-loose / container-impact named-skip branches --
+    # they stay `martial`-tokenised there): net 1738 - 18 = 1720
+    # rows; the `martial` token STAYS (its 3 rows are the branch
+    # duplicates), tokens 415 stand.
+    # RECOUNTED STRICTLY (the scanner sees 1720 rows / 415 tokens).
+    assert len(skips) == 1720 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

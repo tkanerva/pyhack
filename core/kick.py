@@ -99,19 +99,18 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 1003 -- needs levitation -- the SCORR arm's !Levitation gate
     SKIP: dokick.c 1357-1372 -- needs levitation -- the bracing check ("nothing to brace yourself against", ECMD_OK)
     SKIP: dokick.c 1430-1442 -- needs levitation -- the post-kick_monster recoil hurtle (the cwt arithmetic)
-  - the martial() terms (the port's martial() is C's false):
-    SKIP: dokick.c 867 -- needs martial -- kick_dumb's martial term of the success condition
-    SKIP: dokick.c 930 -- needs martial -- kick_door's + ACURR(A_DEX) martial bonus to avrg_attrib
-    SKIP: dokick.c 238-239 -- needs martial -- the clumsy no-damage goto doit rescue
-    SKIP: dokick.c 262 -- needs martial -- the block draw's rn2(martial() ? 5 : 3) modulus
-    SKIP: dokick.c 578-579 -- needs martial -- the object's + rnd(3) range bonus
-    SKIP: dokick.c 616 -- needs martial -- the "comes loose" rescue from the dexterity roll
-    SKIP: dokick.c 657 -- needs martial -- the box-lock break bonus roll
-    SKIP: dokick.c 665 -- needs martial -- the lid-slam bonus roll
-    SKIP: dokick.c 689 -- needs martial -- the Thump 1-in-3 || martial() res term
-    SKIP: dokick.c 82-86 -- needs martial -- kickdmg's damage bonus and P_MARTIAL_ARTS skill pick
-    SKIP: dokick.c 96-114 -- needs martial -- the kickdmg reel-back (goodpos hop, mintrap, the newsym pair)
-    SKIP: dokick.c 121-122 -- needs martial -- use_skill proficiency exercise
+  - the martial() family LANDED (Wave 249; the three-term macro is
+    `_martial` below): kickdmg's damage bonus / P_MARTIAL_ARTS pick /
+    reel-back hop / use_skill, the clumsy no-damage `goto doit`
+    rescue, the block draw's rn2(martial() ? 5 : 3) modulus, the
+    object's + rnd(3) range, the Thump rescue, kick_dumb's success
+    term and kick_door's + ACURR(A_DEX) bonus are all C's now.  The
+    three rows below stay open: they live inside branches the
+    standing machinery rows already cover (the comes-loose and
+    container-impact arms re-tokenise to `martial`):
+    SKIP: dokick.c 616 -- needs martial -- the "comes loose" rescue from the dexterity roll (inside the comes-loose skip branch)
+    SKIP: dokick.c 657 -- needs martial -- the box-lock break bonus roll (inside the container-impact skip branch)
+    SKIP: dokick.c 665 -- needs martial -- the lid-slam bonus roll (inside the container-impact skip branch)
   - kick_monster's remaining arms (mimicry, polymorph, clumsy state, passive; the anger of C 152 landed in Wave 144):
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
     SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal (seemimic, map_invisible)
@@ -219,7 +218,7 @@ Simplifications (documented, not bugs):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generator, List, Optional, Tuple
+from typing import TYPE_CHECKING, Generator, List, Optional, Tuple, Union
 
 from .attrib import A_DEX, A_STR, exercise
 from .bhit import BhitType, bhit, closed_door
@@ -253,7 +252,8 @@ from .monst_defs import (
 )
 from .mhitm import M_ATTK_DEF_DIED
 from .mondata_data import PM_SHADE
-from .weapon import abon
+from .monst_data import PM_NAMES
+from .weapon import Skill, Skills, abon, use_skill
 
 if TYPE_CHECKING:
     from .monst_defs import Attack
@@ -262,6 +262,7 @@ from .rules import current_ability
 from .throw import thitmonst
 from .worn import find_mac
 from .types import (
+    GP_AVOID_MONPOS,
     STAIR_DOWN,
     DamageType,
     DoorMask,
@@ -283,6 +284,10 @@ from .vision import can_see, recalc_block_point, unblock_point
 # C's kick_passes_thru (dokick.c 30): the shade arm's wording -- C's
 # own string ("kick passes harmlessly through"), used at C 208 and 59.
 _KICK_PASSES_THRU = "kick passes harmlessly through"
+
+# C's is_bigfoot (dokick.c 7): the martial() half that is really about
+# the sasquatch (the port's PM anchor recipe, role.py's _pm)
+_PM_SASQUATCH = PM_NAMES.index("sasquatch")
 
 __all__ = ["dokick", "ghitm", "kick_dumb", "kick_monster", "kick_ouch"]
 
@@ -313,11 +318,34 @@ def _worn_boots(hero: Monster) -> Optional[Item]:
 
 def _kicking_boots(hero: Monster) -> Optional[Item]:
     """C: ``uarmf && uarmf->otyp == KICKING_BOOTS`` -- the martial()
-    half that is really about the boots (the skill itself is out)."""
+    half that is really about the boots (Wave 249: the third term of
+    `_martial`)."""
     boots = _worn_boots(hero)
     if boots is not None and boots.otyp == ObjType.KICKING_BOOTS.value:
         return boots
     return None
+
+
+def _martial(world: World) -> bool:
+    """C: dokick.c 8-10's `martial()` macro, verbatim: the Samurai /
+    Monk unarmed bonus (`uhitm.martial_bonus`, the role read), the
+    sasquatch row (`is_bigfoot(gy.youmonst.data)`, C 7) or kicking
+    boots (`uarmf->otyp == KICKING_BOOTS`).
+
+    Divergence (documented, no row): C's first term reads
+    `gy.youmonst.data`, so a POLYMORPHED sasquatch would count -- the
+    port reads the ROLE (`world.hero_role`), which a form change does
+    not touch.  C's find_roll_to_hit AT_KICK term (uhitm.c 422) is
+    the NARROW `martial_bonus()` only (no boots / bigfoot) --
+    `_poly_kick_roll_to_hit` keeps that shape."""
+    from .uhitm import martial_bonus  # local import: uhitm imports nothing cyclic
+
+    hero = world.hero
+    return (
+        martial_bonus(world)
+        or (hero.mdata is not None and hero.mdata.pmidx == _PM_SASQUATCH)
+        or _kicking_boots(hero) is not None
+    )
 
 
 def _trap_at(world: World, pos: Pos) -> Optional[Trap]:
@@ -354,7 +382,6 @@ def kick_dumb(world: World, rng) -> List[Event]:
     ``set_wounded_legs`` -- the wound is a named skip (no state), but
     the roll stays in C's position so the stream matches.
 
-    SKIP: dokick.c 867 -- needs martial -- the martial term of the success condition
     SKIP: dokick.c 869-870 -- needs feel-map -- the Blind feel_location(x, y)
     SKIP: dokick.c 874 -- needs wounded-legs -- set_wounded_legs(RIGHT_SIDE, 5 + rnd(5)) -- the roll stays drawn at C's position
     SKIP: dokick.c 876-877 -- needs levitation -- the air-level / Levitation hurtle(-u.dx, -u.dy, 1, TRUE) recoil
@@ -364,7 +391,9 @@ def kick_dumb(world: World, rng) -> List[Event]:
     events += exercise(world, A_DEX, False, rng)  # C: 866
     # SKIP: dokick.c 869-870 -- needs feel-map -- feel_location when Blind
     # SKIP: dokick.c 874 -- needs wounded-legs -- set_wounded_legs
-    if you(hero).udex >= 16 or _rnl(rng, 3):
+    # C's `||` draws the rn2(3) FIRST (the left disjuncts decide the
+    # outcome, not the draw -- the Wave-244 lesson)
+    if _martial(world) or you(hero).udex >= 16 or _rnl(rng, 3):
         events.append(MessageEvent("You kick at empty space."))
     else:
         events.append(MessageEvent("Dumb move!  You strain a muscle."))
@@ -453,9 +482,18 @@ def _can_block(mon: Monster, clumsy: bool = False) -> bool:
     )
 
 
-def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event]:
+def kickdmg(
+    world: World, mon: Monster, rng, clumsy: bool = False
+) -> Generator[List[Event], List[Event], List[Event]]:
     """C: dokick.c#kickdmg -- the kick's damage, as a DamageEvent
     intent (the uhitm / mhitu producer pattern; step applies it).
+
+    Wave 249: a GENERATOR -- the martial reel-back (C 96-114) reads
+    the world AFTER the damage lands, so the DamageEvent batch is
+    yielded through the caller's `_apply_now` pump first (the
+    yield-to-apply protocol, PLAN-MHITM-PURE.md §4).  The non-martial
+    hero's stream is unchanged (the yield applies the same batch the
+    driver used to collect).
 
     C: ``dmg = (ACURRSTR + ACURR(A_DEX) + ACURR(A_CON)) / 15`` (+5
     for kicking boots, HALVED when clumsy -- C 45-46's `dmg /= 2`,
@@ -469,14 +507,22 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
     SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic
     SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch
-    SKIP: dokick.c 82-86 -- needs martial -- the damage bonus and the P_MARTIAL_ARTS skill pick
     SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
     SKIP: dokick.c 93 -- needs udaminc -- u.udaminc
-    SKIP: dokick.c 96-114 -- needs martial -- the reel-back hop
     SKIP: dokick.c 116 -- needs passive -- the passive() counterattack
-    SKIP: dokick.c 117-118 -- needs killed -- killed(mon)
-    SKIP: dokick.c 121-122 -- needs martial -- use_skill
+
+    The martial() family (Wave 249) is LIVE: the rolled value's
+    bonus + P_MARTIAL_ARTS pick (82-86), the reel-back hop (96-114)
+    and the use_skill tail (121-122).  C's killed(mon) (117-118) is
+    the standing kill-bookkeeping skip -- the port's death rides
+    `rules.apply_damage`'s hook.
     """
+    from .mhitm import _apply_now
+    from .monmove import set_apparxy
+    from .place import goodpos
+    from .rules import run_effects
+    from .traps import mintrap
+
     hero = world.hero
     dmg = (you(hero).ustr + you(hero).udex + you(hero).ucon) // 15
     boots = _kicking_boots(hero)
@@ -492,9 +538,17 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
     # SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     # SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog / monflee
     events: List[Event] = []
+    kick_skill = Skill.P_NONE.value
+    martial = _martial(world)
     if dmg > 0:
+        # C 81-86: the die FIRST, then the martial bonus rides the
+        # ROLLED value (the `if (dmg > 1)` skill pick reads it)
         dmg = _rnd(rng, dmg)
-        # SKIP: dokick.c 82-86 -- needs martial -- the damage bonus
+        if martial:
+            if dmg > 1:
+                # C: P_MARTIAL_ARTS is P_BARE_HANDED_COMBAT (skills.h 69)
+                kick_skill = int(Skill.P_BARE_HANDED_COMBAT)
+            dmg += _rnl(rng, you(hero).udex // 2 + 1)
         events += exercise(world, A_DEX, True, rng)  # C: 88
     if boots is not None:
         dmg += boots.spe  # C: uarmf->spe (blessed / silver boots)
@@ -508,12 +562,64 @@ def kickdmg(world: World, mon: Monster, rng, clumsy: bool = False) -> List[Event
                 source=hero.id,
             )
         )
-    # SKIP: dokick.c 96-114 -- needs martial -- the reel-back hop
+        # C 94-114: the martial reel-back -- a non-big, mobile, free
+        # monster reels one square BACK along the kick vector.  The
+        # rn2(3) draw is C's leftmost `&&` term: spent even on a
+        # dead / big / stuck target.  The hero's direction (C's
+        # u.dx / u.dy) has no per-command port field; the kick's
+        # vector is the target-relative one (documented divergence,
+        # the kick command's one direction home).  The C 104
+        # m_in_out_region gate is the standing `region` named skip;
+        # C's newsym pair (106/108) is the port's seen-only display
+        # no-op (the module's standing convention).
+        # C 94: DEADMONSTER(mon) is the FIRST `&&` term -- the batch
+        # must be APPLIED before the reel reads mon.alive, and C's
+        # rn2(3) (C 96, after the short-circuited dead / big gates)
+        # is drawn AFTER the yield, at C's position.
+        yield from _apply_now(events)
+        if (
+            mon.alive
+            and martial
+            and (mon.mdata is None or not bigmonst(mon.mdata))
+            and not _rnl(rng, 3)
+            and mon.stuck == 0  # C's mcanmove stand-in (the ghitm rule)
+        ):
+            mdx = mon.pos[0] - hero.pos[0] + mon.pos[0]
+            mdy = mon.pos[1] - hero.pos[1] + mon.pos[1]
+            if goodpos(
+                world, rng, world.map, world.lev, (mdx, mdy), mon.mdata, GP_AVOID_MONPOS
+            ):
+                events = [MessageEvent(f"The {mon.name} reels from the blow.")]
+                yield from _apply_now(events)
+                mon.pos = (mdx, mdy)  # C's remove_monster + place_monster
+                set_apparxy(world, mon, rng)  # C 109
+                # C 110-111: mintrap(mon, NO_TRAP_FLAGS) -- the port's
+                # mintrap has no flag parameter (its NO_TRAP_FLAGS arms
+                # are named skips in traps.mintrap's docstring); a trap
+                # kill here is C's trapkilled tail (the passive /
+                # killed(116-118) named skips below cover the tail)
+                _value, trap_events = run_effects(world, mintrap(world, mon, rng), rng)
+                events += trap_events
+        # SKIP: dokick.c 117-118 -- needs killed -- killed(mon) on a dead monster
     # SKIP: dokick.c 116 -- needs passive -- the counterattack
+    # C 121-122: the proficiency exercise (P_MARTIAL_ARTS ==
+    # P_BARE_HANDED_COMBAT); a fresh Skills() reads unskilled -- C's
+    # `use_skill` no-ops on a restricted slot
+    if kick_skill != int(Skill.P_NONE):
+        skills = you(hero).skills
+        msg = use_skill(skills if skills is not None else Skills(), kick_skill, 1)
+        if msg:
+            # a FRESH batch: the DamageEvent batch was applied at the
+            # reel gate above (C 95's mhp write precedes 96); re-yielding
+            # it would double-apply through the driver
+            events = [MessageEvent(msg)]
+            yield from _apply_now(events)
     return events
 
 
-def _encumbrance_clumsy(world: World, mon: Monster, rng) -> Tuple[bool, List[Event]]:
+def _encumbrance_clumsy(
+    world: World, mon: Monster, rng
+) -> Tuple[bool, List[Event], bool]:
     """C: dokick.c 225-248 -- the encumbrance clumsy computation
     (Wave 95, SKIP_AUDIT §1 #5).
 
@@ -530,27 +636,26 @@ def _encumbrance_clumsy(world: World, mon: Monster, rng) -> Tuple[bool, List[Eve
     `(i < j / 10) ? 2 : (i < j / 5) ? 3 : 4`; the clumsy coin is
     `i < j / 10 ? TRUE : !rn2((i < j / 5) ? 2 : 3)`.
 
-    Returns `(clumsy, events)`: the no-damage line (a C `return` --
-    the kick is spent, no damage) rides `events` and the caller stops.
-    The `martial()` rescue (`goto doit`) is C's false (the standing
-    named skip), so the line stands as C's.
+    Returns `(clumsy, events, no_damage)`: the no-damage line (C's
+    `return` at 242) rides `events`; `no_damage` tells the caller the
+    lottery was SPENT (a win), so it can run C 238-239's
+    `if (martial()) goto doit` rescue -- the line stands as C's for a
+    non-martial hero (Wave 249: the rescue is LIVE).
     """
     i = -inv_weight(world.hero)
     j = weight_cap(world.hero)
     if i < (j * 3) // 10:
         # C 237: the no-damage lottery -- a WIN (die 0) spends the
-        # kick with C's line and its return; the martial() rescue
-        # (`goto doit`, 238-239) is C's false (the standing named
-        # skip), so the line stands
+        # kick; the caller's martial rescue decides the line
         if not _rnl(rng, (2 if i < j // 10 else 3 if i < j // 5 else 4)):
-            return False, [MessageEvent("Your clumsy kick does no damage.")]
+            return False, [MessageEvent("Your clumsy kick does no damage.")], True
         # SKIP: dokick.c 241 -- needs passive -- passive(mon, uarmf, FALSE, 1, AT_KICK, FALSE)
         # C 244-247: the clumsy coin -- the lowest band is ALWAYS
         # clumsy (no die); the others flip
         if i < j // 10:
-            return True, []
-        return not _rnl(rng, 2 if i < j // 5 else 3), []
-    return False, []
+            return True, [], False
+        return not _rnl(rng, 2 if i < j // 5 else 3), [], False
+    return False, [], False
 
 
 def _poly_kick_roll_to_hit(world: World, mon: Monster) -> int:
@@ -710,12 +815,19 @@ def _poly_kick_monster(
 
 def kick_monster(
     world: World, mon: Monster, rng
-) -> List[Event] | Generator[List[Event], List[Event], List[Event]]:
+) -> Generator[List[Event], List[Event], List[Event]]:
     """C: dokick.c#kick_monster, reduced (the named skips are in the
     module docstring): the polymorph kick-attack loop when the hero's
     form carries AT_KICK (C 183-223, `_poly_kick_monster` below), else
     the encumbrance clumsy computation (Wave 95), "You kick the X.",
     the block roll, and the damage.
+
+    Wave 249: the plain half is a GENERATOR too -- `kickdmg`'s
+    martial reel-back (C 96-114) needs the yield-to-apply protocol
+    (the damage must be APPLIED before the reel reads the world), so
+    EVERY caller drives `kick_monster` through `run_effects`.  The
+    event LIST the driver returns is C's stream in C's order; the
+    non-kick path's draws are unchanged.
 
     The Upolyd branch RETURNS A GENERATOR (the kick command's first:
     the `_mdamagem` reuse needs the yield-to-apply protocol, PLAN-
@@ -746,39 +858,53 @@ def kick_monster(
     SKIP: dokick.c 265 -- needs passive -- the block's passive()
     SKIP: dokick.c 268-284 -- needs mnexto -- the evasion half ("... evading your clumsy kick.")
     """
+    from .mhitm import _apply_now
     from .monmove import setmangry  # local import: monmove imports this module lazily
-    from .rules import run_effects
 
     # C 151-152: anger the target EVEN IF a wild miss will occur --
     # before the levitation / reveal heads and before the form loop
     # (Wave 144); C's !svc.context.mon_moving filter is FALSE at every
     # hero-action site, so setmangry's peacefuls_respond tail runs
     anger_events = setmangry(world, mon, via_attack=True, rng=rng)
+    yield from _apply_now(anger_events)
     hero = world.hero
     fdat = hero.mdata
     # C 183: Upolyd && attacktype(gy.youmonst.data, AT_KICK)
     if fdat is not None and attacktype(fdat, AT_KICK):
-        gen = _poly_kick_monster(world, mon, rng)
-        _bits, out = run_effects(world, gen, rng)
-        return anger_events + out
-    events = anger_events
-    clumsy, clumsy_events = _encumbrance_clumsy(world, mon, rng)
-    events += clumsy_events
-    if clumsy_events:
-        # C 240-242: "clumsy kick does no damage." -- the kick is
-        # spent (no damage line follows); C's anger line (152) already
-        # rode ahead of it
-        return events
+        yield from _poly_kick_monster(world, mon, rng)
+        return anger_events
+    events = list(anger_events)
+    clumsy, clumsy_events, no_damage = _encumbrance_clumsy(world, mon, rng)
+    if no_damage:
+        # C 238-239: `if (martial()) goto doit` -- the rescue SKIPS
+        # C 240's line AND the 241 passive AND the 242 return: the
+        # kick lands at C's `doit:` label (255) with clumsy FALSE
+        if _martial(world):
+            events = list(anger_events)
+            clumsy = False
+        else:
+            yield from _apply_now(clumsy_events)
+            return events + clumsy_events
+    else:
+        events += clumsy_events
     # SKIP: dokick.c 154-160 -- needs levitation -- the wild miss
     # SKIP: dokick.c 164-175 -- needs hidden-monster -- the reveal
     # SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
     # SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky check
     events.append(MessageEvent(f"You kick the {mon.name}."))
     if mon.mdata is not None:
-        # C: the draw is unconditional at this position (leftmost &&);
-        # the modulus is clumsy's (C's `rn2(clumsy ? 3 : 4)`)
+        # C 257-262: ONE draw -- the leftmost `&&` term, unconditional
+        # at this position -- over the block condition, then the
+        # nohands / rn2(martial() ? 5 : 3) block coin.  The port's
+        # mcanmove stand-in (stuck == 0) gates the coin too: C's
+        # !mcanmove term (258-261) fails the whole condition before
+        # the coin draws.
         if not _rnl(rng, 3 if clumsy else 4) and _can_block(mon, clumsy):
-            if not nohands(mon.mdata) and not _rnl(rng, 3):
+            if (
+                mon.stuck == 0
+                and not nohands(mon.mdata)
+                and not _rnl(rng, 5 if _martial(world) else 3)
+            ):
                 # C 262-264: "%s blocks your %skick." with the
                 # clumsy-word prefix (C's own string)
                 events.append(
@@ -791,7 +917,7 @@ def kick_monster(
                 return events
             # SKIP: dokick.c 268-284 -- needs mnexto -- the evasion half
             # SKIP: dokick.c 265 -- needs passive -- the block counterattack
-    events += kickdmg(world, mon, rng, clumsy)
+    yield from kickdmg(world, mon, rng, clumsy)
     return events
 
 
@@ -819,7 +945,6 @@ def _kick_object(
     SKIP: dokick.c 537-540 -- needs fumbling -- the Fumbling miss
     SKIP: dokick.c 542-555 -- needs petrification -- the barefoot-corpse arm
     SKIP: dokick.c 565 -- needs gold-scatter -- the !isgold term of the stack-weight computation
-    SKIP: dokick.c 578-579 -- needs martial -- the + rnd(3) range
     SKIP: dokick.c 581-586 -- needs uinwater -- the pool / air-level range adjustments
     SKIP: dokick.c 588-591 -- needs ice-slide -- the ice / greased slide
     SKIP: dokick.c 595-596 -- needs artifact-immovable -- Mjollnir
@@ -871,7 +996,9 @@ def _kick_object(
         k_owt = weight(world, item)
         item.quan = save
     kick_range = you(hero).ustr // 2 - k_owt // 40
-    # SKIP: dokick.c 578-579 -- needs martial -- the + rnd(3) range
+    if _martial(world):
+        # C 578-579: the martial hero kicks an object further
+        kick_range += _rnd(rng, 3)
     # SKIP: dokick.c 581-586 -- needs uinwater -- the pool / air-level adjustments (the pool arm only fires for a hero IN the water)
     # SKIP: dokick.c 588-591 -- needs ice-slide -- the ice / greased slide
     # SKIP: dokick.c 595-596 -- needs artifact-immovable -- Mjollnir
@@ -896,12 +1023,15 @@ def _kick_object(
     # SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks
 
     if kick_range < 2:
-        # C: "Thump!" and `return (!rn2(3) || martial())` -- a 1-in-3
-        # res (done), else res 0 and dokick's kick_ouch
+        # C 686-689: "Thump!" and `return (!rn2(3) || martial())` --
+        # res 1 (DONE) on a 0 die OR a martial hero; res 0 is
+        # dokick's kick_ouch.  C's `||` draws the rn2(3) FIRST (the
+        # Wave-244 lesson); the martial term rescues a heavy object's
+        # kick for a martial hero
         events.append(MessageEvent("Thump!"))
-        if _rnl(rng, 3):
-            return events + kick_ouch(world, rng)
-        return events
+        if not _rnl(rng, 3) or _martial(world):
+            return events
+        return events + kick_ouch(world, rng)
 
     if item.quan > 1:
         item = splitobj(world, item, 1)  # C: splitobj(obj, 1L)
@@ -1181,7 +1311,6 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
 
     SKIP: dokick.c 921-924 -- needs levitation -- the kick_ouch on a levitating kick at a door
     SKIP: dokick.c 927 -- needs polymorph -- the Upolyd && is_giant doorbuster term
-    SKIP: dokick.c 930 -- needs martial -- the + ACURR(A_DEX) martial bonus to avrg_attrib
     SKIP: dokick.c 935 -- needs verbosity -- the flags.verbose gate of "You kick the door." (the port is never quiet)
     SKIP: dokick.c 940 -- needs shop-damage -- the !shopdoor guard of the STR > 18 shatter
     SKIP: dokick.c 951 -- needs feel-map -- feel_newsym
@@ -1198,7 +1327,12 @@ def _kick_door(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
     hero = world.hero
     events: List[Event] = []
     events += exercise(world, A_DEX, True, rng)  # C: 926
-    if _rnl(rng, 35) < avrg:
+    # C 930: the martial bonus rides the rnl(35) comparison
+    # (`!martial() ? 0 : ACURR(A_DEX)` -- the EFFECTIVE dexterity,
+    # not the base u.udex); the draw stays at C's site
+    from .attrib import acurr  # local import: attrib imports no cycle
+
+    if _rnl(rng, 35) < avrg + (acurr(hero, A_DEX) if _martial(world) else 0):
         if mask & DoorMask.TRAPPED:
             # C: verbose-gated "You kick the door." (the port is
             # never quiet), then D_NODOOR and the trap:
@@ -1351,8 +1485,13 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
 
 def dokick(
     world: World, mon_id: str, dx: int, dy: int, rng
-) -> List[Event] | Generator[List[Event], List[Event], List[Event]]:
+) -> Union[List[Event], Generator[List[Event], List[Event], List[Event]]]:
     """C: dokick.c#dokick -- the '#kick' command, in C's order.
+
+    Wave 249: the MONSTER branch is ALWAYS a generator now (the
+    kickdmg martial reel-back needs the yield-to-apply protocol); the
+    other branches stay plain event lists.  `step`'s pump already
+    handles both shapes.
 
     A producer like `core.throw.dothrow`: the damage comes out as
     DamageEvent intents and step runs the result through

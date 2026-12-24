@@ -497,7 +497,26 @@ def test_kick_angers_a_peaceful_target_before_the_kick_line():
     orc.mpeaceful = True
     _sight(w)
 
-    events = dokick(w, "player", 1, 0, _SeqRng(0, 0, 0))
+    # Wave 249: the monster branch is a GENERATOR (the kickdmg martial
+    # reel-back needs the yield-to-apply protocol) -- drive it the way
+    # step's pump does
+    from typing import Generator
+
+    from core.rules import process_events
+
+    rng = _SeqRng(0, 0, 0)
+    out = dokick(w, "player", 1, 0, rng)
+    if isinstance(out, Generator):
+        events = []
+        try:
+            batch = next(out)
+            while True:
+                events += process_events(w, batch, rng)
+                batch = out.send([])
+        except StopIteration as stop:
+            events += process_events(w, list(stop.value or []), rng)
+    else:
+        events = out
 
     assert orc.mpeaceful is False
     texts = _texts(events)
