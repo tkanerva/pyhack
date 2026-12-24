@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 256: the swallowed-hero interactions, part 6 (the mbodypart ladder, the litroom swallowed arms, monflee's ustuck release, dobuzz's uswallow head)
+
+**What landed** -- the §5 Wave-256 plan's steps (a)-(d):
+
+1. **Step (a) -- the stale seffect_earth rows retired** (no code):
+   both `SKIP: read.c 1934-1935 -- needs swallow` rows removed (the
+   uswallow "rumbling." arm has been LIVE since Wave 251; the test
+   exists at test_swallow251_pins.py:256).
+2. **Step (b) -- `mbodypart` ported (polyself.c 1971-2140)** into
+   `core/mondata.py`: the `BodyPart` IntEnum (hack.h 129-150: NO_PART
+   -1 .. STOMACH 18), the 13 part-name tables, `_NOT_CLAWS`, and the
+   full special-case ladder (the dog / feline / rodent / owlbear paws,
+   the yeti thumbs, the claw overload with the not_claws / stone-golem
+   / amorous-demon gates, the mumak / mastodon trunk, the shark skin,
+   the jellyfish / kraken tentacle, the floating-eye cornea, then the
+   class ladder).  Seven PM anchors added to `mondata_data.py` via the
+   `_pm()` idiom (PM_AMOROUS_DEMON, PM_JELLYFISH, PM_KRAKEN,
+   PM_MASTODON, PM_MUMAK, PM_SHARK, PM_VROCK); the import gap the
+   previous round left was fixed (PM_OWLBEAR / PM_ROTHE ride the
+   monst re-export, the seven the mondata_data block).
+3. **Step (b cont.) -- litroom's swallowed arms LIVE (read.c
+   2504-2567)**: darkening -> "It seems even darker in here than
+   before." when swallowed; lighting -> `digests()` reads
+   "<Monnam>'s <stomach> is lit." over `s_suffix(Monnam)` +
+   `mbodypart(ustuck, STOMACH)`, `is_whirly()` "shines briefly.",
+   else "glistens."; and C's 2499 / 2570-2572 `no_op` head: the
+   swallowed hero's clear-area walk is SKIPPED (the tiles stay
+   unlit).  The do_clear_area origin is the HERO's square (C's
+   u.ux/u.uy) -- the port's `mon` parameter is the reader.
+4. **Step (c) -- monflee's ustuck release (monmove.c 472-473 +
+   release_hero 360-372)**: `monflee` gained `world` / `rng` keyword
+   params; when the fleeing monster IS `u.ustuck` the release head
+   runs BEFORE the flee gate (C's order) and RETURNS a generator
+   (the expels / "You get released!" events) the caller drives.
+   `_release_hero`: swallowed -> `mhitu.expels` (the message ladder +
+   unstuck + mnexto); stuck-not-swallowed and not `sticks` ->
+   `unstuck` + "You get released!".  Callers threaded:
+   `_flee_bystander` (drains), `were.new_were` (extends),
+   `steal.stealgold` x2 (extends), `uhitm._known_hitum` (yield from)
+   + C 626's `!engulfing_u(mon)` gate + C 630-632's SECOND release
+   (`set_ustuck(None)` when stuck-not-swallowed-not-sticks), and
+   `scrolls._monflee_untimed` (drains; the scroll's walk keeps its
+   message shape).  `mhitu.expels`'s mnexto half keeps the no-rng
+   reduction (the engulfer stays put) when rng is None.  The Vrock
+   gas-cloud arm (521-524) re-tokenised to the NEW `gas-cloud` token.
+5. **Step (d) -- dobuzz's uswallow head (zap.c 4816-4834)**: the
+   swallowed hero's OWN zap (btype >= 0; a monster's breath returns
+   -- C's `if (type < 0) return`) hits `u.ustuck` through the
+   ZAP_EFFECTS registry, then "The <flash> rips into
+   <mon_nam(ustuck)>!".  The MAGIC_COOKIE no-suit death and C's
+   `killed()` tail ride the port's `_zap_disintegrate` lethal
+   DamageEvent + apply_damage's death path (the Wave-255 pattern).
+
+**Ledger** -- 1693 rows / 416 tokens (7 rows closed: the stale
+read.c 1934-1935 pair, the read.c 2504-2542 pair, the read.c
+1475-1476 pair, the zap.c 4816-4834 row; 2 rows re-tokenised to
+`gas-cloud`; `swallow` keeps 2 live rows -- the mhitm `_gulpmm` swap,
+the throw.py surface maw arm).  22 new pins
+(`tests/test_swallow256_pins.py`); FIVE mutation gates run, ALL
+caught (the darkening arm, the no_op gate, the whirly arm, the
+cornea arm, the release head, the type<0 gate).  Suite **5044
+passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 255: the swallowed-hero interactions, part 5 (the throw.py swallowed arms)
 
 **What landed** -- the §5 candidate queue's first row: the five

@@ -878,10 +878,13 @@ def expels(
     from .steed import unstuck
 
     unstuck(world, mon, rng)
-    # C 300: mnexto(mtmp, RLOC_NOMSG)
-    from .teleport import mnexto
+    # C 300: mnexto(mtmp, RLOC_NOMSG) -- the no-rng reduction (the
+    # engulfer stays put) when the caller has no rng (the Wave-256
+    # monflee release head passes None through)
+    if rng is not None:
+        from .teleport import mnexto
 
-    events += mnexto(world, mon, rng, msg=False)
+        events += mnexto(world, mon, rng, msg=False)
     yield events
     # C 301-304: the dist>1 "Brrooaa..." line (the port's hero is now
     # on the swallower's square, so dist is 0 -- the line stays dead,

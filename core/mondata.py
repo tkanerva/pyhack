@@ -40,6 +40,8 @@ from typing import Dict, Optional, Tuple
 
 from .monst import (  # noqa: F401 -- the header's constant set, kept
     PerMonst,
+    PM_OWLBEAR,
+    PM_ROTHE,
     Attack,
     DmgType,
     MONS,
@@ -389,6 +391,13 @@ from .mondata_data import (  # noqa: E402,F401 -- the PM_ anchor set
     PM_VAMPIRE_LEADER,
     PM_COCKATRICE,
     PM_BABY_GRAY_DRAGON,
+    # the mbodypart ladder's anchors (Wave 256)
+    PM_AMOROUS_DEMON,
+    PM_JELLYFISH,
+    PM_KRAKEN,
+    PM_MASTODON,
+    PM_MUMAK,
+    PM_SHARK,
 )
 
 # resists_magm's baby-gray-dragon arm needs its own anchor (C:
@@ -973,6 +982,389 @@ def digests(ptr: PerMonst) -> bool:
 
 def enfolds(ptr: PerMonst) -> bool:
     return dmgtype_fromattack(ptr, AD_WRAP, AT_ENGL) is not None
+
+
+# ------------------------------------------------------------
+# mbodypart (polyself.c 1971-2140) -- the part-name ladder
+# ------------------------------------------------------------
+
+# C: the 13 part-name tables (polyself.c 1974-2047).  Index order is
+# the bodypart_types enum (hack.h 129-150: ARM 0 .. STOMACH 18).
+_HUMANOID_PARTS = (
+    "arm",
+    "eye",
+    "face",
+    "finger",
+    "fingertip",
+    "foot",
+    "hand",
+    "handed",
+    "head",
+    "leg",
+    "light headed",
+    "neck",
+    "spine",
+    "toe",
+    "hair",
+    "blood",
+    "lung",
+    "nose",
+    "stomach",
+)
+_JELLY_PARTS = (
+    "pseudopod",
+    "dark spot",
+    "front",
+    "pseudopod extension",
+    "pseudopod extremity",
+    "pseudopod root",
+    "grasp",
+    "grasped",
+    "cerebral area",
+    "lower pseudopod",
+    "viscous",
+    "middle",
+    "surface",
+    "pseudopod extremity",
+    "ripples",
+    "juices",
+    "surface",
+    "sensor",
+    "stomach",
+)
+_ANIMAL_PARTS = (
+    "forelimb",
+    "eye",
+    "face",
+    "foreclaw",
+    "claw tip",
+    "rear claw",
+    "foreclaw",
+    "clawed",
+    "head",
+    "rear limb",
+    "light headed",
+    "neck",
+    "spine",
+    "rear claw tip",
+    "fur",
+    "blood",
+    "lung",
+    "nose",
+    "stomach",
+)
+_BIRD_PARTS = (
+    "wing",
+    "eye",
+    "face",
+    "wing",
+    "wing tip",
+    "foot",
+    "wing",
+    "winged",
+    "head",
+    "leg",
+    "light headed",
+    "neck",
+    "spine",
+    "toe",
+    "feathers",
+    "blood",
+    "lung",
+    "bill",
+    "stomach",
+)
+_HORSE_PARTS = (
+    "foreleg",
+    "eye",
+    "face",
+    "forehoof",
+    "hoof tip",
+    "rear hoof",
+    "forehoof",
+    "hooved",
+    "head",
+    "rear leg",
+    "light headed",
+    "neck",
+    "backbone",
+    "rear hoof tip",
+    "mane",
+    "blood",
+    "lung",
+    "nose",
+    "stomach",
+)
+_SPHERE_PARTS = (
+    "appendage",
+    "optic nerve",
+    "body",
+    "tentacle",
+    "tentacle tip",
+    "lower appendage",
+    "tentacle",
+    "tentacled",
+    "body",
+    "lower tentacle",
+    "rotational",
+    "equator",
+    "body",
+    "lower tentacle tip",
+    "cilia",
+    "life force",
+    "retina",
+    "olfactory nerve",
+    "interior",
+)
+_FUNGUS_PARTS = (
+    "mycelium",
+    "visual area",
+    "front",
+    "hypha",
+    "hypha",
+    "root",
+    "strand",
+    "stranded",
+    "cap area",
+    "rhizome",
+    "sporulated",
+    "stalk",
+    "root",
+    "rhizome tip",
+    "spores",
+    "juices",
+    "gill",
+    "gill",
+    "interior",
+)
+_VORTEX_PARTS = (
+    "region",
+    "eye",
+    "front",
+    "minor current",
+    "minor current",
+    "lower current",
+    "swirl",
+    "swirled",
+    "central core",
+    "lower current",
+    "addled",
+    "center",
+    "currents",
+    "edge",
+    "currents",
+    "life force",
+    "center",
+    "leading edge",
+    "interior",
+)
+_SNAKE_PARTS = (
+    "vestigial limb",
+    "eye",
+    "face",
+    "large scale",
+    "large scale tip",
+    "rear region",
+    "scale gap",
+    "scale gapped",
+    "head",
+    "rear region",
+    "light headed",
+    "neck",
+    "length",
+    "rear scale",
+    "scales",
+    "blood",
+    "lung",
+    "forked tongue",
+    "stomach",
+)
+_WORM_PARTS = (
+    "anterior segment",
+    "light sensitive cell",
+    "clitellum",
+    "setae",
+    "setae",
+    "posterior segment",
+    "segment",
+    "segmented",
+    "anterior segment",
+    "posterior",
+    "over stretched",
+    "clitellum",
+    "length",
+    "posterior setae",
+    "setae",
+    "blood",
+    "skin",
+    "prostomium",
+    "stomach",
+)
+_SPIDER_PARTS = (
+    "pedipalp",
+    "eye",
+    "face",
+    "pedipalp",
+    "tarsus",
+    "claw",
+    "pedipalp",
+    "palped",
+    "cephalothorax",
+    "leg",
+    "spun out",
+    "cephalothorax",
+    "abdomen",
+    "claw",
+    "hair",
+    "hemolymph",
+    "book lung",
+    "labrum",
+    "digestive tract",
+)
+_FISH_PARTS = (
+    "fin",
+    "eye",
+    "premaxillary",
+    "pelvic axillary",
+    "pelvic fin",
+    "anal fin",
+    "pectoral fin",
+    "finned",
+    "head",
+    "peduncle",
+    "played out",
+    "gills",
+    "dorsal fin",
+    "caudal fin",
+    "scales",
+    "blood",
+    "gill",
+    "nostril",
+    "stomach",
+)
+
+# C: the not_claws string (polyself.c 2050-2054) -- the monster classes
+# whose claw attacks should still read as hands, not claws.
+_NOT_CLAWS = (
+    S_HUMAN,
+    S_MUMMY,
+    S_ZOMBIE,
+    S_ANGEL,
+    S_NYMPH,
+    S_LEPRECHAUN,
+    S_QUANTMECH,
+    S_VAMPIRE,
+    S_ORC,
+    S_GIANT,
+)
+
+
+def mbodypart(ptr: PerMonst, part: int) -> str:
+    """C: mbodypart (polyself.c 1971-2140) -- the name of a monster's
+    body part for the message ladder.  ``part`` is the bodypart_types
+    index (hack.h 129-150); the ladder is C's special-case chain over
+    the 13 part-name tables above.
+
+    The port's divergence: C's ``impossible("mbodypart: bad part")``
+    arm (2057-2060) answers "mystery part" -- the port keeps that
+    answer (no impossible log)."""
+    from .monst_defs import BodyPart
+
+    if part <= int(BodyPart.NO_PART):
+        return "mystery part"  # C 2057-2060's impossible arm
+    part = int(part)
+    mlet = ptr.mlet
+    # C 2063-2077: the dog / feline / rodent / owlbear paw arms
+    if mlet in (S_DOG, S_FELINE, S_RODENT) or ptr.pmidx == PM_OWLBEAR:
+        if part == int(BodyPart.HAND):
+            return "paw"
+        if part == int(BodyPart.HANDED):
+            return "pawed"
+        if part == int(BodyPart.FOOT):
+            return "rear paw"
+        if part in (int(BodyPart.ARM), int(BodyPart.LEG)):
+            return _HORSE_PARTS[part]  # "foreleg", "rear leg"
+        # other parts fall through to the animal table below
+    elif mlet == S_YETI:
+        # C 2078-2081: opposable thumbs -- yeti / sasquatch, monkey / ape
+        return _HUMANOID_PARTS[part]
+    # C 2082-2086: the claw attacks overload -- a clawed humanoid that
+    # is not one of the not_claws classes reads its hand as a claw
+    if part in (int(BodyPart.HAND), int(BodyPart.HANDED)) and (
+        humanoid(ptr)
+        and attacktype(ptr, AT_CLAW)
+        and mlet not in _NOT_CLAWS
+        and ptr.pmidx != PM_STONE_GOLEM
+        and ptr.pmidx != PM_AMOROUS_DEMON
+    ):
+        return "claw" if part == int(BodyPart.HAND) else "clawed"
+    # C 2087-2097: the special cases (the trunk, the shark skin, the
+    # jellyfish / kraken tentacle, the floating eye's cornea)
+    if ptr.pmidx in (PM_MUMAK, PM_MASTODON) and part == int(BodyPart.NOSE):
+        return "trunk"
+    if ptr.pmidx == PM_SHARK and part == int(BodyPart.HAIR):
+        return "skin"  # sharks don't have scales
+    if ptr.pmidx in (PM_JELLYFISH, PM_KRAKEN) and part in (
+        int(BodyPart.ARM),
+        int(BodyPart.FINGER),
+        int(BodyPart.HAND),
+        int(BodyPart.FOOT),
+        int(BodyPart.TOE),
+    ):
+        return "tentacle"
+    if ptr.pmidx == PM_FLOATING_EYE and part == int(BodyPart.EYE):
+        return "cornea"
+    # C 2098-2139: the class ladder
+    if humanoid(ptr) and part in (
+        int(BodyPart.ARM),
+        int(BodyPart.FINGER),
+        int(BodyPart.FINGERTIP),
+        int(BodyPart.HAND),
+        int(BodyPart.HANDED),
+    ):
+        return _HUMANOID_PARTS[part]
+    if mlet == S_COCKATRICE:
+        return _SNAKE_PARTS[part] if part == int(BodyPart.HAIR) else _BIRD_PARTS[part]
+    if ptr.pmidx == PM_RAVEN:
+        return _BIRD_PARTS[part]
+    if (
+        mlet in (S_CENTAUR, S_UNICORN)
+        or ptr.pmidx == PM_KI_RIN
+        or (ptr.pmidx == PM_ROTHE and part != int(BodyPart.HAIR))
+    ):
+        return _HORSE_PARTS[part]
+    if mlet == S_LIGHT:
+        if part == int(BodyPart.HANDED):
+            return "rayed"
+        if part in (
+            int(BodyPart.ARM),
+            int(BodyPart.FINGER),
+            int(BodyPart.FINGERTIP),
+            int(BodyPart.HAND),
+        ):
+            return "ray"
+        return "beam"
+    if ptr.pmidx == PM_STALKER and part == int(BodyPart.HEAD):
+        return "head"
+    if mlet == S_EEL and ptr.pmidx != PM_JELLYFISH:
+        return _FISH_PARTS[part]
+    if mlet == S_WORM:
+        return _WORM_PARTS[part]
+    if mlet == S_SPIDER:
+        return _SPIDER_PARTS[part]
+    if slithy(ptr) or (mlet == S_DRAGON and part == int(BodyPart.HAIR)):
+        return _SNAKE_PARTS[part]
+    if mlet == S_EYE:
+        return _SPHERE_PARTS[part]
+    if mlet in (S_JELLY, S_PUDDING, S_BLOB) or ptr.pmidx == PM_JELLYFISH:
+        return _JELLY_PARTS[part]
+    if mlet in (S_VORTEX, S_ELEMENTAL):
+        return _VORTEX_PARTS[part]
+    if mlet == S_FUNGUS:
+        return _FUNGUS_PARTS[part]
+    if humanoid(ptr):
+        return _HUMANOID_PARTS[part]
+    return _ANIMAL_PARTS[part]
 
 
 def slimeproof(ptr: PerMonst) -> bool:

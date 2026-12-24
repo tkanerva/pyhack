@@ -114,7 +114,6 @@ their C provenance:
                      named skips
 
     SKIP: read.c 1919-1974 -- needs level-system -- the Is_rogue_level / has_ceiling / In_endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
-    SKIP: read.c 1934-1935 -- needs swallow -- the u.uswallow "rumbling." arm
     SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (always-FALSE here, not a quest)
     SKIP: read.c 1951-1952 -- needs sokoban -- the gk.known / sokoban_guilt bookkeeping
 
@@ -379,7 +378,6 @@ SKIP: read.c 1416-1417 -- needs blind-variant -- seffect_confuse_monster's blind
 SKIP: read.c 1420-1421 -- needs blind-variant -- seffect_confuse_monster's blessed cure blind line
 SKIP: read.c 1428-1449 -- needs umconf-drain -- the hit-charge arm writes u.umconf; the uhitm.c melee drain (insight.c 1633 / uhitm.c nohandglow 6314-6337) lands with the combat wave
 SKIP: read.c 1466-1470 -- needs mfrozen -- seffect_scare_monster's wake arm (the port has no mfrozen / mcanmove pair; mflee / sleeping / stuck cleared)
-SKIP: read.c 1475-1476 -- needs swallow -- seffect_scare_monster's ustuck release / Vrock gas cloud
 SKIP: read.c 1477-1486 -- needs sound-effect -- the You_hear wailing / laughter tails (the port's MessageEvents)
 SKIP: read.c 1515-1579 -- needs quiver -- seffect_remove_curse's uswapwep / uquiver auxiliary-slot arms (1526-1548; the port has no quiver)
 SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm (the port has no leash)
@@ -401,7 +399,6 @@ SKIP: read.c 1875-1875 -- needs display -- seffect_fire's shieldeff(u.ux, u.uy) 
 SKIP: read.c 1894-1896 -- needs scroll-discovery -- the blessed "This is a scroll of fire!" disclosure (and learnscrolltyp at 1868-1869)
 SKIP: read.c 1911-1911 -- needs slime -- burn_away_slime (timeout.c 447-453) on the tower-of-flame arm
 SKIP: read.c 1928-1929 -- needs level-system -- seffect_earth's Is_rogue_level / has_ceiling / In_endgame gate (every level answers has-ceiling; the throw.py toss_up precedent)
-SKIP: read.c 1934-1935 -- needs swallow -- seffect_earth's u.uswallow "rumbling." arm
 SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (upstart + vtense inflection; always-FALSE here, not a quest)
 SKIP: read.c 1951-1952 -- needs sokoban -- gk.known / sokoban_guilt bookkeeping
 SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
@@ -430,8 +427,7 @@ SKIP: read.c 2364-2364 -- needs display -- drop_boulder_on_monster's invisible-m
 SKIP: read.c 2408-2408 -- needs display -- drop_boulder_on_monster's newsym (the renderer redraws every frame)
 SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
 SKIP: read.c 2491-2636 -- needs lamp-state -- litroom's carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
-SKIP: read.c 2504-2542 -- needs swallow -- litroom's darkening uswallow arms and the still_lit dimmer line
-SKIP: read.c 2543-2567 -- needs display -- litroom's blessed artifact-light walk (Sunsword / gold scales) and the uswallow arms
+SKIP: read.c 2543-2567 -- needs display -- litroom's blessed artifact-light walk (Sunsword / gold scales)
 SKIP: read.c 2578-2617 -- needs ball-chain -- litroom's Punished ball-and-chain arms and the rogue-level whole-room loop / Sunsword spot-light arm
 SKIP: read.c 2620-2634 -- needs polymorph -- litroom's gremlins list walk (the light-damages-gremlins tail that pairs with lightdamage)
 SKIP: read.c 3019-3063 -- needs punishment-ball -- punish's reuse_ball HEAVY_IRON_BALL arm (3023-3024, 3043's dropy) and the u.uswallow deferral (3057)
@@ -1210,7 +1206,6 @@ def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Eve
     You_hear lines are the port's MessageEvents.
 
     SKIP: read.c 1466-1470 -- needs mfrozen -- the wake arm's mfrozen / mcanmove fields (the port clears mflee / sleeping / stuck)
-    SKIP: read.c 1475-1476 -- needs swallow -- the ustuck release / Vrock gas cloud
     SKIP: read.c 1477-1486 -- needs sound-effect -- the You_hear tails (the port's MessageEvents)
 
     The whole walk and tail are DRAW-FREE (no rng parameter -- C
@@ -1234,7 +1229,7 @@ def _seffect_scare_monster(world: World, mon: Monster, scroll: Item) -> List[Eve
             other.sleeping = 0
             other.stuck = 0
         elif not _resists_scare(other):
-            _monflee_untimed(other)
+            _monflee_untimed(other, world)
         if not other.mtame:
             ct += 1  # C 1473-1474: pets don't laugh at you
     wail = confused or scursed
@@ -1258,22 +1253,31 @@ def _resists_scare(mon: Monster) -> bool:
     return resists_sleep(mon.mdata)
 
 
-def _monflee_untimed(mon: Monster) -> None:
+def _monflee_untimed(mon: Monster, world: World) -> None:
     """C: monflee(mtmp, 0, FALSE, FALSE) (monmove.c 461-530), the
     scroll's fleetime-0 subset: `!first` makes the body run, `!fleetime`
     zeroes mfleetim (C: "don't lose untimed scare"), fleemsg FALSE
     prints NOTHING, mflee = 1, and the tail's `mon_track_clear` (C
     528-529 -- "ignore recently-stepped spaces when made to flee")
     drops the backtracking memory (the tracking wave, PLAN-TRACK.md).
-    C's u.ustuck release / Vrock gas cloud are named skips.
+    C's u.ustuck release (472-473, Wave 256) rides monmove.monflee's
+    world head -- the release's events are DRAINED here (the scroll
+    walk prints only the You_hear tail; C's expels lines ride the
+    release itself and the walk's message shape keeps C's).
 
-    SKIP: monmove.c 461-530 -- needs swallow -- monflee's u.ustuck release / Vrock gas-cloud arms (the port's subset covers the fleetime-0 scroll call)
+    SKIP: monmove.c 521-524 -- needs gas-cloud -- monflee's Vrock gas-cloud arm (create_gas_cloud over the flee trigger; no mspec_used timer in the port)
     """
-    from .monmove import mon_track_clear  # local import: cycle breaker
+    from .monmove import monflee  # local import: cycle breaker
 
-    mon.mfleetim = 0
-    mon.mflee = 1
-    mon_track_clear(mon)
+    # monflee's bookkeeping IS the subset (mfleetim 0, mflee 1,
+    # mon_track_clear) -- one call carries C's whole function.
+    # C's seffect_scare walk is draw-free; the release's mnexto enexto
+    # walk keeps its no-rng reduction (the engulfer stays put).
+    release = monflee(mon, 0, False, False, world=world, rng=None)
+    if release is not None:
+        # C's release_hero events (the Wave-256 ustuck head)
+        for _ in release:
+            pass
 
 
 def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
@@ -1484,13 +1488,16 @@ def litroom(
     - darkening (2504-2542): C's carried-lamp dousing walk is a named
       skip (the port's Item has no ``lamplit`` field, so ``still_lit``
       is always 0 and the "The ambient light seems dimmer." arm is
-      unreachable); the ``u.uswallow`` "darker in here" arm is skipped
-      (no engulfment state); the sighted answer is "You are
+      unreachable); the swallowed answer (Wave 256) is "It seems even
+      darker in here than before."; the sighted answer is "You are
       surrounded by darkness!".
     - lighting (2543-2567): the blessed artifact-light walk a named
-      skip (no Sunsword / gold scales); the uswallow arms skipped;
-      the sighted line is "A lit field surrounds you!" (the ``no_op``
-      "briefly " arm is unreachable -- no underwater / water level).
+      skip (no Sunsword / gold scales); the swallowed arms are LIVE
+      (Wave 256): a digesting engulfer reads "<Monnam>'s <stomach> is
+      lit." (``s_suffix(Monnam)`` + ``mbodypart(ustuck, STOMACH)``),
+      a whirly "shines briefly.", else "glistens."; the sighted line
+      is "A lit field surrounds you!" (the ``no_op`` "briefly " arm is
+      unreachable -- no underwater / water level).
 
     The C after that: the ``Punished`` ball-and-chain arms (2578,
     2616-2617 -- no ball & chain), the rogue-level whole-room loop and
@@ -1505,29 +1512,64 @@ def litroom(
     pairs with lightdamage) are named skips: no gremlin list exists.
 
     SKIP: read.c 2491-2636 -- needs lamp-state -- the carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
-    SKIP: read.c 2504-2542 -- needs swallow -- the darkening uswallow arms and the still_lit dimmer line
-    SKIP: read.c 2543-2567 -- needs display -- the blessed artifact-light walk (Sunsword / gold scales) and the uswallow arms
+    SKIP: read.c 2543-2567 -- needs display -- the blessed artifact-light walk (Sunsword / gold scales)
     SKIP: read.c 2578-2617 -- needs ball-chain -- the Punished ball-and-chain arms and the rogue-level loop / Sunsword spot-light arm
     SKIP: read.c 2620-2634 -- needs polymorph -- the gremlins list walk (pairs with lightdamage)
     """
+    from .mondata import digests, is_whirly, mbodypart
+    from .monst_defs import BodyPart
+    from .steed import _monnam
+
     blessed_effect = scroll is not None and scroll.blessed
     events: List[Event] = []
+    hero = world.hero
+    ustuck: Optional[Monster] = None
+    ustuck_id = you(hero).ustuck
+    if you(hero).uswallow and ustuck_id is not None:
+        ustuck = world.actors.get(ustuck_id)
     if on:
+        if you(hero).uswallow:
+            # C 2554-2563: the swallowed lighting arms (the blind
+            # "no feedback" arm keeps the sighted gates below)
+            if not is_blind(mon):
+                if ustuck is not None and ustuck.mdata is not None:
+                    if digests(ustuck.mdata):
+                        events.append(
+                            MessageEvent(
+                                f"{s_suffix(_monnam(ustuck))} "
+                                f"{mbodypart(ustuck.mdata, int(BodyPart.STOMACH))} is lit."
+                            )
+                        )
+                    elif is_whirly(ustuck.mdata):
+                        events.append(
+                            MessageEvent(f"{_monnam(ustuck)} shines briefly.")
+                        )
+                    else:
+                        events.append(MessageEvent(f"{_monnam(ustuck)} glistens."))
+                elif ustuck is not None:
+                    events.append(MessageEvent(f"{_monnam(ustuck)} glistens."))
         # C 2564-2567: the sighted "A lit field surrounds you!" line
-        # (the swallowed arms above it are named skips; the no_op
-        # "briefly " arm is unreachable -- no underwater / water level)
-        if not is_blind(mon):
+        # (the no_op "briefly " arm is unreachable -- no underwater /
+        # water level)
+        elif not is_blind(mon):
             events.append(MessageEvent("A lit field surrounds you!"))
     else:
-        # C 2530-2542: still_lit is always 0 (no lamplit walk) and
-        # there is no uswallow state, so the sighted answer is the
-        # plain darkness line
+        # C 2530-2542: still_lit is always 0 (no lamplit walk), so the
+        # swallowed answer is the "even darker in here" line and the
+        # sighted answer is the plain darkness line
         if not is_blind(mon):
-            events.append(MessageEvent("You are surrounded by darkness!"))
-    # C 2602-2603: do_clear_area(radius 9 blessed / 5 plain) with
-    # set_lit -- the port's set_lit writes Tile.lit (+ waslit through
-    # the newsym bookkeeping) for every square in the area
-    _clear_lit(world, mon, 9 if blessed_effect else 5, on)
+            if you(hero).uswallow:
+                events.append(MessageEvent("It seems even darker in here than before."))
+            else:
+                events.append(MessageEvent("You are surrounded by darkness!"))
+    # C 2499 + 2570-2572: no_op = (u.uswallow || Underwater ||
+    # Is_waterlevel) -- the swallowed hero's clear-area walk is skipped
+    if not you(hero).uswallow:
+        # C 2602-2603: do_clear_area(radius 9 blessed / 5 plain) with
+        # set_lit -- the port's set_lit writes Tile.lit (+ waslit
+        # through the newsym bookkeeping) for every square in the area.
+        # C's origin is u.ux/u.uy; the port's ``mon`` IS the reader.
+        _clear_lit(world, world.hero, 9 if blessed_effect else 5, on)
     # C 2612-2613: the sighted vision recalculation (the port's
     # vision_recalc is the control-0 path; the control-2 redraw half
     # is the renderer's docrt)

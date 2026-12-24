@@ -237,6 +237,32 @@ DEFCHARS: dict[MonsterClass, str] = {
 }
 
 
+class BodyPart(IntEnum):
+    """Body part (C: enum bodypart_types, include/hack.h 129-150) --
+    the index space of mbodypart()'s part-name tables."""
+
+    NO_PART = -1
+    ARM = 0
+    EYE = 1
+    FACE = 2
+    FINGER = 3
+    FINGERTIP = 4
+    FOOT = 5
+    HAND = 6
+    HANDED = 7
+    HEAD = 8
+    LEG = 9
+    LIGHT_HEADED = 10
+    NECK = 11
+    SPINE = 12
+    TOE = 13
+    HAIR = 14
+    BLOOD = 15
+    LUNG = 16
+    NOSE = 17
+    STOMACH = 18
+
+
 class AtkType(IntEnum):
     """Attack type (C: AT_*; monattk.h)."""
 

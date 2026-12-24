@@ -935,7 +935,32 @@ def test_the_ledger_size_is_pinned():
     # arm).
     # RECOUNTED STRICTLY (the recursive walk, 231 files): 1700 rows /
     # 415 tokens.
-    assert len(skips) == 1700 and len(tokens) == 415 and bad == [], facts
+    # Wave 256 (the swallowed-hero interactions, part 6 -- the mbodypart
+    # ladder + the litroom swallowed arms + monflee's ustuck release):
+    # FIVE rows CLOSED -- the scrolls module-docstring + litroom
+    # docstring `read.c 2504-2542 -- needs swallow` pair (the
+    # darkening uswallow arm is LIVE), the `read.c 1475-1476 -- needs
+    # swallow` pair (the module-docstring + the seffect_scare_monster
+    # docstring: the release rides monflee's world head) and the
+    # `read.c 2543-2567 -- needs swallow` row (re-tokenised: the row
+    # stays under `display` for the artifact-light walk); ONE row
+    # RE-TOKENISED (the monmove.py monflee + scrolls.py
+    # _monflee_untimed `monmove.c 461-530 -- needs swallow` rows ->
+    # `monmove.c 521-524 -- needs gas-cloud`, the Vrock gas-cloud arm
+    # only).  1700 - 5 = 1695 by the arithmetic, then the stale
+    # module-ledger `read.c 2504-2542` twin (the litroom docstring's
+    # row was the SECOND copy; the module-level ledger row at
+    # scrolls.py 430 was stale) closed too: 1694 rows.  TOKENS 415 ->
+    # 416 (`gas-cloud` NEW -- the monflee Vrock arm; `swallow` keeps
+    # its 3 remaining rows: the mhitm _gulpmm swap, the throw.py
+    # surface maw arm, the zap.py dobuzz head).
+    # The dobuzz head row (zap.c 4816-4834) was ONE row (the dobuzz
+    # docstring; no code-site twin): 1694 - 1 = 1693 rows.  TOKENS
+    # 416 stand (`gas-cloud` keeps its 2 rows; `swallow` keeps 2: the
+    # mhitm _gulpmm swap, the throw.py surface maw arm).
+    # RECOUNTED STRICTLY (the recursive walk, 231 files): 1693 rows /
+    # 416 tokens.
+    assert len(skips) == 1693 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -271,7 +271,7 @@ The C globals this port reads differently (documented divergences):
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Generator, List, Optional, Tuple
 
 from . import engrave
 from .events import Event, MessageEvent, MonsterStoneEvent
@@ -3661,8 +3661,13 @@ def peacefuls_respond(
 
 
 def monflee(
-    mon: Monster, fleetime: int, first: bool = False, fleemsg: bool = False
-) -> None:
+    mon: Monster,
+    fleetime: int,
+    first: bool = False,
+    fleemsg: bool = False,
+    world: Optional[World] = None,
+    rng=None,
+) -> Optional[Generator[List[Event], List[Event], None]]:
     """C: monflee (src/monmove.c 461-530) -- the flee primitive.
 
     The ported subset is C's fleetime-accumulation body: `!first ||
@@ -3676,25 +3681,61 @@ def monflee(
     both do); C's M_AP_TYPE disguise gate of the ladder has no port
     state (the standing polymorph divergence).
 
-    C's u.ustuck release (472-473) and the Vrock gas cloud (521-524)
-    are named skips of the scroll wave's row, which still covers the
-    whole function (the port's subset closes none of them).
+    C's u.ustuck release (472-473, Wave 256) lives in ``_release_hero``
+    below and runs BEFORE the flee gate (C's order).  It runs ONLY when
+    ``world`` is passed (C's u.ustuck is a global; the port threads
+    it); because the release yields the expel / rloc events (C's
+    ``expels`` speaks inlined), the release arm RETURNS a generator --
+    the caller drives it with ``yield from`` AFTER the bookkeeping ran.
+    ``rng`` feeds the release's enexto walk (C's rn2 picks; a caller
+    with no rng passes None and the release keeps the mnexto reduction).
+    A caller without a world keeps the old bookkeeping-only behaviour
+    (returns None).
 
-    SKIP: monmove.c 461-530 -- needs swallow -- monflee's u.ustuck release / Vrock gas-cloud arms (the port's subset covers the flee bookkeeping; the scroll's row stands until a swallow wave)
+    SKIP: monmove.c 521-524 -- needs gas-cloud -- monflee's Vrock gas-cloud arm (create_gas_cloud over the flee trigger; no mspec_used timer in the port)
     """
+    release: Optional[Generator[List[Event], List[Event], None]] = None
+    if world is not None and you(world.hero).ustuck == mon.id:
+        release = _release_hero(world, mon, rng)
     if first and mon.mflee:
         if mon.mfleetim:
             total = fleetime + mon.mfleetim
             if total == 1:
                 total += 1  # C 482-483: visibly stop fighting
             mon.mfleetim = min(total, 127)  # C 484
-        return
+        return release
     if not fleetime:
         mon.mfleetim = 0
     else:
         mon.mfleetim = min(fleetime, 127)
     mon.mflee = 1
     mon_track_clear(mon)  # C 528-529 (same module -- the import is direct)
+    return release
+
+
+def _release_hero(
+    world: World, mon: Monster, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: release_hero (src/monmove.c 360-372) -- ungrab / expel the
+    held or swallowed hero.  Called from monflee's 472-473 head when
+    the fleeing monster IS u.ustuck: swallowed -> ``expels`` (C's
+    mhitu.c expels, the port's mhitu.expels ladder + unstuck +
+    mnexto); stuck-but-not-swallowed and not ``sticks`` -> ``unstuck``
+    + "You get released!" (C's You line)."""
+    from .mhitu import expels
+    from .mondata import sticks
+    from .steed import unstuck
+
+    hero = world.hero
+    if you(hero).uswallow:
+        # C 366: expels(mon, mon->data, TRUE) -- the message ladder
+        # rides expels (the generator yields the lines, then the
+        # mnexto batch)
+        yield from expels(world, mon, rng)
+    elif hero.mdata is not None and not sticks(hero.mdata):
+        # C 367-369: unstuck(mon) + You("get released!")
+        unstuck(world, mon)
+        yield [MessageEvent("You get released!")]
 
 
 def _flee_bystander(
@@ -3718,7 +3759,16 @@ def _flee_bystander(
     fleemsg = True  # C's !exclaimed: the port never exclaims (the gasp row)
     flees = other.mflee or other.mfleetim
 
-    monflee(other, fleetime, first=True, fleemsg=fleemsg)
+    release = monflee(
+        other, fleetime, first=True, fleemsg=fleemsg, world=world, rng=rng
+    )
+    if release is not None:
+        # C's release_hero fires BEFORE the flee gate (472-473); its
+        # events are the expel / released lines -- drain them here (a
+        # bystander flee can only touch the hero when the hero IS
+        # u.ustuck, and C's own bystander flee line still prints)
+        for _ in release:
+            pass
     return bool(fleemsg and not flees and can_see(world, other.pos))
 
 

@@ -13,23 +13,38 @@ still bind.
 
 ## 2. Status
 
-**Wave 255 (the swallowed-hero interactions, part 5 -- the throw.py
-swallowed arms) LANDED AND VERIFIED.**  The five `swallow` rows of
-`core/throw.py` went live: `thitmonst`'s `guaranteed_hit` family
-(2074 + the 2134-2136 +1000 + the 2316/2321 disjuncts + the
-2334-2356 vanish arm with the cockatrice-corpse `minstapetrify`),
-`throwit`'s swallowed head (1718-1720) + the three `swallowit` arms
-(1793-1796 / 1828-1831) + `swallowit` itself (1469-1476), `hitfloor`'s
-IS_SOFT `u.uswallow` term (610) and `throw_gold`'s swallowed arm
-(2729-2738, the "disappears into" line + the entrails tail).  Ledger:
-7 `swallow` rows CLOSED (5 C spans x docstring + code-site), **1700
-rows / 415 tokens** (the `swallow` token keeps 11 live rows -- the
-mhitm `_gulpmm` swap, monflee's ustuck release, the scrolls' litroom /
-seffect arms, zap's dobuzz head, throw.py's surface maw arm).  13 new
-pins (`tests/test_swallow255_pins.py`); FIVE mutation gates run, ALL
-caught (the hitfloor one needed a STRENGTHENED pin -- assert the
-SILENCE, not a surface-word guess).  Suite **5022 passed, 64
-skipped**; mypy / flake8 / black clean.
+**Wave 256 (the swallowed-hero interactions, part 6 -- the mbodypart
+ladder, the litroom swallowed arms, monflee's ustuck release, dobuzz's
+uswallow head) LANDED AND VERIFIED.**  Step (a): the stale
+`read.c 1934-1935 -- needs swallow` rows retired (the arm has been
+LIVE since Wave 251).  Step (b): `mbodypart` (polyself.c 1971-2140)
+ported into `core/mondata.py` -- the `BodyPart` IntEnum, the 13
+part-name tables, `_NOT_CLAWS`, the full special-case ladder; seven
+PM anchors added to `mondata_data.py` (PM_AMOROUS_DEMON / JELLYFISH /
+KRAKEN / MASTODON / MUMAK / SHARK / VROCK) + the import fix.  The
+litroom swallowed arms went LIVE (read.c 2504-2567): the darkening
+"even darker in here" line, the lighting `digests` / `is_whirly` /
+glistens ladder over `mbodypart(ustuck, STOMACH)`, and C's `no_op`
+head (the swallowed clear-area walk is SKIPPED).  Step (c):
+`monflee`'s ustuck release (monmove.c 472-473 + release_hero
+360-372) -- `world` / `rng` keyword params, the release head runs
+BEFORE the flee gate and RETURNS a generator; `_release_hero`
+(expels when swallowed / unstuck + "You get released!" when stuck);
+callers threaded (monmove._flee_bystander, were.new_were,
+steal.stealgold x2, uhitm._known_hitum + C 626's `!engulfing_u`
+gate + C 630-632's second release, scrolls._monflee_untimed).  Step
+(d): dobuzz's uswallow head (zap.c 4816-4834) -- the swallowed
+hero's zap hits `u.ustuck` through ZAP_EFFECTS + the "rips into"
+line; the `type < 0` breath no-op pinned.  Ledger **1693 rows /
+416 tokens** (`gas-cloud` NEW; `swallow` keeps 2 rows -- the mhitm
+`_gulpmm` swap, the throw.py surface maw arm).  22 new pins
+(`tests/test_swallow256_pins.py`); SIX mutation gates run, ALL
+caught.  Suite **5044 passed, 64 skipped**; mypy / flake8 / black
+clean.
+
+**The Wave 255 status + lesson blocks are archived to
+`done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 254 status + lesson blocks are archived to
 `done/HANDOFF-lessons-254.md`** (Wave 255's compaction: that wave is
@@ -158,39 +173,42 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 255 (the swallowed-hero interactions, part 5) lessons**
+**Wave 256 (the swallowed-hero interactions, part 6) lessons**
 
-- **The `Item` dataclass needs the coarse `otype` field** (a required
-  positional) -- the fixture recipe is `test_mthrowu._item`'s shape:
-  the coarse ObjectType mapped from the ObjClass, the fine otyp /
-  oclass / name from `OBJECTS[otyp]`.  `Item(id=..., name=...)` alone
-  raises TypeError at construction.
-- **A swallowed `thitmonst` hit's draw budget is dieroll + dmgval base
-  die + exercise gain die, IN THAT ORDER** -- `_hit_line` runs BEFORE
-  the `exercise(A_DEX)` call, and the dagger (WEAPON class, neither
-  ammo nor missile) spends NO mulch die.  A GEM (the flint) is sling
-  ammo in the port's table and DOES spend the mulch chance die + the
-  flint save die.  Read the traceback's last frame to find which roll
-  the pin forgot (the standing Wave-241 rule, re-confirmed).
-- **The petrify pin needs an engulfer that is an ANIMAL and does NOT
-  resist stone**: the cockatrice itself is a stone resistor (MR_STONE
-  in its row) -- C's `minstapetrify` reads `resists_ston` on the
-  engulfer and no-ops on it.  The purple worm is M1_ANIMAL with no
-  MR_STONE (and it is the port's only AD_DGST engulfer -- the
-  "entrails" trail pin).
-- **A silent-arm pin must assert the SILENCE** (`_msgs(events) ==
-  []`), never a surface-word guess: the first hitfloor pin asked for
-  "the stone floor" and the mutation SURVIVED (the port's surface word
-  is "floor" / "ground" -- the leaked line said "The dagger hits the
-  floor.").  The re-grounded pin catches the mutation.
-- **C's 2268-2273 kill-consume reads the port's DamageEvent, not the
-  state**: the port's `_hit_line` emits the damage intent and the
-  DRIVER applies it, so `target.alive` is still True inside
-  `thitmonst` -- the killed-engulfer arm scans the event list for a
-  DamageEvent whose amount covers the target's hp.
+- **A generator-returning primitive keeps its callers compatible with
+  a keyword default**: `monflee(mon, fleetime, first, fleemsg,
+  world=None, rng=None)` returns `None` (the old behaviour) when no
+  world is passed -- the pre-Wave-256 pins (test_anger x4) keep
+  working untouched, and a caller with a world drives the returned
+  release generator (`yield from` in a producer, `events.extend`
+  in a list-returning function, a drain loop when the events are
+  incidental).  C's release runs BEFORE the flee gate (472-473) --
+  the port's `release = _release_hero(...)` assignment sits above
+  the gate and the generator is RETURNED (not yielded) after the
+  bookkeeping, so the caller's drive order is C's.
+- **`expels`'s mnexto half needs the rng check**: `mnexto` ->
+  `enexto` -> `good[rng.rn2(len(good))]` crashes on a None rng --
+  the no-rng reduction (the engulfer stays put) is gated
+  `if rng is not None` inside `expels`, and the scare-scroll walk
+  (draw-free in C) passes None through.
+- **The shape gate (`test_monster_shape.py`) rejects a `you(...)
+  alias local**: `hero_u = you(world.hero)` then `hero_u.uswallow`
+  fails -- the tokenizer only accepts the alias when the `you(` call
+  is followed by `=` on the SAME line as the assignment target
+  (the Wave-121 inverse rule).  Write `you(world.hero).field`
+  inline at every read (three reads in the dobuzz head).
+- **A stale module-ledger row is a row like any other**: the
+  litroom docstring's `read.c 2504-2542` row was closed by the arm
+  landing, but the MODULE-level ledger twin (scrolls.py 430) kept
+  the count one high -- the strict recount caught it (the hand
+  arithmetic said 1694, the tree said 1693; the TREE's truth won).
+- **The dobuzz head's `type < 0` gate is the breath no-op**: the
+  port's breamm passes a negative btype; the mutation (widening the
+  gate to `< -100`) made the engulfer take a breath hit -- the pin
+  asserts the empty batch AND the untouched hp.
 
-**The Wave 254 lesson block is archived to
-`done/HANDOFF-lessons-254.md`** (Wave 255's compaction: that wave is
+**The Wave 255 lesson block is archived to
+`done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
 DONE -- read CHANGES.md).
 
 **The Wave 252 death-hook lesson (the one that still binds) is
@@ -615,13 +633,14 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-0. **THE SUITE IS GREEN** -- Wave 255 landed the throw.py swallowed
-   arms (part 5 of the swallowed-hero interactions) and ran the whole
-   suite: **5022 passed, 64 skipped**; mypy / flake8 / black clean;
-   the ledger pin is **1700 rows / 415 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 256 landed the mbodypart ladder,
+   the litroom swallowed arms, monflee's ustuck release and dobuzz's
+   uswallow head (part 6 of the swallowed-hero interactions) and ran
+   the whole suite: **5044 passed, 64 skipped**; mypy / flake8 /
+   black clean; the ledger pin is **1693 rows / 416 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 255's block is the latest), and the queue in §3.
+   lessons (Wave 256's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -634,30 +653,39 @@ in the signature).
    gold-stealing arm (Wave 246), the digestion arm (Wave 247), the
    seduction-arm family (Wave 248), the `martial()` kick family
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
-   interactions parts 1-5 (Waves 251-255) are DONE.  **The `mhitm-ad`
+   interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 256 CANDIDATES (the §3 queue, cheapest-first):** the
-   `swallow` token's remaining 11 rows -- part 6 of the swallowed-hero
-   interactions.  Wave 255 closed the throw.py arms; what is left,
-   cheapest-first: the scrolls' litroom darkening uswallow arms
-   (read.c 2504-2542) + the seffect_scare_monster ustuck release
-   (read.c 1475-1476) + the earth's "rumbling." twin (read.c
-   1934-1935 -- CHECK the seffect_earth row's current state first),
-   the monflee ustuck-release (monmove.c 461-530 -- needs the producer
-   refactor of `monmove.monflee`; the Vrock gas cloud stays a named
-   skip under `gas-clouds`), `dobuzz`'s uswallow head (zap.c
-   4816-4834, needs a zhitm-for-engulfer subset), the dogmove steed
-   rows that remain (dogmove.c 966-967's forced domonnoise -- dead
-   with the forced caller), then the display / leash / lit-object
-   snuff / vampshifter / make_slimed / corpsenm_digested rows; then
-   the `mimic` rows (28 rows, the next most visible piece after
-   swallow); then the `hero-weapon` stubs (28 rows); then the
-   `swallow`'s monster-vs-monster `_gulpmm` completion (the swap +
-   the mintrap fixups -- mhitm.c 900-950, the `mintrap` token row).
-   The `swallow` token's remaining rows: mhitm.py 91 (`_gulpmm`),
-   monmove.py 3683 (monflee), scrolls.py 117 / 382 / 404 / 433 /
-   1213 / 1270 / 1508 (the litroom / seffect / monflee twins),
-   throw.py 319 (surface's maw arm), zap.py 1930 (dobuzz head).
+2. **THE WAVE 257 PLAN (the §3 queue): the `swallow` token's LAST 2
+   rows + the next playability pick.**  Wave 256 closed the litroom /
+   monflee / dobuzz arms; what is left of the swallowed-hero
+   interactions, cheapest-first:
+
+   (a) THE `mhitm._gulpmm` SWAP ROW (mhitm.c 900-912 -- the last
+       `swallow` row with real machinery): the gulpmm monster-swap
+       (the hero and the engulfer trade squares mid-swallow) +
+       `gm.mswallower` (the display bookkeeping).  The row says the
+       port runs C's 912 to-hit + damage + both-alive restore shape
+       WITHOUT the swap; the wave either lands the swap (the squares
+       trade, mswallower set) or closes it as a named divergence.
+       Read mhitm.c 880-930 first; the uhitm.py 1373-1385 mswallower
+       window (Wave 253) is the existing precedent for the flag.
+   (b) THE THROW.PY SURFACE MAW ROW (dungeon.c 1766-1770): the
+       surface's swallowed-hero maw / husk arm -- check whether the
+       surface code path exists in the port at all (the toss_up
+       machinery); if the caller does not exist, keep the row and
+       note it.
+   (c) THEN THE NEXT PLAYABILITY PICK from §5 item 3's histogram:
+       `mimic` (28 rows -- the mimics that disguise themselves; the
+       M_AP_TYPE display state), `hero-weapon` (28 stubs -- the
+       weapon.py stubs whose implementations live in mthrowu.py),
+       or the `steed` (24) / `martial` (21) follow-ups.  Ask the
+       user or take the mimic queue (the most visible monster
+       behaviour left).
+
+   Run the standing gates (mypy -> pyflakes -> pytest -> whole-suite,
+   mutation-check every new pin, recount the ledger with the strict
+   recursive-walk recipe), then update HANDOFF §2/§4/§5 and
+   CHANGES.md, and commit.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,

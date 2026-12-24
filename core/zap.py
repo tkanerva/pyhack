@@ -196,6 +196,7 @@ from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 from . import hacklib
 from .attrib import A_CON, A_STR, exercise
 from .doors import closed_door
+from .objnam import the
 from .events import (
     CancelItemsEvent,
     DamageEvent,
@@ -249,6 +250,7 @@ from .types import (
     is_room,
     is_sdoor,
     is_wall,
+    you,
 )
 from .vision import can_see
 from .worn import (
@@ -1927,7 +1929,6 @@ def dobuzz(
     intents; the caller drives with ``run_effects`` (the entry points
     ``zap`` / ``use_wand`` / ``cast_spell`` / ``breamm`` do).
 
-    SKIP: zap.c 4816-4834 — needs swallow — the ``u.uswallow`` head (the swallowed hero's zap hits ``u.ustuck``)
     SKIP: zap.c 4835-4836 — needs display — the ``if (type < 0) newsym(u.ux, u.uy)`` refresh
     SKIP: zap.c 4852-4862 — needs display — the ``cansee`` reveal / ``tmp_at`` beam animation of the square
     SKIP: zap.c 4866-4871 — needs gas-clouds — the ``gas_hit`` / ``fireball`` deferral of ``zap_over_floor`` (the port calls it for every type)
@@ -1939,6 +1940,38 @@ def dobuzz(
     SKIP: zap.c 5007-5010 — needs gas-clouds — the gas-cloud trail (the deferred ``zap_over_floor`` call for a poison-gas hit)
     """
     caster = world.actors[caster_id if caster_id is not None else "player"]
+    # C 4816-4834: the swallowed head -- the hero's OWN zap (btype >= 0;
+    # a monster's breath, type < 0, never reaches the engulfer -- C's
+    # `if (type < 0) return`) hits u.ustuck through the ZAP_EFFECTS
+    # registry, then the "rips into" line over mon_nam + exclam, the
+    # MAGIC_COOKIE no-suit death (the Wave-255 killed-engulfer pattern:
+    # the head scans the yielded events for the lethal DamageEvent) and
+    # C's `killed()` tail (the port's death rides apply_damage's path,
+    # so a dead engulfer needs no extra call).
+    if you(world.hero).uswallow:
+        if btype < 0:
+            return
+        ustuck_id = you(world.hero).ustuck
+        ustuck = world.actors.get(ustuck_id) if ustuck_id is not None else None
+        if ustuck is None:
+            # C 4822-4823: zhitm returned no monster -- the swallow
+            # state clears
+            you(world.hero).uswallow = False
+            return
+        # C 4825-4826: "%s rips into %s%s" over The(flash_str) +
+        # mon_nam(ustuck) + exclam(tmp); the port's zhitm arm yields no
+        # force value, so the exclam reads C's hit form ("!").  The
+        # effect's batch yields FIRST (C's zhitm runs before the
+        # pline), then the line.
+        from .steed import _mon_nam  # local import: cycle breaker
+
+        yield from ZAP_EFFECTS[spec.effect](world, caster, ustuck, spec, rng)
+        fltxt = the(flash_str(btype, world.hero, rng))
+        yield [MessageEvent(f"{fltxt} rips into {_mon_nam(ustuck)}!")]
+        # C 4828-4831: the MAGIC_COOKIE no-suit death (the port's
+        # _zap_disintegrate arm yields its lethal DamageEvent -- the
+        # driver applies it) and C's `killed()` tail (the port's death
+        # rides apply_damage's death path -- no extra call).
     # fltyp / damgtype (C 4802: zaptype(type), fltyp % 10) are phase C's
     # (zhitu reads them); the hero square's lightning arm reads the
     # flash_str / % 10 of btype directly

@@ -202,6 +202,7 @@ from .mondata import (
     resists_cold,
     resists_elec,
     resists_fire,
+    sticks,
     thick_skinned,
     touch_petrifies,
     type_is_pname,
@@ -1163,9 +1164,36 @@ def _known_hitum(
         world, hero, mon, weapon, HMON_MELEE, dieroll, twohits, rng, events
     )
     if malive and mon.alive:
-        # C: 625-633 -- the maybe-flee roll (the draw comes first)
-        if _rn2(rng, 25) == 0 and mon.hp < mon.max_hp // 2:
-            monflee(mon, _rnd(rng, 100) if _rn2(rng, 3) == 0 else 0, False, True)
+        # C: 625-633 -- the maybe-flee roll (the draw comes first);
+        # C 626's ``!engulfing_u(mon)`` gate: a swallowed engulfer
+        # never flees (the hero is INSIDE it -- Wave 256)
+        from .monmove import _engulfing_u  # local import: cycle breaker
+        from .steed import set_ustuck  # local import: cycle breaker
+
+        if (
+            _rn2(rng, 25) == 0
+            and mon.hp < mon.max_hp // 2
+            and not _engulfing_u(world, mon)
+        ):
+            release = monflee(
+                mon,
+                _rnd(rng, 100) if _rn2(rng, 3) == 0 else 0,
+                False,
+                True,
+                world=world,
+            )
+            if release is not None:
+                # C's release_hero events (the Wave-256 ustuck head)
+                yield from release
+            # C 630-632: the second release -- a stuck (not swallowed,
+            # not sticking) holder lets go outright
+            if (
+                you(world.hero).ustuck == mon.id
+                and not you(world.hero).uswallow
+                and world.hero.mdata is not None
+                and not sticks(world.hero.mdata)
+            ):
+                set_ustuck(world, None)
         # C: 636-640 -- a hit that left the monster's hp unchanged is a miss
         if mon.hp == old_hp:
             mhit = False

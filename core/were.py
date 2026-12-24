@@ -396,7 +396,12 @@ def new_were(world: "World", mon_id: str, rng, mon_moving: bool = False) -> List
         and onscary(world, world.map, world.lev, target, mon.mdata)
         and _monnear(mon, target)
     ):
-        monflee(mon, _rn1(rng, 9, 2), first=True, fleemsg=True)
+        release = monflee(mon, _rn1(rng, 9, 2), first=True, fleemsg=True, world=world)
+        if release is not None:
+            # C's release_hero events (the Wave-256 ustuck head) -- a
+            # were-forming monster is never u.ustuck in practice, but
+            # the arm keeps C's shape
+            events.extend(e for batch in release for e in batch)
     return events
 
 

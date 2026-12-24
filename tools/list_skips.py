@@ -282,7 +282,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg engrave engulf experience exploding-wands
     feel-map finish_meating fly-state flying follow-msg
-    fog-cloud free-epri frozen full-olet fumbling garlic gas-clouds
+    fog-cloud free-epri frozen full-olet fumbling garlic gas-cloud gas-clouds
     gender-state genocide getlin getobj-prompt gift glass-gem
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state

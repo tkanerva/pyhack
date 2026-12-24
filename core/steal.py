@@ -164,7 +164,10 @@ def stealgold(world: World, mtmp: Monster, rng) -> List[Event]:
             events += restr_events
             if not restricted:
                 events += rloc(world, mtmp, rng, msg=True)  # C: RLOC_MSG
-            monflee(mtmp, 0, False, False)  # C 97
+            release = monflee(mtmp, 0, False, False, world=world)  # C 97
+            if release is not None:
+                # C's release_hero events (the Wave-256 ustuck head)
+                events.extend(e for batch in release for e in batch)
     elif ygold is not None:
         # C 99-115: the proportional arm -- a somegold subset of the
         # purse, split off, handed to the thief
@@ -186,6 +189,9 @@ def stealgold(world: World, mtmp: Monster, rng) -> List[Event]:
         events += restr_events
         if not restricted:
             events += rloc(world, mtmp, rng, msg=True)  # C: RLOC_MSG
-        monflee(mtmp, 0, False, False)  # C 113
+        release = monflee(mtmp, 0, False, False, world=world)  # C 113
+        if release is not None:
+            # C's release_hero events (the Wave-256 ustuck head)
+            events.extend(e for batch in release for e in batch)
         # C 114: disp.botl -- the named skip above
     return events
