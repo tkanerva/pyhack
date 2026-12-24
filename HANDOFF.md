@@ -13,43 +13,29 @@ still bind.
 
 ## 2. Status
 
-**Wave 250 (the swallow system -- `core.uhitm.gulpum` + the `_hitum`
-AT_ENGL dispatch + the monster-facing `gulpmu` / `expels` /
-`gulp_blnd_check` / `mdamageu` / `set_ustuck` / `unstuck` /
-`_engulf_target`) LANDED AND VERIFIED.**  A purple-worm /
-soldier-ant form hero can now SWALLOW (and totally digest) its prey;
-a swallower monster can swallow the hero and chew him down turn by
-turn.  The hero-facing half: `gulpum` (uhitm.c 4957-5195) -- the
-entry `d(damn, damd)` FIRST (C 4962), the `engulf_target` size gate
-(4980-4981), the C 4983 head gate, the `fatal_gulp` petrify arm
-(`do_stone_u`), the AD_DGST total-digestion arm (the forced kill,
-`corpse_chance`, the nutrition `(cnutrit + 1) // 2`, the nomul delay,
-the green-slime / exercise tail), the AD_PHYS / ACID / BLND / ELEC /
-COLD / FIRE / DREN arms + the expel tail; the `_hitum` dispatch
-(5769-5794) routes the hero form's AT_ENGL attack to `gulpum` (the
-shade harmless arm + the failed_grab gate now RETURN -- C's `break`
-exits hitum; the first draft fell through into the weapon pipeline,
-a REAL core defect the shade pin caught).  The damage rides the
-DamageEvent INTENT (the `_ad_curs` idiom -- calling `apply_damage`
-directly AND yielding its returned event double-applied the hit
-through the driver's pump).  The monster-facing half (gulpmu /
-expels / gulp_blnd_check / mdamageu / set_ustuck / unstuck /
-_engulf_target / failed_grab / _gulpmm) landed in the same wave.
-Ledger: the mhitu swallow rows CLOSED, the uhitm rows RE-OPENED for
-the arms that stayed + the two start/end_engulf display rows:
-**1724 rows / 414 tokens** (`conduct` the one new token, `mdamageu`
-retired; the wave's earlier comment arithmetic was off by 2 -- the
-pin is re-grounded on the strict scan).  11 new pins
-(`tests/test_swallow_pins.py`); TWO mutation gates run, BOTH caught
-(the dispatch gate -> 10 failures; the head gate -> 7).  Suite
-**4967 passed, 64 skipped**; mypy / flake8 / black clean.
+**Wave 252 (the swallowed-hero interactions, part 2) LANDED AND
+VERIFIED.**  Two of the §5 candidate arms closed: `teleds`'
+was_swallowed head (teleport.c 488-504 -- the `set_ustuck(world,
+None)` release that clears the swallow state + the Punished ball
+re-activation) and `corpse_chance`'s swallowed AT_BOOM arms (mon.c
+3214-3236 -- the CONTAINED spore explosion: the hero branch "There is
+an explosion in your stomach!" + the half-physical losehp, the monster
+engulfer branch "an explosion." + the full tmp + the "seems to have
+indigestion." ladder), over the NEW `World.suppress_boom` containment
+flag (C's corpse_chance answers FALSE WITHOUT calling mon_explodes;
+the port's death hook fires before the caller's corpse_chance, so the
+gulpum AD_DGST driver sets the flag around the forced kill and
+`scrolls.monster_death_effects` reads + clears it).  Ledger: 3
+`swallow` rows CLOSED, **1715 rows / 414 tokens** (the pin
+re-grounded).  10 new pins (`tests/test_swallow2_pins.py`); THREE
+mutation gates run, ALL caught.  Suite **4993 passed, 64 skipped**;
+mypy / flake8 / black clean.
 
-**The Waves 248-249 status + lesson blocks are archived to
-`done/HANDOFF-status-and-lessons-248-249.md`** (Wave 250's
-compaction: those waves are DONE -- read CHANGES.md for the per-wave
-detail).
+**The Wave 251 status + lesson blocks are archived to
+`done/HANDOFF-lessons-251.md`** (Wave 252's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
-**Waves 203-247 are DONE** -- their status + lesson blocks were
+**The Waves 203-250 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
 (read CHANGES.md for the per-wave detail).  The standing facts they
 carried: the hero-position memory (`Monster.mux` / `muy` +
@@ -62,12 +48,14 @@ the `getpos` token retired (its window half is the `menu` /
 `map-display` rows), `core/botl.py` / `core/attrib.py`, the mcastu
 arms, the item-destruction and disintegration waves, the `mspeed` /
 `minvis` states and the `nomul` home, the hero-weapon damage pipeline
-(Wave 236), the mhitm elemental / slow / tlpt / curs arms
-(Waves 238-240) and the poly arm / mon_poly (Wave 241), the slim arm
-(Wave 242), the dren arm (Wave 243), the stoning arm's mhitu half +
+(Wave 236), the mhitm elemental / slow / tlpt / curs arms (Waves
+238-240) and the poly arm / mon_poly (Wave 241), the slim arm (Wave
+242), the dren arm (Wave 243), the stoning arm's mhitu half +
 `do_stone_u` + the Stoned state (Wave 244), the brain-eating arm
-(Wave 245), the gold-stealing arm (Wave 246), the digestion arm
-(Wave 247) and the seduction-arm family (Wave 248).
+(Wave 245), the gold-stealing arm (Wave 246), the digestion arm (Wave
+247) and the seduction-arm family (Wave 248), the `martial()` kick
+family (Wave 249), the swallow system (Wave 250) and the
+swallowed-hero interactions part 1 (Wave 251).
 
 ## 3. Files to read first (for the next wave)
 
@@ -158,73 +146,46 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 251 (the swallowed-hero interactions) lessons**
+**Wave 252 (the swallowed-hero interactions, part 2) lessons**
 
-- **The port's `monster_at` answers the HERO first on a shared square**
-  (the standing lesson), but C's `m_at` on the shared hero / engulfer
-  square answers the ENGLUFFER -- every swallowed-hero arm that reads
-  `m_at(u.ux, u.uy)` (the earth scroll's bounce-head) must name the
-  victim explicitly (the `victim` parameter of
-  `drop_boulder_on_monster`).  A pin that drives the bounce-head
-  through the plain `monster_at` path is MASKED (the first draft's
-  ghost pin: the hero answered, `_engulfing_u(hero)` was False, and
-  neither arm fired).
-- **A swallowed hero's own square is the engulfer's square** -- the
-  3x3 walk's `pos == mon.pos` skip means the engulfer is never hit by
-  the walk; the bounce-head is what hits him.
-- **The `you` import in `core/mondata.py` is FUNCTION-LOCAL** (the
-  module keeps `core.types` out of its header -- the same shape as
-  its `from .vision import m_can_see_u` lazy import).
-- **The `_you_hear` helper lives in `core/mcastu.py`** (366-378); other
-  modules import it lazily (`from .mcastu import _you_hear`) -- no
-  cycle (mcastu imports mhitu / mondata / hack only).
-- **The mattackm AT_ENGL `engulfing_u` arm is DRAW-FREE** (C 525-527:
-  `strike = 0`, no `rnd(20 + i)`) -- the pin's empty-SeqRng tripwire
-  is the whole gate; a neutered head exhausts the stream at slot 0.
-- **A trapper-shaped engulfer pin beats a purple-worm one** for the
-  mattackm walk: the trapper's row carries TWO AT_ENGL slots (the
-  test_mhitm engulf shape), so both slots refuse draw-free and the
-  empty-SeqRng tripwire covers the whole walk.
-
-**Wave 250 (the swallow system / the gulpum generator) lessons**
-
-- **A polymorphed hero's `exercise()` draws NOTHING** (attrib.py's
-  `is_polymorphed and i != A_WIS` early return): every pin budget for
-  a poly'd hero drops the exercise die.  The budget rule: d20 ->
-  entry die -> the arm draws ONLY.
-- **`newuhs` short-circuits its faint roll when `uhs <= WEAK`** (the
-  `int(you(mon).uhs) <= int(HungerState.WEAK) or ...` disjunct): a
-  hero already at WEAK / FAINTING faints DRAW-FREE.  Budget the
-  faint roll ONLY for a hero whose `uhs` starts above WEAK.
-- **The damage rides the INTENT, never a direct `apply_damage` +
-  yield**: `apply_damage` RETURNS a `DamageEvent`; yielding that
-  returned event through `_apply_now` makes the driver's
-  `process_events` pump re-apply it (the hit lands TWICE).  The
-  `_ad_curs` / `_ad_tlpt` idiom: append a fresh `DamageEvent` to the
-  scratch batch and `yield from _apply_now(events)`.
-- **C's `engulf_target` size gate refuses a defender SMALLER than
-  the non-whirly aggressor** (mhitm.c 815-817:
-  `pd->msize >= MZ_HUGE || (pa->msize < pd->msize && !whirly)`) --
-  the pins must pair an EQUAL-or-LARGER target with the hero form
-  (the purple worm's MZ_GIGANTIC refuses every human-sized prey; the
-  orc-sized hero + orc-sized target is the pin shape).
-- **The purple worm's only AT_ENGL attack is AD_DGST**
-  (monst_data.py:115): `attacktype_fordmg(..., AT_ENGL, AD_ANY)`
-  always picks it -- the AD_PHYS / ACID / ... pins hand-build the
-  attack table (`replace(row, mattk=(Attack(...),))`).
-- **The orc's corpse lottery is `rn2(3)`** (geno 608 & G_FREQ 7 = 0
-  -> tmp = 2 + 1 + 0): preset 0 -> a corpse drops; preset 1 -> no
-  corpse.  The nutrition delta is `(cnutrit + 1) // 2` (the orc's
-  cnutrit is 150 -> +75).
-- **The zombie / mummy sickness tail's `rn2(5)` fires on NON-ZERO**
-  (C's truthiness): the pin's preset must be >= 1, and the
-  `rnd(8)` damage is the SeqRng preset VERBATIM (the stand-in pops).
-- **The hero-kill path has NO grow_up draws** (the unconditional
-  grow_up tail is `_mdamagem`'s -- monster-vs-monster only); the
-  hero's forced kill (`xkilled`) does not run it.
-- **The shade / failed_grab break arms RETURN** (C's `break` at
-  uhitm.c 5794 exits hitum): the message IS the whole attack -- the
-  weapon pipeline must NOT run after them.
+- **The death-hook ordering needs a containment FLAG**: C's
+  `corpse_chance` answers FALSE WITHOUT calling `mon_explodes` for a
+  spore dying inside an engulfer (the blast is CONTAINED), but the
+  port's death hook (`rules.apply_damage` -> `scrolls.
+  monster_death_effects`) fires BEFORE the caller's `corpse_chance`
+  runs.  The fix is `World.suppress_boom`: the swallowed-arm driver
+  (the gulpum AD_DGST arm) sets it around the forced kill (the C
+  mswallower window) and the hook reads + clears it.  A flag the hook
+  CLEARS on read -- one containment per forced kill; the driver
+  clears unconditionally after the pump so it cannot linger.
+- **`corpse_chance`'s swallowed die is spent ONCE, on the swallowed
+  arm only**: C rolls `d(damn, damd)` for BOTH arms but the
+  non-swallowed arm's `tmp` is then WASTED (`mon_explodes` re-rolls
+  its own, explode.c 1029-1037).  The port spends the die ONLY on the
+  swallowed arm -- the non-swallowed blast rides the death hook's own
+  roll (the standing draw-free reduction the spore pins ground; an
+  EMPTY SeqRng is the tripwire for that path).
+- **`SeqRng.randint` pops the preset VERBATIM** (conftest's `randint`
+  returns `self._values.pop(0)`, NOT `a + preset`): the port's `_dice`
+  draws `randint(1, x)` per die, so `SeqRng(2, 2, 2, 2)` is d(4, 6) =
+  8, not 12.  (The `SporeRng` in test_scroll.py is the `a + preset`
+  shape -- the two differ; read the rng class before budgeting.)
+- **The mswallower fallback's AT_ENGL gate reads the ROW**: a fixture
+  engulfer must carry a real `mdata` row with an AT_ENGL attack (the
+  ochre jelly, pmidx 58; the soldier ant has NONE) or
+  `attacktype(msw.mdata, AT_ENGL)` refuses and the swallowed arm
+  never fires.
+- **`teleds`' was_swallowed capture must PRECEDE `set_ustuck(0)`**
+  (C 488: the comment says the release clears `u.uswallow`) -- the
+  port's old `hero.stuck = 0`-only write never touched the swallow
+  state at all; the new head calls `set_ustuck(world, None)` (the
+  steed.py primitive) which clears `ustuck` / `uswallow` / `uswldtim`
+  / `ustuck_mid` together.
+- **A swallowed hero's Punished ball re-activates through teleds'
+  EXISTING 527-528 placebc tail** (C 498-504 sets `ball_active =
+  True` so the tail places the pair under the NEW square) -- no new
+  placement code; the mutation gate (dropping the punished arm) is
+  caught by the pair-position pin.
 
 **The Wave 248-249 lesson blocks are archived to
 `done/HANDOFF-status-and-lessons-248-249.md`** (Wave 250's
@@ -608,7 +569,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~870 lines: Wave 250 archived the Waves 248-249 status + lesson blocks to `done/HANDOFF-status-and-lessons-248-249.md`; Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
+- this file is ~865 lines: Wave 252 archived the Wave 251 lesson block to `done/HANDOFF-lessons-251.md` and the Wave 250 lesson block to `done/HANDOFF-lessons-250.md` (the current + previous wave rule); Wave 250 archived the Waves 248-249 status + lesson blocks to `done/HANDOFF-status-and-lessons-248-249.md`; Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
   to `done/HANDOFF-status-239.md`, the Wave 240 status block to
   `done/HANDOFF-status-240.md` and the Wave 240 lessons to
   `done/HANDOFF-lessons-240.md`.  Wave 197 archived the Waves 187-195 lesson
@@ -640,17 +601,15 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-## 5. Next session -- start here
-
-0. **THE SUITE IS GREEN** -- Wave 251 landed the swallowed-hero
-   interactions, part 1 (dokick's head, the monstseesu early-outs,
-   pick_lock's refusal, the taming arm, the earth-scroll containment
-   chain + the `victim` parameter, the mhitm AT_ENGL `engulfing_u`
-   arm) and ran the whole suite: **4983 passed, 64 skipped**; mypy /
-   flake8 / black clean; the ledger pin is **1718 rows / 414 tokens**.
+0. **THE SUITE IS GREEN** -- Wave 252 landed the swallowed-hero
+   interactions, part 2 (`teleds`' was_swallowed head,
+   `corpse_chance`'s swallowed AT_BOOM arms over the new
+   `World.suppress_boom` containment flag, the gulpum AD_DGST driver)
+   and ran the whole suite: **4993 passed, 64 skipped**; mypy /
+   flake8 / black clean; the ledger pin is **1715 rows / 414 tokens**.
    Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 251's block is the latest), and the queue in §3.
+   lessons (Wave 252's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -662,23 +621,30 @@ in the signature).
    Stoned state (Wave 244), the brain-eating arm (Wave 245), the
    gold-stealing arm (Wave 246), the digestion arm (Wave 247), the
    seduction-arm family (Wave 248), the `martial()` kick family
-   (Wave 249), the swallow system (Wave 250) and the swallowed-hero
-   interactions part 1 (Wave 251) are DONE.  **The `mhitm-ad` family
-   is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 252 CANDIDATES (the §3 queue, cheapest-first):** the
-   `swallow` token's remaining rows -- part 2 of the swallowed-hero
-   interactions: `dobuzz`'s uswallow head (zap.c 4252, needs
-   `zhitm`), `corpse_chance`'s swallowed AT_BOOM arm (mon.c
-   3207-3212 -- the death-funnel ordering decision, §4's Wave 251
-   block), `teleds`' was_swallowed (teleport.c 488-498), the
-   `monflee` ustuck-release + Vrock gas cloud (needs a producer
-   refactor of `monmove.monflee`); then the display / leash /
-   lit-object snuff / vampshifter / make_slimed / corpsenm_digested
-   rows; then the `mimic` rows (28 rows, the next most visible piece
-   after swallow); then the `hero-weapon` stubs (28 rows); then the
-   `swallow`'s monster-vs-monster `_gulpmm` completion (the swap +
-   the mintrap fixups -- mhitm.c 900-950, the `mintrap` token row).
-   The `swallow` token's histogram is the §3 item 3 list.
+   (Wave 249), the swallow system (Wave 250), the swallowed-hero
+   interactions part 1 (Wave 251) and part 2 (Wave 252) are DONE.
+   **The `mhitm-ad` family is COMPLETE** (all 40 arms + the dispatch
+   landed).
+2. **THE WAVE 253 CANDIDATES (the §3 queue, cheapest-first):** the
+   `swallow` token's remaining rows -- part 3 of the swallowed-hero
+   interactions: the `monflee` ustuck-release (monmove.c 461-530 --
+   needs the producer refactor of `monmove.monflee`; the Vrock gas
+   cloud stays a named skip under `gas-clouds`), `dobuzz`'s uswallow
+   head (zap.c 4816-4834, needs a zhitm-for-engulfer subset), the
+   ball.py unplacebc_core / set_bc uswallow arms (ball.c 149-161 /
+   387 -- cheap now that the swallow state is live), the throw.py
+   swallowed arms (dothrow.c 610 / 1571-1580 / 2074 / 2334-2356 /
+   2729-2738), the scrolls' litroom darkening uswallow arms (read.c
+   2504-2542), the monmove pet/grabber disjuncts (monmove.c 1860 /
+   2213), the u_teleport_mon engulfing_u arm (teleport.c 2278-2283)
+   and the dogmove swallowed-monster arm (dogmove.c 1024-1027); then
+   the display / leash / lit-object snuff / vampshifter / make_slimed
+   / corpsenm_digested rows; then the `mimic` rows (28 rows, the next
+   most visible piece after swallow); then the `hero-weapon` stubs
+   (28 rows); then the `swallow`'s monster-vs-monster `_gulpmm`
+   completion (the swap + the mintrap fixups -- mhitm.c 900-950, the
+   `mintrap` token row).  The `swallow` token's histogram is the §3
+   item 3 list.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,

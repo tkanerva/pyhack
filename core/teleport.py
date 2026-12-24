@@ -476,14 +476,16 @@ def teleds(
 
     Live: the ball & chain (C's allow_drag / ball_still_in_range gates,
     drag_ball + move_bc, the unplacebc / placebc pair), the stuck reset
-    (C's reset_utrap), the steed following (u_on_newpos), the "You
-    materialize in ... location!" line, the vision recalc and the
-    spoteffects pickup tail (core.pickup.after_hero_move).
+    (C's reset_utrap), the swallowed-hero release (C 488-504: the
+    was_swallowed capture before set_ustuck(None), the Punished ball
+    re-activation and the C 505-509 placebc tail), the steed following
+    (u_on_newpos), the "You materialize in ... location!" line, the
+    vision recalc and the spoteffects pickup tail (core.pickup.after_hero_move).
 
-    Named skips: the buried ball (u.utraptype), the swallow / ustuck
-    state, the mimic hideunder, fill_pit, update_player_regions,
-    switch_terrain, nomul(0), the vault guard, spoteffects' dotrap /
-    room-entry halves and invocation_message.
+    Named skips: the buried ball (u.utraptype), the mimic hideunder,
+    fill_pit, update_player_regions, switch_terrain, nomul(0), the vault
+    guard, spoteffects' dotrap / room-entry halves and
+    invocation_message.
     """
     from . import ball as _ball
     from .invent import SLT_ENCUMBER, near_capacity
@@ -512,8 +514,22 @@ def teleds(
             _ball.unplacebc(world)  # have to move the ball
 
     hero.stuck = 0  # C 487: reset_utrap(FALSE)
-    # SKIP: teleport.c 488-489 -- needs swallow -- teleds' was_swallowed / set_ustuck(0)
+
+    from .steed import set_ustuck
+
+    # C 488-489: was_swallowed = u.uswallow; set_ustuck(0) -- the release
+    # clears u.ustuck_mid / u.uswallow / u.uswldtim (mon.c 3436-3441)
+    was_swallowed = you(hero).uswallow
+    set_ustuck(world, None)
     # SKIP: teleport.c 493-496 -- needs hiding -- teleds' mimic hideunder / the m_ap_type reset
+
+    # C 498-504: the swallowed arm -- a Punished hero swallowed while
+    # carrying the ball re-activates the chain (the pair rides the
+    # 527-528 placebc tail below; C's docrt() is a display no-op)
+    if was_swallowed and _ball.punished(world):
+        # ball&chain are off map while swallowed: C 500-501
+        ball_active = True  # to put chain and non-carried ball on map
+        ball_still_in_range = allow_drag = False  # (redundant)
 
     if ball_active and (ball_still_in_range or allow_drag):
         drag_events, drag = _ball.drag_ball(world, nux, nuy, rng, allow_drag)

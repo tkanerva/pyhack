@@ -1347,6 +1347,14 @@ def gulpum(
             # the INTENT (the _ad_curs idiom: apply_damage's returned
             # DamageEvent would be re-applied by the driver's pump)
             world.mswallower = hero.id
+            # C 5063-5064: the mswallower window.  A swallowed victim's
+            # death is CONTAINED (C's xkilled computes wasinside and the
+            # corpse_chance funnel answers FALSE WITHOUT mon_explodes for
+            # an AT_BOOM spore, mon.c 3214-3236); the port's death hook
+            # fires inside the forced kill, so World.suppress_boom rides
+            # the window and the hook honours it (scrolls.
+            # monster_death_effects reads + clears it).
+            world.suppress_boom = True
             events.append(
                 DamageEvent(
                     target=mon.id,
@@ -1356,12 +1364,19 @@ def gulpum(
                 )
             )
             yield from _apply_now(events)
+            # the hook consumed the containment (or there was no AT_BOOM);
+            # clear unconditionally so the flag cannot linger past the window
+            world.suppress_boom = False
             if not mon.alive:
                 # C 5068-5103: the total-digestion arm
                 tmp = 1 + (pd.cwt >> 8)
                 from .adarms import corpse_chance
 
-                has_corpse, cc_events = corpse_chance(world, mon, hero, rng)
+                # C 5070: corpse_chance(mdef, &gy.youmonst, TRUE) -- the
+                # hero is the explicit killer + was_swallowed
+                has_corpse, cc_events = corpse_chance(
+                    world, mon, hero, rng, was_swallowed=True
+                )
                 events += cc_events
                 from .monst import G_NOCORPSE
 

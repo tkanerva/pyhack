@@ -1,5 +1,10 @@
 # `done/` — the plans that are finished
 
+The `HANDOFF-*.md` files here are the archived per-wave status / lesson
+blocks of the session handoff (HANDOFF.md keeps only the current +
+previous wave; the rest is archived here as the waves close -- read
+CHANGES.md for the per-wave detail).
+
 **Criterion for landing here:** the plan's *own* delivery scope is in the
 tree and tested, and everything the plan still names as open belongs to a
 *different* system's plan (a hand-off), not to this plan's own modules.

@@ -2553,6 +2553,16 @@ class World:
     # keeps it on World per the all-state-in-World rule).  The id of
     # the monster whose u.ustuck the hero is (None when not swallowed).
     mswallower: Optional[str] = None
+    # The swallowed-AT_BOOM containment flag (Wave 252): C's
+    # corpse_chance (mon.c 3214-3236) answers FALSE WITHOUT calling
+    # mon_explodes when a spore dies inside an engulfer -- the blast is
+    # CONTAINED.  The port's death hook (rules.apply_damage ->
+    # scrolls.monster_death_effects) fires BEFORE the caller's
+    # corpse_chance runs, so the containment has to ride a flag the
+    # caller (the swallowed-arm driver) sets and the hook honours.
+    # Set by core.adarms.corpse_chance's swallowed arm; the hook
+    # (scrolls.monster_death_effects) reads and CLEARS it.
+    suppress_boom: bool = False
     # C: getpos.c's file-level statics (the coordinate prompt's callbacks,
     # hilite state, area-filter selection and cursor square) -- GetposState,
     # the role_state / u_init pattern.  Read and written by core.getpos.

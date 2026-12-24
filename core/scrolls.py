@@ -437,7 +437,6 @@ SKIP: read.c 2620-2634 -- needs polymorph -- litroom's gremlins list walk (the l
 SKIP: read.c 3019-3063 -- needs punishment-ball -- punish's reuse_ball HEAVY_IRON_BALL arm (3023-3024, 3043's dropy) and the u.uswallow deferral (3057)
 SKIP: teleport.c 848-915 -- needs level-system -- scrolltele's learnscroll disclosure half and the level-teleport callers (the port rides rules.teleport_to_floor)
 SKIP: mon.c 3197-3202 -- needs lich-quests -- corpse_chance's Vlad / LICH "body crumbles into dust" arm (no lich quest rows in the port)
-SKIP: mon.c 3214-3236 -- needs swallow -- corpse_chance's swallowed-AT_BOOM arms ("There is an explosion in your stomach!" / the engulfer's indigestion)
 SKIP: mon.c 3246-3253 -- needs corpse -- corpse_chance's corpse-drop lottery (the port has no corpse items; make_corpse mon.c 563-941 unported)
 SKIP: mon.c 4410-4414 -- needs display -- wake_nearto's wake_msg / STRAT_WAITMASK meditation-wake halves (the port rides the sleep-clear StatusEvent)
 SKIP: explode.c 25-115 -- needs full-olet -- explosionmask's full olet / adtyp table (the port's _MON_RESISTS / _HERO_PROPS carry the AD_FIRE / AD_PHYS / AD_MAGM subsets)
@@ -1924,10 +1923,11 @@ def monster_death_effects(
     events (the kill-XP hook's neighbour).
 
     C's swallowed arms (3214-3236 -- "There is an explosion in your
-    stomach!" / the engulfer's indigestion) are NAMED skips (nothing
-    swallows the hero, the kick.py precedent), and so is the corpse
-    drop itself (the port has no corpse items -- G_NOCORPSE types
-    make no corpse even in C).
+    stomach!" / the engulfer's indigestion) LIVE in
+    ``core.adarms.corpse_chance`` (Wave 252, the mswallower funnel);
+    this hook carries the non-swallowed blast only.  The corpse drop
+    itself is still a named skip (the port has no corpse items --
+    G_NOCORPSE types make no corpse even in C).
 
     SKIP: mon.c 3197-3202 -- needs lich-quests -- the Vlad / LICH "body crumbles into dust" arm (no lich quest rows in the port)
 
@@ -1947,6 +1947,16 @@ def monster_death_effects(
     for mattk in mon.mdata.mattk:
         if mattk.aatyp != AT_BOOM:
             continue
+        # C 3214-3236: a spore dying INSIDE an engulfer is CONTAINED --
+        # corpse_chance answers FALSE WITHOUT calling mon_explodes.  The
+        # port's death hook fires BEFORE the caller's corpse_chance
+        # runs, so the swallowed-arm driver (the gulpum AD_DGST arm)
+        # sets World.suppress_boom around the forced kill (the C
+        # mswallower window) and the hook honours it here (reads +
+        # clears the flag -- one containment per forced kill).
+        if world.suppress_boom:
+            world.suppress_boom = False
+            return mattk
         yield from mon_explodes(world, mon, mattk, rng)
         return mattk
     return None

@@ -95,7 +95,6 @@ Wave 247's deferred disjuncts (inside the ported dgst arm + ``_digestion_tail``)
 SKIP: uhitm.c 4530-4534 — needs setvoice — the ``SetVoice`` Burrrrp! sound-effect draw (no sound queue)
 SKIP: uhitm.c 4538-4539 — needs lifesaving — the ``mlifesaver(mdef)`` read (the port has no lifesaving state)
 SKIP: mon.c 3197-3202 — needs lich-quests — ``corpse_chance``'s Vlad / LICH dust arm
-SKIP: mon.c 3214-3236 — needs swallow — ``corpse_chance``'s swallowed AT_BOOM arms
 SKIP: mon.c 3246-3247 — needs level-specific-nocorpse — ``corpse_chance``'s LEVEL_SPECIFIC_NOCORPSE gate
 SKIP: mhitm.c 1099-1100 — needs cham — ``_digestion_tail``'s shapeshifter-revert arm (the port carries no ``cham`` field)
 SKIP: mhitm.c 1111 — needs prop-system — ``_digestion_tail``'s ``mon_givit`` arm
@@ -2281,9 +2280,10 @@ def _ad_dgst_mhitm(
     mhm.damage = mdef.hp
     # C 4538-4539: the mlifesaver read -- dead (no lifesaving)
     # C 4541-4543: the corpse_chance gate (the DEADMONSTER re-read is
-    # dead here: only a lifesaving could have kept magr alive)
+    # dead here: only a lifesaving could have kept magr alive).  C 4542
+    # passes was_swallowed=TRUE (the digester swallowed mdef).
     yield from _apply_now(events)
-    chance, chance_events = corpse_chance(world, mdef, magr, rng)
+    chance, chance_events = corpse_chance(world, mdef, magr, rng, was_swallowed=True)
     events += chance_events
     if not chance:
         yield from _flush_scratch(events)
@@ -2329,20 +2329,38 @@ def _ad_dgst_mhitm(
 
 
 def corpse_chance(
-    world: World, mon: Monster, magr: Optional[Monster], rng
+    world: World,
+    mon: Monster,
+    magr: Optional[Monster],
+    rng,
+    was_swallowed: bool = False,
 ) -> "tuple[bool, List[Event]]":
     """C: corpse_chance (mon.c 3184-3254) -- TRUE if a corpse might be
-    dropped; the non-swallowed half only (Wave 247, the dgst arm's
-    4542 call).
+    dropped.
+
+    ``was_swallowed`` is C's third parameter (the digestion caller's
+    TRUE -- uhitm.c 5070, the mhitm dgst arm 4542); the mswallower
+    fallback (C 3194-3195) fills in ``magr`` + ``was_swallowed`` for
+    the gas spore boom when the caller passes no killer.
 
     The live arms, in C's order:
     - the Vlad / LICH dust arm (3197-3202): a NAMED SKIP (no lich
       quest rows -- the row lives in this module's docstring block);
-    - the AT_BOOM spore arm (3204-3241): the explosion itself already
-      ran through ``rules.apply_damage``'s death hook
+    - the AT_BOOM spore arm (3204-3241): the NON-swallowed path's
+      explosion already ran through ``rules.apply_damage``'s death hook
       (``scrolls.monster_death_effects`` -- the same C funnel), so the
-      port answers FALSE without re-drawing; C's swallowed arms
-      (3214-3236) are NAMED skips (nothing swallows);
+      hook answers FALSE without re-drawing; C's swallowed arms
+      (3214-3236) are LIVE (Wave 252: the spore dying inside an
+      engulfer is CONTAINED -- the hero branch speaks "There is an
+      explosion in your stomach!" + the half-physical ``losehp``; the
+      monster engulfer hears "an explosion.", takes the full ``tmp``
+      and answers with the "rips open!" / "seems to have indigestion."
+      ladder).  The CONTAINMENT reaches the death hook through
+      ``World.suppress_boom``: C's funnel answers FALSE WITHOUT
+      calling mon_explodes, and the port's hook fires BEFORE the
+      caller's corpse_chance runs, so the swallowed-arm driver sets
+      the flag AROUND the forced kill (the C mswallower window) and
+      the hook reads + clears it.
     - the LEVEL_SPECIFIC_NOCORPSE gate (3246-3247): a NAMED SKIP (no
       level-specific corpse table);
     - the corpse lottery (3249-3253): the always-TRUE row
@@ -2351,18 +2369,104 @@ def corpse_chance(
       isshk``), else ``2 + ((geno & G_FREQ) < 2) + verysmall`` and
       ``!rn2(tmp)``.
 
-    DRAW-FREE (the AT_BOOM die is the death hook's draw; the lottery's
-    ONE ``rn2(tmp)`` is the only draw of the non-swallowed path).
+    DRAW-FREE on the non-swallowed path (the AT_BOOM die is the death
+    hook's draw; the lottery's ONE ``rn2(tmp)`` is the only draw).
+    The swallowed AT_BOOM arm spends C's ``d(damn, damd)`` die ONCE
+    (the die it would have spent had the blast not been contained).
     """
-    from .monst import is_golem
+    from .monst import is_golem, monname
+    from .monst_defs import FEMALE, NEUTRAL
 
     pd = mon.mdata
     if pd is None:
         return False, []
+    # C 3194-3195: gm.mswallower fills in magr + was_swallowed for the
+    # gas spore boom (the mswallower is set around the forced kill --
+    # the gulpum AD_DGST arm, the _engulf_mhitm shape)
+    if magr is None and world.mswallower:
+        msw = world.actors.get(world.mswallower)
+        if msw is not None and msw.mdata is not None and attacktype(msw.mdata, AT_ENGL):
+            magr, was_swallowed = msw, True
     # C 3197-3202: the Vlad / LICH dust arm -- named skip
     for mattk in pd.mattk:
         if mattk.aatyp == AT_BOOM:
-            # C 3204-3241: the spore exploded through the death hook
+            if was_swallowed and magr is not None:
+                # C 3207-3212: the dice (the spore's row is damn=4,
+                # damd=6).  C rolls them for BOTH arms (the non-swallowed
+                # arm's tmp is then WASTED -- mon_explodes re-rolls its
+                # own, explode.c 1029-1037); the port spends the die ONLY
+                # on the swallowed arm (the non-swallowed blast rides the
+                # death hook's own roll -- the standing draw-free
+                # reduction the spore pins ground).
+                if mattk.damn:
+                    tmp = _dice(rng, mattk.damn, mattk.damd)
+                elif mattk.damd:
+                    tmp = _dice(rng, pd.mlevel + 1, mattk.damd)
+                else:
+                    tmp = 0
+                # C 3214-3236: the CONTAINED explosion -- the usual
+                # blast is suppressed (the spore dies inside the
+                # engulfer); the die above IS C's spend
+                if magr.is_hero:
+                    events: List[Event] = []
+                    events.append(
+                        MessageEvent("There is an explosion in your stomach!")
+                    )
+                    # C 3219-3220: svk.killer.name = "<mon> explosion"
+                    # (s_suffix(pmname(mdat, Mgender(mon))))
+                    kname = f"{_s_suffix(monname(pd, FEMALE if mon.female else NEUTRAL))} explosion"
+                    # C 3221-3222: losehp(Maybe_Half_Phys(tmp), ...).
+                    # C's losehp has NO Invulnerable gate (that arm is
+                    # explode.c 608-610's, not this one) -- the damage
+                    # rides the MELEE stand-in (the spore's blast is
+                    # AD_PHYS, the port's unresisted physical); the
+                    # life-tube OPTION halving of Maybe_Half_Phys is
+                    # the standing named skip (the explode_monster
+                    # precedent), so the port's amount is the plain
+                    # half-up of tmp.
+                    events.append(
+                        DamageEvent(
+                            target=magr.id,
+                            amount=(tmp + 1) // 2,
+                            damage_type=DamageType.MELEE,
+                            source=kname,
+                        )
+                    )
+                    return False, events
+                # C 3223-3234: the monster engulfer's arm
+                events = []
+                from .mcastu import _you_hear
+
+                hear = _you_hear(world, "an explosion.")
+                if hear is not None:
+                    events.append(hear)
+                # C 3225: magr->mhp -= tmp (C's raw write; the port
+                # rides the DamageEvent intent -- the spore's blast is
+                # AD_PHYS, so the port's MELEE stand-in carries it)
+                events.append(
+                    DamageEvent(
+                        target=magr.id,
+                        amount=tmp,
+                        damage_type=DamageType.MELEE,
+                        source="spore explosion",
+                    )
+                )
+                # C 3226-3227: mondied(magr) -- the death hook already
+                # ran through the driver's pump; C's lifesaved re-read
+                # (3228) and the "rips open!" pline (3229-3230, gated
+                # on canspotmon, which fails for a DEAD monster) are
+                # dead in the port (no lifesaving state)
+                if magr.alive:
+                    from .mcastu import _canseemon, _monnam
+
+                    if _canseemon(world, magr):
+                        # C 3231-3233: pline_mon(magr, "%s seems to
+                        # have indigestion.", Monnam(magr))
+                        events.append(
+                            MessageEvent(f"{_monnam(magr)} seems to have indigestion.")
+                        )
+                return False, events
+            # C 3238-3239: the spore exploded through the death hook
             return False, []
     # C 3246-3247: LEVEL_SPECIFIC_NOCORPSE -- named skip
     from .mondata_data import PM_LIZARD

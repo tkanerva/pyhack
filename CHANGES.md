@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 252: the swallowed-hero interactions, part 2
+
+**What landed** -- the next two cheapest `swallow` follow-ups from the
+Wave-251 handoff (§5 item 2): `teleds`' was_swallowed head and
+`corpse_chance`'s swallowed AT_BOOM arms, plus the death-hook
+containment the second one needed.
+
+1. **`core/teleport.py`** -- `teleds`' was_swallowed head (teleport.c
+   488-504): `was_swallowed = u.uswallow` captured BEFORE
+   `set_ustuck(world, None)` (the release clears `u.ustuck` /
+   `u.uswallow` / `u.uswldtim` / `u.ustuck_mid` -- mon.c 3436-3441),
+   replacing the old `hero.stuck = 0`-only write; the Punished arm
+   (498-504) re-activates the chain (`ball_active = True`,
+   `ball_still_in_range = allow_drag = False`) so the 527-528 placebc
+   tail puts the pair back under the hero's NEW square.  C's
+   `docrt()` is a display no-op.  Closes 1 row.
+2. **`core/adarms.py`** -- `corpse_chance`'s swallowed AT_BOOM arms
+   (mon.c 3214-3236): the function gained C's third parameter
+   `was_swallowed` (the digestion callers pass TRUE -- uhitm.c 5070,
+   the mhitm dgst gate 4542) and the mswallower fallback (3194-3195:
+   `if (!magr && gm.mswallower && attacktype(..., AT_ENGL))`).  The
+   swallowed arm spends C's `d(damn, damd)` die (the spore's row is
+   damn=4, damd=6) and then: the HERO branch -- "There is an
+   explosion in your stomach!" + the half-physical `losehp` (the
+   life-tube Maybe_Half_Phys halving stays the standing named skip);
+   the MONSTER engulfer branch -- You_hear "an explosion.", the FULL
+   `tmp` on the engulfer (`magr->mhp -= tmp`), and the "seems to have
+   indigestion." ladder (Monnam + canseemon; C's dead-magr "rips
+   open!" re-read is dead -- no lifesaving state).  The NON-swallowed
+   path stays DRAW-FREE (the blast rides the death hook's own roll).
+   Closes 1 row (adarms) + 1 row (scrolls' duplicate).
+3. **NEW: `World.suppress_boom`** -- the containment flag.  C's
+   `corpse_chance` answers FALSE WITHOUT calling `mon_explodes` for a
+   spore dying inside an engulfer (the blast is CONTAINED), but the
+   port's death hook (`rules.apply_damage` -> `scrolls.
+   monster_death_effects`) fires BEFORE the caller's `corpse_chance`
+   runs.  The swallowed-arm driver (`core/uhitm.py`'s gulpum AD_DGST
+   arm) sets the flag around the forced kill (the C mswallower window)
+   and the hook reads + clears it; the driver clears unconditionally
+   after the pump so the flag cannot linger.
+4. **`core/uhitm.py`** -- the gulpum AD_DGST arm's driver: the
+   `suppress_boom` window + the `was_swallowed=True` argument to
+   `corpse_chance` (C 5070).
+5. **`core/adarms.py`** -- the mhitm dgst gate passes
+   `was_swallowed=True` too (C 4542).
+
+**Ledger**: 3 `swallow` rows CLOSED (the teleport 488-489 row, the
+adarms 3214-3236 row, the scrolls 3214-3236 row); no new token (the
+`swallow` token still carries its remaining rows -- the dobuzz head,
+the monflee release / Vrock cloud); **1715 rows / 414 tokens** (strict
+recount; the pin re-grounded in `tests/test_skip_markers.py`).
+
+**Pins**: 10 new (`tests/test_swallow2_pins.py`); THREE mutation
+gates run, ALL caught (the teleds punished-arm -> 1 failure; the
+corpse_chance swallowed head -> 3; the suppress_boom hook read -> 1).
+Suite **4993 passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 251: the swallowed-hero interactions, part 1
 
 **What landed** -- the six cheapest `swallow` follow-ups from the

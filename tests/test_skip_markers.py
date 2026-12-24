@@ -878,7 +878,19 @@ def test_the_ledger_size_is_pinned():
     # map_invisible 2364 + newsym 2408)): 8 closed - 2 re-tokenised
     # + 1 new lifesaving + 1 second display row = 1724 - 6 = 1718.
     # RECOUNTED STRICTLY: the scanner sees 1718 rows / 414 tokens.
-    assert len(skips) == 1718 and len(tokens) == 414 and bad == [], facts
+    # Wave 252 (the swallowed-hero interactions, part 2 --
+    # core/teleport.py's teleds was_swallowed arm (teleport.c
+    # 488-504), core/adarms.py's corpse_chance swallowed AT_BOOM arms
+    # (mon.c 3214-3236, over the new World.suppress_boom containment
+    # flag) + the core/uhitm.py gulpum AD_DGST driver (uhitm.c
+    # 5063-5070) and core/adarms.py's mhitm dgst gate (uhitm.c
+    # 4542), the core/scrolls.py death-hook containment read): 3
+    # `swallow` rows CLOSED (the teleport 488-489 row, the adarms
+    # 3214-3236 row, the scrolls 3214-3236 row); no new token (the
+    # `swallow` token still carries its remaining rows -- the dobuzz
+    # head, the monflee release / Vrock cloud): 1718 - 3 = 1715.
+    # RECOUNTED STRICTLY: the scanner sees 1715 rows / 414 tokens.
+    assert len(skips) == 1715 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
