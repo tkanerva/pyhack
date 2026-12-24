@@ -806,31 +806,114 @@ in the signature).
    unconditional grow_up tail's two-draw budget on every kill pin
    (Wave 247) and §4's Wave 247 block.  Alternatives (only if the
    wave hits a wall): (a)/(b)/(c)/(d) below.
-2b. **The wave to do (pick one, cheapest first) -- WAVE 250:**
-   - **(a) ~~the `martial` playability piece~~** -- DONE (Wave 249).
-   - **(b) the `swallow` system** (the engulfer: 43 rows, the biggest
-     playability token left): C's `engulf_cnt` / `engulfer` / the
-     swallowed-monster damage / the `swallow_keeps` / `mdig` dig-out
-     machinery (mon.c / mhitm.c's swallowed arms).  Read
-     `core/adarms.py`'s `swallow` token rows first for what the mhitm
-     side already expects.
-   - **(c) the rest of `hero-weapon`** (Wave 236 landed the melee /
-     bare-hand damage pipeline; 28 rows stand): the `hero-weapon`
-     sub-arm rows inside the ported functions (the Healer bonus, the
-     shatter arm, the ammo race bonus, the poison gate, the first-hit
-     bookkeeping), plus the STUBs: `hmon_hitmon_misc_obj`'s
-     per-object-type arms (1118-1383), `hmon_hitmon_potion`
-     (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
-     `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
-     (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(d) the `mimic` playability piece** (28 rows): the mimics that
-     disguise themselves (`des.py`'s `appear_as` arm + the standing
-     mimic skip).
-   - **(e) the `hero-disguise` state** (C's `u.uundetected` /
-     `is_obj_mappear` / `Displaced`): ONE state closes ~6 rows.
-   - the `invisibility` token carries ONE row now: worn.c 994-1001
-     (the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail --
-     needs a saw-before snapshot and the hero's See_invisible).
+2b. **THE WAVE 250 IS THE `swallow` SYSTEM (the plan below is the
+work order; the previous 2b queue is HISTORY -- (a) martial DONE at
+Wave 249, (c) hero-weapon, (d) mimic, (e) hero-disguise stay queued
+after it).**  Scope (C spans read and verified this session):
+
+   - **The state (types.py `You`):** `ustuck: Optional[str]` (C's
+     `u.ustuck`, the swallower monster's id), `uswallow: bool` (C's
+     `u.uswallow`), `uswldtim: int` (C's `u.uswldtim`),
+     `mswallower: Optional[str]` (C's `gm.mswallower` -- the display
+     scratch; the port keeps it on World instead per the all-state-in-
+     World rule).  File them in tests/test_monster_shape.py's YOU_FIELDS
+     (+ conftest YOU_FIELDS if it carries one -- CHECK both).
+   - **core/monst.py (the state primitives):** `set_ustuck(world, mon)`
+     (mon.c 3425-3442: the botl flag, the ustuck_mid clear, the
+     !ustuck -> uswallow/uswldtim clear) and `unstuck(world, mon)`
+     (mon.c 3444-3474: set_ustuck(0) first, the swallowed arm -- mswallower
+     clear, hero position back to the swallower's square, the ball&chain
+     placebc, vision_recalc, then the `!mspec_used && (AD_STCK ||
+     AT_ENGL || AT_HUGS)` -> `mspec_used = rnd(2)` tail).  `expels`
+     (mhitu.c 263-306) lives in mhitu.py next to gulpmu: the message
+     ladder, unstuck, mnexto(RLOC_NOMSG), the dist>1 "Brrooaa..." line.
+     `engulf_target` (mhitm.c 806-845) lives in mhitm.py next to
+     failed_grab -- the size / mtrapped / obstructed-square gates (the
+     port's hero position = hero.pos; the IRONBARS arms are terrain-
+     typed named skips if the Map has no ironbars check).
+   - **core/mhitu.py:** `gulpmu` as an EFFECT-YIELDING GENERATOR
+     (mhitu.c 1288-1587) -- the swallow-you arm (engulf_target, the pit
+     + boulder gate, failed_grab, unplacebc, the move onto the hero's
+     square (the port has no monsters grid: place_monster IS the pos
+     write), set_ustuck, the steed dismount arm (DISMOUNT_ENGULFED) or
+     the swallow-you line, stop_occupation, the utrap release, the
+     leashed arms (named skip -- no leash), the touch_petrifies hero
+     arm (move attacker back, minstapetrify, placebc, set_ustuck(0),
+     the MISS / AGR_DIED answer), then `uswallow = 1`, the uswldtim
+     computation (AD_DGST: acurr(A_CON) + 10 - uac + rn2(20), /m_lev,
+     +3, floor 2; else rnd(m_lev + 5) -- C reads `10 / 2`), the
+     swallowed(1) display (named skip -- no display), the snuff_lit
+     loops (named skip -- no lit objects); then the per-attack arm:
+     the `mtmp != u.ustuck` return, the ball&chain limbo relocation,
+     the uswldtim decrement, the AD_DGST / AD_PHYS / AD_ACID / AD_BLND /
+     AD_ELEC / AD_COLD / AD_FIRE / AD_DISE / AD_DREN / default switch
+     (the lines + exercise + monstseesu/monstunseesu + golem/hero-
+     golo meffects arms), the physical-damage AC reduction + floor 1,
+     `mdamageu(mtmp, tmp)` (the port's raw-damage entry -- see below),
+     and the tail: the petrifies-hero expel arm, the
+     `!uswldtim || MZ_HUGE` regurgitate arm (the expels call).  Return
+     M_ATTK_HIT.  `gulp_blnd_check` (mhitu.c 1272-1285) is a small
+     generator on the same module.  **Wire the dispatch** (mhitu.c
+     845-857): in `mattacku`'s AT_ENGL arm -- `if not range2 and
+     (hero.you.uswallow or (not mon.mspec_used and tmp > rnd(20 + i)))`
+     -> `yield from gulpmu(...)` / else missmu; AND the loop head's
+     `(u.uswallow && mattk->aatyp != AT_ENGL) -> continue` (C 787-791).
+   - **core/mhitu.py `mdamageu`** (mhitu.c 1901-1927): the hero's raw-
+     damage entry the C ledger row at line 131 names -- the port's
+     shaped subset: apply_damage(hero, dmg, MELEE-ish typed, source=
+     swallower) with C's AD_* status arms where cheap (the row closes;
+     mcastu's `_spell_damage` stand-in keeps its own docstring row).
+     Actually check the row text first -- if it demands the full AD_*
+     ladder, narrow it to gulpmu's needs and keep the rest a row.
+   - **core/uhitm.py:** `gulpum` as an EFFECT-YIELDING GENERATOR
+     (uhitm.c 4957-5195) + `start_engulf` / `end_engulf` (4930-4955:
+     the port's messages only -- the tmp_at display is a named skip).
+     The hero-swallow-the-monster arm: engulf_target gate, the hunger
+     >= 1500 + !uswallow head, the snuff loops (named skip), the
+     vampshifter revert (named skip -- no cham field, reuse the
+     standing `polymorph` token if one fits else `swallow`), the
+     fatal_gulp petrify head (the instapetrify arm -- the port has
+     apply_stoned for the hero via StatusEvent("stoned")? CHECK: C's
+     instapetrify(kbuf) petrifies the HERO; the port's Wave-244
+     `do_stone_u` + Stoned state exists -- reuse it), the AD_DGST arm
+     (the is_rider fatal-gulp done(DIED) arm, the mlifesaver read
+     (named skip -- standing lifesaving token), newuhs, the forced
+     kill of mdef (the port's `_forced_kill` shape via apply_damage),
+     the corpse_chance read (adarms.corpse_chance -- its swallowed
+     arms stay rows), the nutrition, the "You totally digest" nomul(-tmp)
+     + multi_reason + nomovemsg + the gc.corpsenm_digested /
+     afternmv writes (named skips), the green-slime make_slimed (named
+     skip -- the slime state) vs exercise(A_CON), and the AD_PHYS /
+     AD_ACID / AD_BLND / AD_ELEC / AD_COLD / AD_FIRE / AD_DREN arms
+     (the mondamagem-style typed damage + the golemeffects), then
+     `mdef.hp -= dam` + DEADMONSTER -> killed + the expel-verb line +
+     the Slow_digestion/animal taste line.  Return the M_ATTK bits.
+     **Wire the dispatch**: find where the hero's AT_ENGL attack form
+     lands in `_hitum` (uhitm.py 1174+) -- C's uhitm.c ~1900s hitum
+     switch; if the hero's attack switch does not dispatch AT_ENGL
+     yet, add the arm (C: `case AT_ENGL: sum = gulpum(mdef, mattk)`
+     -- verify the C span in uhitm.c's hitum before wiring).
+   - **The ledger:** close the `swallow` rows that land
+     (mhitu.py 120 expels / 127 gulp_blnd_check / 128 gulpmu / 714 the
+     dispatch arm / 131 mdamageu-if-shaped; uhitm.py 143 gulpum) and
+     OPEN the rows for what stays (the display arms, the leash, the
+     lit-object snuff, the vampshifter, make_slimed, the
+     corpsenm_digested/afternmv).  Recount rows/tokens STRICTLY
+     (the sandbox loop) and update the test_skip_markers.py pin.
+   - **Pins (tests/test_swallow_pins.py):** the swallow-you sequence
+     (a purple worm / soldier ant AT_ENGL: the hero ends uswallow,
+     ustuck == the worm, the position unchanged, the line), the
+     digestion timer draw, the per-turn damage arm (uswldtim countdown,
+     the totally-digests death at 0), the expels tail (the hero lands
+     next to the swallower, ustuck cleared), the hero's gulpum AD_DGST
+     kill (the monster dies, the nomul digest delay), the
+     touch_petrifies hero arm, the failed_grab unsolid refusal, the
+     engulf_target size gate.  Mutation-check at least two gates
+     (neuter the AT_ENGL dispatch; neuter the expels tail).
+   - **Suite gate:** mypy / flake8 / black / full pytest, then the
+     ledger recount, then HANDOFF §2/§4/§5 update + CHANGES.md +
+     commit.
+
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
    Wave 243's scan, 1732 rows / 416 tokens): `shop-billing` 46,
