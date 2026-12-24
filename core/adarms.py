@@ -174,10 +174,13 @@ from .monst import (
     AD_POLY,
     AD_RUST,
     AD_SAMU,
+    AD_SEDU,
+    AD_SITM,
     AD_SLEE,
     AD_SGLD,
     AD_SLIM,
     AD_SLOW,
+    AD_SSEX,
     AD_STCK,
     AD_STON,
     AD_STUN,
@@ -198,6 +201,7 @@ from .monst import (
     Attack,
     S_FUNGUS,
     S_HUMAN,
+    S_NYMPH,
 )
 from .monst_defs import MSLOW
 from .types import DamageType, Monster, World, you
@@ -1930,6 +1934,237 @@ def _ad_sgld_mhitm(
     yield from _flush_scratch(events)
 
 
+def _ad_sedu(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_sedu (uhitm.c 4622-4748) -- the seduction / theft arm
+       (the seducer family; Wave 248), ALL THREE halves.
+
+       The uhitm half (4629-4632, the hero steals a monster's item):
+       ``steal_it(mdef, mattk)`` + ``damage = 0`` -- ``steal_it`` is a
+       port STUB (uhitm.py:1297), so the half is ``damage = 0`` + the
+       named skip (the docstring row below).
+
+       The mhitu half (4633-4693, a seducer hits the hero): the
+       ``steal()``-machinery ladder (the animal hitmsg / the seduce-brag
+       arm / the mcan seduce-fail arm / the ``steal(magr, buf)`` switch)
+       -- ``steal()`` is steal.c 342-614, NOT ported (named skip); the
+       half is ``damage = 0`` + the skip.
+
+       The mhitm half (4694-4747) is FULLY PORTABLE and is the wave:
+       - the ``magr->mcan`` return (4698-4699);
+       - the ``mdef->minvent`` scan (4701-4703): the first item, NON-
+         CURSED when ``magr->mtame`` (C's ``!magr->mtame || !obj->cursed``);
+       - the ``x_monnam(mdef, ARTICLE_THE, 0, 0, FALSE)`` name snapshot
+         (4711-4712 -- the port's ``_monnam``: "the <name>");
+    - the saddle-dismount arm (4714-4716): ``u.usteed == mdef &&
+         obj == which_armor(mdef, W_SADDLE)`` -> ``dismount_steed(
+         DISMOUNT_POLY)`` (the port's ``current_steed`` / ``which_armor``
+         / ``dismount_steed(world, DISMOUNT_POLY, rng)``);
+       - the three-write extract (4717): ``extract_from_minvent(mdef, obj,
+         TRUE, FALSE)`` -- the port's ``carrier = None`` + ``pos = None``
+         + the explicit ``inventory.remove`` (the Wave-246 idiom);
+       - the ``gv.vis`` ``doname(obj)`` snapshot (4719-4720) BEFORE the
+         move (C's comment: add_to_minv might free obj);
+       - ``add_to_minv(magr)`` (4721) -> the port's ``addinv``;
+       - the ``gv.vis && canseemon(mdef)`` "steals %s from %s!" line
+         (4722-4725);
+       - ``possibly_unwield(mdef, FALSE)`` (4726) ->
+         ``core.mthrowu.possibly_unwield``;
+       - ``mdef->mstrategy &= ~STRAT_WAITFORU`` (4727) ->
+         ``_waitforu_clear``;
+       - ``mselftouch(mdef, NULL, FALSE)`` (4728) ->
+         ``yield from core.traps.mselftouch`` (the petrifying-corpse
+         self-touch; the seducer's stolen cockatrice corpse);
+       - the ``DEADMONSTER(mdef)`` arm (4729-4735): ``M_ATTK_DEF_DIED |
+         (grow_up(magr, mdef) ? 0 : M_ATTK_AGR_DIED)`` + done -- the
+         port's ``grow_up`` returns ``(Optional[PerMonst], events)``, so
+         C's ternary maps to ``ptr is None`` -> AGR_DIED;
+       - the ``S_NYMPH && !tele_restrict`` rloc tail (4736-4744): the
+         ``couldspot`` snapshot, ``M_ATTK_AGR_DONE``, ``rloc(RLOC_NOMSG)``
+         and the "suddenly disappears!" line;
+       - ``damage = 0`` LAST (4746).
+
+       C's dispatch sends AD_SITM AND AD_SEDU both here (the case
+       fallthrough, mhitm_adtyping 4798-4799)."""
+    if magr.is_hero:
+        yield from _ad_sedu_uhitm(world, magr, mdef, mattk, mhm, rng, events)
+    elif mdef.is_hero:
+        yield from _ad_sedu_mhitu(world, magr, mdef, mattk, mhm, rng, events)
+    else:
+        yield from _ad_sedu_mhitm(world, magr, mdef, mattk, mhm, rng, events)
+
+
+def _ad_sedu_uhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 4629-4632: the hero's seduction / theft attack against a
+    monster.  ``steal_it(mdef, mattk)`` is a port STUB (uhitm.py:1297;
+    the theft machinery), so the live half is ``damage = 0`` + the
+    named skip below."""
+    # SKIP: uhitm.c 4629-4632 — needs seduction — the uhitm half's steal_it(mdef, mattk) (the theft machinery)
+    mhm.damage = 0  # C 4632
+    yield from _flush_scratch(events)
+
+
+def _ad_sedu_mhitu(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 4633-4693: a seducer hits the hero and may steal from the
+    purse.  The whole half is the ``steal()``-machinery ladder (the
+    animal hitmsg / the seduce-brag arm / the mcan seduce-fail arm /
+    the ``steal(magr, buf)`` switch); ``steal()`` is steal.c 342-614,
+    NOT ported, so the live half is ``damage = 0`` + the named skip
+    below."""
+    # SKIP: uhitm.c 4633-4693 — needs seduction — the mhitu half's steal()-machinery ladder (steal.c 342-614)
+    # SKIP: steal.c 342-614 — needs seduction — steal()'s item-theft ladder (the mhitu half's switch body)
+    mhm.damage = 0  # C: the half's damage is zeroed with the theft
+    yield from _flush_scratch(events)
+
+
+def _ad_sedu_mhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 4694-4747: one seducer steals another's carried item -- the
+    mhitm half, fully live (see ``_ad_sedu``)."""
+    from .invent import addinv
+    from .mhitm import _gv_vis
+    from .objnam import doname
+    from .objects import W_SADDLE
+    from .teleport import rloc, tele_restrict
+    from .vision import can_see
+    from .worn import which_armor
+
+    if magr.mcan:  # C 4698-4699
+        return
+    # C 4701-4703: the minvent scan -- the first item, non-cursed if
+    # magr is tame.  The port's inventory IS the carrier list, so the
+    # scan walks it in order.
+    obj = None
+    for it in mdef.inventory:
+        if not magr.mtame or not it.cursed:  # C 4702
+            obj = it
+            break
+    if obj is not None:
+        # C 4711-4712: the x_monnam(mdef, ARTICLE_THE, 0, 0, FALSE)
+        # name snapshot (the port's _monnam: "the <name>")
+        mdefnambuf = _monnam(mdef)
+        # C 4714-4716: the saddle-dismount arm
+        from .steed import DISMOUNT_POLY, current_steed, dismount_steed
+
+        if current_steed(world) is mdef and which_armor(world, mdef, W_SADDLE) is obj:
+            events += dismount_steed(world, DISMOUNT_POLY, rng)
+            yield from _apply_now(events)
+        # C 4717: extract_from_minvent(mdef, obj, TRUE, FALSE) -- the
+        # three-write extract idiom (the Wave-246 shape)
+        obj.carrier = None
+        obj.pos = None
+        mdef.inventory.remove(obj)
+        # C 4719-4720: the gv.vis doname(obj) snapshot BEFORE the move
+        # (C's comment: add_to_minv might free obj)
+        onambuf = doname(world, obj) if _gv_vis(world, magr, mdef) else ""
+        addinv(world, magr.id, obj)  # C 4721: add_to_minv(magr)
+        buf = _monnam(magr)  # C 4722: Strcpy(buf, Monnam(magr))
+        if _gv_vis(world, magr, mdef) and can_see(world, mdef.pos):  # C 4723
+            events.append(  # C 4724
+                MessageEvent(f"{buf} steals {onambuf} from {mdefnambuf}!")
+            )
+        # C 4726: possibly_unwield(mdef, FALSE)
+        from .mthrowu import possibly_unwield
+
+        possibly_unwield(world, mdef)
+        _waitforu_clear(mdef)  # C 4727
+        # C 4728: mselftouch(mdef, NULL, FALSE) -- the petrifying-
+        # corpse self-touch (the seducer's stolen cockatrice corpse)
+        from .traps import mselftouch
+
+        yield from _apply_now(events)
+        yield from mselftouch(world, mdef, None, False, rng)
+        if not mdef.alive:  # C 4729: DEADMONSTER(mdef)
+            from .makemon import grow_up
+
+            _ptr, grow_events = grow_up(world, magr, mdef, rng)  # C 4731
+            events += grow_events
+            mhm.hitflags |= 4  # C 4730: M_ATTK_DEF_DIED
+            if _ptr is None:  # C 4731: grow_up(...) ? 0 : AGR_DIED
+                mhm.hitflags |= 2  # M_ATTK_AGR_DIED
+            mhm.done = True  # C 4733
+            yield from _flush_scratch(events)
+            return
+        pa = magr.mdata
+        if pa is not None and pa.mlet == S_NYMPH:  # C 4736: S_NYMPH
+            restricted, restr_events = tele_restrict(world, magr)  # C 4736
+            if not restricted:
+                events += restr_events
+                couldspot = can_see(world, magr.pos)  # C 4737 (canspotmon)
+                mhm.hitflags |= 8  # C 4739: M_ATTK_AGR_DONE
+                events += rloc(world, magr, rng, msg=False)  # C 4740 (RLOC_NOMSG)
+                if couldspot and not can_see(world, magr.pos):  # C 4742
+                    events.append(MessageEvent(f"{buf} suddenly disappears!"))
+    mhm.damage = 0  # C 4746: LAST
+    yield from _flush_scratch(events)
+
+
+def _ad_ssex(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_ssex (uhitm.c 4750-4779) -- the sex-change arm, PURE
+    DELEGATION to ``mhitm_ad_sedu`` in all three branches.  The only
+    divergence is the mhitu ``SYSOPT_SEDUCE`` arm (4761-4769): the port
+    has no sysopt machinery, so that arm is a named skip (the standing
+    ``seduction`` token).  C's uhitm (4754-4758) and mhitm (4773-4778)
+    arms delegate and return when the sedu half set ``done``; the port
+    does the same."""
+    if magr.is_hero:
+        # C 4754-4758: the uhitm arm -- delegate to sedu
+        yield from _ad_sedu(world, magr, mdef, mattk, mhm, rng, events)
+        if mhm.done:
+            return
+    elif mdef.is_hero:
+        # C 4759-4772: the mhitu arm.  C's SYSOPT_SEDUCE branch
+        # (4761-4769) is a named skip (no sysopt machinery); the
+        # default (SYSOPT_SEDUCE off / the port's standing) delegates.
+        # SKIP: uhitm.c 4761-4769 — needs seduction — the mhitu half's SYSOPT_SEDUCE could_seduce / doseduce arm (the port has no sysopt machinery)
+        yield from _ad_sedu(world, magr, mdef, mattk, mhm, rng, events)
+        if mhm.done:
+            return
+    else:
+        # C 4773-4778: the mhitm arm -- delegate to sedu
+        yield from _ad_sedu(world, magr, mdef, mattk, mhm, rng, events)
+        if mhm.done:
+            return
+
+
 def _ad_dgst(
     world: World,
     magr: Monster,
@@ -2339,9 +2574,13 @@ def mhitm_adtyping(
         yield from _ad_sgld(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_DGST:
         yield from _ad_dgst(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp in (AD_SITM, AD_SEDU):
+        # C 4798-4799: AD_SITM AND AD_SEDU both dispatch to
+        # mhitm_ad_sedu (the case fallthrough -- Wave 248)
+        yield from _ad_sedu(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_SSEX:
+        yield from _ad_ssex(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
-    #   AD_SSEX / AD_SEDU / AD_SITM (the steal
-    #   machinery),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 

@@ -844,6 +844,66 @@ def minstapetrify(
     yield events
 
 
+def mselftouch(
+    world: World, mon: Monster, arg: Optional[str], byplayer: bool, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: mselftouch (trap.c 3916-3936) -- the monster touches ITSELF
+    with a petrifying corpse it is wielding (the seducer's stolen
+    cockatrice corpse; Wave 248's ``mhitm_ad_sedu`` mhitm half is its
+    caller).
+
+    The live subset is the whole function: the wielded-CORPSE +
+    ``touch_petrifies`` + ``!resists_ston`` gate (3923-3924 -- C's
+    ``resists_ston(mon)`` reads the TOUCHER's row, not the corpse's);
+    the
+    cansee-gated "<mon> touches the <corpse>." line (3925-3929 -- C's
+    ``corpse_xname(mwep, NULL, CXN_PFX_THE)`` reads the port's
+    ``corpse_xname(item, article=False)`` + ``the()``; the CXN_PFX_THE
+    flag has no port equivalent, the article rides ``the()``);
+    ``minstapetrify(mon, byplayer)`` (3930, ``yield from``ed); and the
+    life-saved tail (3932-3934) -> ``core.mthrowu.mwepgone`` (local
+    import -- mthrowu's own traps import is local too, so neither edge
+    is a module cycle).  C's second ``resists_ston`` read in the tail
+    (3933) is the SAME query as the head gate (no state between the
+    two), so it is inert here -- the port carries the head gate alone.
+
+    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol): it
+    yields the line batch first (so the driver applies the line before
+    the petrification lands), then ``yield from``s ``minstapetrify``'s
+    own batch; the life-saved tail reads ``mon.alive`` AFTER that
+    batch is applied (the ``_apply_now`` idiom)."""
+    from .mondata import resists_ston, touch_petrifies
+    from .monst import MONS
+    from .objnam import corpse_xname, the
+    from .objects import O, W_ARMG, W_WEP
+    from .vision import can_see
+    from .worn import which_armor
+
+    mwep = which_armor(world, mon, W_WEP)  # C 3921: MON_WEP(mon)
+    if mwep is None or int(mwep.otyp) != int(O.CORPSE):
+        return
+    pm = MONS[mwep.corpsenm] if 0 <= mwep.corpsenm < len(MONS) else None
+    if pm is None or not touch_petrifies(pm):
+        return
+    if mon.mdata is not None and resists_ston(mon.mdata):
+        return  # C 3924: !resists_ston(mon) -- the TOUCHER's resistance
+    events: List[Event] = []
+    if can_see(world, mon.pos):  # C 3925
+        corpse = the(corpse_xname(mwep, article=False))
+        if arg:
+            events.append(MessageEvent(f"{arg} {mon.name} touches {corpse}."))
+        else:
+            events.append(MessageEvent(f"The {mon.name} touches {corpse}."))
+    yield events  # C 3925-3929: the line lands before the stone
+    yield from minstapetrify(world, mon, byplayer, rng)  # C 3930
+    if mon.alive and which_armor(world, mon, W_ARMG) is None:  # C 3932-3934
+        # C 3933's !resists_ston(mon) is inert (same query as the head
+        # gate; nothing between the two changes stone resistance)
+        from .mthrowu import mwepgone
+
+        mwepgone(world, mon)
+
+
 def disarm_trap(world: World, trap_id: str, source_id: str) -> List[Event]:
     trap = world.traps.get(trap_id)
     if trap is None:

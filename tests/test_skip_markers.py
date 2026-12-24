@@ -806,7 +806,24 @@ def test_the_ledger_size_is_pinned():
     # `level-specific-nocorpse` (mon.c 3246-3247) joins
     # KNOWN_NEED_TOKENS in the same commit): 1733 - 3 + 7 = 1737 rows,
     # tokens 415 + 1 = 416.
-    assert len(skips) == 1737 and len(tokens) == 416 and bad == [], facts
+    # Wave 248 (the seduction-arm family -- core/adarms.py's _ad_sedu /
+    # _ad_ssex, uhitm.c 4622-4779, over the NEW core/traps.mselftouch +
+    # the mthrowu possibly_unwield / mwepgone).  TWO ledger steps, both
+    # in this wave:
+    # (a) the mthrowu checkpoint: the TWO weapon.c rows in
+    #     core/mthrowu.py CLOSE (mwepgone 938 / possibly_unwield 747)
+    #     and ONE `unwield-states` row OPENS (the !AT_WEAP drop arm,
+    #     weapon.c 761-777): net -1 row, tokens stand (1737 -> 1736);
+    # (b) the adarms close-out: the TWO `mhitm-ad` rows in
+    #     core/uhitm.py CLOSE (sedu 4622-4748 + ssex 4750-4779) and the
+    #     `mhitm-ad` token RETIRES (its last rows -- out of
+    #     KNOWN_NEED_TOKENS in the same commit); FOUR `seduction` rows
+    #     OPEN in core/adarms.py (the uhitm half's steal_it, the mhitu
+    #     half's steal() ladder, the steal.c 342-614 machinery row and
+    #     the ssex SYSOPT_SEDUCE arm): net 1736 - 2 + 4 = 1738 rows,
+    #     tokens 416 - 1 = 415.
+    # RECOUNTED STRICTLY (the scanner sees 1738 rows / 415 tokens).
+    assert len(skips) == 1738 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

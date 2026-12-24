@@ -13,6 +13,43 @@ still bind.
 
 ## 2. Status
 
+**Wave 248 (the seduction-arm family -- `_ad_sedu` + `_ad_ssex` +
+the NEW `core/traps.mselftouch`) LANDED AND VERIFIED.**  The seducer
+family (wood / water nymphs) can now STEAL a carried item in
+monster-vs-monster combat, and a stolen petrifying corpse can turn its
+wielder to stone.  ALL THREE C halves of `mhitm_ad_sedu` (uhitm.c
+4622-4748) are ported -- the uhitm / mhitu halves are the
+`steal()`-machinery skips (`steal_it` / `steal()` unported; they only
+zero the damage); the **mhitm half is FULLY LIVE**: the `magr->mcan`
+return (BEFORE the `damage = 0` tail -- the rolled dice RIDE on a
+cancelled attacker), the `mdef->minvent` scan (the first item,
+NON-cursed if `magr->mtame`), the `x_monnam(mdef)` name snapshot, the
+saddle-dismount arm (`current_steed is mdef && the stolen item is the
+W_SADDLE` -> `dismount_steed(DISMOUNT_POLY)`), the three-write extract,
+the `gv.vis` `doname` snapshot BEFORE the move, `addinv`, the "steals
+%s from %s!" line, `possibly_unwield` (the NEW mthrowu port), the
+STRAT_WAITFORU clear, `mselftouch` (the NEW traps port ->
+`minstapetrify` -> the petrify death), the DEADMONSTER arm
+(`M_ATTK_DEF_DIED | (grow_up ? 0 : AGR_DIED)` + done -- the port's
+`grow_up` returns `(ptr, events)`, so C's ternary maps to
+`ptr is None`), the S_NYMPH rloc tail and `damage = 0` LAST.
+`_ad_ssex` (4750-4779) is PURE delegation to `_ad_sedu`; the mhitu
+`SYSOPT_SEDUCE` arm is a named skip.  **Dispatch fixed**: `AD_SITM`
+AND `AD_SEDU` BOTH dispatch to `_ad_sedu` (C's case fallthrough,
+4798-4799 -- the port's old comment claiming AD_SITM was unmapped was
+WRONG); `AD_SSEX` -> `_ad_ssex`.  The NEW `core/traps.mselftouch`
+(trap.c 3916-3936): the wielded-CORPSE + `touch_petrifies` +
+`!resists_ston(toucher)` gate, the cansee-gated touch line, then
+`minstapetrify` + the life-saved `mwepgone` tail (C's second
+`resists_ston` read in the tail is the SAME query as the head gate --
+inert, documented).  The `mhitm-ad` token RETIRES (its last two rows
+closed); ledger **1737 -> 1738 rows, 416 -> 415 tokens** (FOUR
+`seduction` rows open in adarms.py: the uhitm / mhitu half skips, the
+`steal.c 342-614` machinery row, the ssex SYSOPT_SEDUCE arm).  11 new
+pins (`tests/test_sedu_pins.py`); the pins ARE the mutation gates
+(mcan / cursed filter / nymph tail / petrify arm).  Suite **4939
+passed, 64 skipped**; mypy / flake8 / black clean.
+
 **Wave 247 (the digestion arm -- `_ad_dgst` + `corpse_chance` +
 `_digestion_tail`) LANDED AND VERIFIED.**  The green-slime gulp and
 friends are now LIVE: ALL THREE C halves of `mhitm_ad_dgst`
@@ -296,6 +333,40 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
   revert arm, `corpse_chance`'s mcloned gate and the Rider arm's
   queasy You() are named skips / prose divergences (the ledger rows
   carry the first; the other two are docstring prose).
+
+**Wave 248 (the seduction-arm family / mselftouch / the mhitm-ad
+completion) lessons**
+
+- **The DEADMONSTER arm RETURNS before the `damage = 0` tail** (C
+  4729-4735 returns; 4746 is after the `if (obj)` block): the rolled
+  dice RIDE on the dead path.  Pin `damage == 5` (the input), NOT 0.
+  (`done` makes `_mdamagem` return the hitflags without applying, so
+  the value is moot -- but the pin must read the real shape.)
+- **The petrify pin needs a TINY defender**: `apply_monstone`'s
+  statue-vs-rock gate reads `msize > MZ_TINY`; a SMALL / HUMAN row
+  takes the STATUE path, which runs `rndmonnum` (~300 `rn2` draws over
+  the species table) + the novel lottery -- unpinable with a SeqRng.
+  A TINY row (`replace(row, msize=MSize.TINY)`) takes the ROCK path
+  (ONE `rn1(6,6)` draw).  Build a `FixedRng` (randint / rn1 / rn2 / rne
+  / choice, one preset value) for the draw-fragile paths.
+- **The wielded corpse must SURVIVE the theft**: the minvent scan
+  takes the FIRST item, so the defender's pack must carry a SEPARATE
+  stealable item FIRST and the petrifying corpse SECOND (wielded,
+  `owornmask=W_WEP`).  If the corpse is first, it is stolen and
+  `mselftouch` reads `MON_WEP` -> None -> no petrify.
+- **C's `resists_ston(mon)` in `mselftouch` reads the TOUCHER's row,
+  not the corpse's** (trap.c 3924) -- and the second read in the
+  life-saved tail (3933) is the SAME query with nothing between, so it
+  is inert (documented, not ported).
+- **The `mhitm-ad` family is COMPLETE** (Wave 248 closed sedu / ssex,
+  the last two rows; the token retired out of KNOWN_NEED_TOKENS).
+  The dispatch fallthrough (AD_SITM AND AD_SEDU -> sedu, C 4798-4799)
+  was a REAL bug in the port's old comment -- C dispatches both; the
+  unmapped-type tripwire had to be re-grounded (AD_SITM -> AD_MAGM).
+- **A non-nymph attacker isolates the theft** (no S_NYMPH rloc tail ->
+  no draws): use a goblin thief for the plain-steal / cursed-filter /
+  ssex / sitm pins; reserve the wood nymph for the rloc-tail pin (it
+  needs 2 draws per rloc candidate).
 
 **The Wave 246 lesson block is archived to
 `done/HANDOFF-lessons-246.md`** (Wave 247's compaction: the wave is
@@ -770,15 +841,16 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **THE SUITE IS GREEN** -- Wave 247 landed the digestion arm
-   (`_ad_dgst`, ALL THREE halves, over the NEW local `corpse_chance`
-   + `_digestion_tail` wired into `_mdamagem` with the unconditional
-   `grow_up` tail) and ran the whole suite + its five mutation gates:
-   **4928 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1737 rows / 416 tokens**.
-   Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 248 landed the seduction-arm family
+   (`_ad_sedu` + `_ad_ssex`, ALL THREE halves of sedu over the NEW
+   `core/traps.mselftouch` + the mthrowu `possibly_unwield` /
+   `mwepgone`) and ran the whole suite: **4939 passed, 64 skipped**;
+   mypy / flake8 / black clean; the ledger pin is **1738 rows / 415
+   tokens** (the `mhitm-ad` token RETIRED -- its last two rows
+   closed).  Call `mypy_check__run_pytest` (no paths) first as the
+   cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 246's block is the latest), and the queue in §3.
+   lessons (Wave 248's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -788,11 +860,13 @@ in the signature).
    mon_poly (Wave 241), the slim arm (Wave 242), the dren arm
    (Wave 243), the stoning arm's mhitu half + `do_stone_u` + the
    Stoned state (Wave 244), the brain-eating arm (Wave 245), the
-   gold-stealing arm (Wave 246) and the digestion arm (Wave 247)
-   are DONE.
-2. **THE WAVE TO DO IS PICKED: WAVE 248 = the seduction-arm family
-   (`_ad_sedu` + `_ad_ssex`, uhitm.c 4622-4779) -- the LAST TWO
-   `mhitm-ad` rows.**  THIS SESSION VERIFIED THE C SPANS AND FOUND
+   gold-stealing arm (Wave 246), the digestion arm (Wave 247) and
+   the seduction-arm family (Wave 248) are DONE.  **The `mhitm-ad`
+   family is now COMPLETE** (all 40 arms + the dispatch landed).
+2. **THE WAVE 248 RECORD (LANDED -- kept for the next session's
+   reference; the plan below is now HISTORY).**  The seduction-arm
+   family (`_ad_sedu` + `_ad_ssex`, uhitm.c 4622-4779) -- the LAST
+   TWO `mhitm-ad` rows.  The session verified the C spans and found
    THREE CORRECTIONS to the earlier draft (the previous_result.md
    plan was partly wrong; this block supersedes it):
 
@@ -851,9 +925,13 @@ in the signature).
      live (setmnotwielded + NEED_WEAPON).  CLOSE the mthrowu.py:89-90
      rows in the same wave.
 
-   **The wave's steps (execute in order):**
+   **The wave's steps (ALL EXECUTED -- Wave 248 landed):**
    1. `core/traps.py`: port `mselftouch(world, mon, arg, byplayer,
-      rng)` (generator) after `minstapetrify`.
+      rng)` (generator) after `minstapetrify`.  **DONE** -- the port
+      reads the TOUCHER's `resists_ston` (C's `resists_ston(mon)` is
+      the toucher's row, not the corpse's); the life-saved tail's
+      second `resists_ston` read is inert (same query, nothing
+      between).
    2. `core/mthrowu.py`: port `possibly_unwield(world, mon,
       polyspot, rng)` + `mwepgone(world, mon)` next to
       `setmnotwielded`; add them to `__all__`; CLOSE the
@@ -861,7 +939,8 @@ in the signature).
       with a note that the arms landed (arm 3 stays a row: `SKIP:
       weapon.c 761-777 -- needs unwield-states -- possibly_unwield'
       !AT_WEAP drop arm` -- SAME token, so the token count does not
-      change; net rows -1).
+      change; net rows -1).  **DONE** (the prior session's checkpoint
+      commit; mypy / flake8 / black clean).
    3. `core/adarms.py`: `_ad_sedu` (the `_ad_dgst` / `_ad_sgld`
       `_adtyping` template: three `_ad_sedu_{uhitm,mhitu,mhitm}`
       halves) + `_ad_ssex` (delegation).  The mhitm half fully live
@@ -878,33 +957,32 @@ in the signature).
       `_ad_ssex` in `mhitm_adtyping` (and fix the stale comment at
       2343).
    4. Ledger (`core/uhitm.py`): CLOSE the sedu row (134) -- narrow
-      it to the deferred halves (`SKIP: uhitm.c 4629-4693 -- needs
-      seduction -- mhitm_ad_sedu' uhitm / mhitu halves (steal_it /
-      steal())`); CLOSE the ssex row (135) entirely.  Open ONE new
-      row for the `steal()` machinery if not already covered
-      (check: NO steal.c 342-614 row exists yet -- OPEN
-      `SKIP: steal.c 342-614 -- needs seduction -- steal()'s
-      item-theft ladder`).  Tokens: `mhitm-ad` loses its LAST row
-      (sedu narrowed keeps the token? NO -- the narrowed row keeps
-      `mhitm-ad`?  DECIDE: the narrowed sedu row is really about
-      `steal()` / `steal_it`, so re-token it `seduction`; then
-      `mhitm-ad` retires -> token count 416 -> 415).  Recompute the
-      pin in tests/test_skip_markers.py with a STRICT recount
-      (expect ~1737 - 2 + 2 = 1737 rows; tokens 415).
+      it to the deferred halves; CLOSE the ssex row (135) entirely.
+      Open the `steal.c 342-614` row.  `mhitm-ad` retires -> token
+      count 416 -> 415.  **DONE** -- the two uhitm.py rows CLOSED
+      entirely (the deferred halves became FOUR `seduction` rows in
+      adarms.py instead of a narrowed uhitm row: the uhitm half's
+      `steal_it`, the mhitu half's `steal()` ladder, the `steal.c
+      342-614` machinery row and the ssex SYSOPT_SEDUCE arm); the
+      `mhitm-ad` token left KNOWN_NEED_TOKENS.  STRICT recount:
+      **1738 rows / 415 tokens** (the pin in test_skip_markers.py).
    5. Pins (`tests/test_sedu_pins.py`, the `_adtyping` driver +
       `_adtyping_hero`): the steal line + carrier move +
       `damage == 0`; the tame-cursed filter; the `mcan` return; the
       empty-inventory plain path; the mselftouch petrify ->
-      `DEF_DIED` (grow_up budget: victim `m_lev=0` -> `rnd(1)`
-      spends ONE draw, `max_increase=1` -> no second draw); the
-      nymph rloc tail (2 draws per candidate, hero at (2,2) on the
-      12x8 map); the ssex delegation; the saddle-dismount arm.
-      Mutation gates: the mcan return, the cursed filter, the nymph
-      tail, the petrify arm.
+      `DEF_DIED`; the nymph rloc tail; the ssex delegation; the
+      saddle-dismount arm.  **DONE** -- 11 pins, ALL passing.  Two
+      lessons for the next session: (a) the DEADMONSTER arm RETURNS
+      before the `damage = 0` tail, so the rolled dice RIDE on the
+      dead path (pin `damage == 5`, not 0); (b) the petrify pin needs
+      a TINY defender (the rock path in `apply_monstone` -- the statue
+      path runs `rndmonnum`, ~300 draws) AND a SEPARATE stealable item
+      FIRST in the pack (the wielded corpse must SURVIVE the theft so
+      `mselftouch` reads it through `MON_WEP`).  The pins ARE the
+      mutation gates (mcan / cursed filter / nymph tail / petrify
+      arm) -- no separate mutation tests needed.
    6. Re-ground `tests/test_adarms.py::test_adtyping_leaves_unmapped_
-      types_plain` (it uses AD_SITM as its "unmapped type"
-      example -- AD_SITM now dispatches; switch the example to a
-      genuinely unmapped type such as AD_MAGM or AD_SPC1).
+      types_plain` (AD_SITM -> AD_MAGM).  **DONE**.
 
    The `_adtyping` test-driver idiom (tests/test_sgld_pins.py + the
    Wave-247 tests/test_dgst_pins.py shape) is the template --
@@ -914,7 +992,7 @@ in the signature).
    unconditional grow_up tail's two-draw budget on every kill pin
    (Wave 247) and §4's Wave 247 block.  Alternatives (only if the
    wave hits a wall): (a)/(b)/(c)/(d) below.
-2b. **The wave to do (pick one, cheapest first):**
+2b. **The wave to do (pick one, cheapest first) -- WAVE 249:**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
      bare-hand damage pipeline; 28 rows stand): the `hero-weapon`
      sub-arm rows inside the ported functions (the Healer bonus, the
@@ -924,15 +1002,19 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 2 remaining deferred `mhitm-ad` arms** (Wave 237
-     landed 25 of 40, Waves 238-247 the rest of the family; the rows
-     stand in `core/uhitm.py`): sedu / ssex.
+   - **(b) ~~the 2 remaining deferred `mhitm-ad` arms~~** -- DONE
+     (Wave 248 closed sedu / ssex; the `mhitm-ad` family is
+     COMPLETE, the token retired).
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
      mcastu cursetxt / castmu arms (Wave 234), the monmove 1869-1870
      disjuncts, mthrowu.c 1386-1387, and `mon.c 2273-2280`'s
      Displaced hero-image square.  ONE state would close ~6 rows.
+   - **(e) NEW -- the `mimic` / `swallow` / `martial` playability
+     pieces** (the §3 queue's next-most-visible: the mimics that
+     disguise themselves, the engulfer, the Samurai / Monk unarmed
+     bonus).
    - the `invisibility` token carries ONE row now: worn.c 994-1001
      (the `sawmon ^ canseemon` "Suddenly you cannot see <mon>" tail --
      needs a saw-before snapshot and the hero's See_invisible).
@@ -944,17 +1026,19 @@ in the signature).
    28, `hero-weapon` 28, `steed` 24, `martial` 21, `water` 20,
    `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
    `feel-map` 17, `options` 16, `containers` 16, `sokoban` 15,
-   `ironbars` 14, `mhitm-ad` 2 (Waves 245-247 closed the drin +
-   sgld + dgst rows; sedu / ssex stand).
+   `ironbars` 14.  **`mhitm-ad` is GONE** (Wave 248 closed the last
+   two rows, sedu / ssex, and retired the token -- the mhitm-ad
+   family is COMPLETE).
    THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
    (Wave 236), monsters now hurt each other with typed damage (Wave
    237), green slimes now melt their victims into puddings (Wave
    242), magic-using monsters now go lethargic when drained (Wave
    243), the cockatrice glare petrifies the hero (Wave 244), mind
    flayers now eat brains (Wave 245), leprechauns now steal gold
-   (Wave 246) and monsters now digest their kills (gaining levels /
-   turning into slimes; Wave 247) -- the next most visible pieces
-   for the player are `mimic`
+   (Wave 246), monsters now digest their kills (gaining levels /
+   turning into slimes; Wave 247) and seducers now steal carried
+   items + petrify their victims (Wave 248) -- the next most visible
+   pieces for the player are `mimic`
    (the mimics that disguise themselves), `swallow` (the engulfer)
    and `martial` (the Samurai / Monk unarmed bonus).
 4. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
@@ -1032,6 +1116,16 @@ in the signature).
    unconditional grow_up).  The dgst virtual corpse's `mksobj`
    gender coin (C mkobj.c 1216-1223) runs REGARDLESS of `init` --
    a neutral-gender victim spends its `rn2(2)`.
+   **Wave 248 notes:** the DEADMONSTER arm RETURNS before the
+   `damage = 0` tail (the rolled dice ride on the dead path -- pin the
+   input value, not 0).  The petrify pin needs a TINY defender (the
+   rock path in `apply_monstone`; the statue path runs `rndmonnum`,
+   ~300 draws) AND a SEPARATE stealable item FIRST in the pack (the
+   wielded corpse must survive the theft so `mselftouch` reads it
+   through `MON_WEP`).  Build a `FixedRng` (randint / rn1 / rn2 / rne
+   / choice) for the draw-fragile paths -- `SeqRng` lacks `rn1` / `rne`
+   and the statue / rock paths need them.  A non-nymph attacker
+   isolates the theft (no S_NYMPH rloc tail -> no draws).
    **Wave 231 notes:** the ledger histogram MUST include
    `core/levels/*.py` (~110 modules, 8 rows) plus `ui/console.py`,
    `ui/prompts.py` and `main.py`, or the row count is 8 short and the

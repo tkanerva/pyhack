@@ -5,6 +5,62 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 248: the seduction-arm family -- _ad_sedu + _ad_ssex + mselftouch
+
+**What landed** -- the seducer family (wood / water nymphs) can now
+STEAL a carried item in monster-vs-monster combat, and the stolen
+petrifying corpse can turn its wielder to stone (groups 5-8: the
+last two `mhitm-ad` rows).  The `mhitm-ad` token RETIRES.
+
+1. **`_ad_sedu`** (`core/adarms.py`, uhitm.c 4622-4748) -- ALL THREE
+   halves.  The uhitm half (the hero steals) and the mhitu half (a
+   seducer hits the hero) are the `steal()`-machinery skips
+   (`steal_it` / `steal()` are unported) -- they only zero the damage.
+   The **mhitm half is fully live**: the `magr->mcan` return (BEFORE
+   the `damage = 0` tail -- the rolled dice RIDE on a cancelled
+   attacker), the `mdef->minvent` scan (the first item, NON-cursed if
+   `magr->mtame`), the `x_monnam(mdef)` name snapshot, the
+   saddle-dismount arm (`current_steed is mdef && the stolen item is
+   the W_SADDLE` -> `dismount_steed(DISMOUNT_POLY)`), the three-write
+   extract, the `gv.vis` `doname` snapshot BEFORE the move, `addinv`,
+   the "steals %s from %s!" line, `possibly_unwield`, the
+   STRAT_WAITFORU clear, `mselftouch`, the DEADMONSTER arm
+   (`M_ATTK_DEF_DIED | (grow_up ? 0 : AGR_DIED)` + done -- the port's
+   `grow_up` returns `(ptr, events)`, so C's ternary maps to
+   `ptr is None`), the S_NYMPH rloc tail and `damage = 0` LAST.
+2. **`_ad_ssex`** (`core/adarms.py`, uhitm.c 4750-4779) -- PURE
+   delegation to `_ad_sedu` in all three branches; the mhitu
+   `SYSOPT_SEDUCE` arm (4761-4769) is a named skip (no sysopt
+   machinery).
+3. **`mselftouch`** (`core/traps.py`, trap.c 3916-3936, NEW) -- the
+   monster touches ITSELF with a petrifying corpse it is wielding: the
+   wielded-CORPSE + `touch_petrifies` + `!resists_ston(toucher)` gate,
+   the cansee-gated "<mon> touches the <corpse>." line, then
+   `minstapetrify` (yield from) and the life-saved tail ->
+   `mthrowu.mwepgone`.  C's second `resists_ston` read in the tail is
+   the SAME query as the head gate (inert -- documented).
+4. **Dispatch** (`mhitm_adtyping`): `AD_SITM` AND `AD_SEDU` both
+   dispatch to `_ad_sedu` (C's case fallthrough, 4798-4799 -- the
+   port's old comment claiming AD_SITM was unmapped was WRONG and is
+   fixed); `AD_SSEX` -> `_ad_ssex`.  The unmapped-type tripwire in
+   `test_adarms.py` is re-grounded AD_SITM -> AD_MAGM.
+5. **Ledger** -- the TWO `mhitm-ad` rows in `core/uhitm.py` CLOSE and
+   the `mhitm-ad` token RETIRES (out of KNOWN_NEED_TOKENS); FOUR
+   `seduction` rows OPEN in `core/adarms.py` (the uhitm / mhitu half
+   skips, the `steal.c 342-614` machinery row and the ssex
+   SYSOPT_SEDUCE arm).  The mthrowu checkpoint (the prior session) had
+   closed the two `weapon.c` rows and opened one `unwield-states` row.
+   Net: 1737 -> 1738 rows, 416 -> 415 tokens.
+6. **Pins** (`tests/test_sedu_pins.py`, 11): the uhitm / mhitu halves
+   zero the damage; the mcan return leaves the dice; the empty-inventory
+   plain path; the steal line + carrier move + STRAT_WAITFORU clear;
+   the tame-cursed filter (both directions); the petrify arm (DEF_DIED,
+   the defender dead, the dice ride on the dead path); the nymph rloc
+   tail (AGR_DONE + the move); the saddle-dismount arm; the ssex
+   delegation; the AD_SITM / AD_SEDU shared dispatch.  The pins ARE the
+   mutation gates (mcan / cursed filter / nymph tail / petrify arm).
+   Suite **4939 passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 247: the digestion arm -- _ad_dgst + corpse_chance + _digestion_tail
 
 **What landed** -- monsters now DIGEST their kills (groups 5-8: the

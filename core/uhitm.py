@@ -128,11 +128,14 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   Wave 247 landed the dgst arm (4491-4567, ALL THREE halves, over the
   local corpse_chance, mon.c 3184-3254) and the mdamagem post-death
   chain (mhitm.c 1096-1116, core/adarms._digestion_tail); both rows
-  closed.  The rows below are the arms that stay deferred -- sedu /
-  ssex.  The pinned test is tests/test_adarms.py.)
+  closed.  Wave 248 landed the sedu / ssex arms (4622-4779, the mhitm
+  half fully live over the new core/traps.mselftouch + the mthrowu
+  possibly_unwield / mwepgone; the uhitm / mhitu halves are the
+  steal()-machinery skips, re-tokened `seduction` in core/adarms.py,
+  and the ssex row closes entirely -- its mhitm / uhitm halves are the
+  sedu delegation).  The `mhitm-ad` token RETIRES here (its last two
+  rows closed).  The pinned test is tests/test_adarms.py.)
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
-SKIP: uhitm.c 4622-4748 -- needs mhitm-ad -- mhitm_ad_sedu' seduction attack
-SKIP: uhitm.c 4750-4779 -- needs mhitm-ad -- mhitm_ad_ssex' sex-change attack
 SKIP: uhitm.c 4834-4884 -- needs hero-weapon -- damageum's hero damage application (the monster-hits-you side lives in core.mhitu)
 SKIP: uhitm.c 4890-4928 -- needs hero-weapon -- explum's explosion-on-hit effect
 SKIP: uhitm.c 4930-4946 -- needs steed -- start_engulf's engulf start (paired with end_engulf)

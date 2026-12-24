@@ -987,10 +987,12 @@ def test_adtyping_leaves_unmapped_types_plain():
     """The port's divergence from C's default arm (4829-4830 zeroes
     the damage): an UNMAPPED adtyp keeps the rolled dice -- the plain
     damage path.  AD_SAMU is the ported zeroing arm (C 4585-4587), so
-    it zeroes here while an unmapped type (AD_SITM, still a named skip)
-    rides.  (Wave 245: AD_DRIN LEFT this tripwire -- the drin arm is
-    ported now; its own pins are below.)"""
-    from core.monst import AD_SAMU, AD_SITM
+    it zeroes here while an unmapped type (AD_MAGM, no arm) rides.
+    (Wave 245: AD_DRIN LEFT this tripwire -- the drin arm is ported
+    now; its own pins are below.  Wave 248: AD_SITM LEFT -- it
+    dispatches to the seduction arm now, which zeroes the damage; its
+    own pins are in tests/test_sedu_pins.py.)"""
+    from core.monst import AD_MAGM, AD_SAMU
 
     w = _world(monsters=[_mon("goblin", pos=(7, 4), hp=30, max_hp=30)])
     att = w.actors["goblin_0"]
@@ -998,8 +1000,8 @@ def test_adtyping_leaves_unmapped_types_plain():
     _sight(w)
     mhm, _events = _adtyping(w, att, Attack(0, AD_SAMU, 1, 6), vic, 3, SeqRng())
     assert mhm.damage == 0  # the samurai arm zeroes (C 4587)
-    mhm2, _events2 = _adtyping(w, att, Attack(0, AD_SITM, 1, 6), vic, 3, SeqRng())
-    assert mhm2.damage == 3  # the named-skip type rides the dice
+    mhm2, _events2 = _adtyping(w, att, Attack(0, AD_MAGM, 1, 6), vic, 3, SeqRng())
+    assert mhm2.damage == 3  # the unmapped type rides the dice
 
 
 # ------------------------------------------------------------
