@@ -96,7 +96,6 @@ SKIP: mhitm.c 875-890 -- needs poly -- the vampirshifter newcham arm (no polymor
 SKIP: mhitm.c 870-873 -- needs lit-object -- the flaming snuff loop (no lit objects in packs)
 SKIP: mhitm.c 525-527 -- needs swallow -- the engulfing_u arm (the hero is never swallowed);
   - SKIP: mhitm.c 460-473 -- needs clone-mon -- the pudding-splitting arm (clone_mon)
-SKIP: mhitm.c 1098-1116 -- needs poly -- the AD_DGST digestion arms (newcham / grow_up / healmon / mon_givit)
 SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping (the gz.zombify write + the corpse-shape reads)
 SKIP: mhitm.c 1083-1084 -- needs corpse -- the troll-bane corpse flag (gm.mkcorpstat_norevive)
 SKIP: mhitm.c 1061-1067 -- needs knockback -- the mhitm_knockback arm (uhitm.c 5246-5420; no knockback state)
@@ -414,8 +413,10 @@ def _mdamagem(
     SKIP: mhitm.c 1083-1084 -- needs corpse -- the troll-bane corpse flag (gm.mkcorpstat_norevive)
     SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping
     SKIP: mhitm.c 1080-1082 -- needs swallowed-monster -- the shared-square death re-place (see gulpmm's swap row)
-    SKIP: mhitm.c 1098-1116 -- needs poly -- the AD_DGST digestion arms (newcham / grow_up / healmon / mon_givit)
     SKIP: mhitm.c 1117 -- needs lifesaving -- the mdef-lifesaved early return (dead: no lifesaving).
+    Wave 247 landed the AD_DGST post-death chain (1098-1116) as
+    ``core.adarms._digestion_tail`` -- its own named rows
+    (``cham`` / ``prop-system``) live in that module's docstring.
 
     ``mwep`` / ``dieroll`` are C's hitmm pass-throughs; the stoning
     head reads ``mwep`` (a wielded weapon gives the same protection as
@@ -500,9 +501,32 @@ def _mdamagem(
         # C's monkilled / DEF_DIED early exit (C 1091-1094: a
         # lifesaved defender returns hitflags; the port has no
         # lifesaving, and an AGR_DIED flag combines with DEF_DIED)
-        if mhm.hitflags == 2:  # M_ATTK_AGR_DIED
-            return M_ATTK_DEF_DIED | M_ATTK_AGR_DIED, mhm.skipdrin
-        return M_ATTK_DEF_DIED, mhm.skipdrin
+        tail_flags = 0
+        agr_died = M_ATTK_AGR_DIED if mhm.hitflags == 2 else 0  # C 1093-1094
+        early = False
+        if mattk.adtyp == AD_DGST:
+            # C 1096-1116: the AD_DGST post-death chain (Wave 247 --
+            # the newcham / grow_up / healmon arms)
+            from .adarms import _digestion_tail  # local import
+
+            tail_flags, agr_died, early = yield from _digestion_tail(
+                world, magr, mdef, mattk, rng, events
+            )
+            if early:
+                # C 1106-1107: the wraith arm RETURNS here -- "dont
+                # grow up twice" (the unconditional grow_up below is
+                # skipped)
+                return M_ATTK_DEF_DIED | agr_died | tail_flags, mhm.skipdrin
+        # C 1115-1116: DEF_DIED | (grow_up(magr, mdef) ? 0 : AGR_DIED)
+        # -- the UNCONDITIONAL growth tail: EVERY monster kill through
+        # mdamagem feeds the eater experience
+        from .makemon import grow_up
+
+        _ptr, grow_events = grow_up(world, magr, mdef, rng)
+        events += grow_events
+        if agr_died:
+            return M_ATTK_DEF_DIED | agr_died | tail_flags, mhm.skipdrin
+        return M_ATTK_DEF_DIED | tail_flags, mhm.skipdrin
     # C 1118: the AGR_DIED flag survives the non-kill (the Rider
     # extra-damage arm, eat.c 743)
     if mhm.hitflags == 2:  # M_ATTK_AGR_DIED

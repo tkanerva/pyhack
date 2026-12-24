@@ -807,7 +807,9 @@ def test_poly_kick_death_breaks_the_volley():
     )
     w = _world(hero=hero, monsters=[goblin])
     vision_recalc(w)  # the test_traps._seen pattern (C's moveloop runs it)
-    events = dokick(w, "player", 1, 0, SeqRng(1, 5))
+    # + the grow_up tail's two draws after the kill (Wave 247,
+    # mhitm.c 1116: rnd(goblin m_lev + 1) then rn2(max_increase))
+    events = dokick(w, "player", 1, 0, SeqRng(1, 5, 1, 0))
     assert not goblin.alive
     assert _messages(events) == [
         "You kick the Goblin.",

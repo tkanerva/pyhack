@@ -208,7 +208,9 @@ def test_mattackm_mundetected_defender_is_revealed():
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
     goblin.mundetected = True
-    _attack(w, orc, goblin, SeqRng(1, 8))
+    # Wave 247: the unconditional grow_up tail (mhitm.c 1116) spends
+    # two draws after the kill: rnd(goblin m_lev + 1) then rn2(max_increase)
+    _attack(w, orc, goblin, SeqRng(1, 8, 1, 0))
     assert goblin.mundetected is False
 
 
@@ -224,7 +226,8 @@ def test_mattackm_orc_kills_goblin_returns_def_died():
     )
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
-    result, events = _attack(w, orc, goblin, SeqRng(1, 1))  # hit, d(1,8)=1
+    # hit, d(1,8)=1 + the grow_up tail's two draws (Wave 247)
+    result, events = _attack(w, orc, goblin, SeqRng(1, 1, 1, 0))
     assert result & mhitm.M_ATTK_DEF_DIED
     assert not goblin.alive
     assert any("dies" in m for m in _msgs(events))
@@ -1457,7 +1460,8 @@ def test_mattackm_loop_stops_at_a_defender_death():
     att = w.actors["cockatrice_0"]
     vic = w.actors["goblin_0"]
     _sight(w)
-    result, events = _attack(w, att, vic, SeqRng(1, 2))
+    # + the grow_up tail's two draws (Wave 247)
+    result, events = _attack(w, att, vic, SeqRng(1, 2, 1, 0))
     assert result & mhitm.M_ATTK_DEF_DIED
     assert not vic.alive
     # one bite line (the AT_BITE slot) -- a second slot's line would
@@ -1528,7 +1532,8 @@ def test_event_stream_lethal_hit_carries_damage_death_and_the_line():
     )
     orc = w.actors["orc_0"]
     goblin = w.actors["goblin_0"]
-    result, events = _attack(w, orc, goblin, SeqRng(1, 1))
+    # + the grow_up tail's two draws (Wave 247)
+    result, events = _attack(w, orc, goblin, SeqRng(1, 1, 1, 0))
     assert result & mhitm.M_ATTK_DEF_DIED
     kinds = [type(e) for e in events]
     assert DamageEvent in kinds and DeathEvent in kinds

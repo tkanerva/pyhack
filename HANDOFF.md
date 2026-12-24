@@ -13,6 +13,52 @@ still bind.
 
 ## 2. Status
 
+**Wave 247 (the digestion arm -- `_ad_dgst` + `corpse_chance` +
+`_digestion_tail`) LANDED AND VERIFIED.**  The green-slime gulp and
+friends are now LIVE: ALL THREE C halves of `mhitm_ad_dgst`
+(uhitm.c 4491-4567) are ported -- the uhitm / mhitu halves zero the
+damage; the mhitm half is the Rider-fatal head (the gv.vis-gated
+belch / cough / vomit ladder, the `mondied` forced kill through
+eat.py's `_forced_kill`, the lifesaved MISS return -- dead, the
+`M_ATTK_AGR_DIED` + done), the Burrrrp! line (the `setvoice` /
+deafness gates named skips), `wake_nearto_core(magr.pos, 4)` (C's
+SQUARED distance), `mhm.damage = mdef.hp` (the FULL current hp), the
+`mlifesaver` read (dead -- standing `lifesaving` token), the
+`corpse_chance` gate over the NEW local `corpse_chance`
+(mon.c 3184-3254, the non-swallowed half: the Vlad / LICH dust arm +
+the swallowed AT_BOOM arms + LEVEL_SPECIFIC_NOCORPSE are named skips;
+the AT_BOOM spore arm answers FALSE -- the explosion already rode
+`apply_damage`'s death hook; the always-TRUE row
+(bigmonst / lizard / golem / mplayer / rider / isshk) + the
+`2 + ((geno & G_FREQ) < 2) + verysmall` lottery) and the pet-nutrition
+chain (`mksobj(world, rng, CORPSE, init=False, subject=monsndx)` --
+the NEW `subject` parameter on `mkobj.mksobj` / `_corpse_subject`,
+C's `corpsenm != NON_PM` short-circuit; `set_corpsenm` +
+`dog_nutrition` + the meating `(x+3)/4` reduction + `nutrit //= 2` +
+the `EdogEvent(hungrytime += nutrit)`; the `mtame && !isminion &&
+!(mvflags & G_NOCORPSE)` gate reads `world.mon_state.mvitals`).
+**`_digestion_tail`** (mhitm.c 1096-1116, wired into
+`core/mhitm._mdamagem`'s `if not mdef.alive:` branch): the cham
+revert arm (named skip -- no `Monster.cham` field), the green-slime
+forced `newcham(magr, PM_GREEN_SLIME, show_msg=True)`, the wraith
+`grow_up(magr, None)` + the EARLY return ("dont grow up twice" --
+the tail's `(tail, agr_died, early)` triple carries it), the nurse
+`heal` (message=False), `mon_givit` (named skip -- prop-system).
+The **UNCONDITIONAL `grow_up(magr, mdef)` tail** (C 1115-1116) now
+runs on EVERY monster kill through `_mdamagem` -- the eaters gain
+experience; FIVE existing kill pins were re-grounded (test_mhitm x4
++ test_kick x1: two extra draws each, `rnd(m_lev+1)` +
+`rn2(max_increase)`).  THREE ledger rows CLOSED (the dgst row in
+uhitm.py + the mhitm.c 1098-1116 row in BOTH docstring copies of
+mhitm.py); SEVEN opened (six standing tokens + the NEW
+`level-specific-nocorpse`): ledger **1733 -> 1737 rows, 415 -> 416
+tokens**.  14 new pins (`tests/test_dgst_pins.py`); FIVE mutation
+gates run, ALL caught (the Rider head, the full-hp damage, the
+grow_up tail -- its FIRST run SURVIVED, the pin was strengthened to
+an `max_hp == before + 1` state assertion with an `m_lev=5` orc
+fixture, the wraith early return, the corpse lottery).  Suite
+**4928 passed, 64 skipped**; mypy / flake8 / black clean.
+
 **Wave 246 (the gold-stealing arm -- `_ad_sgld` + the NEW
 `core/steal.py`'s `stealgold` / `somegold`) LANDED AND VERIFIED.**
 The leprechaun is now a LIVE thief: ALL THREE C halves of
@@ -209,64 +255,51 @@ arms, the item-destruction and disintegration waves, the `mspeed` /
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 246 (the gold-stealing arm / steal.c / the extract idiom) lessons**
+**Wave 247 (the digestion arm / corpse_chance / the grow_up tail) lessons**
 
-- **`obj_extract_self` in the port is THREE writes, not two**:
-  `carrier = None` + `pos = None` + `inventory.remove(item)`.  C's
-  minvent / gi.invent are linked lists the extract unlinks;
-  the port's `Monster.inventory` IS the carrier list, so a
-  carrier-only extract leaves the item in the OLD owner's inventory
-  (the pin caught it: the mhitm half's defender kept the stolen
-  stack).  Every port of a C `obj_extract_self` site must spell the
-  remove.
-- **C's `||` short-circuit decides the draw budget, twice in
-  stealgold**: the floor-pile gate (73)
-  spends its `rn2(5)` ONLY when a purse exists AND the pile is not
-  bigger; the tail (94) spends its `rn2(5)` ONLY when a purse exists
-  (`!ygold || rn2(5)`).  Both pins budget the exact draw order: the
-  floor-pile pin (bigger pile, purse exists) spends the TAIL draw
-  only -- the gate draw is NOT spent.
-- **The mhitm AGR_DONE arm sets hitflags ONLY (no `done`)** -- and the
-  zeroed damage is what carries it: `_mdamagem`'s `mhm.damage <= 0`
-  path returns `mhm.hitflags or M_ATTK_HIT`, which includes the 8.
-  Do NOT set `mhm.done = True` (C 2848 sets no `done`; the flag rides
-  the zero-damage return).
-- **The port has no `add_to_minv`**: C's monster-pack insert is the
-  port's `invent.addinv` (its merge walk == C's add_to_minv merge
-  walk).  `invent.addinv` RAISES when the item is still carried --
-  extract first (see the idiom above).  There is no pack-full raise:
-  the hero's `inv_cnt(FALSE) < invlet_basic` test in the uhitm half is
-  the only room gate (merge_choice first).
-- **`rloc` on the bare 12x8 `make_map` spends TWO draws** (the
-  `_rn2(rng, width-1) + 1` x pair + the `_rn2(rng, height)` y pair) on
-  the FIRST candidate when it is a free floor square -- the SeqRng
-  preset for an rloc pin is `(x, y)` = `(1, 0)`-style pairs; `goodpos`
-  draws nothing for a non-eel (`GP_CHECKSCARY`'s onscary stub
-  answers False).
-- **`MonsterClass` / mlet facts (verified, do not re-grep)**:
-  `Monster.mlet` does NOT exist -- the mlet guard reads
-  `magr.mdata.mlet == mdef.mdata.mlet` (PerMonst.mlet,
-  monst_defs.py 937).  `M_ATTK_AGR_DONE = 0x8` (the port constants in
-  `core/mhitu.py` 214-218).  `invent.addinv` is at invent.py 396;
-  `merge_choice` 693; `money_cnt` 1661; `findgold` 1673;
-  `invlet_basic` 245; `pickup.inv_cnt` 702; `mkobj.splitobj` 865;
-  `worn.setnotworn` 339; `drop.dropy` 304; `teleport.tele_restrict`
-  265 / `rloc` 148; `monmove.monflee` 3637; `mhitu.hitmsg` 330;
-  `attrib.exercise` 653 (A_DEX at 139, ONE rn2(19) draw);
-  `display.newsym` 403; `vision.can_see` 1021;
-  `mondata.slithy` 953; `hacklib_inflection.makeplural` 428 /
-  `s_suffix` 643; `props.has_property` 164 with
-  `Prop.LEVITATION=48 / FLYING=49` (objects_defs.py 276-277);
-  `world.items_at` (types.py 2601); the gold piece cost is 1000
-  (objects_data.py).  The leprechaun row: monst_data.py 2627,
-  `Attack(AT_CLAW, AD_SGLD, 1, 2)`; `_row("leprechaun")` works.
-- **Tooling**: `mypy_check__run_python`'s `write_text` round-trip is a
-  fine bulk-edit tool when `edit_file` needs many small changes (the
-  test file's import fixup); pair it with `run_pyflakes` to verify.
-  Do NOT write a `SKIP:` marker row for a divergence that has no
-  named token -- the token tripwire fails on an invented token (the
-  `status-line` draft row); describe such divergences as prose in the
-  docstring instead.
+- **The unconditional `grow_up(magr, mdef)` tail (mhitm.c 1115-1116)
+  runs on EVERY monster kill through `_mdamagem`** -- the eaters gain
+  experience.  Every kill pin needs TWO extra draws
+  (`rnd(victim m_lev + 1)` + `rn2(max_increase)` when the gain > 1);
+  `makemon._rnd` is `_rn2 + 1` over the VERBATIM SeqRng preset (a
+  C `rnd(8)=6` is preset 5).
+- **A pin whose budget was too loose SURVIVED the mutation** (the
+  grow_up-tail gate: the plain-kill pin asserted `max_hp >= before`,
+  which a no-op grow_up also passes).  Strengthen it to a STATE
+  assertion (`max_hp == before + 1`) AND give the eater a real
+  `m_lev`: the fixture's `lev` keyword is the DUNGEON level, NOT the
+  instance level -- `grow_up`'s threshold reads `m_lev` (default 0 ->
+  threshold 4 -> the gain clamps to 0 and the pin reads no move).
+- **The `_digestion_tail` returns a THREE-tuple `(tail, agr_died,
+  early)`**: the `early` flag is the wraith arm's "dont grow up
+  twice" signal -- C 1106-1107 RETURNS before the unconditional
+  grow_up at 1116, so the caller must SKIP the tail when `early`.
+- **C's `mksobj(CORPSE, FALSE, ...)` gender coin (mkobj.c 1216-1223)
+  runs REGARDLESS of `init`** -- a victim whose row is neither male
+  nor female spends its `rn2(2)` on the virtual corpse too.  The
+  `subject=` parameter skips only the RANDOM-SUBJECT lottery (C's
+  `corpsenm != NON_PM` short-circuit, mkobj.c 1204-1209).
+- **`corpse_chance`'s AT_BOOM arm needs NO draw in the port**: the
+  explosion already ran through `apply_damage`'s death hook
+  (`scrolls.monster_death_effects` -- the same C funnel), so the arm
+  answers FALSE without re-drawing.  The lottery's `tmp` is
+  `2 + ((geno & G_FREQ) < 2) + verysmall` -- the goblin (geno freq
+  2, MZ_SMALL) rolls ONE `rn2(2)`.
+- **`dog_nutrition`'s meating write reads the EATER's row** (C's
+  `mtmp->meating = 3 + (mons[corpsenm].cwt >> 6)` -- the VICTIM's
+  cwt, the EATER's msize multiplier on the nutrit); the quartering
+  `(x + 3) / 4` and the `nutrit > 1 -> //= 2` gates are C's own.
+  The `EdogEvent` APPLIES silently (`apply_edog` returns []) -- pin
+  the STATE (`mon.edog.hungrytime`), not the stream.
+- **The port has no `cham` field, no `mcloned` field and no
+  `brief_feeling` reader**: the `_digestion_tail`'s shapeshifter-
+  revert arm, `corpse_chance`'s mcloned gate and the Rider arm's
+  queasy You() are named skips / prose divergences (the ledger rows
+  carry the first; the other two are docstring prose).
+
+**The Wave 246 lesson block is archived to
+`done/HANDOFF-lessons-246.md`** (Wave 247's compaction: the wave is
+DONE and verified -- read CHANGES.md).
 
 **Wave 245 (the brain-eating arm / eat_brains / skipdrin) lessons**
 
@@ -737,11 +770,12 @@ in the signature).
 
 ## 5. Next session -- start here
 
-0. **THE SUITE IS GREEN** -- Wave 246 landed the gold-stealing arm
-   (`_ad_sgld`, ALL THREE halves, over the NEW `core/steal.py`'s
-   `stealgold` / `somegold`) and ran the whole suite + its five
-   mutation gates: **4914 passed, 64 skipped**; mypy / flake8 / black
-   clean; the ledger pin is **1733 rows / 415 tokens**.
+0. **THE SUITE IS GREEN** -- Wave 247 landed the digestion arm
+   (`_ad_dgst`, ALL THREE halves, over the NEW local `corpse_chance`
+   + `_digestion_tail` wired into `_mdamagem` with the unconditional
+   `grow_up` tail) and ran the whole suite + its five mutation gates:
+   **4928 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1737 rows / 416 tokens**.
    Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 246's block is the latest), and the queue in §3.
@@ -753,28 +787,29 @@ in the signature).
    message (Wave 239), the curs arm (Wave 240), the poly arm /
    mon_poly (Wave 241), the slim arm (Wave 242), the dren arm
    (Wave 243), the stoning arm's mhitu half + `do_stone_u` + the
-   Stoned state (Wave 244), the brain-eating arm (Wave 245) and the
-   gold-stealing arm (Wave 246) are DONE.
-2. **THE WAVE TO DO IS PICKED: WAVE 247 = `_ad_dgst` (the digestion
-   arm, uhitm.c 4491-4567)** -- the last-but-one `mhitm-ad` row.
-   Wave 246 landed `_ad_sgld` (see §2).  The remaining `mhitm-ad`
-   rows (3): dgst / sedu / ssex.  `_ad_dgst` is the mhitm family's
-   digestion attack: C's arm (4491-4567) is the NEWCHAM / grow_up /
-   healmon / mon_givit chain (the `mdamagem` 1098-1116 dispatch arms
-   ride with it -- the port's `_mdamagem` carries the standing
-   `mhitm.c 1098-1116 -- needs poly` row).  Read C's uhitm.c
-   4491-4567 + the newcham machinery (`core/monst.py`'s mon_poly /
-   newcham shape from Wave 241's `_ad_poly` / `_mon_poly` -- the slim
-   arm Wave 242 already rides it) BEFORE drafting.  The `_adtyping`
-   test-driver idiom (tests/test_adarms.py + the Wave-246
-   tests/test_sgld_pins.py shape) is the template -- remember the
-   ALWAYS-spent negation roll, the SHORT-CIRCUIT gate roll (dren
-   2437), the 1-based dice presets, the C `||` draw order (Wave 244),
-   the ENTRY-draw order (Wave 245), the THREE-write extract idiom +
-   the rloc two-draw budget (Wave 246) and §4's Wave 246 block.
-   `_ad_sedu` (4622-4748) / `_ad_ssex` (4750-4779) ride the steal /
-   seduction systems (the standing `mhitm-ad` rows).  Alternatives
-   (only if 247 hits a wall): (a)/(b)/(c)/(d) below.
+   Stoned state (Wave 244), the brain-eating arm (Wave 245), the
+   gold-stealing arm (Wave 246) and the digestion arm (Wave 247)
+   are DONE.
+2. **THE WAVE TO DO IS PICKED: WAVE 248 = `_ad_ssex` (the
+   sex-change arm, uhitm.c 4750-4779) FIRST** -- it is the CHEAPER
+   of the last TWO `mhitm-ad` rows (sedu / ssex stand).  `_ad_ssex`
+   is small: C's arm polymorphs the defender into the opposite-sex
+   form (the `newcham` / `poly_when_stoned`-family machinery the port
+   HAS -- Wave 241's `_ad_poly` / `_mon_poly` + Wave 242's slim arm
+   ride it).  Read C's uhitm.c 4750-4779 BEFORE drafting.  THEN
+   `_ad_sedu` (4622-4748): the seducer family's arm -- check whether
+   the `doseduce` / `could_seduce` seduction machinery exists in the
+   port at all (the standing `seduce` / `seduction` tokens;
+   mhitm.py's docstring carries the 666-676 row) -- if NOT, sedu is
+   a docstring-only closure or needs the seduction system first.
+   The `_adtyping` test-driver idiom (tests/test_sgld_pins.py + the
+   Wave-247 tests/test_dgst_pins.py shape) is the template --
+   remember the ALWAYS-spent negation roll, the C `||` draw order
+   (Wave 244), the ENTRY-draw order (Wave 245), the THREE-write
+   extract idiom + the rloc two-draw budget (Wave 246), the
+   unconditional grow_up tail's two-draw budget on every kill pin
+   (Wave 247) and §4's Wave 247 block.  Alternatives (only if the
+   wave hits a wall): (a)/(b)/(c)/(d) below.
 2b. **The wave to do (pick one, cheapest first):**
    - **(a) the rest of `hero-weapon`** (Wave 236 landed the melee /
      bare-hand damage pipeline; 28 rows stand): the `hero-weapon`
@@ -785,9 +820,9 @@ in the signature).
      (1094-1116), `hitum_cleave` (650-731), `passive` (5864-6120) /
      `passive_obj` (6126-6195), `damageum` (4834-4884) / `explum`
      (4890-4928), `theft_petrifies` / `mhitm_really_poison`.
-   - **(b) the 3 remaining deferred `mhitm-ad` arms** (Wave 237
-     landed 25 of 40, Waves 238-246 the rest of the family; the rows
-     stand in `core/uhitm.py`): dgst / sedu / ssex.
+   - **(b) the 2 remaining deferred `mhitm-ad` arms** (Wave 237
+     landed 25 of 40, Waves 238-247 the rest of the family; the rows
+     stand in `core/uhitm.py`): sedu / ssex.
    - **(c) the getpos / botl / u_init follow-ups** (items 4-6).
    - **(d) the `hero-disguise` state** (C's `u.uundetected` /
      `is_obj_mappear` / `Displaced`): it is now the token behind the
@@ -805,15 +840,16 @@ in the signature).
    28, `hero-weapon` 28, `steed` 24, `martial` 21, `water` 20,
    `prop-system` 19, `scroll-discovery` 19, `poly` 18, `leash` 17,
    `feel-map` 17, `options` 16, `containers` 16, `sokoban` 15,
-   `ironbars` 14, `mhitm-ad` 4 (Waves 245-246 closed the drin + sgld
-   rows).
+   `ironbars` 14, `mhitm-ad` 2 (Waves 245-247 closed the drin +
+   sgld + dgst rows; sedu / ssex stand).
    THE PLAYABILITY QUEUE: the hero's melee damage pipeline is C's now
    (Wave 236), monsters now hurt each other with typed damage (Wave
    237), green slimes now melt their victims into puddings (Wave
    242), magic-using monsters now go lethargic when drained (Wave
    243), the cockatrice glare petrifies the hero (Wave 244), mind
-   flayers now eat brains (Wave 245) and leprechauns now steal gold
-   (Wave 246) -- the next most visible pieces
+   flayers now eat brains (Wave 245), leprechauns now steal gold
+   (Wave 246) and monsters now digest their kills (gaining levels /
+   turning into slimes; Wave 247) -- the next most visible pieces
    for the player are `mimic`
    (the mimics that disguise themselves), `swallow` (the engulfer)
    and `martial` (the Samurai / Monk unarmed bonus).
@@ -878,6 +914,20 @@ in the signature).
    gap, not a tool failure: this wave's `if drag.cause_delay:`
    mutant needed a new pin (the nothing-moved drag) to catch.
    The ledger pin is `tests/test_skip_markers.py:631`.
+   **Wave 247 notes:** the unconditional `grow_up` tail (C 1115-1116)
+   runs on EVERY kill through `_mdamagem`, so EVERY existing kill pin
+   needs two extra draws (`rnd(victim m_lev + 1)` + `rn2(max_increase`
+   when > 1)); a pin whose budget was too loose SURVIVED the mutation
+   -- strengthen it to a STATE assertion (`max_hp == before + 1`), not
+   just the budget, and give the eater a real `m_lev` (the fixture's
+   `lev` keyword is the DUNGEON level, not the instance level --
+   `grow_up`'s threshold reads `m_lev`, default 0 -> threshold 4 ->
+   the gain clamps to 0).  The `_digestion_tail` returns a THREE-tuple
+   `(tail, agr_died, early)` -- the `early` flag is the wraith arm's
+   "dont grow up twice" signal (C 1106-1107 RETURNS before the
+   unconditional grow_up).  The dgst virtual corpse's `mksobj`
+   gender coin (C mkobj.c 1216-1223) runs REGARDLESS of `init` --
+   a neutral-gender victim spends its `rn2(2)`.
    **Wave 231 notes:** the ledger histogram MUST include
    `core/levels/*.py` (~110 modules, 8 rows) plus `ui/console.py`,
    `ui/prompts.py` and `main.py`, or the row count is 8 short and the

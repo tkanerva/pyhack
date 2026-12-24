@@ -290,7 +290,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     kops lamp-state large-stacks leash leprechauns level-system
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
-    level-detects luck m2-greedy mail makemon map-display mapseen
+    level-detects level-specific-nocorpse luck m2-greedy mail makemon map-display
+    mapseen
     marcher martial mb_trapped mdamageu mdefend
     proto-registry
     orc-vs-elf role

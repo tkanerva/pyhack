@@ -368,7 +368,12 @@ def weight(world: World, item: Item) -> int:
 
 
 def mksobj(
-    world: World, rng, otyp: int, init: bool = True, artif: bool = False
+    world: World,
+    rng,
+    otyp: int,
+    init: bool = True,
+    artif: bool = False,
+    subject: int = -1,
 ) -> Item:
     """Create one object of type `otyp` (C: mkobj.c#mksobj).
 
@@ -380,6 +385,12 @@ def mksobj(
     The object is registered in `World.items` as soon as it is built
     (see the module docstring); it is *not* on the map -- `pos` and
     `carrier` stay None until place_object() / add_to_container().
+
+    `subject` is C's pre-set ``corpsenm`` for a CORPSE (the dgst
+    virtual-corpse call, Wave 247: C's ``dog_nutrition`` reads the
+    victim's index through the corpse; the port keeps C's call order
+    -- build, then the explicit ``set_corpsenm`` -- and passes the
+    victim's index here so the random subject pick is never spent).
     """
     row = OBJECTS[otyp]
     item = Item(
@@ -409,7 +420,7 @@ def mksobj(
     if key in (int(O.CORPSE), int(O.STATUE), int(O.FIGURINE), int(O.EGG)):
         if item.corpsenm == NON_PM:
             item.corpsenm = (
-                _corpse_subject(world, rng)
+                _corpse_subject(world, rng, subject)
                 if key == int(O.CORPSE)
                 else rndmonnum(world, rng)
             )
@@ -638,14 +649,22 @@ def _verysmall(corpsenm: int) -> bool:
     return int(ptr.msize) <= 1
 
 
-def _corpse_subject(world: World, rng) -> int:
+def _corpse_subject(world: World, rng, subject: int = -1) -> int:
     """The monster type of a random corpse (C: the CORPSE case of
     mksobj_init).
 
     Fifty tries at a species that leaves a corpse; if the level only
     offers the never-leaves-a-corpse ones, an adventurer's corpse
     instead (C: PM_HUMAN).
+
+    `subject` is C's pre-set ``otmp->corpsenm`` (Wave 247's dgst
+    virtual-corpse call passes the victim's index, so C's
+    ``corpsenm == NON_PM`` test skips the random pick; the port's
+    ``mksobj`` always writes NON_PM first, so the caller intent rides
+    this parameter instead).
     """
+    if subject != -1:
+        return subject
     tryct = 50
     while tryct > 0:
         mndx = undead_to_corpse(rndmonnum(world, rng))

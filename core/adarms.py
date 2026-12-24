@@ -48,11 +48,18 @@ Half-physical halving + ``mdamageu``, the DUNCE_CAP-gated
 tails; the mhitm half over ``eat_brains``' mhitm arm) with the
 ``HitmonData.skipdrin`` field (C's ``gs.skipdrin``, read by
 mattackm's loop gate at mhitm.c 387-388).
+Wave 247 added the digestion arm dgst (uhitm.c 4491-4567, ALL THREE
+halves: the uhitm / mhitu halves zero the damage; the mhitm half is the
+Rider-fatal head, the Burrrrp! + wake tail, the full-hp damage, the
+corpse_chance gate over the new local ``corpse_chance`` (mon.c
+3184-3254, the non-swallowed half) and the pet-nutrition chain) with
+its post-death siblings ``_digestion_tail`` (mhitm.c 1096-1116, the
+newcham / grow_up / healmon chain, wired into ``core.mhitm.
+_mdamagem``) and ``grow_up``'s first port caller (makemon.c 2050).
 
 The arms that need machinery the port does not have
 yet stay NAMED SKIPS (each a ``SKIP:`` ledger row in ``core/uhitm.py``):
-ssex / sedu / sitm (the steal machinery), sgld (item
-extraction), dgst (the digestion arms).
+ssex / sedu / sitm (the steal machinery).
 
 Wave 238's two deferred disjuncts (inside the ported elemental arms):
 SKIP: uhitm.c 2613 — needs resistances — the ``defended(mdef, AD_FIRE)`` disjunct (the dragon-scales / artifact defends() machinery; the cold 2672 / elec 2730 arms are the same test)
@@ -81,6 +88,15 @@ SKIP: uhitm.c 3213-3220 — needs lifesaving — the uhitm half's lifsav amulet 
 SKIP: uhitm.c 3225 — needs resistances — the mhitu half's defends(AD_DRIN, uwep) disjunct (the dragon-scales / artifact defends() machinery; the standing resistances token)
 SKIP: uhitm.c 3265 — needs spells — the mhitu half's losespells() call (the spellbook / spell-loss system; the standing `spells` token)
 SKIP: uhitm.c 3299-3301 — needs lifesaving — the mhitm half's lifsav amulet read + the consumed-amulet skipdrin tail (same as the uhitm half's)
+
+Wave 247's deferred disjuncts (inside the ported dgst arm + ``_digestion_tail``):
+SKIP: uhitm.c 4530-4534 — needs setvoice — the ``SetVoice`` Burrrrp! sound-effect draw (no sound queue)
+SKIP: uhitm.c 4538-4539 — needs lifesaving — the ``mlifesaver(mdef)`` read (the port has no lifesaving state)
+SKIP: mon.c 3197-3202 — needs lich-quests — ``corpse_chance``'s Vlad / LICH dust arm
+SKIP: mon.c 3214-3236 — needs swallow — ``corpse_chance``'s swallowed AT_BOOM arms
+SKIP: mon.c 3246-3247 — needs level-specific-nocorpse — ``corpse_chance``'s LEVEL_SPECIFIC_NOCORPSE gate
+SKIP: mhitm.c 1099-1100 — needs cham — ``_digestion_tail``'s shapeshifter-revert arm (the port carries no ``cham`` field)
+SKIP: mhitm.c 1111 — needs prop-system — ``_digestion_tail``'s ``mon_givit`` arm
 """
 
 from __future__ import annotations
@@ -101,14 +117,20 @@ from .hacklib import is_asleep, is_blind, is_hallucinating
 from .makemon import STRAT_WAITFORU  # noqa: E402
 from .mondata import (
     PM_CLAY_GOLEM,
+    PM_FAMINE,
     PM_GREMLIN,
     PM_GHOUL,
+    PM_PESTILENCE,
     attacktype,
+    bigmonst,
     completelyburns,
     completelyrots,
     completelyrusts,
     has_head,
     haseyes,
+    is_minion,
+    is_mplayer,
+    is_rider,
     is_undead,
     is_were,
     on_fire,
@@ -119,6 +141,7 @@ from .mondata import (
     resists_poison,
     resists_ston,
     slimeproof,
+    verysmall,
 )
 from .objects import Prop
 from .monst import (
@@ -129,6 +152,7 @@ from .monst import (
     AD_CORR,
     AD_CURS,
     AD_DCAY,
+    AD_DGST,
     AD_ELEC,
     AD_FIRE,
     AD_DETH,
@@ -162,12 +186,15 @@ from .monst import (
     AD_WERE,
     MONS,
     PM_NAMES,
+    AT_BOOM,
     AT_BREA,
     AT_CLAW,
     AT_ENGL,
     AT_KICK,
     AT_MAGC,
     AT_WEAP,
+    G_FREQ,
+    G_NOCORPSE,
     Attack,
     S_FUNGUS,
     S_HUMAN,
@@ -1903,6 +1930,290 @@ def _ad_sgld_mhitm(
     yield from _flush_scratch(events)
 
 
+def _ad_dgst(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C: mhitm_ad_dgst (uhitm.c 4491-4567) -- the digestion arm (the
+    green-slime gulp and friends; Wave 247), ALL THREE halves.
+
+    The uhitm / mhitu halves (4499-4504) just zero the damage (the
+    digestion is a monster-vs-monster effect; the hero halves deal no
+    damage).
+
+    The mhitm half (4506-4566):
+    - the Rider-fatal head (4511-4529): eating a Rider (or its corpse)
+      kills the EATER -- the gv.vis-gated belch / cough / vomit line,
+      the ``mondied(magr)`` forced kill (the eat.py _forced_kill shape),
+      the lifesaved MISS return (dead: the standing ``lifesaving``
+      token), the ``mtame && !gv.vis`` queasy You() (the port has no
+      brief_feeling reader -- named below) and ``M_ATTK_AGR_DIED``;
+    - the Burrrrp! tail (4530-4535): the ``SetVoice`` sound-effect draw
+      is the standing ``setvoice`` row; the ``flags.verbose && !Deaf``
+      gates are inert (the port has no deaf state and the verbose flag
+      defaults on), so the line itself is LIVE;
+    - ``wake_nearto(magr->mx, magr->my, 2 * 2)`` (4535) -- the port's
+      ``wake_nearto_core`` with C's SQUARED distance (4);
+    - ``mhm->damage = mdef->mhp`` (4536): the digestion deals the
+      defender's FULL current hp (the kill rides _mdamagem's apply);
+    - the ``mlifesaver(mdef)`` read (4538-4539): dead (no lifesaving);
+    - the ``corpse_chance(mdef, magr, TRUE)`` gate (4541-4543) over the
+      local ``corpse_chance`` below (mon.c 3184-3254, the non-swallowed
+      half -- the AT_BOOM spore arm explodes through the death hook,
+      which apply_damage already runs; the lottery is the port's);
+    - the pet-nutrition chain (4545-4565): ``mtame && !isminion &&
+      !(mvflags & G_NOCORPSE)`` -- the virtual corpse
+      (``mksobj(CORPSE, FALSE, subject=monsndx)`` -- C's
+      ``corpsenm != NON_PM`` short-circuit), ``dog_nutrition``, the
+      ``meating`` quartering, the nutrit halving and the
+      ``EDOG->hungrytime += nutrit`` EdogEvent (the dealloc_obj is a
+      GC no-op -- the virtual corpse never registered)."""
+    if magr.is_hero or mdef.is_hero:
+        mhm.damage = 0  # C 4501 / 4504
+        yield from _flush_scratch(events)
+        return
+    yield from _ad_dgst_mhitm(world, magr, mdef, mattk, mhm, rng, events)
+
+
+def _ad_dgst_mhitm(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    mhm: HitmonData,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], None]:
+    """C 4506-4566: the mhitm half (see ``_ad_dgst``)."""
+    from .mhitm import _gv_vis
+
+    pd = mdef.mdata
+    if pd is not None and is_rider(pd):
+        # C 4511-4529: eating a Rider is fatal for the EATER
+        if _gv_vis(world, magr, mdef):
+            # C 4512-4518: the canseemon(magr) gate (the port's
+            # standing can_see reading) + the pline_mon ladder
+            if pd.pmidx == PM_FAMINE:
+                word = "belches feebly, shrivels up and dies"
+            elif pd.pmidx == PM_PESTILENCE:
+                word = "coughs spasmodically and collapses"
+            else:
+                word = "vomits violently and drops dead"
+            events.append(MessageEvent(f"{magr.name} {word}!"))
+        # C 4519: mondied(magr) -- the port's forced-kill shape
+        from .eat import _forced_kill
+
+        yield from _apply_now(events)
+        events += _forced_kill(world, magr, mdef)
+        yield from _apply_now(events)
+        if magr.alive:
+            # C 4520-4523: lifesaved -- dead (the standing lifesaving
+            # token: no amulet can disappear)
+            mhm.hitflags = 0  # C: M_ATTK_MISS
+            mhm.done = True
+            return
+        if magr.mtame and not _gv_vis(world, magr, mdef):
+            # C 4524-4525: the queasy You() -- the port has no
+            # brief_feeling reader (the pet-sadness prose divergence)
+            pass
+        mhm.hitflags = 2  # C 4526: M_ATTK_AGR_DIED
+        mhm.done = True  # C 4527
+        return
+    # C 4530-4533: the Burrrrp! -- the SetVoice draw is the standing
+    # setvoice row; the verbose / Deaf gates are inert, the line lives
+    events.append(MessageEvent("Burrrrp!"))
+    # C 4535: wake_nearto(magr->mx, magr->my, 2 * 2) -- SQUARED
+    from .monmove import wake_nearto_core
+
+    events += wake_nearto_core(world, magr.pos, 4)
+    # C 4536: the digestion deals the defender's FULL current hp
+    mhm.damage = mdef.hp
+    # C 4538-4539: the mlifesaver read -- dead (no lifesaving)
+    # C 4541-4543: the corpse_chance gate (the DEADMONSTER re-read is
+    # dead here: only a lifesaving could have kept magr alive)
+    yield from _apply_now(events)
+    chance, chance_events = corpse_chance(world, mdef, magr, rng)
+    events += chance_events
+    if not chance:
+        yield from _flush_scratch(events)
+        return
+    # C 4545-4565: the pet-nutrition chain (the virtual corpse)
+    if (
+        magr.mtame
+        and pd is not None
+        and not is_minion(pd)
+        and not (world.mon_state.mvitals[pd.pmidx].mvflags & G_NOCORPSE)
+    ):
+        from .dogmove import dog_nutrition, edog
+        from .events import EdogEvent
+        from .mkobj import set_corpsenm
+        from .objects import O
+
+        victim = pd.pmidx  # C 4549: monsndx(pd)
+        # C 4552: mksobj(CORPSE, FALSE, FALSE) -- init=False; the port
+        # passes the victim so C's random-subject lottery is never
+        # spent (C's corpsenm != NON_PM short-circuit, mkobj.c
+        # 1204-1209).  The dealloc_obj is a GC no-op: the virtual
+        # corpse never registered in World.items.
+        from .mkobj import mksobj
+
+        corpse = mksobj(world, rng, int(O.CORPSE), init=False, subject=victim)
+        set_corpsenm(world, corpse, victim)  # C 4555
+        nutrit = dog_nutrition(world, magr, corpse)  # C 4556 (writes meating)
+        # C 4559-4561: only 50% nutrition, 25% of normal eating time
+        if magr.meating > 1:
+            magr.meating = (magr.meating + 3) // 4
+        if nutrit > 1:
+            nutrit //= 2
+        # C 4564: EDOG(magr)->hungrytime += nutrit -- the EdogEvent
+        # through the choke point (the applier asserts the pet extra)
+        events.append(
+            EdogEvent(
+                target=magr.id,
+                field="hungrytime",
+                value=edog(magr).hungrytime + nutrit,
+            )
+        )
+    yield from _flush_scratch(events)
+
+
+def corpse_chance(
+    world: World, mon: Monster, magr: Optional[Monster], rng
+) -> "tuple[bool, List[Event]]":
+    """C: corpse_chance (mon.c 3184-3254) -- TRUE if a corpse might be
+    dropped; the non-swallowed half only (Wave 247, the dgst arm's
+    4542 call).
+
+    The live arms, in C's order:
+    - the Vlad / LICH dust arm (3197-3202): a NAMED SKIP (no lich
+      quest rows -- the row lives in this module's docstring block);
+    - the AT_BOOM spore arm (3204-3241): the explosion itself already
+      ran through ``rules.apply_damage``'s death hook
+      (``scrolls.monster_death_effects`` -- the same C funnel), so the
+      port answers FALSE without re-drawing; C's swallowed arms
+      (3214-3236) are NAMED skips (nothing swallows);
+    - the LEVEL_SPECIFIC_NOCORPSE gate (3246-3247): a NAMED SKIP (no
+      level-specific corpse table);
+    - the corpse lottery (3249-3253): the always-TRUE row
+      (``bigmonst || lizard`` without the mcloned gate -- the port has
+      no mcloned field -- ``|| is_golem || is_mplayer || is_rider ||
+      isshk``), else ``2 + ((geno & G_FREQ) < 2) + verysmall`` and
+      ``!rn2(tmp)``.
+
+    DRAW-FREE (the AT_BOOM die is the death hook's draw; the lottery's
+    ONE ``rn2(tmp)`` is the only draw of the non-swallowed path).
+    """
+    from .monst import is_golem
+
+    pd = mon.mdata
+    if pd is None:
+        return False, []
+    # C 3197-3202: the Vlad / LICH dust arm -- named skip
+    for mattk in pd.mattk:
+        if mattk.aatyp == AT_BOOM:
+            # C 3204-3241: the spore exploded through the death hook
+            return False, []
+    # C 3246-3247: LEVEL_SPECIFIC_NOCORPSE -- named skip
+    from .mondata_data import PM_LIZARD
+
+    if (
+        (bigmonst(pd) or pd.pmidx == PM_LIZARD)
+        or is_golem(pd)
+        or is_mplayer(pd)
+        or is_rider(pd)
+        or mon.isshk
+    ):
+        return True, []  # C 3249-3251
+    tmp = 2 + int((pd.geno & G_FREQ) < 2) + int(verysmall(pd))  # C 3252
+    return not _rn2(rng, tmp), []  # C 3253
+
+
+def _digestion_tail(
+    world: World,
+    magr: Monster,
+    mdef: Monster,
+    mattk: Attack,
+    rng,
+    events: List[Event],
+) -> Generator[List[Event], List[Event], "tuple[int, int, bool]"]:
+    """C: mdamagem's AD_DGST post-death chain (mhitm.c 1096-1116) --
+    the checks that run after ``monkilled(mdef)`` to give better
+    message ordering (C's own comment).  Returns C's result bits as a
+    ``(tail_flags, agr_died, early)`` triple: the caller ORs the bits
+    into its own ``M_ATTK_DEF_DIED`` return; ``early`` is the wraith
+    arm's "dont grow up twice" signal (C 1106-1107 RETURNS before the
+    unconditional grow_up at 1116 -- the caller must skip it).
+
+    The arms, in C's order (all read ``pd`` == mdef's row -- C 1101's
+    ``pd`` is mdamagem's defender pointer):
+    - the cham revert (1099-1100): a NAMED SKIP (the port carries no
+      per-monster ``cham`` field -- the docstring's row);
+    - the green-slime arm (1101-1102): ``!slimeproof(pa)`` -- the
+      eater becomes a green slime (``newcham`` with NC_SHOW_MSG);
+    - the wraith arm (1103-1107): ``grow_up(magr, NULL)`` (the
+      corpse-arm draws) then the EARLY return -- "dont grow up twice"
+      -- ``M_ATTK_DEF_DIED | (DEADMONSTER(magr) ? 0 : AGR_DIED)``
+      (the port has no ``agr_died`` scratch; the pair return is the
+      stand-in);
+    - the nurse arm (1108-1109): ``healmon(magr, mhpmax, 0)`` -- the
+      port's ``rules.heal`` (message=False: C's healmon speaks no
+      line at full health through healup's own gate);
+    - ``mon_givit`` (1111): a NAMED SKIP (the prop system).
+    """
+    from .monst_defs import PM_NURSE, PM_WRAITH
+
+    pd = mdef.mdata
+    pa = magr.mdata
+    tail = 0
+    agr_died = 0
+    early = False
+    if pd is None:
+        yield from _flush_scratch(events)
+        return tail, agr_died, early
+    green_slime = PM_NAMES.index("green slime")
+    if pd.pmidx == green_slime and not (pa is not None and slimeproof(pa)):
+        # C 1101-1102: the eater turns into a green slime (C passes
+        # &mons[PM_GREEN_SLIME] as newcham's mntmp -- the forced form,
+        # NOT the random-shape request)
+        from .polymorph import newcham
+
+        slime = MONS[green_slime]
+        events += newcham(world, magr.id, rng, slime, show_msg=True)
+        yield from _flush_scratch(events)
+    elif pd.pmidx == PM_WRAITH:
+        # C 1103-1107: the wraith corpse grows the eater up (the
+        # corpse arm: the rnd(8) draw), then the EARLY return --
+        # "dont grow up twice": C never reaches the unconditional
+        # grow_up at 1116 (the caller reads ``early``)
+        from .makemon import grow_up
+
+        _ptr, grow_events = grow_up(world, magr, None, rng)
+        events += grow_events
+        yield from _flush_scratch(events)
+        tail |= 4  # M_ATTK_DEF_DIED
+        if not magr.alive:
+            # C 1107: DEADMONSTER(magr) -- the grow-up death (C's
+            # DEADMONSTER reads the hp; the port marks alive directly,
+            # the grow_up G_GENOD precedent)
+            agr_died |= 2  # M_ATTK_AGR_DIED
+        early = True
+        return tail, agr_died, early
+    elif pd.pmidx == PM_NURSE:
+        # C 1108-1109: the nurse corpse heals the eater to full
+        from .rules import heal
+
+        events += heal(world, magr.id, magr.max_hp, message=False)
+        yield from _flush_scratch(events)
+    # C 1111: mon_givit -- named skip (prop-system)
+    yield from _flush_scratch(events)
+    return tail, agr_died, early
+
+
 def _ad_poly(
     world: World,
     magr: Monster,
@@ -2026,10 +2337,11 @@ def mhitm_adtyping(
         yield from _ad_drin(world, magr, mdef, mattk, mhm, rng, events)
     elif adtyp == AD_SGLD:
         yield from _ad_sgld(world, magr, mdef, mattk, mhm, rng, events)
+    elif adtyp == AD_DGST:
+        yield from _ad_dgst(world, magr, mdef, mattk, mhm, rng, events)
     # the named-skip arms (C dispatches them; the port leaves the dice):
     #   AD_SSEX / AD_SEDU / AD_SITM (the steal
-    #   machinery), AD_DGST (the digestion
-    #   arms),
+    #   machinery),
     #   AD_MAGM / AD_DISN / AD_SPC* (no arms).
     # Each stays a ``SKIP:`` ledger row in core/uhitm.py's docstring.
 

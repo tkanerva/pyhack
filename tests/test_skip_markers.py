@@ -791,7 +791,22 @@ def test_the_ledger_size_is_pinned():
     # are complete -- C's disp.botl redraw and body_part table are the
     # module docstring's named divergences, not ledger rows): 1734 - 1 =
     # 1733 rows, tokens 415 stand.
-    assert len(skips) == 1733 and len(tokens) == 415 and bad == [], facts
+    # Wave 247 (the digestion arm -- core/adarms.py's _ad_dgst, ALL
+    # THREE halves (uhitm.c 4491-4567) over the local corpse_chance
+    # (mon.c 3184-3254, non-swallowed half), plus the mdamagem
+    # post-death chain mhitm.c 1096-1116 as core/adarms.
+    # _digestion_tail wired into _mdamagem with the unconditional
+    # grow_up tail): THREE rows CLOSED (the dgst row in core/uhitm.py
+    # + the mhitm.c 1098-1116 row in BOTH docstring copies of
+    # core/mhitm.py) and SEVEN rows OPENED in core/adarms.py's
+    # docstring for the disjuncts the port still defers (standing
+    # tokens: `setvoice` (uhitm.c 4530-4534), `lifesaving` (4538-4539),
+    # `lich-quests` (mon.c 3197-3202), `swallow` (3214-3236), `cham`
+    # (mhitm.c 1099-1100), `prop-system` (1111); the ONE new token
+    # `level-specific-nocorpse` (mon.c 3246-3247) joins
+    # KNOWN_NEED_TOKENS in the same commit): 1733 - 3 + 7 = 1737 rows,
+    # tokens 415 + 1 = 416.
+    assert len(skips) == 1737 and len(tokens) == 416 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

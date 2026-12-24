@@ -124,10 +124,13 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
   new core/eat.py eat_brains, eat.c 606-759) and closed its row.
   Wave 246 landed the sgld arm (2789-2855, ALL THREE halves, over the
   new core/steal.py stealgold / somegold, steal.c 13-116) and closed
-  its row.  The rows below are the arms that stay deferred -- dgst /
-  sedu / ssex.  The pinned test is tests/test_adarms.py.)
+  its row.
+  Wave 247 landed the dgst arm (4491-4567, ALL THREE halves, over the
+  local corpse_chance, mon.c 3184-3254) and the mdamagem post-death
+  chain (mhitm.c 1096-1116, core/adarms._digestion_tail); both rows
+  closed.  The rows below are the arms that stay deferred -- sedu /
+  ssex.  The pinned test is tests/test_adarms.py.)
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
-SKIP: uhitm.c 4491-4567 -- needs mhitm-ad -- mhitm_ad_dgst' digestion attack
 SKIP: uhitm.c 4622-4748 -- needs mhitm-ad -- mhitm_ad_sedu' seduction attack
 SKIP: uhitm.c 4750-4779 -- needs mhitm-ad -- mhitm_ad_ssex' sex-change attack
 SKIP: uhitm.c 4834-4884 -- needs hero-weapon -- damageum's hero damage application (the monster-hits-you side lives in core.mhitu)

@@ -5,6 +5,66 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 247: the digestion arm -- _ad_dgst + corpse_chance + _digestion_tail
+
+**What landed** -- monsters now DIGEST their kills (groups 5-8: the
+mhitm-ad family): a monster's AD_DGST hit deals the defender's FULL
+current hp, and when the defender dies the eater may grow (green
+slime conversion / wraith level-up / nurse heal) or gain pet
+nutrition from the virtual corpse.
+
+1. **`_ad_dgst`** (`core/adarms.py`, uhitm.c 4491-4567) -- ALL THREE
+   halves: the uhitm / mhitu halves zero the damage (the digestion is
+   the monster-vs-monster effect); the mhitm half is the Rider-fatal
+   head (eating a Rider kills the EATER: the gv.vis-gated belch /
+   cough / vomit ladder through `pline_mon`'s port shape, the
+   `mondied` forced kill through eat.py's `_forced_kill`, the
+   lifesaved MISS return -- dead, the standing `lifesaving` token --
+   and `M_ATTK_AGR_DIED` + done), the Burrrrp! line (the `SetVoice`
+   draw + the verbose / Deaf gates are named skips / inert),
+   `wake_nearto_core(magr.pos, 4)` (C's SQUARED distance),
+   `mhm.damage = mdef.hp`, the `mlifesaver` read (dead) and the
+   `corpse_chance` gate.
+2. **`corpse_chance`** (`core/adarms.py`, mon.c 3184-3254, the
+   non-swallowed half) -- the Vlad / LICH dust arm + the swallowed
+   AT_BOOM arms + LEVEL_SPECIFIC_NOCORPSE are named skips; the AT_BOOM
+   spore arm answers FALSE WITHOUT a draw (the explosion already rode
+   `apply_damage`'s death hook -- the same C funnel); the always-TRUE
+   row (bigmonst / lizard / golem / mplayer / rider / isshk -- the
+   mcloned gate is a prose divergence, the port has no mcloned field)
+   and the `2 + ((geno & G_FREQ) < 2) + verysmall` lottery (ONE
+   `rn2(tmp)`).
+3. **The pet-nutrition chain** (uhitm.c 4545-4565) --
+   `mtame && !isminion && !(mvflags & G_NOCORPSE)`: the virtual
+   corpse through the NEW `mkobj.mksobj(..., subject=monsndx)`
+   parameter (C's `corpsenm != NON_PM` short-circuit -- the random
+   subject pick is never spent; C's gender coin at mkobj.c 1216-1223
+   runs REGARDLESS of init), `set_corpsenm` + `dog_nutrition` (which
+   writes the eater's meating), the `(x+3)/4` quartering, the
+   `nutrit //= 2` halving and the `EdogEvent(hungrytime += nutrit)`
+   through the choke point (the dealloc_obj is a GC no-op).
+4. **`_digestion_tail`** (`core/adarms.py`, mhitm.c 1096-1116, wired
+   into `core/mhitm._mdamagem`'s `if not mdef.alive:` branch) -- the
+   cham revert arm (named skip -- no `Monster.cham` field), the
+   green-slime forced `newcham(magr, PM_GREEN_SLIME, show_msg=True)`
+   (C passes the forced form, NOT the random-shape request), the
+   wraith `grow_up(magr, None)` + the EARLY return ("dont grow up
+   twice" -- the tail's `(tail, agr_died, early)` triple carries it),
+   the nurse `heal` (message=False), `mon_givit` (named skip --
+   prop-system).
+5. **The UNCONDITIONAL `grow_up(magr, mdef)` tail** (mhitm.c
+   1115-1116): EVERY monster kill through `_mdamagem` now feeds the
+   eater experience -- FIVE existing kill pins were re-grounded
+   (test_mhitm x4 + test_kick x1: two extra draws each).
+6. **Ledger**: THREE rows CLOSED (the dgst row in uhitm.py + the
+   mhitm.c 1098-1116 row in BOTH docstring copies of mhitm.py);
+   SEVEN opened in adarms.py's docstring (six standing tokens + the
+   NEW `level-specific-nocorpse`): 1733 -> 1737 rows, 415 -> 416
+   tokens.  14 new pins (`tests/test_dgst_pins.py`); FIVE mutation
+   gates, ALL caught (the grow_up-tail gate's FIRST run SURVIVED --
+   the pin was strengthened to a state assertion).  Suite **4928
+   passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 246: the gold-stealing arm -- _ad_sgld + core/steal.py (stealgold / somegold)
 
 **What landed** -- the leprechaun is now a LIVE thief (groups 5-8:
