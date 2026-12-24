@@ -13,23 +13,24 @@ still bind.
 
 ## 2. Status
 
-**Wave 253 (the swallowed-hero interactions, part 3 + the steed
-heads) LANDED AND VERIFIED.**  The cheap swallow / steed rows of the
-§5 candidate list closed: `unplacebc_core`'s swallowed head (ball.c
-149-161 -- the pair is never unplaced while swallowed; the
-water-level extraction re-tokenised to `sanctum-endgame`) + `set_bc`'s
-`already_blind || uswallow` disjunct (387); `dog_goal`'s steed head
-(dogmove.c 497-498) + `dog_move`'s steed / swallowed-monster heads
-(1018-1027); `set_apparxy`'s grabber disjunct (monmove.c 2213) +
-`_appr_computation`'s `engulfing_u` disjunct (1860, over the new local
-`_engulfing_u`); `can_carry`'s steed arm (mon.c 2036-2037); the
-mcalcmove gallop arm re-tokenised to the NEW token
-`steed-gallop-context`.  Ledger: 7 rows CLOSED, 2 re-tokenised,
-**1708 rows / 415 tokens** (the strict recursive recount, 231 files).
-12 new pins (`tests/test_swallow253_pins.py`); FIVE mutation gates
-run, ALL caught (two pins had to be STRENGTHENED first -- the masked
-set_bc / set_apparxy shapes are in CHANGES.md).  Suite **5005 passed,
-64 skipped**; mypy / flake8 / black clean.
+**Wave 254 (the swallowed-hero interactions, part 4 -- the
+`u_teleport_mon` engulfing_u arm) LANDED AND VERIFIED.**  teleport.c
+2278-2283: the engulfer that holds the hero is ITSELF teleported away
+(the "You are no longer inside the <name>!" feedback over
+`steed._mon_nam`, then `unstuck` -- the port's draw-free rng=None
+shape -- then `rloc`; C's `m_into_limbo` fallback is the standing
+no-limbo reduction, documented at the site).  The arm's gate is
+`engulfing_u && noteleport_level` (C reads it that way -- the arm
+only fires on a noteleport level / stasis field; on an ORDINARY level
+the swallowed engulfer teleports away and the hero stays swallowed).
+Ledger: 1 `swallow` row CLOSED, **1707 rows / 415 tokens**.  4 new
+pins (`tests/test_swallow254_pins.py`); TWO mutation gates run (drop
+the gate disjunct; drop the `unstuck` call), BOTH caught.  Suite
+**5009 passed, 64 skipped**; mypy / flake8 / black clean.
+
+**The Wave 253 status + lesson blocks are archived to
+`done/HANDOFF-lessons-253.md`** (Wave 254's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 252 status + lesson blocks are archived to
 `done/HANDOFF-lessons-252.md`** (Wave 253's compaction: that wave is
@@ -150,35 +151,26 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 253 (the swallowed-hero interactions, part 3) lessons**
+**Wave 254 (the swallowed-hero interactions, part 4) lessons**
 
-- **A head-gate pin whose two arms answer the SAME state on the same
-  tile is MASKED** (twice this wave): `set_bc`'s swallowed arm and the
-  sighted walk both read the hero's square when the pair sits ON it;
-  `set_apparxy`'s grabber head and the displ-0 ladder arm both store
-  the hero's square draw-free for a VISIBLE hero.  The fix is to make
-  the mutant DIVERGE: move the pair off the hero's square (the two
-  arms then read different tiles) and make the hero INVISIBLE (the
-  mutant must draw -- an empty SeqRng raises).  A masked mutation is a
-  pin gap: strengthen the pin, never record it.
-- **A steed / swallowed pet that shares the hero's square has
-  `udist == 0`**: C's dog_move steed head (1018-1023) forces
-  `udist = 1` BEFORE the `not udist` swallowed-monster early return
-  (1024-1027), so a MOUNTED steed never takes the swallowed head --
-  the two heads are order-sensitive, not interchangeable.
-- **The `engulfing_u` disjunct of C's 1860 confused arm SHORT-CIRCUITS
-  the whole should_see / draw block** (no draw, no track rewrite) --
-  the port's `_engulfing_u` is a third copy of the same two-field read
-  (scrolls / mhitm twins); a fourth home is not needed.
-- **The ledger recount recipe that WORKS in the sandbox**: a recursive
-  `list_files` walk over `pyhack/core` + `pyhack/ui` (+ `pyhack/ui/web`)
-  + `pyhack/main.py` with the strict MAYBE_RE / MARKER_RE -- 231
-  files, no suspension-limit hit, and it matches the pin exactly
-  (1708 / 415 this wave).  A NON-recursive walk misses `core/levels`
-  (the Wave-231 lesson) -- always walk recursively.
+- **C's u_teleport_mon engulfing_u arm (2278) is GATED on
+  `noteleport_level(mtmp)`**: on an ORDINARY level the swallowed
+  engulfer teleports away WITH the hero still inside (the plain rloc
+  tail; no line, no unstuck) -- the expulsion arm only fires on a
+  noteleport level (or the stasis field).  A pin that forgets
+  `w.map.flags.noteleport = True` exercises the PLAIN tail, not the
+  arm.  The rloc tail carries C's RLOC_MSG appear line regardless of
+  `give_feedback` (only the "no longer inside" line is feedback-gated).
+- **The swallowed-state fixture needs the FULL state**: hero.pos ON
+  the engulfer's square (the gulpmu shape) + `world.mswallower` (the
+  Wave-250 writer) -- a half-built state (fields only) reads fine for
+  `_engulfing_u` but leaves the `mswallower` bookkeeping untested.
+- **`rloc` returns a LIST (empty on failure), not a bool** -- C's
+  `if (!rloc(...))` reads as `if not rloc(...)`; never invent a
+  `moved = ...` intermediate that changes the return shape.
 
-**The Wave 252 lesson block is archived to
-`done/HANDOFF-lessons-252.md`** (Wave 253's compaction: that wave is
+**The Wave 253 lesson block is archived to
+`done/HANDOFF-lessons-253.md`** (Wave 254's compaction: that wave is
 DONE -- read CHANGES.md).
 
 **The Wave 252 death-hook lesson (the one that still binds) is
@@ -603,14 +595,13 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-0. **THE SUITE IS GREEN** -- Wave 253 landed the swallowed-hero
-   interactions, part 3 (the ball / dogmove / monmove swallow heads +
-   the steed heads) and ran the whole suite: **5005 passed, 64
-   skipped**; mypy / flake8 / black clean; the ledger pin is **1708
-   rows / 415 tokens**.  Call `mypy_check__run_pytest` (no paths)
-   first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 254 landed the `u_teleport_mon`
+   engulfing_u arm (part 4 of the swallowed-hero interactions) and ran
+   the whole suite: **5009 passed, 64 skipped**; mypy / flake8 / black
+   clean; the ledger pin is **1707 rows / 415 tokens**.  Call
+   `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 253's block is the latest), and the queue in §3.
+   lessons (Wave 254's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -623,20 +614,17 @@ in the signature).
    gold-stealing arm (Wave 246), the digestion arm (Wave 247), the
    seduction-arm family (Wave 248), the `martial()` kick family
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
-   interactions part 1 (Wave 251), part 2 (Wave 252) and part 3 (Wave
-   253) are DONE.  **The `mhitm-ad` family is COMPLETE** (all 40 arms
-   + the dispatch landed).
-2. **THE WAVE 254 CANDIDATES (the §3 queue, cheapest-first):** the
-   `swallow` token's remaining rows -- part 4 of the swallowed-hero
-   interactions.  Wave 253 closed the ball / dogmove / monmove heads;
-   what is left, cheapest-first: the `u_teleport_mon` engulfing_u arm
-   (teleport.c 2278-2283 -- the standing teleport.py row, the state is
-   live), the throw.py swallowed arms (dothrow.c 610 / 1571-1580 /
-   2074 / 2334-2356 / 2729-2738 -- the hitfloor IS_SOFT term,
-   throwit's head, the `guaranteed_hit` flag + its disjuncts, the
-   throw_gold arm), the scrolls' litroom darkening uswallow arms
-   (read.c 2504-2542) + the seffect_scare_monster ustuck release
-   (read.c 1475-1476) + the earth's "rumbling." twin (read.c
+   interactions parts 1-4 (Waves 251-254) are DONE.  **The `mhitm-ad`
+   family is COMPLETE** (all 40 arms + the dispatch landed).
+2. **THE WAVE 255 CANDIDATES (the §3 queue, cheapest-first):** the
+   `swallow` token's remaining rows -- part 5 of the swallowed-hero
+   interactions.  Wave 254 closed the `u_teleport_mon` engulfing_u
+   arm; what is left, cheapest-first: the throw.py swallowed arms
+   (dothrow.c 610 / 1571-1580 / 2074 / 2334-2356 / 2729-2738 -- the
+   hitfloor IS_SOFT term, throwit's head, the `guaranteed_hit` flag +
+   its disjuncts, the throw_gold arm), the scrolls' litroom darkening
+   uswallow arms (read.c 2504-2542) + the seffect_scare_monster ustuck
+   release (read.c 1475-1476) + the earth's "rumbling." twin (read.c
    1934-1935 -- Wave 251 landed the scroll side; the seffect_earth
    row may already be closed -- CHECK), the monflee ustuck-release
    (monmove.c 461-530 -- needs the producer refactor of

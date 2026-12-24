@@ -911,7 +911,19 @@ def test_the_ledger_size_is_pinned():
     # `steed` / `swallowed-monster` / `sanctum-endgame` all keep
     # rows).  RECOUNTED STRICTLY (the recursive walk, 231 files):
     # 1708 rows / 415 tokens.
-    assert len(skips) == 1708 and len(tokens) == 415 and bad == [], facts
+    # Wave 254 (the swallowed-hero interactions, part 4 --
+    # core/teleport.py's u_teleport_mon engulfing_u arm (teleport.c
+    # 2278-2283: the engulfer holding the hero is itself teleported --
+    # the "You are no longer inside the <name>!" feedback, unstuck,
+    # then rloc; C's m_into_limbo fallback is the standing no-limbo
+    # reduction)): ONE `swallow` row CLOSED (the teleport 2278-2283
+    # row) and NO rows opened (the arm's halves are complete -- the
+    # limbo tail is the standing reduction, not a new row): 1708 - 1 =
+    # 1707 rows, tokens 415 stand (the `swallow` token keeps its
+    # remaining rows -- the throw.py arms, the scrolls' litroom /
+    # seffect arms, the dobuzz head, the monflee release).
+    # RECOUNTED STRICTLY: the scanner sees 1707 rows / 415 tokens.
+    assert len(skips) == 1707 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

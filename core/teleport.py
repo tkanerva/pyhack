@@ -994,12 +994,15 @@ def u_teleport_mon(
     """C: teleport.c#u_teleport_mon (2261-2292) -- the hero teleports a
     monster (a wand of teleportation, the spell of teleport away).
 
-    Live: the priest-in-temple refusal, the control-teleport / rider
-    arm (rn2(13) then enexto next to the hero), else rloc.
+    Live: the priest-in-temple refusal, the engulfing_u arm (Wave 254:
+    the engulfer holding the hero is itself teleported away -- C 2278:
+    "You are no longer inside the <name>!" then unstuck(mtmp), then
+    rloc; C's m_into_limbo fallback is the port's standing no-limbo
+    reduction -- the monster keeps its square), the control-teleport /
+    rider arm (rn2(13) then enexto next to the hero), else rloc.
     Returns (ok, events) -- C's boolean plus the messages.
 
     SKIP: teleport.c 2269-2273 -- needs noteleport -- u_teleport_mon's stasis field gate (svl.level.flags.stasis_until)
-    SKIP: teleport.c 2278-2283 -- needs swallow -- u_teleport_mon's engulfing_u arm (no swallow state)
     """
     from .mondata import M1_TPORT_CNTRL, is_rider
 
@@ -1010,6 +1013,24 @@ def u_teleport_mon(
             if give_feedback:
                 events.append(MessageEvent(f"{mtmp.name} resists your magic!"))
             return False, events
+    # C 2278-2283: the engulfer holding the hero right now (Wave 254)
+    from .monmove import _engulfing_u  # local import: cycle breaker
+
+    if _engulfing_u(world, mtmp) and noteleport_level(world, mtmp):
+        # C's mon_nam(): "the <name>" for a monster (steed._mon_nam)
+        from .steed import _mon_nam  # local import: no cycle
+
+        if give_feedback:
+            events.append(MessageEvent(f"You are no longer inside {_mon_nam(mtmp)}!"))
+        from .steed import unstuck  # local import: no cycle
+
+        unstuck(world, mtmp)  # C's draw-free tail (rng=None keeps the
+        # re-hold cooldown die unspent -- the hero's expulsion)
+        events += rloc(world, mtmp, rng, msg=True)
+        # C 2282-2283: if (!rloc(...)) m_into_limbo -- the port has no
+        # limbo (the standing no-limbo reduction): a failed rloc leaves
+        # the engulfer on its square
+        return True, events
     ctrl = mtmp.mdata is not None and (
         is_rider(mtmp.mdata) or bool(mtmp.mdata.mflags1 & M1_TPORT_CNTRL)
     )

@@ -5,6 +5,52 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 254: the swallowed-hero interactions, part 4 (the u_teleport_mon engulfing_u arm)
+
+**What landed** -- the §5 candidate list's cheapest row: C's
+`u_teleport_mon` (teleport.c 2261-2292) gained its swallowed head.
+
+1. **`core/teleport.py`** -- `u_teleport_mon`'s engulfing_u arm
+   (2278-2283): when the monster being teleported IS the engulfer
+   holding the hero (`_engulfing_u`, the Wave-253 helper) AND the
+   level blocks teleportation (`noteleport_level` -- C reads the
+   arm's gate that way, so the expulsion only fires on a noteleport
+   level / stasis field), the hero is expelled: the
+   "You are no longer inside the <name>!" feedback (over
+   `steed._mon_nam`), then `unstuck(world, mtmp)` (the port's
+   draw-free rng=None shape -- the re-hold cooldown die stays
+   unspent), then `rloc` moves the engulfer away with C's RLOC_MSG
+   appear line riding regardless of `give_feedback`.  C's
+   `m_into_limbo` fallback (2282-2283) is the standing no-limbo
+   reduction (a failed rloc leaves the engulfer on its square),
+   documented at the site.  On an ORDINARY level the plain rloc tail
+   runs instead -- the swallowed engulfer teleports away WITH the
+   hero still inside.  Closes 1 `swallow` row (teleport.c
+   2278-2283); the stasis-gate row (2269-2273) keeps its `noteleport`
+   token.
+
+**Ledger**: 1 row CLOSED, no rows opened: **1707 rows / 415 tokens**
+(the pin re-grounded; the `swallow` token keeps its remaining rows --
+the throw.py arms, the scrolls' litroom / seffect arms, the dobuzz
+head, the monflee release).
+
+**Pins**: 4 new (`tests/test_swallow254_pins.py`): the arm on a
+noteleport level (the feedback + the unstuck + the rloc, the
+`mswallower` clear), the silent arm (`give_feedback=False` -- the
+rloc appear line still rides), the non-engulfing monster (the plain
+tail; the state survives), the ordinary-level engulfer (no arm --
+the hero stays swallowed).  The fixture carries the FULL swallowed
+state (the hero's square ON the engulfer + `world.mswallower`).
+TWO mutation gates run (drop the gate disjunct; drop the `unstuck`
+call), BOTH caught.  Suite **5009 passed, 64 skipped**; mypy /
+flake8 / black clean.
+
+**Tooling note**: the first pin draft asserted the hero's square
+AFTER the engulfer relocated -- but C's unstuck writes the hero's
+square BEFORE the rloc, and the port's hero keeps the (now empty)
+square; the pin was re-grounded to the state assertions (uswallow /
+ustuck / mswallower cleared) + the engulfer's new square.
+
 ## Wave 253: the swallowed-hero interactions, part 3 + the steed heads
 
 **What landed** -- the §5 candidate list's cheap swallow rows (the
