@@ -86,8 +86,13 @@ weapon.c 747, NOT mon.c as the prose claimed):
   SKIP: mthrowu.c 532-550 — needs hero-catch — ``u_catch_thrown_obj`` (the hero cannot catch, §5.9: no freehand / catch-chance state)
   SKIP: mthrowu.c 1416-1495 — needs ironbars — ``hit_bars`` (no IRONBARS terrain, §5.10)
   SKIP: mthrowu.c 1498-1559 — needs ironbars — ``hits_bars`` (the MT_FLIGHTCHECK 562-566 arm is dead with it, and with it m_throw's 798 ``forcehit`` die)
-  SKIP: weapon.c 938 — needs unwield-states — ``mwepgone`` (the mon.c wave -- the ``weapon_check`` states that need it raise there; callers weapon.c 1415's setnotworn and trap.c 3934)
-  SKIP: weapon.c 747 — needs unwield-states — ``possibly_unwield`` (the mon.c wave -- callers mon.c 5493, mhitm.c 411, apply.c 3179)
+  (Wave 248: ``mwepgone`` (weapon.c 938-946) and ``possibly_unwield``
+  (weapon.c 746-795) LANDED here -- next to ``setmnotwielded``, the
+  one home of the wielded-slot writers.  ``possibly_unwield``'s
+  ``!AT_WEAP`` drop arm (weapon.c 761-777) stays a row: it needs
+  ``distant_name`` / ``bypass_obj``; its own docstring carries the
+  ``SKIP: weapon.c 761-777`` marker.  C's arm 2 (the stolen-weapon
+  case) is unrepresentable -- the wielded state IS the ``W_WEP`` scan.)
 
 (``setmnotwielded`` is PORTED -- the module's own helper (mthrowu.c
 607's call site) rides ``wield.setuwep``; the prose's "mon.c wave" list
@@ -207,6 +212,7 @@ from .hacklib_inflection import an, makeplural
 from .rules import is_polymorphed  # C: Upolyd (the computed form-row read)
 from .mondata import (
     M_SEEN_REFL,
+    attacktype,
     bigmonst,
     cvt_adtyp_to_mseenres,
     hates_silver,
@@ -239,6 +245,7 @@ from .monst_defs import (
     AD_FIRE,
     AD_MAGM,
     AD_SLEE,
+    AT_WEAP,
     DmgType,
     S_KOP,
     PerMonst,
@@ -336,6 +343,50 @@ def setmnotwielded(world: World, mon: Monster, item: Item) -> None:
     ``W_WEP`` bit clears; the slot empties by construction)."""
     if item is not None and item.owornmask & W_WEP:
         wield.setuwep(world, mon, None)
+
+
+def possibly_unwield(world: World, mon: Monster, polyspot: bool = False) -> None:
+    """C: possibly_unwield (weapon.c 746-795) -- called after a monster
+    is robbed / polymorphed / its weapon stolen.  The live subset:
+    arm 1 (no weapon -> return), arm 2 (the weapon left the pack ->
+    clear the slot + ``NEED_WEAPON``) and the C 792-793 tail (the
+    weapon is fine but the monster may still want a different one).
+
+    C's arm 2 (``MON_NOWEP`` + ``NEED_WEAPON`` when the wielded object
+    is no longer in ``minvent``) is UNREPRESENTABLE in the port: the
+    wielded state IS the ``W_WEP`` inventory scan (``mon_wielded``), so
+    an object that left the pack is simply not wielded -- the scan
+    finds nothing and arm 1 answers.  The arm is kept as a comment.
+
+    C's arm 3 (the ``!AT_WEAP`` drop ladder, weapon.c 761-777: drop the
+    weapon on the floor with the "drops" line) is a NAMED SKIP -- it
+    needs ``distant_name`` / ``bypass_obj``, neither of which exists in
+    the port yet.
+    SKIP: weapon.c 761-777 — needs unwield-states — ``possibly_unwield``'s ``!AT_WEAP`` drop arm (the floor-drop ladder needs ``distant_name`` / ``bypass_obj``)
+    """
+    mw_tmp = mon_wielded(world, mon)  # C 751: MON_WEP(mon)
+    if mw_tmp is None:
+        return  # C 751-752: arm 1
+    # C 753-760: the minvent scan + arm 2 -- unrepresentable (see above)
+    if mon.mdata is not None and not attacktype(mon.mdata, AT_WEAP):
+        # C 761-777: arm 3 -- the !AT_WEAP drop ladder -- NAMED SKIP
+        return
+    # C 792-793: the tail
+    if not (
+        mwelded(world, mon, mw_tmp) and mon.weapon_check == weapon.NO_WEAPON_WANTED
+    ):
+        mon.weapon_check = weapon.NEED_WEAPON
+
+
+def mwepgone(world: World, mon: Monster) -> None:
+    """C: mwepgone (weapon.c 938-946) -- force a monster to stop
+    wielding its current weapon: ``setmnotwielded`` + ``NEED_WEAPON``.
+    The port's live subset is the whole function (no artifacts, no
+    vision gate)."""
+    mwep = mon_wielded(world, mon)  # C 940: MON_WEP(mon)
+    if mwep is not None:
+        setmnotwielded(world, mon, mwep)  # C 943
+        mon.weapon_check = weapon.NEED_WEAPON  # C 944
 
 
 # ------------------------------------------------------------
@@ -2103,4 +2154,6 @@ __all__ = [
     "mon_wielded",
     "mwelded",
     "setmnotwielded",
+    "possibly_unwield",
+    "mwepgone",
 ]

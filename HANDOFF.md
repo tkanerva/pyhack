@@ -790,18 +790,122 @@ in the signature).
    Stoned state (Wave 244), the brain-eating arm (Wave 245), the
    gold-stealing arm (Wave 246) and the digestion arm (Wave 247)
    are DONE.
-2. **THE WAVE TO DO IS PICKED: WAVE 248 = `_ad_ssex` (the
-   sex-change arm, uhitm.c 4750-4779) FIRST** -- it is the CHEAPER
-   of the last TWO `mhitm-ad` rows (sedu / ssex stand).  `_ad_ssex`
-   is small: C's arm polymorphs the defender into the opposite-sex
-   form (the `newcham` / `poly_when_stoned`-family machinery the port
-   HAS -- Wave 241's `_ad_poly` / `_mon_poly` + Wave 242's slim arm
-   ride it).  Read C's uhitm.c 4750-4779 BEFORE drafting.  THEN
-   `_ad_sedu` (4622-4748): the seducer family's arm -- check whether
-   the `doseduce` / `could_seduce` seduction machinery exists in the
-   port at all (the standing `seduce` / `seduction` tokens;
-   mhitm.py's docstring carries the 666-676 row) -- if NOT, sedu is
-   a docstring-only closure or needs the seduction system first.
+2. **THE WAVE TO DO IS PICKED: WAVE 248 = the seduction-arm family
+   (`_ad_sedu` + `_ad_ssex`, uhitm.c 4622-4779) -- the LAST TWO
+   `mhitm-ad` rows.**  THIS SESSION VERIFIED THE C SPANS AND FOUND
+   THREE CORRECTIONS to the earlier draft (the previous_result.md
+   plan was partly wrong; this block supersedes it):
+
+   **C side (read this session, uhitm.c 4622-4832):**
+   - `mhitm_ad_sedu` (4622-4748) has THREE halves.  The **uhitm**
+     half (4629-4632) is `steal_it(mdef, mattk)` + `damage = 0`
+     (`steal_it` is a port STUB, uhitm.py:1297 -- named skip).
+     The **mhitu** half (4633-4693) is the `steal()`-machinery
+     ladder (animal hitmsg / the seduce-brag arm / the mcan
+     seduce-fail arm / the `steal(magr, buf)` switch) -- `steal()`
+     is steal.c 342-614, NOT ported (named skip).
+     The **mhitm** half (4694-4747) is FULLY PORTABLE and is the
+     wave: `magr->mcan` return -> scan `mdef->minvent` (first item,
+     non-cursed if `magr->mtame`) -> the `x_monnam(mdef, ARTICLE_THE`
+     ... SUPPRESS_SADDLE)` name snapshot -> the `u.usteed == mdef &&
+     obj == which_armor(mdef, W_SADDLE)` saddle-dismount arm
+     (`dismount_steed(DISMOUNT_POLY)`) -> `extract_from_minvent` ->
+     the `gv.vis` `doname(obj)` snapshot -> `add_to_minv(magr)` ->
+     the `gv.vis && canseemon(mdef)` "steals %s from %s!" line ->
+     `possibly_unwield(mdef, FALSE)` -> `mdef->mstrategy &=
+     ~STRAT_WAITFORU` -> `mselftouch(mdef, NULL, FALSE)` ->
+     `DEADMONSTER(mdef)` -> `DEF_DIED | (grow_up(magr,mdef) ? 0 :
+     AGR_DIED)` + done -> the `S_NYMPH && !tele_restrict` rloc tail
+     with `couldspot` -> `damage = 0` LAST.
+   - `mhitm_ad_ssex` (4750-4779) is PURE DELEGATION to `_ad_sedu`
+     in all three branches; the only divergence is the mhitu
+     `SYSOPT_SEDUCE` arm (4761-4769) -- the port has no sysopt
+     machinery, so that arm is a named skip (reuse the standing
+     `seduction` token).
+   - **C's `mhitm_adtyping` (4797-4799) dispatches `AD_SITM` AND
+     `AD_SEDU` both to `mhitm_ad_sedu`** (case fallthrough), and
+     `AD_SSEX` to `mhitm_ad_ssex` (4797).  The port's dispatch
+     comment (adarms.py:2343) wrongly claims AD_SITM is not
+     dispatched -- fix it.
+   - `mselftouch` (trap.c 3916-3936) does NOT exist in the port
+     (zero hits) -- port it into `core/traps.py` next to
+     `minstapetrify` (a generator; `yield from minstapetrify(...)`).
+     Its corpse name via `corpse_xname` (the CXN_PFX_THE flag has
+     no port equivalent -- the port's `corpse_xname` defaults to the
+     article; document the divergence).
+   - `possibly_unwield` (weapon.c 746-795) and `mwepgone`
+     (weapon.c 938-946) are RAISING STUBS in weapon.py
+     (1523-1538) -- but they ALREADY have ledger rows in
+     `core/mthrowu.py:89-90` (token `unwield-states`, the "mon.c
+     wave") and `setmnotwielded` is ALREADY PORTED in mthrowu.py:334
+     (rides `wield.setuwep`).  So: port `possibly_unwield` +
+     `mwepgone` into **mthrowu.py** (next to `setmnotwielded` /
+     `mon_wielded` / `mwelded`), NOT weapon.py; the weapon.py stubs
+     stay (they are the legacy MonLike protocol surface) but the
+     real implementations live with their callers.  `possibly_unwield`
+     arm 3 (the `!AT_WEAP` drop ladder, weapon.c 761-777) needs
+     `distant_name` / `bypass_obj` -- neither exists in the port
+     (zero hits) -- so that arm is a NAMED SKIP; arms 1 (no weapon
+     -> return) and 2 (stolen weapon -> clear W_WEP +
+     `weapon_check = NEED_WEAPON`) are live.  `mwepgone` is fully
+     live (setmnotwielded + NEED_WEAPON).  CLOSE the mthrowu.py:89-90
+     rows in the same wave.
+
+   **The wave's steps (execute in order):**
+   1. `core/traps.py`: port `mselftouch(world, mon, arg, byplayer,
+      rng)` (generator) after `minstapetrify`.
+   2. `core/mthrowu.py`: port `possibly_unwield(world, mon,
+      polyspot, rng)` + `mwepgone(world, mon)` next to
+      `setmnotwielded`; add them to `__all__`; CLOSE the
+      weapon.c 938 / 747 rows (docstring lines 89-90) -- replace
+      with a note that the arms landed (arm 3 stays a row: `SKIP:
+      weapon.c 761-777 -- needs unwield-states -- possibly_unwield'
+      !AT_WEAP drop arm` -- SAME token, so the token count does not
+      change; net rows -1).
+   3. `core/adarms.py`: `_ad_sedu` (the `_ad_dgst` / `_ad_sgld`
+      `_adtyping` template: three `_ad_sedu_{uhitm,mhitu,mhitm}`
+      halves) + `_ad_ssex` (delegation).  The mhitm half fully live
+      (the three-write extract idiom, the saddle-dismount arm, the
+      steal line, `_waitforu_clear`, `yield from` mselftouch, the
+      `grow_up` DEADMONSTER arm -- the port's `grow_up` returns
+      `(Optional[PerMonst], events)`, so C's `grow_up(...) ? 0 :
+      AGR_DIED` maps to `ptr is None`; the S_NYMPH rloc tail, 2 draws
+      per candidate; `damage = 0` LAST).  The uhitm half =
+      `damage = 0` + the `steal_it` named skip.  The mhitu half =
+      `damage = 0` + the `steal()` named skip.  `_ad_ssex`
+      delegates; the SYSOPT_SEDUCE arm a named skip.  Dispatch
+      `AD_SEDU` / `AD_SITM` -> `_ad_sedu` and `AD_SSEX` ->
+      `_ad_ssex` in `mhitm_adtyping` (and fix the stale comment at
+      2343).
+   4. Ledger (`core/uhitm.py`): CLOSE the sedu row (134) -- narrow
+      it to the deferred halves (`SKIP: uhitm.c 4629-4693 -- needs
+      seduction -- mhitm_ad_sedu' uhitm / mhitu halves (steal_it /
+      steal())`); CLOSE the ssex row (135) entirely.  Open ONE new
+      row for the `steal()` machinery if not already covered
+      (check: NO steal.c 342-614 row exists yet -- OPEN
+      `SKIP: steal.c 342-614 -- needs seduction -- steal()'s
+      item-theft ladder`).  Tokens: `mhitm-ad` loses its LAST row
+      (sedu narrowed keeps the token? NO -- the narrowed row keeps
+      `mhitm-ad`?  DECIDE: the narrowed sedu row is really about
+      `steal()` / `steal_it`, so re-token it `seduction`; then
+      `mhitm-ad` retires -> token count 416 -> 415).  Recompute the
+      pin in tests/test_skip_markers.py with a STRICT recount
+      (expect ~1737 - 2 + 2 = 1737 rows; tokens 415).
+   5. Pins (`tests/test_sedu_pins.py`, the `_adtyping` driver +
+      `_adtyping_hero`): the steal line + carrier move +
+      `damage == 0`; the tame-cursed filter; the `mcan` return; the
+      empty-inventory plain path; the mselftouch petrify ->
+      `DEF_DIED` (grow_up budget: victim `m_lev=0` -> `rnd(1)`
+      spends ONE draw, `max_increase=1` -> no second draw); the
+      nymph rloc tail (2 draws per candidate, hero at (2,2) on the
+      12x8 map); the ssex delegation; the saddle-dismount arm.
+      Mutation gates: the mcan return, the cursed filter, the nymph
+      tail, the petrify arm.
+   6. Re-ground `tests/test_adarms.py::test_adtyping_leaves_unmapped_
+      types_plain` (it uses AD_SITM as its "unmapped type"
+      example -- AD_SITM now dispatches; switch the example to a
+      genuinely unmapped type such as AD_MAGM or AD_SPC1).
+
    The `_adtyping` test-driver idiom (tests/test_sgld_pins.py + the
    Wave-247 tests/test_dgst_pins.py shape) is the template --
    remember the ALWAYS-spent negation roll, the C `||` draw order
