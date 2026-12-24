@@ -13,23 +13,27 @@ still bind.
 
 ## 2. Status
 
-**Wave 252 (the swallowed-hero interactions, part 2) LANDED AND
-VERIFIED.**  Two of the §5 candidate arms closed: `teleds`'
-was_swallowed head (teleport.c 488-504 -- the `set_ustuck(world,
-None)` release that clears the swallow state + the Punished ball
-re-activation) and `corpse_chance`'s swallowed AT_BOOM arms (mon.c
-3214-3236 -- the CONTAINED spore explosion: the hero branch "There is
-an explosion in your stomach!" + the half-physical losehp, the monster
-engulfer branch "an explosion." + the full tmp + the "seems to have
-indigestion." ladder), over the NEW `World.suppress_boom` containment
-flag (C's corpse_chance answers FALSE WITHOUT calling mon_explodes;
-the port's death hook fires before the caller's corpse_chance, so the
-gulpum AD_DGST driver sets the flag around the forced kill and
-`scrolls.monster_death_effects` reads + clears it).  Ledger: 3
-`swallow` rows CLOSED, **1715 rows / 414 tokens** (the pin
-re-grounded).  10 new pins (`tests/test_swallow2_pins.py`); THREE
-mutation gates run, ALL caught.  Suite **4993 passed, 64 skipped**;
-mypy / flake8 / black clean.
+**Wave 253 (the swallowed-hero interactions, part 3 + the steed
+heads) LANDED AND VERIFIED.**  The cheap swallow / steed rows of the
+§5 candidate list closed: `unplacebc_core`'s swallowed head (ball.c
+149-161 -- the pair is never unplaced while swallowed; the
+water-level extraction re-tokenised to `sanctum-endgame`) + `set_bc`'s
+`already_blind || uswallow` disjunct (387); `dog_goal`'s steed head
+(dogmove.c 497-498) + `dog_move`'s steed / swallowed-monster heads
+(1018-1027); `set_apparxy`'s grabber disjunct (monmove.c 2213) +
+`_appr_computation`'s `engulfing_u` disjunct (1860, over the new local
+`_engulfing_u`); `can_carry`'s steed arm (mon.c 2036-2037); the
+mcalcmove gallop arm re-tokenised to the NEW token
+`steed-gallop-context`.  Ledger: 7 rows CLOSED, 2 re-tokenised,
+**1708 rows / 415 tokens** (the strict recursive recount, 231 files).
+12 new pins (`tests/test_swallow253_pins.py`); FIVE mutation gates
+run, ALL caught (two pins had to be STRENGTHENED first -- the masked
+set_bc / set_apparxy shapes are in CHANGES.md).  Suite **5005 passed,
+64 skipped**; mypy / flake8 / black clean.
+
+**The Wave 252 status + lesson blocks are archived to
+`done/HANDOFF-lessons-252.md`** (Wave 253's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 251 status + lesson blocks are archived to
 `done/HANDOFF-lessons-251.md`** (Wave 252's compaction: that wave is
@@ -146,46 +150,44 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 252 (the swallowed-hero interactions, part 2) lessons**
+**Wave 253 (the swallowed-hero interactions, part 3) lessons**
 
-- **The death-hook ordering needs a containment FLAG**: C's
-  `corpse_chance` answers FALSE WITHOUT calling `mon_explodes` for a
-  spore dying inside an engulfer (the blast is CONTAINED), but the
-  port's death hook (`rules.apply_damage` -> `scrolls.
-  monster_death_effects`) fires BEFORE the caller's `corpse_chance`
-  runs.  The fix is `World.suppress_boom`: the swallowed-arm driver
-  (the gulpum AD_DGST arm) sets it around the forced kill (the C
-  mswallower window) and the hook reads + clears it.  A flag the hook
-  CLEARS on read -- one containment per forced kill; the driver
-  clears unconditionally after the pump so it cannot linger.
-- **`corpse_chance`'s swallowed die is spent ONCE, on the swallowed
-  arm only**: C rolls `d(damn, damd)` for BOTH arms but the
-  non-swallowed arm's `tmp` is then WASTED (`mon_explodes` re-rolls
-  its own, explode.c 1029-1037).  The port spends the die ONLY on the
-  swallowed arm -- the non-swallowed blast rides the death hook's own
-  roll (the standing draw-free reduction the spore pins ground; an
-  EMPTY SeqRng is the tripwire for that path).
-- **`SeqRng.randint` pops the preset VERBATIM** (conftest's `randint`
-  returns `self._values.pop(0)`, NOT `a + preset`): the port's `_dice`
-  draws `randint(1, x)` per die, so `SeqRng(2, 2, 2, 2)` is d(4, 6) =
-  8, not 12.  (The `SporeRng` in test_scroll.py is the `a + preset`
-  shape -- the two differ; read the rng class before budgeting.)
-- **The mswallower fallback's AT_ENGL gate reads the ROW**: a fixture
-  engulfer must carry a real `mdata` row with an AT_ENGL attack (the
-  ochre jelly, pmidx 58; the soldier ant has NONE) or
-  `attacktype(msw.mdata, AT_ENGL)` refuses and the swallowed arm
-  never fires.
-- **`teleds`' was_swallowed capture must PRECEDE `set_ustuck(0)`**
-  (C 488: the comment says the release clears `u.uswallow`) -- the
-  port's old `hero.stuck = 0`-only write never touched the swallow
-  state at all; the new head calls `set_ustuck(world, None)` (the
-  steed.py primitive) which clears `ustuck` / `uswallow` / `uswldtim`
-  / `ustuck_mid` together.
-- **A swallowed hero's Punished ball re-activates through teleds'
-  EXISTING 527-528 placebc tail** (C 498-504 sets `ball_active =
-  True` so the tail places the pair under the NEW square) -- no new
-  placement code; the mutation gate (dropping the punished arm) is
-  caught by the pair-position pin.
+- **A head-gate pin whose two arms answer the SAME state on the same
+  tile is MASKED** (twice this wave): `set_bc`'s swallowed arm and the
+  sighted walk both read the hero's square when the pair sits ON it;
+  `set_apparxy`'s grabber head and the displ-0 ladder arm both store
+  the hero's square draw-free for a VISIBLE hero.  The fix is to make
+  the mutant DIVERGE: move the pair off the hero's square (the two
+  arms then read different tiles) and make the hero INVISIBLE (the
+  mutant must draw -- an empty SeqRng raises).  A masked mutation is a
+  pin gap: strengthen the pin, never record it.
+- **A steed / swallowed pet that shares the hero's square has
+  `udist == 0`**: C's dog_move steed head (1018-1023) forces
+  `udist = 1` BEFORE the `not udist` swallowed-monster early return
+  (1024-1027), so a MOUNTED steed never takes the swallowed head --
+  the two heads are order-sensitive, not interchangeable.
+- **The `engulfing_u` disjunct of C's 1860 confused arm SHORT-CIRCUITS
+  the whole should_see / draw block** (no draw, no track rewrite) --
+  the port's `_engulfing_u` is a third copy of the same two-field read
+  (scrolls / mhitm twins); a fourth home is not needed.
+- **The ledger recount recipe that WORKS in the sandbox**: a recursive
+  `list_files` walk over `pyhack/core` + `pyhack/ui` (+ `pyhack/ui/web`)
+  + `pyhack/main.py` with the strict MAYBE_RE / MARKER_RE -- 231
+  files, no suspension-limit hit, and it matches the pin exactly
+  (1708 / 415 this wave).  A NON-recursive walk misses `core/levels`
+  (the Wave-231 lesson) -- always walk recursively.
+
+**The Wave 252 lesson block is archived to
+`done/HANDOFF-lessons-252.md`** (Wave 253's compaction: that wave is
+DONE -- read CHANGES.md).
+
+**The Wave 252 death-hook lesson (the one that still binds) is
+repeated here in one line**: the port's death hook fires BEFORE the
+caller's `corpse_chance`, so a CONTAINED blast (a spore dying inside
+an engulfer) rides `World.suppress_boom` -- the driver sets the flag
+around the forced kill, the hook reads + clears it.  (`SeqRng.randint`
+pops the preset VERBATIM -- read the rng class before budgeting; the
+full Wave-252 block is in `done/HANDOFF-lessons-252.md`.)
 
 **The Wave 248-249 lesson blocks are archived to
 `done/HANDOFF-status-and-lessons-248-249.md`** (Wave 250's
@@ -569,7 +571,7 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~865 lines: Wave 252 archived the Wave 251 lesson block to `done/HANDOFF-lessons-251.md` and the Wave 250 lesson block to `done/HANDOFF-lessons-250.md` (the current + previous wave rule); Wave 250 archived the Waves 248-249 status + lesson blocks to `done/HANDOFF-status-and-lessons-248-249.md`; Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
+- this file is ~880 lines: Wave 253 archived the Wave 252 lesson block to `done/HANDOFF-lessons-252.md` (the current + previous wave rule); Wave 252 archived the Wave 251 lesson block to `done/HANDOFF-lessons-251.md` and the Wave 250 lesson block to `done/HANDOFF-lessons-250.md`; Wave 250 archived the Waves 248-249 status + lesson blocks to `done/HANDOFF-status-and-lessons-248-249.md`; Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
   to `done/HANDOFF-status-239.md`, the Wave 240 status block to
   `done/HANDOFF-status-240.md` and the Wave 240 lessons to
   `done/HANDOFF-lessons-240.md`.  Wave 197 archived the Waves 187-195 lesson
@@ -601,15 +603,14 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-0. **THE SUITE IS GREEN** -- Wave 252 landed the swallowed-hero
-   interactions, part 2 (`teleds`' was_swallowed head,
-   `corpse_chance`'s swallowed AT_BOOM arms over the new
-   `World.suppress_boom` containment flag, the gulpum AD_DGST driver)
-   and ran the whole suite: **4993 passed, 64 skipped**; mypy /
-   flake8 / black clean; the ledger pin is **1715 rows / 414 tokens**.
-   Call `mypy_check__run_pytest` (no paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 253 landed the swallowed-hero
+   interactions, part 3 (the ball / dogmove / monmove swallow heads +
+   the steed heads) and ran the whole suite: **5005 passed, 64
+   skipped**; mypy / flake8 / black clean; the ledger pin is **1708
+   rows / 415 tokens**.  Call `mypy_check__run_pytest` (no paths)
+   first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 252's block is the latest), and the queue in §3.
+   lessons (Wave 253's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -622,29 +623,34 @@ in the signature).
    gold-stealing arm (Wave 246), the digestion arm (Wave 247), the
    seduction-arm family (Wave 248), the `martial()` kick family
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
-   interactions part 1 (Wave 251) and part 2 (Wave 252) are DONE.
-   **The `mhitm-ad` family is COMPLETE** (all 40 arms + the dispatch
-   landed).
-2. **THE WAVE 253 CANDIDATES (the §3 queue, cheapest-first):** the
-   `swallow` token's remaining rows -- part 3 of the swallowed-hero
-   interactions: the `monflee` ustuck-release (monmove.c 461-530 --
-   needs the producer refactor of `monmove.monflee`; the Vrock gas
-   cloud stays a named skip under `gas-clouds`), `dobuzz`'s uswallow
-   head (zap.c 4816-4834, needs a zhitm-for-engulfer subset), the
-   ball.py unplacebc_core / set_bc uswallow arms (ball.c 149-161 /
-   387 -- cheap now that the swallow state is live), the throw.py
-   swallowed arms (dothrow.c 610 / 1571-1580 / 2074 / 2334-2356 /
-   2729-2738), the scrolls' litroom darkening uswallow arms (read.c
-   2504-2542), the monmove pet/grabber disjuncts (monmove.c 1860 /
-   2213), the u_teleport_mon engulfing_u arm (teleport.c 2278-2283)
-   and the dogmove swallowed-monster arm (dogmove.c 1024-1027); then
-   the display / leash / lit-object snuff / vampshifter / make_slimed
-   / corpsenm_digested rows; then the `mimic` rows (28 rows, the next
-   most visible piece after swallow); then the `hero-weapon` stubs
-   (28 rows); then the `swallow`'s monster-vs-monster `_gulpmm`
-   completion (the swap + the mintrap fixups -- mhitm.c 900-950, the
-   `mintrap` token row).  The `swallow` token's histogram is the §3
-   item 3 list.
+   interactions part 1 (Wave 251), part 2 (Wave 252) and part 3 (Wave
+   253) are DONE.  **The `mhitm-ad` family is COMPLETE** (all 40 arms
+   + the dispatch landed).
+2. **THE WAVE 254 CANDIDATES (the §3 queue, cheapest-first):** the
+   `swallow` token's remaining rows -- part 4 of the swallowed-hero
+   interactions.  Wave 253 closed the ball / dogmove / monmove heads;
+   what is left, cheapest-first: the `u_teleport_mon` engulfing_u arm
+   (teleport.c 2278-2283 -- the standing teleport.py row, the state is
+   live), the throw.py swallowed arms (dothrow.c 610 / 1571-1580 /
+   2074 / 2334-2356 / 2729-2738 -- the hitfloor IS_SOFT term,
+   throwit's head, the `guaranteed_hit` flag + its disjuncts, the
+   throw_gold arm), the scrolls' litroom darkening uswallow arms
+   (read.c 2504-2542) + the seffect_scare_monster ustuck release
+   (read.c 1475-1476) + the earth's "rumbling." twin (read.c
+   1934-1935 -- Wave 251 landed the scroll side; the seffect_earth
+   row may already be closed -- CHECK), the monflee ustuck-release
+   (monmove.c 461-530 -- needs the producer refactor of
+   `monmove.monflee`; the Vrock gas cloud stays a named skip under
+   `gas-clouds`), `dobuzz`'s uswallow head (zap.c 4816-4834, needs a
+   zhitm-for-engulfer subset), the dogmove steed rows that remain
+   (dogmove.c 966-967's forced domonnoise -- dead with the forced
+   caller), then the display / leash / lit-object snuff / vampshifter
+   / make_slimed / corpsenm_digested rows; then the `mimic` rows (28
+   rows, the next most visible piece after swallow); then the
+   `hero-weapon` stubs (28 rows); then the `swallow`'s
+   monster-vs-monster `_gulpmm` completion (the swap + the mintrap
+   fixups -- mhitm.c 900-950, the `mintrap` token row).  The `swallow`
+   token's histogram is the §3 item 3 list.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
@@ -862,6 +868,16 @@ in the signature).
 are WORKSPACE-relative -- a project file is `pyhack/done/x.md`, NOT
 `done/x.md` (a project-relative path silently writes OUTSIDE the repo,
 at the workspace root).  Always prefix project files with `pyhack/`.
+   **Wave 253 notes:** the ledger recount's RECURSIVE walk (a stack of
+   `list_files` dirs over `pyhack/core` + `pyhack/ui` + `pyhack/main.py`)
+   is the recipe that matches the pin exactly (231 files, 1708 / 415);
+   a flat walk misses `core/levels`.  A mutation gate whose two arms
+   answer the same state on the same tile is MASKED -- strengthen the
+   pin by making the mutant DIVERGE (move the object off the hero's
+   square; make the hero invisible so the mutant must draw).  The
+   `mypy_check__run_python` sandbox has no `importlib` -- load
+   `tools/list_skips.py` by re-implementing its regexes inline (the
+   Wave-253 recount shape) or run the real gate with `keyword=`.
 
 **The pytest runner lag** recurred once (a just-edited test file
    ran as the old version): the standing rule held -- re-run once

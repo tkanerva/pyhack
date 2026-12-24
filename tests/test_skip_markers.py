@@ -890,7 +890,28 @@ def test_the_ledger_size_is_pinned():
     # `swallow` token still carries its remaining rows -- the dobuzz
     # head, the monflee release / Vrock cloud): 1718 - 3 = 1715.
     # RECOUNTED STRICTLY: the scanner sees 1715 rows / 414 tokens.
-    assert len(skips) == 1715 and len(tokens) == 414 and bad == [], facts
+    # Wave 253 (the swallowed-hero interactions, part 3 + the steed
+    # heads -- core/ball.py's unplacebc_core swallowed head (ball.c
+    # 149-161) + set_bc's uswallow disjunct (387), core/dogmove.py's
+    # dog_goal steed head (497-498) + dog_move's steed / swallowed
+    # heads (1018-1027), core/monmove.py's set_apparxy grabber
+    # disjunct (2213) + _appr_computation's engulfing_u disjunct
+    # (1860) + can_carry's steed arm (mon.c 2036-2037)): 7 rows CLOSED
+    # (the ball 149-161 + 387, the dogmove 497-498 + 1018-1023 +
+    # 1024-1027, the monmove 2213 + 1860, the mon.c 2036-2037), 1 row
+    # RE-TOKENISED (the ball's water-level extraction -> `sanctum-
+    # endgame`) and 1 row RE-TOKENISED + 1 NEW token (the mon.c
+    # 1148-1153 gallop arm -> `steed-gallop-context`): 1715 - 8 =
+    # 1707 rows by the arithmetic, but the arithmetic was wrong: the
+    # mon.c 2036-2037 row sat in monmove.py's can_carry DOCSTRING and
+    # its code-site twin was never a second row (one row, one
+    # closure), and the ball's water-level row was RE-TOKENISED not
+    # CLOSED (1715 - 7 closed = 1708).  The token count: 414 + 1 new
+    # (`steed-gallop-context`) = 415 (no token retired: `swallow` /
+    # `steed` / `swallowed-monster` / `sanctum-endgame` all keep
+    # rows).  RECOUNTED STRICTLY (the recursive walk, 231 files):
+    # 1708 rows / 415 tokens.
+    assert len(skips) == 1708 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

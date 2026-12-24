@@ -5,6 +5,61 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 253: the swallowed-hero interactions, part 3 + the steed heads
+
+**What landed** -- the §5 candidate list's cheap swallow rows (the
+ball / dogmove / monmove heads that the Waves 250-252 swallow state
+made reachable) plus the steed heads that landed with the riding
+system (Wave 202) but kept their `needs steed` rows.
+
+1. **`core/ball.py`** -- `unplacebc_core`'s swallowed head (ball.c
+   149-161): while the hero is swallowed the pair is NEVER unplaced;
+   C's only swallowed work is the water-level `obj_extract_self`
+   extraction so `movebubbles()` disregards the pair -- the port's
+   `Is_waterlevel` is the constant False (the water level is
+   unported), so the head reduces to the bare early return and the
+   extraction re-tokenises to `sanctum-endgame`.  `set_bc`'s
+   `already_blind || u.uswallow` disjunct (387) went live: the
+   swallowed hero's felt glyphs are read from HIS square and the pair
+   is never lifted.  Closes 1 row, re-tokenises 1.
+2. **`core/dogmove.py`** -- the steed heads (497-498 / 1018-1023):
+   `dog_goal` answers -2 for a mounted steed ("steeds don't move on
+   their own will") and `dog_move`'s steed head forces `udist = 1`
+   (the Conflict throw-off arm stays dead -- no conflict state).  The
+   swallowed-monster head (1024-1027, "maybe we tamed him while being
+   swallowed") is the SAME `not udist` early return, now reachable
+   through the shared square -- both SKIP rows closed.
+3. **`core/monmove.py`** -- `set_apparxy`'s grabber disjunct (2213:
+   `mtmp == u.ustuck` -- the holder re-reads the hero's actual
+   square) and `_appr_computation`'s `engulfing_u` disjunct (1860 --
+   an engulfer holding the hero answers appr 0 and skips the whole
+   should_see / draw block); new local `_engulfing_u` helper (the
+   scrolls / mhitm twins' shape).  `can_carry`'s steed arm (mon.c
+   2036-2037: "steeds don't pick up stuff").  The mcalcmove gallop
+   arm (mon.c 1148-1153) re-tokenised to the NEW token
+   `steed-gallop-context` (its `svc.context.mv` gate has no port
+   state).  Closes 3 rows (2213 + 1860 + 2036-2037), re-tokenises 1
+   (the gallop arm).
+
+**Ledger**: 7 rows CLOSED (the ball 149-161 + 387, the dogmove
+497-498 + 1018-1023 + 1024-1027, the monmove 2213 + 1860, the
+mon.c 2036-2037), 2 rows RE-TOKENISED (the ball's water-level
+extraction -> `sanctum-endgame`; the gallop arm ->
+`steed-gallop-context`, the one NEW token): **1708 rows / 415
+tokens** (the strict recursive recount, 231 files; the pin
+re-grounded).
+
+**Pins**: 12 new (`tests/test_swallow253_pins.py`); FIVE mutation
+gates run, ALL caught (the unplace head, the set_bc disjunct -- its
+first pin was MASKED because the pair sat on the hero's square; the
+pin moved the pair away and the mutation then read the wrong tile --
+the strengthened pin; the dog_goal steed head; the dog_move udist
+head; the set_apparxy grabber disjunct -- its first pin was MASKED
+for a seeing hero (the displ-0 arm gives the same answer); the pin
+made the hero INVISIBLE so the mutant had to draw; the appr
+engulfing_u disjunct; the can_carry steed arm).  Suite **5005
+passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 252: the swallowed-hero interactions, part 2
 
 **What landed** -- the next two cheapest `swallow` follow-ups from the

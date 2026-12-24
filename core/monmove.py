@@ -567,13 +567,17 @@ def can_carry(mon: Monster, item: Item, world: Optional[World] = None) -> int:
     monster take: 0 = none, 1 = one (handless), else the (whole) stack
     quantity.
 
-    The steed arm is dead (no steeds; `mtmp == u.usteed` is
-    unrepresentable).  A flat-stat monster (mdata None) reads as
+    The steed arm (2036-2037, Wave 253) IS live: a mounted steed never
+    picks up stuff ("to avoid shop abuse") -- the port reads
+    ``you(hero).usteed`` (the standing rider-state convention).
+    A flat-stat monster (mdata None) reads as
     notake -- C's zeromonst carries nothing either.
-    SKIP: mon.c 2036-2037 — needs steed — the ``u.usteed`` arm (no steeds)
     SKIP: mon.c 2009-2011 — needs large-stacks — the ``LARGEST_INT`` stack clamp (the port's quan is an int)
     """
     if mon.mdata is None:
+        return 0
+    if world is not None and not mon.is_hero and you(world.hero).usteed == mon.id:
+        # C 2036-2037: steeds don't pick up stuff (to avoid shop abuse)
         return 0
     mdat = mon.mdata
     if notake(mdat):
@@ -2013,6 +2017,17 @@ def _mon_harmless_trap(world: World, mon: Monster, trap) -> bool:
     return False
 
 
+def _engulfing_u(world: World, mon: Monster) -> bool:
+    """C: engulfing_u(mon) (monst.h 261: ``u.uswallow && (u.ustuck ==
+    (mon))``) -- is ``mon`` the engulfer that holds the hero right now?
+    Wave 253: LIVE in ``_appr_computation`` (the 1860 disjunct); the
+    scrolls.py / mhitm.py twins are the same read."""
+    hero = world.hero
+    if not you(hero).uswallow:
+        return False
+    return you(hero).ustuck == mon.id
+
+
 def _should_see(world: World, mon: Monster) -> bool:
     """C: monmove.c 1863-1865 -- ``should_see``: could the monster see
     the hero's REMEMBERED square?
@@ -2107,7 +2122,6 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
       twice per attempt until the candidate square is sane
       (``_apparxy_ok``; C's 200-attempt punt falls back to the hero);
     - 2266-2267: the memory is stored.
-    SKIP: monmove.c 2213 — needs swallow — the ``mtmp == u.ustuck`` disjunct of the pet/grabber head
     SKIP: monmove.c 2220-2229 — needs displacement — the ``Displaced`` term of notthere (no hero-displacement state, so the displ == 2 arm is dead)
     """
     from .invent import money_cnt  # local import: invent imports no cycle
@@ -2115,8 +2129,14 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
 
     hero = world.hero
     mx, my = mon.mux, mon.muy
-    if mon.mtame or (mx, my) == hero.pos:
-        # C 2213-2217
+    if (
+        mon.mtame
+        or (not mon.is_hero and you(hero).ustuck == mon.id)  # C 2213 (Wave 253)
+        or (mx, my) == hero.pos
+    ):
+        # C 2213-2217: a pet knows your smell, a grabber still has hold
+        # of you, and a monster whose memory already IS your square does
+        # not suddenly forget
         mon.mux, mon.muy = hero.pos
         return
     mdat = mon.mdata
@@ -2188,7 +2208,6 @@ def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
 
     C's 1876-1880 tail (leppie_avoidance, m_balks_at_approaching) is
     the named skip (module docstring); appr keeps its value above.
-    SKIP: monmove.c 1860 — needs swallow — the ``engulfing_u`` disjunct of the confused arm
     SKIP: monmove.c 1869-1870 — needs hero-disguise — the ``is_obj_mappear`` (STRANGE_OBJECT / GOLD_PIECE) and ``u.uundetected`` disjuncts
     SKIP: monmove.c 1876-1877 — needs leprechauns — the ``leppie_avoidance`` arm
     SKIP: monmove.c 1880 — needs monster-ranged — the ``m_balks_at_approaching`` call (appr -1 / -2 never produced)
@@ -2196,7 +2215,10 @@ def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
     from .props import hero_invis  # local import: props imports no cycle
 
     appr = -1 if mon.mflee else 1
-    if mon.confused:
+    # C 1860 (Wave 253, LIVE): the confused arm OR the engulfer that
+    # holds the hero right now -- an engulfer keeps its meal and does
+    # not chase; the whole block below is skipped either way
+    if mon.confused or _engulfing_u(world, mon):
         # C 1860-1861: appr 0 and the whole block (should_see, draws,
         # the track rewrite) is skipped
         return 0, False
@@ -2770,29 +2792,33 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
 
 def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
     """C: mcalcmove (src/mon.c 1126-1168) -- the movement points a
-    monster earns for one round.
+        monster earns for one round.
 
-    The ``mspeed`` arms (1138-1146, Wave 227) are live: a slowed
-    monster loses 1/3 of its speed below NORMAL_SPEED (``(2*m + 1)//3``
-    -- C's ``+1`` keeps a speed-1 slowster walking) and 2/3 above
-    (``4 + m//3``), a hasted one gains 1/3 (``(4*m + 2)//3`` -- C's
-    ``+2`` keeps a speed-1 haste from being a no-op).  ``Monster.mspeed``
-    is what ``core.worn.mon_adjust_speed`` writes (worn.c 487-564) and
-    ``core.worn.extra_pref`` reads, so the state now changes how far a
-    monster walks.  The steed gallop arm (1148-1153) is dead (no
-    steeds -- u.usteed is unrepresentable, the standing note).
-    SKIP: mon.c 1148-1153 — needs steed — the steed gallop arm (no steeds)
+        The ``mspeed`` arms (1138-1146, Wave 227) are live: a slowed
+        monster loses 1/3 of its speed below NORMAL_SPEED (``(2*m + 1)//3``
+        -- C's ``+1`` keeps a speed-1 slowster walking) and 2/3 above
+        (``4 + m//3``), a hasted one gains 1/3 (``(4*m + 2)//3`` -- C's
+        ``+2`` keeps a speed-1 haste from being a no-op).  ``Monster.mspeed``
+        is what ``core.worn.mon_adjust_speed`` writes (worn.c 487-564) and
+        ``core.worn.extra_pref`` reads, so the state now changes how far a
+        monster walks.  The steed gallop arm (1148-1153) needs C's
+        ``svc.context.mv`` flag (the mcalcmove caller context -- no port
+        state); the port's only caller passes ``m_moving=True``, so the
+        arm stays a named skip.
 
-    The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
-    rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
-    the remainder survives on a ``rn2(12) < mmove_adj`` draw).  A
-    speed of 12+ is already a multiple of 12, so the draw is spent
-    anyway (the port keeps C's unconditional draw -- the tripwire for
-    the draw-order tests); a flat-stat demo monster (mdata None) has no
-    table speed and earns nothing (the refill loop skips it -- C's
-    every monster carries a mons[] row).
+        The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
+        rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
+        the remainder survives on a ``rn2(12) < mmove_adj`` draw).  A
+        speed of 12+ is already a multiple of 12, so the draw is spent
+        anyway (the port keeps C's unconditional draw -- the tripwire for
+        the draw-order tests); a flat-stat demo monster (mdata None) has no
+        table speed and earns nothing (the refill loop skips it -- C's
+        every monster carries a mons[] row).
 
-    One rng draw when ``m_moving`` and the monster has a table row."""
+        One rng draw when ``m_moving`` and the monster has a table row.
+
+    SKIP: mon.c 1148-1153 — needs steed-gallop-context — the steed gallop arm's ``svc.context.mv`` gate (the port's mcalcmove callers do not model C's movement-context flag; the arm is unreachable)
+    """
     if mon.mdata is None:
         # the flat-stat demo model: no table speed, and NO draw (C's
         # every monster carries a mons[] row, so C always draws)

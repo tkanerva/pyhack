@@ -107,7 +107,15 @@ stand-ins):
     standing rule; C's 801-804 "wasting breath on lichens" arm and the
     823-824 vastly-stronger arm are live, the 828 beefiest bonus reads
     ``mtarg->mhp / 3``).
-  - C's ``u.usteed`` / ``u.uswallow`` heads (1018-1027) are dead.
+  - C's steed head of dog_move (1018-1023) and dog_goal (497-498) LANDED
+    in Wave 253 (the riding system is live, ``You.usteed``): a steed
+    under a riding hero is thrown off in Conflict (the Conflict arm
+    itself stays dead -- no conflict state), otherwise ``udist = 1``;
+    a steed never runs its own goal (dog_goal answers -2).  C's
+    ``u.uswallow`` head (1024-1027 -- "maybe we tamed him while being
+    swallowed": a pet sharing the swallowed hero's square stays put)
+    is the SAME ``not udist`` early return, now reachable through the
+    shared square.
   - The unported helpers at the file's tail (their rows; the ``dog_move``
     selection loop never calls them):
     SKIP: dogmove.c 1363-1371 — needs reachability — ``could_reach_item`` itself (the port reads ``could_reach_item`` through its own reachability; C's also walks the map)
@@ -1132,7 +1140,6 @@ def dog_goal(
     SKIP: dogmove.c 543 — needs region — the ``can_reach_location`` room-reachability half (the port reads ``could_reach_item`` only)
     SKIP: dogmove.c 552-561 — needs shop-billing — the APPORT goal arm (the port's ``dog_has_minvent`` IS live, but the food rows it ranks APPORT are unported)
     SKIP: dogmove.c 570 — needs hunger-goal — the follow-arm's ``svm.moves < edog->hungrytime`` hungry disjunct (the port's hunger clock does not steer the goal)
-    SKIP: dogmove.c 497-498 — needs steed — the ``u.usteed`` head (steeds do not move of their own will)
     SKIP: dogmove.c 594-604 — needs portal — the magic-portal closer (no magic portals)
 
     The tracking wave (PLAN-TRACK.md) landed the ``gettrack`` head
@@ -1141,6 +1148,10 @@ def dog_goal(
     Wave-80 reuse arm (C's own order).  DRAW-FREE.
     """
     hero = world.hero
+    # C 497-498 (Wave 253, LIVE -- the riding system): a steed does not
+    # move on its own will -- the -2 aborts the caller's move
+    if not mon.is_hero and you(hero).usteed == mon.id:
+        return -2, hero.pos
     ed = edog(mon)  # C's `struct edog *edog` parameter (MONS edog extra)
     # C 503: in_masters_sight -- couldsee() reads the HERO's vision of
     # the dog's own square (the port's could_see on the monster's pos)
@@ -1320,9 +1331,15 @@ def dog_move(
         return MMOVE_DIED, events
     omx, omy = mon.pos
     udist = distmin(mon.pos, hero.pos)
-    # SKIP: dogmove.c 1018-1023 — needs steed — the steed arms (dead, no steeds)
+    if not mon.is_hero and you(hero).usteed == mon.id:
+        # C 1018-1023 (Wave 253): the steed head -- the Conflict throw-off
+        # arm stays dead (no conflict state), so the whole arm reduces to
+        # `udist = 1` (the steed always "is" at the hero's distance)
+        udist = 1
     if not udist:
-        # SKIP: dogmove.c 1024-1027 — needs swallow — the swallowed-monster arm (dead, no u.uswallow)
+        # C 1024-1027 (Wave 253, LIVE): the swallowed-monster arm -- a
+        # pet tamed while the hero was swallowed shares his square
+        # (udist 0) and stays put (no draw, no move)
         return MMOVE_NOTHING, events
     # C 1033-1038: the dog_invent head (Wave 79 -- the FULL function:
     # the drop arm, the fetch arm and the eat arm).  C's j == 2 (the

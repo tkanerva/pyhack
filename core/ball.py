@@ -78,8 +78,11 @@ Named divergences (the port's standing rules, not ledger rows)
   protect you" line always prints);
 - ``gi.invent`` in the "cannot drag" line is "the hero carries
   something" (any item in the pack);
-- ``u.uswallow`` does not exist (no swallow state): the swallowed
-  branches are ledger rows;
+- the swallow state (``You.uswallow`` / ``You.ustuck``, Waves 250-252)
+  IS live, so ``unplacebc_core``'s swallowed head and ``set_bc``'s
+  ``already_blind || uswallow`` disjunct landed; C's
+  ``Is_waterlevel(&u.uz)`` gate of the swallowed unplace head keeps a
+  ledger row (the water level is unported -- the constant False);
 - ``maybe_unhide_at`` does not exist (no hiding-under state);
 - ``body_part(HEAD)`` is the literal "head" (no body-part table);
 - ``Levitation`` is core.props.has_property(hero, Prop.LEVITATION);
@@ -89,10 +92,9 @@ Named divergences (the port's standing rules, not ledger rows)
 The ledger rows this module opens (all standing tokens):
 
 SKIP: ball.c 64 — needs half-damage — Maybe_Half_Phys on the iron-ball-fall damage
-SKIP: ball.c 149-161 — needs swallow — unplacebc_core's u.uswallow arm (the water-level floor extraction)
+SKIP: ball.c 150 — needs sanctum-endgame — unplacebc_core's swallowed head's Is_waterlevel gate (the water level is unported; the swallowed head itself is live)
 SKIP: ball.c 167 — needs hiding — unplacebc_core's maybe_unhide_at on the ball square
 SKIP: ball.c 173 — needs hiding — unplacebc_core's maybe_unhide_at on the chain square
-SKIP: ball.c 387 — needs swallow — set_bc's u.uswallow disjunct (the glyphs are read from the hero's square instead)
 SKIP: ball.c 529 — needs hiding — move_bc's maybe_unhide_at on the chain square
 SKIP: ball.c 533 — needs hiding — move_bc's maybe_unhide_at on the ball square
 SKIP: ball.c 794-829 — needs hmon — drag_ball's jerk-back arm: the ball's HMON_DRAGGED hit, the in_out_region relocation and the spoteffects tail
@@ -413,14 +415,25 @@ def unplacebc_core(world: World) -> None:
 
     Picks up the ball (when it is not carried) and the chain, drops the
     remembered glyphs back into the map memory when the blind hero
-    felt them, and clears ``u.bc_felt``.  C's ``u.uswallow`` head (the
-    water-level extraction) is a ledger row -- the port has no swallow
-    state.
+    felt them, and clears ``u.bc_felt``.
+
+    C's swallowed head (149-161, Wave 253): while the hero is
+    swallowed the pair is NEVER unplaced -- the only work C does is the
+    water-level floor extraction (``obj_extract_self`` on the ball and
+    the chain so ``movebubbles()`` disregards them, the vision bits
+    ignored).  The port's ``Is_waterlevel(&u.uz)`` is the constant
+    False (the water level is unported -- the standing place.py
+    note), so the head reduces to the bare early return; the
+    extraction stays a ledger row until a water-level wave lands.
     """
     hero = world.hero
     ball = current_ball(world)
     chain = current_chain(world)
     if chain is None or ball is None:
+        return
+    if you(hero).uswallow:
+        # C 149-161: ball&chain not unplaced while swallowed -- the
+        # water-level extraction arm is the ledger row (sanctum-endgame)
         return
     if not _carried(hero, ball):
         bpos = _remove_object(world, ball)
@@ -546,8 +559,7 @@ def set_bc(world: World, already_blind: bool) -> None:
     ball_on_floor = not _carried(hero, ball)
     you(hero).bc_order = bc_order(world)
     you(hero).bc_felt = (BC_BALL | BC_CHAIN) if ball_on_floor else BC_CHAIN
-    if already_blind:
-        # C's `|| u.uswallow` disjunct is a ledger row (no swallow state)
+    if already_blind or you(hero).uswallow:  # C 387 (Wave 253: live)
         glyph = world.map.tile_at(hero.pos).glyph
         you(hero).cglyph = glyph
         you(hero).bglyph = glyph

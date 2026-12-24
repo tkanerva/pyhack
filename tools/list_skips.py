@@ -327,7 +327,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     sling snuff-candle sokoban sound sound-effect sound-effects
     special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
-    stamina stashed-gold statue-trap steed stoning strategy
+    stamina stashed-gold statue-trap steed steed-gallop-context stoning strategy
     stun swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
