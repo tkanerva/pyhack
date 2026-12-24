@@ -923,7 +923,19 @@ def test_the_ledger_size_is_pinned():
     # remaining rows -- the throw.py arms, the scrolls' litroom /
     # seffect arms, the dobuzz head, the monflee release).
     # RECOUNTED STRICTLY: the scanner sees 1707 rows / 415 tokens.
-    assert len(skips) == 1707 and len(tokens) == 415 and bad == [], facts
+    # Wave 255 (the swallowed-hero interactions, part 5 -- the throw.py
+    # swallowed arms): SEVEN `swallow` rows CLOSED (dothrow.c 610
+    # hitfloor -- docstring + code site, 1571-1580 throwit head --
+    # docstring + code site, 2074 guaranteed_hit -- docstring + code
+    # site, 2334-2356 the vanish arm -- docstring + code site, 2729-2738
+    # throw_gold -- docstring + code site) and NO rows opened: 1707 - 7
+    # = 1700 rows, tokens 415 stand (`swallow` KEEPS 11 live rows --
+    # the mhitm _gulpmm swap, monflee's ustuck release, the scrolls'
+    # litroom / seffect arms, zap's dobuzz head, throw.py's surface maw
+    # arm).
+    # RECOUNTED STRICTLY (the recursive walk, 231 files): 1700 rows /
+    # 415 tokens.
+    assert len(skips) == 1700 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

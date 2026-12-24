@@ -5,6 +5,75 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 255: the swallowed-hero interactions, part 5 (the throw.py swallowed arms)
+
+**What landed** -- the §5 candidate queue's first row: the five
+`swallow` rows of `core/throw.py` went live, completing the
+throw-side swallowed-hero interactions.
+
+1. **`thitmonst`'s `guaranteed_hit` family (dothrow.c 2074 +
+   2134-2136 + 2316 / 2321 + 2334-2356)**: `guaranteed_hit =
+   engulfing_u(world, target)` (the monmove helper, imported as the
+   C macro's reader); the +1000 to-hit (the missile cannot miss);
+   the egg / pie / venom / potion arms take the disjunct (no `rnd(25)`
+   dex roll when swallowed); and the fall-through arm -- the wake
+   StatusEvent (C's `wakeup(mon, TRUE)`), the cockatrice-corpse
+   `minstapetrify(u.ustuck, TRUE)` (its delobj half is DEAD inside
+   the arm: `!u.uswallow` can never hold there, C's own comment --
+   the standing no-monument reduction), and the "%s into %s%s." line
+   with the digester's " entrails" / whirly " currents" trail over
+   `s_suffix` + `_mon_nam`.  C's 2268-2273 (`wasthrown &&
+   !gt.thrownobj`): a KILLED engulfer consumes the missile -- the
+   port reads the kill off the DamageEvent (the hp write is the
+   driver's), documented at the site.
+2. **`throwit`'s swallowed head (1571-1580 / 1718-1720) + the three
+   `swallowit` arms (1793-1796 / 1828-1831) + `swallowit` itself
+   (1469-1476)**: the swallowed hero's missile goes down the gullet
+   -- `invent.addinv` into the engulfer's pack (C's `mpickobj` =
+   add_to_minv, the invent docstring's own equivalence), the throw
+   ends, nothing lands.  The 1718 head is gated `!returning` (C's
+   `iflags.returning_missile`); the returning aklys falls into the
+   return branch, where the 1793 / 1828 swallowed arms send it down
+   the gullet instead of landing at the feet.
+3. **`hitfloor`'s IS_SOFT early-out (610)**: the `u.uswallow` term
+   joins AIR / CLOUD / IS_POOL -- the swallowed hero's object lands
+   silently (dropy, no verbose line); `u.uinwater` keeps its named
+   skip.
+4. **`throw_gold`'s swallowed arm (2729-2738)**: "The gold
+   disappears into the <name>." (the digester's " entrails" tail),
+   then C's add_to_minv (the port's addinv) into the engulfer's
+   pack; nothing lands.
+
+**Ledger**: SEVEN `swallow` rows CLOSED (5 C spans x docstring +
+code-site), no rows opened: **1700 rows / 415 tokens** (the pin
+re-grounded; the `swallow` token keeps 11 live rows -- the mhitm
+`_gulpmm` swap, monflee's ustuck release, the scrolls' litroom /
+seffect arms, zap's dobuzz head, throw.py's surface maw arm).
+
+**Pins**: 13 new (`tests/test_swallow255_pins.py`): the cannot-miss
+hit (+ the control miss), the egg / potion no-dex disjuncts, the
+flint survive-hit, the corpse vanish line (+ the wake), the
+cockatrice-corpse petrify (the purple worm -- an ANIMAL that does
+NOT resist stone; the cockatrice itself is a stone resistor and C's
+arm would no-op on it), the killed-engulfer consume, the throwit
+swallow head + the returning-aklys gullet arms, the hitfloor silent
+drop, the throw_gold arm (+ the purple worm's entrails tail).
+FIVE mutation gates run (drop the engulfing_u gate; drop the vanish
+arm; drop the swallowit head; drop the throw_gold arm; drop
+hitfloor's uswallow term), ALL caught -- the hitfloor one needed a
+STRENGTHENED pin (the first draft's "the stone floor" wording never
+matched the port's surface word; the re-grounded pin asserts the
+SILENCE, `_msgs(events) == []`).  Suite **5022 passed, 64 skipped**;
+mypy / flake8 / black clean.
+
+**Fixture lessons**: the `Item` dataclass needs the coarse `otype`
+(the test_mthrowu._item shape: the coarse ObjectType from the class,
+the fine otyp / oclass from OBJECTS); the draw budget of a swallowed
+thitmonst hit is dieroll + dmgval base die + exercise gain die
+(`_hit_line` runs BEFORE the exercise, and the dagger is neither
+ammo nor missile so no mulch die is spent); the flint's mulch path
+draws twice (chance die + the flint save).
+
 ## Wave 254: the swallowed-hero interactions, part 4 (the u_teleport_mon engulfing_u arm)
 
 **What landed** -- the §5 candidate list's cheapest row: C's

@@ -226,7 +226,6 @@ docstrings point at them):
   SKIP: dothrow.c 557-580 — needs command-queue — the fireassist arms (the swap / wield re-queue, the ``use_pole`` arm)
   SKIP: dothrow.c 593 — needs mon-moving — endmultishot's ``svc.context.mon_moving`` half (the hero acts, not the dungeon)
   SKIP: dothrow.c 610 — needs water — the ``u.uinwater`` term of hitfloor's IS_SOFT early-out
-  SKIP: dothrow.c 610 — needs swallow — the ``u.uswallow`` term of hitfloor's IS_SOFT early-out
   SKIP: dothrow.c 614-615 — needs altars — ``doaltarobj(obj)``
   SKIP: dothrow.c 628-630 — needs hole-trap — the HOLE trap arm (the port's ``TrapType`` has no HOLE member)
   SKIP: dothrow.c 644-645 — needs shop-shipobj — ``ship_object`` (the landing's shop check)
@@ -251,7 +250,7 @@ docstrings point at them):
   SKIP: dothrow.c 1522-1523 — needs stun — the ``Stunned`` term of throwit's ``impaired`` (Confusion / Blind / Hallucination ARE read)
   SKIP: dothrow.c 1522-1523 — needs fumbling — the ``Fumbling`` term of throwit's ``impaired``
   SKIP: dothrow.c 1551-1562 — needs stamina — the low-stamina "drops from your grasp" arm (§5.14)
-  SKIP: dothrow.c 1571-1580 — needs swallow — the ``u.uswallow`` head of throwit (also 1718-1720 / 1793-1796 / 1828-1831)
+
   SKIP: dothrow.c 1591 — needs underwater — the ``!Underwater`` term of the ``toss_up(obj, rn2(5) && ...)`` call
   SKIP: dothrow.c 1592-1596 — needs steed — the ``u.usteed`` potionhit arm
   SKIP: dothrow.c 1603-1613 — needs boomerang — the boomerang branch (``boomhit`` is unported, so ``auto_return``'s boomerang arm goes with it)
@@ -281,7 +280,7 @@ docstrings point at them):
   SKIP: dothrow.c 2016-2019 — needs mimic — the ``canseemon`` / ``M_AP_TYPE`` miss-line branch
   SKIP: dothrow.c 2020-2021 — needs wake — the ``wakeup(mon, TRUE)`` call (the sleep clear rides StatusEvent; C's anger / mavenge bookkeeping is unported)
   SKIP: dothrow.c 2048 — needs mon-moving — should_mulch_missile's ``svc.context.mon_moving ? !rn2(3) : !rnl(4)`` half
-  SKIP: dothrow.c 2074 — needs swallow — the ``guaranteed_hit = engulfing_u(mon)`` flag (with the 2134-2136 +1000 and the 2316 / 2321 disjuncts)
+
   SKIP: dothrow.c 2092-2093 — needs luck — the ``Luck`` term of thitmonst's base to-hit
   SKIP: dothrow.c 2092-2093 — needs hit-inc — the ``u.uhitinc`` term of thitmonst's base to-hit
   SKIP: dothrow.c 2092-2093 — needs poly — the ``maybe_polyd(mlevel, u.ulevel)`` term of thitmonst's base to-hit
@@ -296,7 +295,7 @@ docstrings point at them):
   SKIP: dothrow.c 2287-2288 — needs wake — the ``HMON_APPLIED`` miss ``wakeup(mon, TRUE)``
   SKIP: dothrow.c 2294-2299 — needs punishment-ball — the ``was_swallowed`` / ``placebc`` ball arm
   SKIP: dothrow.c 2325-2333 — needs throw-food — the ``befriend_with_obj`` / ``dogfood`` ``tamedog`` arm
-  SKIP: dothrow.c 2334-2356 — needs swallow — the ``guaranteed_hit`` swallow arm (``minstapetrify`` + the "vanishes into" line)
+
   SKIP: dothrow.c 2483 — needs vision — hero_breaks' ``in_view`` (``Blind ? FALSE : (from_invent || cansee)``)
   SKIP: dothrow.c 2506 — needs vision — breaks' ``in_view`` (``Blind ? FALSE : cansee``)
   SKIP: dothrow.c 2514-2528 — needs makemon — ``release_camera_demon`` (the camera's imp / homunculus)
@@ -310,7 +309,7 @@ docstrings point at them):
   SKIP: dothrow.c 2642-2651 — needs artifacts — the ``obj_resists`` / ``nonbreakchance`` gate of breaktest
   SKIP: dothrow.c 2652 — needs artifacts — the ``!obj->oartifact`` condition of breaktest's glass arm
   SKIP: dothrow.c 2692-2693 — needs vision — breakmsg's unseen ``You_hear("%s shatter!", something)`` arm
-  SKIP: dothrow.c 2729-2738 — needs swallow — throw_gold's ``u.uswallow`` arm (the gold disappears into the swallower)
+
   SKIP: dothrow.c 2741-2742 — needs water — the air / water-level + ``Underwater`` gate of throw_gold's ceiling line
   SKIP: dothrow.c 2772-2775 — needs shop-shipobj — throw_gold's ``ship_object`` arm
   SKIP: dothrow.c 2784-2785 — needs shop-sellobj — throw_gold's ``sellobj`` call
@@ -341,9 +340,21 @@ from .hacklib import (
     is_stuck,
     ordin,
 )
-from .hacklib_inflection import an, makeplural
-from .mondata import is_elf, is_orc, nohands, notake, throws_rocks
+from .hacklib_inflection import an, makeplural, s_suffix
+from .mondata import (
+    digests,
+    is_animal,
+    is_elf,
+    is_orc,
+    is_whirly,
+    nohands,
+    notake,
+    throws_rocks,
+    touch_petrifies,
+)
+from .monst import MONS, PM_NAMES
 from .monst_defs import MZ_MEDIUM
+from .monmove import _engulfing_u as engulfing_u  # C: engulfing_u (monst.h 261)
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill
 from .role import (
     PM_CAVE_DWELLER,
@@ -366,6 +377,7 @@ from .role import (
     your_race,
 )
 from .rules import current_ability, is_polymorphed
+from .traps import minstapetrify
 from .types import (
     DamageType,
     Item,
@@ -1012,9 +1024,20 @@ def throw_gold(
             mkobj.unsplitobj(world, item)
         return [MessageEvent("You cannot throw gold at yourself.")]
     invent.freeinv(world, mon.id, item)  # C 2728
-    # SKIP: dothrow.c 2729-2738 — needs swallow — the u.uswallow arm
-    # (nothing swallows the hero; C's add_to_minv half goes with it)
     events: List[Event] = []
+    # C 2729-2738: the swallowed arm -- the gold disappears into the
+    # swallower (a digester's says "entrails"); C's add_to_minv is the
+    # port's addinv (invent.py's docstring: addinv merges on the way in,
+    # exactly as C's add_to_minv does)
+    if you(mon).uswallow:
+        engulfer = _engulfer(world)
+        if engulfer is not None:
+            swallower = _mon_nam(engulfer)
+            if engulfer.mdata is not None and digests(engulfer.mdata):
+                swallower = s_suffix(swallower) + " entrails"
+            events.append(MessageEvent(f"The gold disappears into {swallower}."))
+            invent.addinv(world, engulfer.id, item)
+        return events
     landing: Pos
     if dz != 0:
         landing = mon.pos
@@ -1276,10 +1299,16 @@ def throwit(
                 events.append(MessageEvent("The tether comes off your arm."))
                 tether_released = True
             return events
+    # C 1718-1720 (Wave 255): the swallowed hero's missile is swallowed
+    # (unless it is a returning aklys -- C's `!iflags.returning_missile`
+    # gate); swallowit consumed it, the journey ends
+    if you(mon).uswallow and not returning:
+        swallowit(world, mon, item)
+        return events
     # C 1721-1834 (phase H item 3): the throw-and-return branch.
-    # C's `u.uswallow` arms (1718-1720, 1793-1796, 1828-1831) are
-    # named (§5.4); sho_obj_return_to_u (1729) is the plan's no-op
-    # (§5.1, no animation).
+    # C's `u.uswallow` arms (1793-1796, 1828-1831) are LIVE (Wave 255):
+    # the swallowed hero's returning aklys goes down the gullet too;
+    # sho_obj_return_to_u (1729) is the plan's no-op (§5.1, no animation).
     if returning:
         if _rn2(rng, 100):  # C 1725: the return journey (99 of 100)
             if not impaired and _rn2(rng, 100):  # C 1731: the catch
@@ -1361,9 +1390,15 @@ def throwit(
                     )
                 if not tethered:
                     # C 1792-1798: the untethered missile lands at the
-                    # hero's feet (dropy; the swallow / ship_object
-                    # arms are named).  Dead for the aklys today (the
-                    # boomerang arm is named out) -- C's shape kept.
+                    # hero's feet -- or, swallowed (1793-1796, Wave
+                    # 255), down the gullet; the ship_object arm stays
+                    # named.  Dead for the aklys today (the boomerang
+                    # arm is named out) -- C's shape kept.
+                    if you(mon).uswallow:
+                        # C 1793-1796 (Wave 255): swallowed -- the
+                        # missile goes down the gullet
+                        swallowit(world, mon, item)
+                        return events
                     events += drop.dropy(world, mon, item, rng)
                 elif not tether_released:
                     # C 1800-1804: the tether comes off (pline_The)
@@ -1385,6 +1420,11 @@ def throwit(
             # square, not the flag)
         else:
             events.append(MessageEvent(f"{_doname2(mon, item)} fails to return!"))
+        if you(mon).uswallow:
+            # C 1828-1831 (Wave 255): the swallowed hero's failed
+            # aklys goes down the gullet instead of landing
+            swallowit(world, mon, item)
+            return events
         # C 1832: fall through to the landing below
     # C 1836-1849: the landing breakage -- a hard square (!IS_SOFT)
     # that passes breaktest, or any VENOM_CLASS object (C's comment:
@@ -1535,6 +1575,11 @@ def return_throw_to_inv(
 # ------------------------------------------------------------
 
 
+def _mon_nam(mon: Monster) -> str:
+    """C: mon_nam(m) -- "the <name>" (the mthrowu / adarms shape)."""
+    return f"the {mon.name}"
+
+
 def _doname2(mon: Monster, item: Item) -> str:
     """C: ``Doname2(obj)`` -- doname wrapped in ``The()`` (objnam.c
     2263-2269 -> the() 2210-2213): the article is capitalised and a
@@ -1563,6 +1608,20 @@ def _tobjnam(mon: Monster, item: Item) -> str:
     return f"The {name}"
 
 
+def swallowit(world: World, mon: Monster, item: Item) -> None:
+    """C: swallowit (dothrow.c 1469-1476): the swallowed hero's missile
+    goes down the swallower's gullet.  C's ``mpickobj(u.ustuck, obj)``
+    (which clears gt.thrownobj) is the port's ``addinv`` (invent.py:
+    addinv merges on the way in exactly as add_to_minv does).  C's
+    ``throwit_return`` halves are the caller's -- every C caller
+    ``return`` right after, and the port's callers end the throw the
+    same way.  The ``obj != uball`` gate is dead in the port (no ball &
+    chain; ``You.uball`` is not live here)."""
+    ustuck = you(mon).ustuck
+    if ustuck is not None:
+        invent.addinv(world, ustuck, item)
+
+
 def hitfloor(
     world: World, mon: Monster, item: Item, verbosely: bool, rng
 ) -> List[Event]:
@@ -1575,8 +1634,9 @@ def hitfloor(
 
     - ``IS_SOFT`` (AIR / CLOUD / IS_POOL) or in water or swallowed:
       ``dropy(obj)`` with NO line (C 610-613).  The port reads the
-      tile's terrain for the IS_SOFT half; ``u.uinwater`` / ``u.uswallow``
-      are NAMED skips (no underwater, no swallow);
+      tile's terrain for the IS_SOFT half and ``u.uswallow`` for the
+      swallow half (Wave 255); ``u.uinwater`` stays a NAMED skip (no
+      underwater);
     - ``IS_ALTAR``: ``doaltarobj(obj)`` (614-615) -- NAMED skip
       (PLAN-SPECIAL-ROOMS: no altar offerings); C falls through to the
       drop below either way, so the port simply skips the call;
@@ -1599,8 +1659,14 @@ def hitfloor(
     """
     pos = mon.pos
     typ = world.map.tile_at(pos).typ
-    # C 610-613: IS_SOFT -- the object lands silently (dropy)
-    if typ == TerrainType.AIR or typ == TerrainType.CLOUD or is_pool(typ):
+    # C 610-613: IS_SOFT or in water or swallowed -- the object lands
+    # silently (dropy) (the uinwater term is the named skip)
+    if (
+        typ == TerrainType.AIR
+        or typ == TerrainType.CLOUD
+        or is_pool(typ)
+        or you(mon).uswallow
+    ):
         return drop.dropy(world, mon, item, rng)
     events: List[Event] = []
     if typ == TerrainType.ALTAR:
@@ -2333,6 +2399,12 @@ def thitmonst(
         "thitmonst: the target has no PerMonst row (production monsters "
         "always do -- tests pass make_monster(mdata=MONS[...]))"
     )
+    # C 2074 (Wave 255): engulfing_u(mon) -- the hero is swallowed INSIDE
+    # this target right now: the missile cannot miss (2134-2136) and the
+    # egg / potion arms skip their dex roll (2316 / 2321), falling
+    # through to the "vanishes into" arm (2334-2356) when the normal hit
+    # did not take
+    guaranteed_hit = engulfing_u(world, target)
     tmp = -1 + you(mon).ulevel + find_mac(world, target)
     dex = current_ability(mon, "dex")
     if dex < 4:
@@ -2375,6 +2447,8 @@ def thitmonst(
         )
         if hero_is_elf:
             tmp += 1
+    if guaranteed_hit:
+        tmp += 1000  # C 2134-2136: guaranteed hit
     dieroll = _rnd(rng, 20)
     if (
         item.oclass == int(ObjClass.WEAPON)
@@ -2426,6 +2500,21 @@ def thitmonst(
         if tmp >= dieroll:
             events += _hit_line(mon, target, item, rng)
             events += exercise(world, A_DEX, True, rng)  # C: 2267
+            # C 2268-2273 (Wave 255): if the hero was swallowed and the
+            # projectile killed the engulfer, the missile was already
+            # given to the engulfer (and dropped with it) -- C's
+            # `wasthrown && !gt.thrownobj`; the port's _hit_line never
+            # routes the missile, so a KILLED engulfer target consumes
+            # the missile (the swallowed-hero reduction, documented).
+            # The port's damage rides the DamageEvent (applied by the
+            # driver), so the kill is read off the EVENT, not the state
+            if guaranteed_hit and any(
+                isinstance(e, DamageEvent)
+                and e.target == target.id
+                and e.amount >= target.hp
+                for e in events
+            ):
+                return events, True
             # C 2275-2283: the projectile sometimes disappears on a
             # hit (should_mulch_missile); obfree, then return 1 so the
             # caller does not place it (C's check_shop_obj half is
@@ -2462,7 +2551,9 @@ def thitmonst(
         int(O.BLINDING_VENOM),
         int(O.ACID_VENOM),
     ):
-        if current_ability(mon, "dex") > _rnd(rng, 25):
+        if guaranteed_hit or current_ability(mon, "dex") > _rnd(rng, 25):
+            # C 2316 (Wave 255): the swallowed hero's egg / pie / venom
+            # always lands (no dex roll)
             events += _hit_line(mon, target, item, rng)
             invent.delobj(world, item.id)
             return events, True
@@ -2474,7 +2565,8 @@ def thitmonst(
         # bottlename() + "crashes on <mon_nam> and breaks into
         # shards"; the port reads item.name (PLAN-INVENT C's naming)
         # and the target's fixture name
-        if current_ability(mon, "dex") > _rnd(rng, 25):
+        if guaranteed_hit or current_ability(mon, "dex") > _rnd(rng, 25):
+            # C 2321 (Wave 255): the swallowed hero's potion always lands
             events.append(
                 MessageEvent(
                     f"The {item.name} crashes on the {target.name} "
@@ -2483,12 +2575,77 @@ def thitmonst(
             )
             invent.delobj(world, item.id)
             return events, True
-    # C 2325-2359: the befriend / guaranteed_hit arms -- no tame dog,
-    # no swallow (§5.4); the port's answer is C's final else
+    # C 2325-2359: the befriend / guaranteed_hit arms -- no tame dog
+    # (§5.4); the guaranteed_hit arm IS the swallow's (Wave 255)
     # SKIP: dothrow.c 2325-2333 — needs throw-food — the befriend / dogfood tamedog arm
-    # SKIP: dothrow.c 2334-2356 — needs swallow — the guaranteed_hit swallow arm
+    if guaranteed_hit:
+        # C 2334-2356 (Wave 255): the swallowed hero's missile that the
+        # normal hit arms did not take vanishes into the engulfer.
+        # C's wakeup(mon, TRUE) (2340) is the port's wake StatusEvent
+        # (tmiss's shape); the cockatrice-corpse arm's delobj half
+        # (2345-2348) is DEAD here -- `!u.uswallow` can never hold
+        # inside the arm (the arm assumes guaranteed_hit IS the
+        # swallow, C's own comment), so the port keeps the minstapetrify
+        # + the statue stays (the standing no-monument reduction)
+        events.append(StatusEvent(target=target.id, effect="wake", duration=0))
+        if item.otyp == int(O.CORPSE) and item.corpsenm >= 0:
+            corpse_mons = MONS[item.corpsenm] if item.corpsenm < len(MONS) else None
+            if (
+                corpse_mons is not None
+                and corpse_mons.pmidx == PM_NAMES.index("cockatrice")
+                and touch_petrifies(corpse_mons)
+            ):
+                engulfer_mon = _engulfer(world)
+                md = engulfer_mon.mdata if engulfer_mon is not None else None
+                # C reads minstapetrify's own resists_ston guard (3863-3864)
+                if md is not None and is_animal(md) and engulfer_mon is not None:
+                    # C: minstapetrify(u.ustuck, TRUE) -- the generator
+                    # protocol: drain the batch (the byplayer forced-kill
+                    # shape; the driver applies it in production)
+                    gen = minstapetrify(world, engulfer_mon, True, rng)
+                    while True:
+                        try:
+                            batch = next(gen)
+                        except StopIteration:
+                            break
+                        if batch:
+                            events += batch
+        engulfer = _engulfer(world)
+        md = engulfer.mdata if engulfer is not None else None
+        trail = (
+            " entrails"
+            if md is not None and digests(md)
+            else " currents" if md is not None and is_whirly(md) else ""
+        )
+        monname = _mon_nam(engulfer) if engulfer is not None else "it"
+        if trail:
+            monname = s_suffix(monname)
+        # C 2356: pline("%s into %s%s.", Tobjnam(obj, "vanish"), ...) --
+        # the verb conjugates with the object's number
+        verb = "vanish" if item.quan > 1 else "vanishes"
+        events.append(
+            MessageEvent(f"{_doname2(mon, item)} {verb} into {monname}{trail}.")
+        )
+        return events, False
     events += tmiss(item, target, True, rng, shot, shots, item.otyp)
     return events, False
+
+
+def _engulfer(world: World) -> Optional[Monster]:
+    """The engulfer holding the hero right now (C's ``u.ustuck`` while
+    ``u.uswallow``; Wave 255).  ``you.mon.ustuck`` is the primary read;
+    ``world.mswallower`` (the Wave-250 writer) is the fallback for a
+    half-built fixture."""
+    hero = world.hero
+    ustuck = you(hero).ustuck
+    if ustuck is not None:
+        mon = world.actors.get(ustuck)
+        if mon is not None:
+            return mon
+    mswallower = world.mswallower
+    if mswallower is not None:
+        return world.actors.get(mswallower)
+    return None
 
 
 def _hit_line(mon: Monster, target: Monster, item: Item, rng) -> List[Event]:
@@ -2629,6 +2786,7 @@ __all__ = [
     "omon_adj",
     "should_mulch_missile",
     "surface",
+    "swallowit",
     "throw_obj",
     "throw_ok",
     "throwit",
