@@ -309,7 +309,13 @@ def test_ad_sgld_mhitm_steals_and_vanishes():
     C 2851: couldspot && !canspotmon(magr) -- after the rloc the port's
     can_see still answers True (every square is forced IN_SIGHT by
     _sight), so the disappearance line is NOT spoken here; the pin
-    asserts the move and the steal instead."""
+    asserts the move and the steal instead.
+
+    Wave 257 re-ground: the line reads ``mon_nam(mdef)`` under the
+    ``canseemon(mdef)`` gate (C 2842-2844), so C's x_monnam(ARTICLE_THE)
+    never answers "it" -- ``do_it`` needs ``!canspotmon`` (do_name.c
+    863/876) and the gate excludes that case; the rendering is "the
+    Orc"."""
     lepr = _mon("leprechaun", pos=(7, 4), hp=30, max_hp=30)
     orc = _mon("orc", pos=(8, 4), hp=30, max_hp=30)
     gold = _gold(quan=7, carrier="orc_0", id="gold_0")
@@ -321,7 +327,7 @@ def test_ad_sgld_mhitm_steals_and_vanishes():
         w, lepr, Attack(AT_CLAW, AD_SGLD, 1, 2), orc, 5, SeqRng(1, 0)
     )
     msgs = _msgs(events)
-    assert "the Leprechaun steals some gold from Orc." in msgs
+    assert "the Leprechaun steals some gold from the Orc." in msgs
     assert gold.carrier == "leprechaun_0"
     assert gold not in orc.inventory  # the extract unlinked the chain
     assert lepr.pos != (7, 4)  # the rloc moved the thief

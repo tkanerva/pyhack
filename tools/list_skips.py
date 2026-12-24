@@ -254,6 +254,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # LAST `mdamageu` row closed, so the token left KNOWN_NEED_TOKENS
     # and entered LANDED_SYSTEMS in the same commit).
     "mdamageu": "core/mhitu.py (mdamageu: the hero's raw-damage entry, the apply_damage shape)",
+    # the swallow system (Wave 257: the swallowed-hero interactions --
+    # the gulpmm mswallower window + the surface maw arm closed the
+    # `swallow` token's LAST TWO rows, so the token left
+    # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit)
+    "swallow": "core/mhitu.py (gulpmu / gulpum / expels) + core/monst.py (set_ustuck / unstuck) + the swallowed-hero arms (throw.py's surface maw arm, mhitm.py's gulpmm mswallower window, uhitm.py's engulf arms)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -328,7 +333,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
     stamina stashed-gold statue-trap steed steed-gallop-context stoning strategy
-    stun swallow swallowed-monster telekinesis
+    stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns

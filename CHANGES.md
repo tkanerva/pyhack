@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 257: the REVIEW.md fixes + the swallow token's retirement (the surface maw arm, the gulpmm mswallower window)
+
+**What landed** -- the REVIEW.md queue (all three entries) + the
+`swallow` ledger token's LAST TWO rows closed (the token RETIRED to
+LANDED_SYSTEMS in the same commit):
+
+1. **REVIEW.md fix 1 (uhitm.c 4550)** -- `core/adarms.py`'s
+   `_ad_dgst_mhitm` pet-nutrition gate read `not is_minion(pd)` (the
+   VICTIM's M2_MINION row flag); C reads `!magr->isminion` (the
+   EATER's field).  Fixed to `not magr.isminion` (the field exists,
+   types.py); the now-unused `is_minion` import dropped.  Pin:
+   `test_swallow257_pins.py`'s minion-eater (the tamed `isminion` dog
+   gets NO nutrition -- meating untouched, no EdogEvent; the control is
+   test_dgst_pins' non-minion pet).
+2. **REVIEW.md fix 2 (mhitm.c 1115-1116)** -- `core/mhitm.py`'s
+   `_mdamagem` discarded `grow_up`'s return; C's ternary
+   `grow_up(magr, mdef) ? 0 : M_ATTK_AGR_DIED` reads the NULL (the
+   G_GENOD growth death).  Fixed with the `_ad_sedu_mhitm` idiom
+   (`if _ptr is None: agr_died |= M_ATTK_AGR_DIED`).  Pin: the kobold
+   eating a goblin with the large-kobold form genocided -> BOTH death
+   flags + the eater dead.
+3. **REVIEW.md fix 3 (minor)** -- (i) `_ad_dgst_mhitm` re-reads
+   `magr.alive` after `corpse_chance` (C 4542's `DEADMONSTER(magr)`);
+   (ii) the sgld message now reads `_monnam(mdef)` ("the Orc") -- C
+   2843's `mon_nam` under the `canseemon` gate is ARTICLE_THE and
+   `do_it` needs `!canspotmon` (do_name.c 863/876), so the previous
+   session's "from it." note was WRONG; the test_sgld_pins:324 pin is
+   re-grounded to "from the Orc."; (iii) the `_digestion_tail` wraith
+   docstring ternary prose corrected; (iv) the `corpse_chance`
+   "DRAW-FREE" docstring reworded (the non-swallowed path spends ONE
+   draw: the lottery's `rn2(tmp)`).
+4. **The surface() maw arm (dungeon.c 1766-1770) LIVE** --
+   `core/throw.py`'s `surface` gained the `(world, pos)` signature and
+   the swallowed-hero head: `u_at(x, y) && u.uswallow &&
+   is_animal(u.ustuck->data)` -> "maw" (digests) / "husk" (enfolds) /
+   "nonesuch" (C's can't-happen fall-through).  The five callers
+   threaded (throw.py hitfloor + throw_gold, monmove.py's spill line,
+   pickup.py's `_surface_of` + the feel line); the test_throw terrain
+   pin re-grounded to the new shape.  The `dungeon.c 1766-1770 --
+   needs swallow` row CLOSED.
+5. **The gulpmm mswallower window (mhitm.c 909-911) LIVE** --
+   `core/mhitm.py`'s `_gulpmm` now sets `world.mswallower = magr.id` +
+   `world.suppress_boom = True` around the `_mdamagem` call (the
+   `uhitm._engulf_mhitm` precedent: the port's death hook fires BEFORE
+   the caller's `corpse_chance`, so a swallowed AT_BOOM defender's
+   blast is CONTAINED), reset unconditionally in a `finally` (C 911).
+   C's position swap (894-907) is a NAMED DIVERGENCE (display
+   bookkeeping only -- C's own comment; the port has no display grid).
+   The `mhitm.c 900-912 -- needs swallow` row CLOSED.  Pin: the trapper
+   swallowing a gas spore -- contained (no "Boom!", no blast damage),
+   the window reset; the control grounds the uncontained blast.
+6. **The `swallow` token RETIRED** -- its last two rows closed, so it
+   entered `LANDED_SYSTEMS` and left `KNOWN_NEED_TOKENS` in the same
+   commit (the same-commit rule); the test_skip_markers oracle test's
+   unlanded control token moved off `swallow` to `mimic`.
+
+**Ledger**: 1693 -> 1691 rows (the two `swallow` rows closed);
+416 -> 415 tokens (`swallow` retired; `swallowed-monster` is a
+DIFFERENT token and keeps its rows).  11 new pins
+(`tests/test_swallow257_pins.py`); FIVE mutation gates run, ALL
+gaught.  Suite **5055 passed, 64 skipped**; mypy / flake8 / black
+clean.  REVIEW.md emptied (all three entries handled).
+
 ## Wave 256: the swallowed-hero interactions, part 6 (the mbodypart ladder, the litroom swallowed arms, monflee's ustuck release, dobuzz's uswallow head)
 
 **What landed** -- the §5 Wave-256 plan's steps (a)-(d):

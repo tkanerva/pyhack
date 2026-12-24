@@ -2125,14 +2125,24 @@ def test_the_terrain_helpers_answer_c_arms():
     assert ceiling(TerrainType.ROOM) == "ceiling"
     assert ceiling(TerrainType.AIR) == "sky"
     assert ceiling(TerrainType.CORR) == "rock cavern"
-    assert surface(TerrainType.ROOM) == "floor"
-    assert surface(TerrainType.CORR) == "ground"
-    assert surface(TerrainType.POOL) == "water"
-    assert surface(TerrainType.ICE) == "ice"
-    assert surface(TerrainType.LAVAPOOL) == "lava"
-    assert surface(TerrainType.ALTAR) == "altar"
-    assert surface(TerrainType.STAIRS) == "stairs"
-    assert surface(TerrainType.DOOR) == "doorway"
+    # surface takes (world, pos) since Wave 257 (the swallowed-hero maw
+    # arm reads the hero's square); the terrain arms are unchanged.
+    # The hero's own square is (6, 4) (make_hero's default).
+    sw = make_world()  # every square is ROOM; (6, 4) is the hero's
+    assert surface(sw, (1, 1)) == "floor"
+    for _typ, _answer in (
+        (TerrainType.POOL, "water"),
+        (TerrainType.ICE, "ice"),
+        (TerrainType.LAVAPOOL, "lava"),
+        (TerrainType.ALTAR, "altar"),
+        (TerrainType.STAIRS, "stairs"),
+        (TerrainType.DOOR, "doorway"),
+        (TerrainType.ROOM, "floor"),
+    ):
+        sw.map.tiles[3][3] = Tile(typ=_typ)
+        assert surface(sw, (3, 3)) == _answer
+    sw.map.tiles[3][3] = Tile(typ=TerrainType.CORR)
+    assert surface(sw, (3, 3)) == "ground"
     # harmless_missile: the list, the spe rule, the containers, the
     # class and the material arms
     assert harmless_missile(_item(ObjType.PANCAKE))

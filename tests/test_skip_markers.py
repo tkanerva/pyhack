@@ -960,7 +960,19 @@ def test_the_ledger_size_is_pinned():
     # mhitm _gulpmm swap, the throw.py surface maw arm).
     # RECOUNTED STRICTLY (the recursive walk, 231 files): 1693 rows /
     # 416 tokens.
-    assert len(skips) == 1693 and len(tokens) == 416 and bad == [], facts
+    # Wave 257 (the swallowed-hero interactions, part 7 -- the REVIEW.md
+    # fixes + the swallow token's retirement): TWO `swallow` rows CLOSED
+    # -- the throw.py `dungeon.c 1766-1770 -- needs swallow` surface maw
+    # arm (the arm is LIVE) and the mhitm.py `mhitm.c 900-912 -- needs
+    # swallow` gulpmm swap (a NAMED DIVERGENCE: the swap is display
+    # bookkeeping only; C 909-911's mswallower window is LIVE).
+    # 1693 - 2 = 1691 rows.  TOKENS 416 -> 415 (`swallow` RETIRED: its
+    # last two rows closed, so it entered LANDED_SYSTEMS and left
+    # KNOWN_NEED_TOKENS in the same commit; `swallowed-monster` is a
+    # DIFFERENT token and keeps its 2 rows).
+    # RECOUNTED STRICTLY (the recursive walk, 231 files): 1691 rows /
+    # 415 tokens.
+    assert len(skips) == 1691 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
@@ -1017,10 +1029,13 @@ def test_retired_finds_the_rows_whose_machinery_landed():
             path=path, line=line, cfile="x.c", span="1-2", need=need, note="n"
         )
 
+    # Wave 257: the unlanded control token moved off `swallow` (that
+    # machinery LANDED -- the token entered LANDED_SYSTEMS, so the old
+    # "not landed" example would now be reported as retired).
     skips = [
         mk("shop", "core/x.py", 1),
         mk("shop", "core/y.py", 2),
-        mk("swallow", "core/x.py", 3),  # not landed
+        mk("mimic", "core/x.py", 3),  # not landed
     ]
     retired = mod.find_retired(skips)
     assert [t for t, _, _ in retired] == ["shop"], retired
@@ -1029,7 +1044,7 @@ def test_retired_finds_the_rows_whose_machinery_landed():
     assert "shk.py" in home
     text = mod.render_retired(skips)
     assert "shop (2 rows)" in text and "2 of 3 rows" in text
-    assert mod.render_retired([mk("swallow", "core/x.py", 3)]) == (
+    assert mod.render_retired([mk("mimic", "core/x.py", 3)]) == (
         "(no SKIP: rows name landed machinery)"
     )
 

@@ -1517,7 +1517,7 @@ def look_here(world: World, obj_cnt: int = 0, picked_some: bool = False) -> List
 
         events.append(
             MessageEvent(
-                f"You try to feel what is lying here on the {surface(world.map.tile_at(hero.pos).typ)}."
+                f"You try to feel what is lying here on the {surface(world, hero.pos)}."
             )
         )
     if (
@@ -1649,7 +1649,7 @@ def _surface_of(world: World, pos: Pos) -> str:
     throw.surface (the C surface() port, dungeon.c 1760-1799)."""
     from .throw import surface  # local import: throw is the surface's owner
 
-    return surface(world.map.tile_at(pos).typ)
+    return surface(world, pos)
 
 
 def dolook(world: World) -> List[Event]:

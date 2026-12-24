@@ -88,7 +88,7 @@ SKIP: mhitm.c 486-487 -- needs grab-unsolid -- the AT_HUGS arms' failed_grab gat
 SKIP: mhitm.c 768-790 -- needs reflection -- gazemm's medusa mon_reflects ladder (no mon_reflects in the port)
 SKIP: mhitm.c 791-797 -- needs archon -- gazemm's archon blinding-radiance arm (no archon row in the demo)
 SKIP: mhitm.c 746-747 -- needs mimic -- gazemm's seemimic head (no M_AP_TYPE disguise)
-SKIP: mhitm.c 900-912 -- needs swallow -- the gulpmm swap + gm.mswallower (the display bookkeeping of an internal swallow the port never enters; the port runs C's 912 to-hit + damage + the both-alive restore shape without it)
+  NAMED DIVERGENCE (Wave 257): the gulpmm position swap (900-907) is display bookkeeping only (C's own comment: "needed to keep the display correct") and the port has no display grid; C 909-911's gm.mswallower window IS live (the _gulpmm site below).
 SKIP: mhitm.c 513-519 -- needs shade -- the AT_ENGL Shade-futility arm (no shades)
 SKIP: mhitm.c 520-523 -- needs steed -- the AT_ENGL u.usteed arm (no steeds)
 SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- no trapped-monster state beyond the ``stuck`` stand-in the ``mtrapped`` gate reads)
@@ -519,11 +519,16 @@ def _mdamagem(
                 return M_ATTK_DEF_DIED | agr_died | tail_flags, mhm.skipdrin
         # C 1115-1116: DEF_DIED | (grow_up(magr, mdef) ? 0 : AGR_DIED)
         # -- the UNCONDITIONAL growth tail: EVERY monster kill through
-        # mdamagem feeds the eater experience
+        # mdamagem feeds the eater experience.  C's ternary reads the
+        # NULL (the G_GENOD growth death, the flat-stat no-row
+        # reduction, the dead-eater arm) -- the _ad_sedu_mhitm idiom
+        # (adarms.py's grow_up site): a NULL grows the AGR_DIED bit.
         from .makemon import grow_up
 
         _ptr, grow_events = grow_up(world, magr, mdef, rng)
         events += grow_events
+        if _ptr is None:
+            agr_died |= M_ATTK_AGR_DIED
         if agr_died:
             return M_ATTK_DEF_DIED | agr_died | tail_flags, mhm.skipdrin
         return M_ATTK_DEF_DIED | tail_flags, mhm.skipdrin
@@ -1144,14 +1149,18 @@ def _gulpmm(
     """C: gulpmm (849-967) -- the live subset (the module docstring
     names the dead arms): the engulf_target gate (858-859), the
     gv.vis "X swallows / encloses / engulfs it." line (861-867),
-    then C's mdamagem (912) and the BOTH-ALIVE restore shape
-    (951-964) WITHOUT C's position swap (the swap + ``mswallower``
-    are the display bookkeeping of an internal swallow the port
-    never enters -- no ``u.uswallow`` state, so the two monsters
-    never actually share a square here).
+    C 909-911's mswallower window around the mdamagem (912) -- the
+    CONTAINMENT of a swallowed AT_BOOM defender's blast rides
+    ``World.suppress_boom`` (the port's death hook fires BEFORE the
+    caller's ``corpse_chance``, the uhitm._engulf_mhitm precedent) --
+    and the BOTH-ALIVE restore shape (951-964).
+    NAMED DIVERGENCE (Wave 257): C's position swap (894-907) is
+    display bookkeeping only (C's own comment: "needed to keep the
+    display correct"); the port has no display grid, so the two
+    monsters never actually share a square here.
     SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- with no swap there is nothing to fix; the module docstring's row)
     The module docstring's rows carry the rest: the snuff loop
-    (870-873), the vampirshifter arm (875-890), the swap (900-912)."""
+    (870-873), the vampirshifter arm (875-890)."""
     if not _engulf_target(world, magr, mdef):
         yield from _apply_now(events)
         return M_ATTK_MISS
@@ -1170,10 +1179,24 @@ def _gulpmm(
         events.append(MessageEvent(f"{_monnam(magr)} {verb} {_mon_nam(mdef)}."))
     # C 868-890: the snuff loop + the vampirshifter arm -- named
     # skips (no lit objects in packs, no polymorph)
-    # C 894-912: the swap + mswallower -- named skip (the module docstring)
-    status, _skipdrin = yield from _mdamagem(
-        world, magr, mdef, mattk, None, 0, rng, events
-    )
+    # C 894-907: the position swap -- NAMED DIVERGENCE (display
+    # bookkeeping only; no display grid, the docstring's row)
+    # C 909-911: gm.mswallower = magr ("corpse_chance() wants this")
+    # -- LIVE: the port's death hook fires BEFORE the caller's
+    # corpse_chance, so a CONTAINED blast (a spore dying inside the
+    # engulfer) rides World.suppress_boom around the forced kill (the
+    # uhitm._engulf_mhitm precedent) and the hook reads + clears it;
+    # both are reset unconditionally so neither can linger past the
+    # window.
+    world.mswallower = magr.id
+    world.suppress_boom = True
+    try:
+        status, _skipdrin = yield from _mdamagem(
+            world, magr, mdef, mattk, None, 0, rng, events
+        )
+    finally:
+        world.mswallower = None  # C 911: gm.mswallower = 0
+        world.suppress_boom = False
     if status & (M_ATTK_AGR_DIED | M_ATTK_DEF_DIED):
         # C 915-950: both-died / defender-died / aggressor-died --
         # the fixups are the swap's; named skips (the docstring)

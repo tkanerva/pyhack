@@ -1213,7 +1213,7 @@ def _meatbox(world: World, mon: Monster, item: Item, rng) -> List[Event]:
         events.append(
             MessageEvent(
                 f"The {item.name}'s contents spill out onto the "
-                f"{surface(world.map.tile_at((x, y)).typ)}."
+                f"{surface(world, (x, y))}."
             )
         )
     for child_id in list(item.contents):

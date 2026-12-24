@@ -129,7 +129,6 @@ from .mondata import (
     completelyrusts,
     has_head,
     haseyes,
-    is_minion,
     is_mplayer,
     is_rider,
     is_undead,
@@ -1929,9 +1928,13 @@ def _ad_sgld_mhitm(
     from .vision import can_see
 
     if _gv_vis(world, magr, mdef) and can_see(world, mdef.pos):
-        events.append(  # C 2842-2844
-            MessageEvent(f"{buf} steals some gold from {mdef.name}.")
-        )
+        # C 2842-2844: mon_nam(mdef) -- under the canseemon gate the
+        # defender is ALWAYS spotted, so C's x_monnam(ARTICLE_THE) never
+        # answers "it" (do_it needs !canspotmon, do_name.c 863/876); the
+        # rendering is "the <name>" (the adarms _monnam shape).
+        events.append(
+            MessageEvent(f"{buf} steals some gold from {_monnam(mdef)}.")
+        )  # C 2842-2844
     restricted, restr_events = tele_restrict(world, magr)  # C 2845
     if restricted:
         events += restr_events
@@ -2279,20 +2282,25 @@ def _ad_dgst_mhitm(
     # C 4536: the digestion deals the defender's FULL current hp
     mhm.damage = mdef.hp
     # C 4538-4539: the mlifesaver read -- dead (no lifesaving)
-    # C 4541-4543: the corpse_chance gate (the DEADMONSTER re-read is
-    # dead here: only a lifesaving could have kept magr alive).  C 4542
-    # passes was_swallowed=TRUE (the digester swallowed mdef).
+    # C 4541-4543: the corpse_chance gate.  C 4542 passes
+    # was_swallowed=TRUE (the digester swallowed mdef) and re-reads
+    # DEADMONSTER(magr) -- the contained blast could have killed the
+    # eater (the port's re-read sees the pre-flush state: the swallowed
+    # AT_BOOM arm's damage rides the event batch, so the re-read is a
+    # C-faithful bookkeeping arm here, not an observable one).
     yield from _apply_now(events)
     chance, chance_events = corpse_chance(world, mdef, magr, rng, was_swallowed=True)
     events += chance_events
-    if not chance:
+    if not chance or not magr.alive:  # C 4542: || DEADMONSTER(magr)
         yield from _flush_scratch(events)
         return
-    # C 4545-4565: the pet-nutrition chain (the virtual corpse)
+    # C 4545-4565: the pet-nutrition chain (the virtual corpse).
+    # C 4550 reads the EATER's isminion (magr->isminion), not the
+    # victim's row flag -- a god-sent minion eater gets no nutrition.
     if (
         magr.mtame
         and pd is not None
-        and not is_minion(pd)
+        and not magr.isminion
         and not (world.mon_state.mvitals[pd.pmidx].mvflags & G_NOCORPSE)
     ):
         from .dogmove import dog_nutrition, edog
@@ -2369,10 +2377,11 @@ def corpse_chance(
       isshk``), else ``2 + ((geno & G_FREQ) < 2) + verysmall`` and
       ``!rn2(tmp)``.
 
-    DRAW-FREE on the non-swallowed path (the AT_BOOM die is the death
-    hook's draw; the lottery's ONE ``rn2(tmp)`` is the only draw).
-    The swallowed AT_BOOM arm spends C's ``d(damn, damd)`` die ONCE
-    (the die it would have spent had the blast not been contained).
+    The non-swallowed path spends ONE draw: the corpse lottery's
+    ``rn2(tmp)`` (the AT_BOOM die belongs to the death hook, which runs
+    its own blast draw).  The swallowed AT_BOOM arm instead spends C's
+    ``d(damn, damd)`` die ONCE (the die it would have spent had the
+    blast not been contained).
     """
     from .monst import is_golem, monname
     from .monst_defs import FEMALE, NEUTRAL
@@ -2507,9 +2516,10 @@ def _digestion_tail(
       eater becomes a green slime (``newcham`` with NC_SHOW_MSG);
     - the wraith arm (1103-1107): ``grow_up(magr, NULL)`` (the
       corpse-arm draws) then the EARLY return -- "dont grow up twice"
-      -- ``M_ATTK_DEF_DIED | (DEADMONSTER(magr) ? 0 : AGR_DIED)``
-      (the port has no ``agr_died`` scratch; the pair return is the
-      stand-in);
+      -- ``M_ATTK_DEF_DIED | (DEADMONSTER(magr) ? AGR_DIED : 0)`` (C
+      1106-1107's ``!DEADMONSTER(magr) ? 0 : M_ATTK_AGR_DIED``; the
+      port marks the grower dead directly, the grow_up G_GENOD
+      precedent);
     - the nurse arm (1108-1109): ``healmon(magr, mhpmax, 0)`` -- the
       port's ``rules.heal`` (message=False: C's healmon speaks no
       line at full health through healup's own gate);

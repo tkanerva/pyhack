@@ -316,7 +316,6 @@ docstrings point at them):
   SKIP: dothrow.c 2787 — needs display — throw_gold's ``newsym``
   SKIP: dungeon.c 1733-1750 — needs special-rooms — the vault / temple / shop / water-level / fire-level / quest / ``Underwater`` ceiling arms
   SKIP: dungeon.c 1751-1752 — needs special-rooms — the ``!Is_earthlevel`` disjunct of ceiling's IS_ROOM arm
-  SKIP: dungeon.c 1766-1770 — needs swallow — surface's swallowed-hero maw / husk arm
   SKIP: dungeon.c 1772 — needs water — surface's water-level "air bubble" arm
   SKIP: dungeon.c 1775-1776 — needs underwater — surface's ``Underwater`` "bottom" arm
   SKIP: dungeon.c 1795 — needs special-rooms — the ``!Is_earthlevel`` disjunct of surface's IS_ROOM arm
@@ -343,6 +342,7 @@ from .hacklib import (
 from .hacklib_inflection import an, makeplural, s_suffix
 from .mondata import (
     digests,
+    enfolds,
     is_animal,
     is_elf,
     is_orc,
@@ -1096,11 +1096,7 @@ def throw_gold(
         return events  # the item is gone
     if dz > 0:
         # C 2781-2782: the literal "gold" again
-        events.append(
-            MessageEvent(
-                f"The gold hits the {surface(world.map.tile_at(landing).typ)}."
-            )
-        )
+        events.append(MessageEvent(f"The gold hits the {surface(world, landing)}."))
     mkobj.place_object(world, item, landing, mon.lev, rng)
     # SKIP: dothrow.c 2784-2785 — needs shop-sellobj — sellobj (the
     # shop landed in Wave 5's 4a-4d; shk.c's sellobj is unported)
@@ -1675,7 +1671,7 @@ def hitfloor(
     elif verbosely:
         # C 616-640: the verbose line; otense is singular (quan == 1)
         verb = "strikes" if item.otyp == int(O.WAN_STRIKING) else "hits"
-        surf = surface(typ)
+        surf = surface(world, pos)
         # C 623-638: the seen-trap adjust (HOLE named -- no member)
         for trap in world.traps.values():
             if trap.pos == pos and trap.lev == mon.lev and trap.seen:
@@ -2262,17 +2258,34 @@ def ceiling(typ: TerrainType) -> str:
     return "rock cavern"
 
 
-def surface(typ: TerrainType) -> str:
+def surface(world: World, pos: Pos) -> str:
     """C: surface (src/dungeon.c 1760-1799), reduced: hitfloor's
-    verbose line reads it.  The arms, in C's order: air / cloud
-    (1771-1773 -- the water-level "air bubble" arm named), pool ->
-    "water" (the ``Underwater`` "bottom" arm named), ice, lava,
-    the lowered drawbridge ("bridge"), altar, grave ("headstone"),
-    fountain, stairs (C's ``On_stairs``), wall / secret door,
-    door ("doorway"), room ("floor"), and "ground" for the rest
-    (corridors -- the earth-level arm is named, no earth levels).
-    The swallowed-monster arm (1766-1770) is named (no swallow).
+    verbose line reads it.  The arms, in C's order: the swallowed-hero
+    maw arm (1766-1770 -- LIVE, Wave 257: ``u_at(x, y) && u.uswallow &&
+    is_animal(u.ustuck->data)`` -> "maw" (digests) / "husk" (enfolds) /
+    "nonesuch" (C's can't-happen fall-through); the port reads the hero's
+    ``ustuck`` through ``you(...)``), air / cloud (1771-1773 -- the
+    water-level "air bubble" arm named), pool -> "water" (the
+    ``Underwater`` "bottom" arm named), ice, lava, the lowered
+    drawbridge ("bridge"), altar, grave ("headstone"), fountain, stairs
+    (C's ``On_stairs``), wall / secret door, door ("doorway"), room
+    ("floor"), and "ground" for the rest (corridors -- the earth-level
+    arm is named, no earth levels).
     """
+    # C 1766-1770: the swallowed-hero arm (u_at(x, y): the square IS
+    # the hero's -- the port's pos is the square under test)
+    hero = world.hero
+    if pos == hero.pos and you(hero).uswallow:
+        ustuck = you(hero).ustuck
+        engulfer = world.actors.get(ustuck) if ustuck is not None else None
+        mdat = engulfer.mdata if engulfer is not None else None
+        if mdat is not None and is_animal(mdat):
+            if digests(mdat):
+                return "maw"
+            if enfolds(mdat):
+                return "husk"
+            return "nonesuch"  # C's can't-happen fall-through
+    typ = world.map.tile_at(pos).typ
     if typ in (TerrainType.AIR, TerrainType.CLOUD):
         return "cloud" if typ == TerrainType.CLOUD else "air"
     if is_pool(typ):

@@ -13,6 +13,39 @@ still bind.
 
 ## 2. Status
 
+**Wave 257 (the REVIEW.md fixes + the swallow token's retirement --
+the surface maw arm, the gulpmm mswallower window) LANDED AND
+VERIFIED.**  Step (a): the three REVIEW.md entries landed -- (1) the
+`_ad_dgst_mhitm` pet-nutrition gate reads the EATER's `magr.isminion`
+(C 4550), not the victim's M2_MINION row flag; (2) `_mdamagem`'s
+unconditional `grow_up` tail now grows the `M_ATTK_AGR_DIED` bit on a
+NULL return (C 1115-1116, the `_ad_sedu_mhitm` idiom); (3) the minors
+-- the C 4542 `DEADMONSTER(magr)` re-read, the sgld message re-grounded
+to `_monnam(mdef)` ("the Orc" -- C's `mon_nam` under the `canseemon`
+gate is ARTICLE_THE and `do_it` needs `!canspotmon`, do_name.c
+863/876; the previous session's "from it." note was WRONG, the
+pin re-grounded), the two docstring fixes.  Step (b):
+`surface()` (throw.py) gained the `(world, pos)` signature + the
+swallowed-hero maw arm (dungeon.c 1766-1770: "maw" / "husk" /
+"nonesuch" over `is_animal` / `digests` / `enfolds`); the five callers
+threaded; the `dungeon.c 1766-1770 -- needs swallow` row CLOSED.  Step
+(c): `_gulpmm` (mhitm.py) sets `world.mswallower` +
+`world.suppress_boom` around the `_mdamagem` call (C 909-911, the
+`uhitm._engulf_mhitm` precedent -- the swallowed AT_BOOM defender's
+blast is CONTAINED), reset in a `finally`; C's position swap (894-907)
+is a NAMED DIVERGENCE (display bookkeeping only); the
+`mhitm.c 900-912 -- needs swallow` row CLOSED.  Step (d): the
+`swallow` token RETIRED (its last two rows closed -- LANDED_SYSTEMS +
+out of KNOWN_NEED_TOKENS in the same commit; the oracle test's
+unlanded control moved to `mimic`).  Ledger **1691 rows / 415
+tokens**.  11 new pins (`tests/test_swallow257_pins.py`); FIVE
+mutation gates run, ALL caught.  Suite **5055 passed, 64 skipped**;
+mypy / flake8 / black clean.  REVIEW.md emptied.
+
+**The Wave 256 status + lesson blocks are archived to
+`done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
+
 **Wave 256 (the swallowed-hero interactions, part 6 -- the mbodypart
 ladder, the litroom swallowed arms, monflee's ustuck release, dobuzz's
 uswallow head) LANDED AND VERIFIED.**  Step (a): the stale
@@ -98,7 +131,11 @@ swallowed-hero interactions part 1 (Wave 251).
    graveyard flag landed in Wave 228 (`role_if(world, PM_CLERIC) &&
    in_quest`).**  PLAN-SPLEV phase 9 is COMPLETE (Wave 187);
    phase 10 (Sokoban / Gehennom / the Quest / the Planes) is not
-   started.  THE NEXT WAVE IS A CHOICE (ask, or take the first):
+   started.  **THE NEXT WAVE IS NOT A CHOICE ANY MORE:** the user's
+   Wave-200 directive made the PLAN-SKELETON groups 3-8 queue (§4's
+   "THE GROUPS 3-8 QUEUE" block) the work order -- read THAT block
+   first, not the (stale) a)-d) list below; the older candidates stay
+   parked until the groups 3-8 queue is empty.
 
    a) ARCHITECTURE.md's items 8-10: the endgame surface and the gods
       (item 8: the Amulet, the planes, `src/pray.c` -- `#pray` /
@@ -173,39 +210,40 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 256 (the swallowed-hero interactions, part 6) lessons**
+**Wave 257 (the REVIEW.md fixes + the swallow token's retirement)
+lessons**
 
-- **A generator-returning primitive keeps its callers compatible with
-  a keyword default**: `monflee(mon, fleetime, first, fleemsg,
-  world=None, rng=None)` returns `None` (the old behaviour) when no
-  world is passed -- the pre-Wave-256 pins (test_anger x4) keep
-  working untouched, and a caller with a world drives the returned
-  release generator (`yield from` in a producer, `events.extend`
-  in a list-returning function, a drain loop when the events are
-  incidental).  C's release runs BEFORE the flee gate (472-473) --
-  the port's `release = _release_hero(...)` assignment sits above
-  the gate and the generator is RETURNED (not yielded) after the
-  bookkeeping, so the caller's drive order is C's.
-- **`expels`'s mnexto half needs the rng check**: `mnexto` ->
-  `enexto` -> `good[rng.rn2(len(good))]` crashes on a None rng --
-  the no-rng reduction (the engulfer stays put) is gated
-  `if rng is not None` inside `expels`, and the scare-scroll walk
-  (draw-free in C) passes None through.
-- **The shape gate (`test_monster_shape.py`) rejects a `you(...)
-  alias local**: `hero_u = you(world.hero)` then `hero_u.uswallow`
-  fails -- the tokenizer only accepts the alias when the `you(` call
-  is followed by `=` on the SAME line as the assignment target
-  (the Wave-121 inverse rule).  Write `you(world.hero).field`
-  inline at every read (three reads in the dobuzz head).
-- **A stale module-ledger row is a row like any other**: the
-  litroom docstring's `read.c 2504-2542` row was closed by the arm
-  landing, but the MODULE-level ledger twin (scrolls.py 430) kept
-  the count one high -- the strict recount caught it (the hand
-  arithmetic said 1694, the tree said 1693; the TREE's truth won).
-- **The dobuzz head's `type < 0` gate is the breath no-op**: the
-  port's breamm passes a negative btype; the mutation (widening the
-  gate to `< -100`) made the engulfer take a breath hit -- the pin
-  asserts the empty batch AND the untouched hp.
+- **A `mon_nam` / `Monnam` call site's rendering depends on the
+  VISIBILITY gate around it**: C's `mon_nam(mdef)` under a
+  `canseemon(mdef)` gate (uhitm.c 2842-2844) is ARTICLE_THE and
+  `do_it` needs `!canspotmon` (do_name.c 863/876) -- so the line can
+  NEVER answer "it"; the port's rendering is `_monnam(mdef)` ("the
+  <name>").  A previous session's note claimed "from it." -- WRONG;
+  the pin was re-grounded to "from the Orc."  Read the gate, not the
+  macro name, before re-grounding a name pin.
+- **The unconditional `grow_up` tail's NULL is the AGR_DIED arm**
+  (mhitm.c 1115-1116): every monster kill through `_mdamagem` feeds
+  the eater experience, and a NULL return (the G_GENOD growth death,
+  the flat-stat no-row reduction, the dead-eater arm) grows the
+  `M_ATTK_AGR_DIED` bit -- the `_ad_sedu_mhitm` idiom
+  (`if _ptr is None: agr_died |= ...`).  The draw stream EXPOSES it:
+  a spore killed inside an engulfer now spends the grow_up victim-arm
+  die (the pin's SeqRng budget grew by one).
+- **A signature change to a shared primitive re-grounds EVERY direct
+  call site, tests included**: `surface(typ)` -> `surface(world, pos)`
+  (the maw arm reads the hero's square) touched five core callers AND
+  the test_throw terrain pin (which called `surface(TerrainType...)`
+  directly -- re-grounded to the `(world, pos)` shape).  Grep the
+  whole tree (core + tests) before renaming a helper's signature.
+- **Retiring a token re-grounds the oracle test's synthetic fixtures**:
+  the `swallow` token entered LANDED_SYSTEMS, so
+  `test_retired_finds_the_rows_whose_machinery_landed`'s "not landed"
+  control token had to move off it (to `mimic`) -- the same-commit
+  rule's third touchpoint (the map, the tuple, the test fixtures).
+
+**The Wave 256 lesson block is archived to
+`done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
+DONE -- read CHANGES.md).
 
 **The Wave 255 lesson block is archived to
 `done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
@@ -427,6 +465,26 @@ the waves are DONE; read CHANGES.md for the per-wave detail).
 it is the field guide to the sandbox (the edit_file all-or-nothing
 rule, the pytest lag, the list_files non-recursion, the truncation
 limits, the mutation-check traps).
+
+**Wave 257 tooling notes** (the field guide continues):
+
+- **`filesystem__edit_file` is ALL-OR-NOTHING across the whole
+  `edits` list**: when one edit's `oldText` does not match, NONE of
+  the edits are written -- and the error's "closest text" shows the
+  file's CURRENT line numbers (after the edits already applied in a
+  PREVIOUS call).  Copy the `oldText` from the error's closest-text
+  dump, not from memory; a line that wraps mid-token (``you(...`` /
+  `you(...)`) must be copied character-exact.
+- **Do NOT pair `filesystem__append_file` / `edit_file` / `write_file`
+  with another tool call in the same block** -- the second call's
+  markup leaks into the file as garbage (the ADDITIONAL_INFO rule).
+  File writes go ALONE.
+- **`rust__read_source_lines` is the partial-read tool** (the
+  `filesystem__read_file` head/tail is limited); give the FULL span
+  with `context_before` / `context_after` to avoid repeat calls.
+- **An identifier that does not exist is a fact after ONE empty
+  grep; never re-issue with spelling variants** (the Wave-244
+  post-mortem's rule, re-confirmed by Wave 256's "Demonlord" loop).
 
 - **Wave 203 note: never regex-rewrite a CALL's arguments** -- a
   pattern like `\(X\[0\], X\[1\]\)` also eats the parentheses of a
