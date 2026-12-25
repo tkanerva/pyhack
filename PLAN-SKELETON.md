@@ -290,6 +290,15 @@ opened).  The whole suite is **4808 passed, 64 skipped**.  Group 5's
 plus the misc_obj / potion / cleave / passive STUBs); the next
 group-5 lever is `mhitm-ad` (42 rows).
 
+**Update (Wave 269):** the steed joust family landed -- `joust()`
+(uhitm.c 2097-2129: the Stunned head, the wielded-lance sanity check,
+the P_SKILL ladder with the two-weapon degradation, the `rn2(5) <
+skill_rating` odds), the 1041-1047 joust gate in weapon_melee, the
+`hmon_hitmon_jousting` 2d(10|2) bonus + the "You joust ..." line +
+the conduct record (1540-1567) and the 1825-1826 jousting tail;
+6 pins, BOTH gate mutations CAUGHT, suite 5163 green + 64 skipped,
+ledger 1654 -> 1656 rows / 414 tokens (4 closed / 5 opened).
+
 **Update (Wave 268):** the first `hero-weapon` row family landed --
 the never-hit-with-wielded-weapon conduct: `You.uconduct` (the C
 `struct u_conduct`), known_hitum's weaphit counter (616-617 + the

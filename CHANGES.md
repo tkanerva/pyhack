@@ -5,6 +5,59 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 269: the steed joust family (the mounted lance)
+
+**What landed** -- the §5 pick (a) re-ranked after the C survey (the
+rank-1 `theft_petrifies` and rank-2 `damageum` picks turned out to be
+DEAD CODE -- their only callers `steal_it` / `hmonas` are stubs), so
+the wave is the steed joust family: the one rank-list family whose
+machinery already landed (`core/steed.py`, `weapon_type` /
+`Skill.P_LANCE`, `is_stunned`).
+
+1. **`joust()`** (uhitm.c 2097-2129) -- the mounted-lance joust roll:
+   the `Fumbling || Stunned` head (the Stunned half live via
+   `hacklib.is_stunned`; Fumbling is a named skip -- no fumbling
+   state), the wielded-lance sanity check (2106, the `uswapwep` arm
+   for two-weapon combat), the `u.utrap` term (named skip -- no trap
+   state), the P_SKILL ladder degraded by the two-weapon skill and
+   `P_ISRESTRICTED -> P_UNSKILLED` (2115-2119), and the `rn2(5) <
+   skill_rating` odds (2122: expert:80% / skilled:60% / basic:40% /
+   unskilled:20%).  The `-1` lance-break `obj_resists` lottery
+   (2123-2125) is a named skip (needs the weapon-destruction
+   machinery), so `joust` never returns -1 yet.
+2. **The C 1041-1047 joust gate** in `_hmon_hitmon_weapon_melee`:
+   `u.usteed && !thrown && dmg > 0 && weapon_type(obj) == P_LANCE &&
+   mon != u.ustuck` -> `hmd.jousting = joust(...)`; a joust sets
+   `train_weapon_skill` even on a minimal hit (C 1044-1046).
+3. **`hmon_hitmon_jousting()`** (1540-1567) -- `_hmon_hitmon_jousting`:
+   the `d(2, obj == uwep ? 10 : 2)` bonus (1546), the "You joust
+   <mon><exclam>" line (1547), the `weaphit <= 1` conduct record
+   (1550-1551 -- the caller's 1840 gate skips a jousting hit, so the
+   joust logs its own `World.conduct_log` line) and `hmd.hittxt =
+   True` (the joust line REPLACES the ordinary hit line).  The
+   `jousting < 0` lance-break tail (1553-1563) and the
+   `mhurtle_to_doom` tail (1564-1565) are named skips.
+4. **The C 1825-1826 jousting tail** in `_hmon_hitmon`: the jousting
+   branch ahead of the stagger / knockback arms.
+
+**Pins:** 6 new pins in `tests/test_uhitm269_joust_pins.py` -- the
+expert joust lands the 2d10 bonus + the joust line + the conduct
+record (hp pinned); the unskilled miss-roll keeps the ordinary hit;
+the steed gate, the lance gate, the restricted-skill ladder and the
+stunned head each pin their C term.  BOTH mutations run and CAUGHT
+(the `rn2(5) < skill_rating` gate and the 1041 `usteed` gate: 2 of 6
+pins fail each), restore verified by re-run.
+
+**Ledger:** 4 rows closed (`uhitm.c 1041-1047` steed, `1540-1567`
+hero-weapon, `1825-1826` hero-weapon, `2097-2129` steed), 5 opened
+(`1553-1563` item-destruction, `1564-1565` per-instance-monster,
+`2103-2104` fumbling, `2111-2112` utrap-type, `2123-2125`
+item-destruction): **1654 -> 1656 rows / 414 tokens** (the `steed`
+token stays -- start_engulf / end_engulf keep it).
+
+**Gates:** mypy / flake8 / black clean; suite **5163 passed, 64
+skipped**.
+
 # Wave 268: the first_weapon_hit family (the never-hit-with-wielded-weapon conduct)
 
 **What landed** -- §5 pick (a)'s rank 1 of the groups 3-8 queue:

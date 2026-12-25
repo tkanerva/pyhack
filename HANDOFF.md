@@ -13,6 +13,23 @@ still bind.
 
 ## 2. Status
 
+**Wave 269 (the steed joust family) LANDED.**  The §5 pick (a)
+re-ranked after the C survey: the `theft_petrifies` / `damageum`
+rank-1/2 picks are DEAD CODE (callers `steal_it` / `hmonas` are
+stubs) -- PARKED.  The wave ported `joust()` (uhitm.c 2097-2129:
+the Stunned head, the wielded-lance sanity check, the P_SKILL ladder
+with the two-weapon degradation and `P_ISRESTRICTED ->
+P_UNSKILLED`, the `rn2(5) < skill_rating` odds), wired the C
+1041-1047 joust gate into `_hmon_hitmon_weapon_melee`, ported
+`_hmon_hitmon_jousting` (1540-1567: the `d(2, obj == uwep ? 10 : 2)`
+bonus, the "You joust <mon>" line, the `weaphit <= 1` conduct record,
+`hittxt`) and the C 1825-1826 jousting tail.  4 rows closed / 5
+opened: ledger **1654 -> 1656 / 414 tokens** (the `steed` token
+stays -- start_engulf / end_engulf).  6 new pins in
+`tests/test_uhitm269_joust_pins.py`; BOTH mutations (the 2122 odds
+gate, the 1041 usteed gate) CAUGHT, restore verified.  Suite
+**5163 passed, 64 skipped**; mypy / flake8 / black clean.
+
 **Wave 268 (the first_weapon_hit family) LANDED.**  §5 pick (a)
 rank 1 of the groups 3-8 queue: the never-hit-with-wielded-weapon
 conduct.  `You.uconduct` (the C `struct u_conduct`, you.h 147-167 --
@@ -37,88 +54,26 @@ CHANGES.md** (that wave is DONE -- the six monster weapon-selection
 stubs left `core/weapon.py` for `core/mthrowu.py`; ARCHITECTURE item
 9 is 11 -> 5 stubs; no ledger change).
 
-**The Wave 265-266 status blocks are summarized in CHANGES.md** (those
-waves are DONE -- Wave 265: the REVIEW fix wave (the swallow system's
-nine findings + the 20-pin `tests/test_swallow265_pins.py`, REVIEW.md
-CLOSED); Wave 266: the thrown-dagger pin -- the thrown poisoned dagger
-never poisons + the `throwing_weapon` +2 to-hit,
-`tests/test_daggerthrow266_pins.py`; the lesson blocks are archived to
-`done/HANDOFF-lessons-266.md`).
-
-**The Wave 263 status block is summarized in CHANGES.md** (that wave
-is DONE -- the throw-driver recovery, the step.py double-apply fix
-and the `_thitmonst` event merge are all landed and pinned).
-
-**The Wave 261 status block is summarized in CHANGES.md** (that wave
-is DONE -- read CHANGES.md for the per-wave detail; the opoisoned
-cluster, the genesis roll and the 28 re-grounded pins are all
-landed).
-
-**The Wave 260 status + lesson blocks are archived to
-`done/HANDOFF-lessons-260.md`** (Wave 261's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 259 status + lesson blocks are archived to
-`done/HANDOFF-lessons-259.md`** (Wave 260's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 258 status + lesson blocks are archived to
-`done/HANDOFF-lessons-258.md`** (Wave 259's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 257 status + lesson blocks are archived to
-`done/HANDOFF-lessons-257.md`** (Wave 260's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 256 status + lesson blocks are archived to
-`done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 256 status block is summarized in CHANGES.md** (that wave
-is DONE -- the mbodypart ladder, the litroom swallowed arms, monflee's
-ustuck release and dobuzz's uswallow head are all landed and pinned).
-
-**The Wave 255 status + lesson blocks are archived to
-`done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 254 status + lesson blocks are archived to
-`done/HANDOFF-lessons-254.md`** (Wave 255's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 253 status + lesson blocks are archived to
-`done/HANDOFF-lessons-253.md`** (Wave 254's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 252 status + lesson blocks are archived to
-`done/HANDOFF-lessons-252.md`** (Wave 253's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 251 status + lesson blocks are archived to
-`done/HANDOFF-lessons-251.md`** (Wave 252's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
+**The Waves 251-267 status + lesson blocks are summarized in
+CHANGES.md** (those waves are DONE -- Wave 265: the REVIEW fix wave
+(the swallow system's nine findings, `tests/test_swallow265_pins.py`,
+REVIEW.md CLOSED); Wave 266: the thrown-dagger pin;
+Wave 267: the hero-weapon stubs moved to `core/mthrowu.py`; the
+lesson blocks are archived to `done/HANDOFF-lessons-25*.md` /
+`done/HANDOFF-lessons-26*.md` -- one file per compaction wave).
 
 **The Waves 203-250 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
 (read CHANGES.md for the per-wave detail).  The standing facts they
-carried: the hero-position memory (`Monster.mux` / `muy` +
-`set_apparxy` + `should_see`), the mcastu invisibility message arms
-(`_invis_misdirected`), `You.ux0` / `uy0` + the mthrowu URETREATING
-roll, `use_crystal_ball`'s detect.c 1205-1368 shape,
-`core.props.hero_invis` / `vision.m_can_see_u`, the ball & chain, the
-steed, the minion, the worm, the were-creature and the mcastu systems,
-the `getpos` token retired (its window half is the `menu` /
-`map-display` rows), `core/botl.py` / `core/attrib.py`, the mcastu
-arms, the item-destruction and disintegration waves, the `mspeed` /
-`minvis` states and the `nomul` home, the hero-weapon damage pipeline
-(Wave 236), the mhitm elemental / slow / tlpt / curs arms (Waves
-238-240) and the poly arm / mon_poly (Wave 241), the slim arm (Wave
-242), the dren arm (Wave 243), the stoning arm's mhitu half +
-`do_stone_u` + the Stoned state (Wave 244), the brain-eating arm
-(Wave 245), the gold-stealing arm (Wave 246), the digestion arm (Wave
-247) and the seduction-arm family (Wave 248), the `martial()` kick
-family (Wave 249), the swallow system (Wave 250) and the
-swallowed-hero interactions part 1 (Wave 251).
+carried (one line each): the hero-position memory (`Monster.mux` /
+`muy` + `set_apparxy` + `should_see`), the mcastu invisibility arms,
+`You.ux0` / `uy0` + the mthrowu URETREATING roll, the ball & chain,
+the steed / minion / worm / were-creature / mcastu systems, `core/botl.py`
+/ `core/attrib.py`, the item-destruction / disintegration waves, the
+`mspeed` / `minvis` states, the hero-weapon damage pipeline (Wave
+236), the mhitm arms (Waves 238-248), the `martial()` kick family
+(Wave 249), the swallow system (Wave 250) and the swallowed-hero
+interactions (Waves 251-256).
 
 ## 3. Files to read first (for the next wave)
 
@@ -214,6 +169,25 @@ swallowed-hero interactions part 1 (Wave 251).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 269 (the steed joust family) lessons**
+
+- **A jousting hit logs the conduct ITSELF** (C 1550-1551): the
+caller's 1834-1844 gate skips a jousting hit (1840's `!hmd.jousting`),
+so `hmon_hitmon_jousting` carries the `first_weapon_hit` call -- the
+port records it on `World.conduct_log` through `HitmonData.weaphit`
+(the §5.12 value rule, as Wave 268).
+- **The joust line REPLACES the ordinary hit line** (`hmd.hittxt =
+True`, C 1566) -- pin BOTH halves (the joust line present AND no
+"You hit" line), else a regression that prints both passes.
+- **A dead-pick survey is a wave-defining fact**: two §5 rank-1/2
+picks (`theft_petrifies`, `damageum`) were dead until their callers
+(`steal_it`, `hmonas`) land -- verify a pick's CALLER is live before
+committing a wave to it; the PARK notes in §5 item 2 carry the
+reason.
+- **The `unsolid` / `obj_resists` lance-break lottery stays a skip**:
+`joust` never returns -1 yet (needs the weapon-destruction machinery)
+-- do NOT import `unsolid` speculatively (flake8 F401).
 
 **Wave 268 (the first_weapon_hit family) lessons**
 
@@ -679,12 +653,11 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 268 landed the first_weapon_hit
-   family (the never-hit-with-wielded-weapon conduct: `You.uconduct`,
-   the known_hitum counter, the hmon_hitmon gate, the
-   `World.conduct_log` record; two `hero-weapon` rows closed):
-   **5157 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1654 rows / 414 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 269 landed the steed joust family
+   (`joust()`, the 1041-1047 gate, `_hmon_hitmon_jousting`, the
+   1825-1826 tail; 4 rows closed / 5 opened):
+   **5163 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1656 rows / 414 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 267's block is the latest), and the queue in §3.
@@ -703,35 +676,37 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   Wave 268 CLOSED pick (a)'s rank 1 (the first_weapon_hit family:
-   the conduct counter + the first-hit record; two `hero-weapon`
-   rows closed, 26 stay).  Cheapest-first picks:
+   **Wave 269 (the steed joust family) LANDED** -- `joust()`, the
+   1041-1047 gate, `_hmon_hitmon_jousting` and the 1825-1826 tail are
+   live (CHANGES.md's Wave-269 entry carries the detail; the C spans
+   and the named skips are in `core/uhitm.py`'s docstring rows).
+   The C survey had PARKED the rank-1 `theft_petrifies` (uhitm.c
+   2147-2165; its only caller `steal_it` + the fatal tail
+   `instapetrify` unported) and the rank-2 `damageum` (4834-4884;
+   its only caller `hmonas` unported) as DEAD CODE -- they stay parked
+   until their callers land.
 
-   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS -- THE
-       CHEAPEST PICK NOW.  26 rows left, all in `core/uhitm.py`'s
-       module docstring (the code sites carry `(ledger row)`
-       comments).  ONE family per wave.  Ranked by player visibility
-       and self-containedness:
-       1. `theft_petrifies` (uhitm.c 2147-2165, the STUB at
-          uhitm.py's stub section) -- the theft-petrifying weapon
-          test; pairs with the Wave-244 stoning arm already in
-          adarms; small and pure.
-       2. `damageum` (4834-4884) / `explum` (4890-4928) -- the
-          monster-hits-you application + the explosion-on-hit; the
-          mhitu side exists (core/mhitu.py), so this is a wiring
-          wave.
+   Cheapest-first picks AFTER this wave:
+
+   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  24 rows left
+       (Wave 269 closed the jousting pair 1540-1567 / 1825-1826), all
+       in `core/uhitm.py`'s module docstring (the code sites carry
+       `(ledger row)` comments).  ONE family per wave.  Ranked by
+       player visibility and self-containedness -- BUT verify each
+       pick's CALLER is live before committing (the Wave-269 lesson:
+       `theft_petrifies` / `damageum` are dead until `steal_it` /
+       `hmonas` land):
+       1. `theft_petrifies` (2147-2165) -- PARKED (dead: caller
+          `steal_it` + tail `instapetrify` unported).
+       2. `damageum` (4834-4884) / `explum` (4890-4928) -- PARKED
+          (dead: caller `hmonas` unported).
        3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
-          LARGEST single functions (the hero's passive defences:
-          reflection, magic resistance, etc.); save for a dedicated
-          wave.
-       4. The remaining sub-arms (cleave / misc_obj / jousting tail /
-          dryit / nohandglow / the Healer bonus) each need machinery
-          that lands with them.
-       Read `core/uhitm.py`'s docstring rows + the C spans from
-       `nethack_index/symbols/uhitm.json` first; the producer pattern
-       (effect-yielding generator under `rules.run_effects`) is the
-       standing shape.
-   (b) THE `steed` (24) / `martial` (21) follow-ups (the ledger
+          LARGEST single functions (the hero's passive defences);
+          save for a dedicated wave; verify the caller is live first.
+       4. The remaining sub-arms (cleave / misc_obj / dryit /
+          nohandglow / the Healer bonus) each need machinery that
+          lands with them.
+   (b) THE `steed` (22) / `martial` (21) follow-ups (the ledger
        histogram rows named in §5 item 3).
    (c) The swallow-adjacent rows (the `swallow` token retired at Wave
        257; what stands are the `swallowed-monster` rows -- mhitm.py's

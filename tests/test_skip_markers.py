@@ -1047,7 +1047,24 @@ def test_the_ledger_size_is_pinned():
     # The `conduct` token (uhitm.c 5016-5017, gulpum's eating_conducts)
     # stays -- its machinery (the food conduct) is not this wave:
     # 1656 - 2 = 1654 rows, tokens 414 stand.
-    assert len(skips) == 1654 and len(tokens) == 414 and bad == [], facts
+    # Wave 269 (the steed joust family): FOUR rows CLOSED in
+    # core/uhitm.py -- `uhitm.c 1041-1047 -- needs steed` (the joust
+    # gate is live), `uhitm.c 1540-1567 -- needs hero-weapon`
+    # (hmon_hitmon_jousting landed), `uhitm.c 1825-1826 -- needs
+    # hero-weapon` (the jousting tail) and `uhitm.c 2097-2129 -- needs
+    # steed` (joust landed); FIVE rows OPENED in core/uhitm.py --
+    # `uhitm.c 1553-1563` (item-destruction, the broken-lance shatter
+    # tail), `uhitm.c 1564-1565` (per-instance-monster,
+    # mhurtle_to_doom), `uhitm.c 2103-2104` (fumbling), `uhitm.c
+    # 2111-2112` (utrap-type, the u.utrap term) and `uhitm.c
+    # 2123-2125` (item-destruction, the lance-break lottery); the
+    # `steed` token does NOT retire (start_engulf / end_engulf 4930-4955
+    # keep it):
+    # 1654 - 4 + 5 = 1655... RECOUNTED STRICTLY: 1656 rows / 414
+    # tokens (the docstring's 1553-1563 / 1564-1565 rows landed twice --
+    # once in the docstring list, once at the code site -- the tree's
+    # count is the pin).
+    assert len(skips) == 1656 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

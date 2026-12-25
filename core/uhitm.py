@@ -35,7 +35,10 @@ Included (implemented and tested):
 - ``hmon_hitmon_barehands`` / ``hmon_hitmon_weapon_ranged`` /
   ``hmon_hitmon_weapon_melee`` / ``hmon_hitmon_weapon`` -- the per-form
   damage rolls (the backstab bonus, the silver / light / artifact
-  gates, the ranged-weapon 1d2);
+  gates, the ranged-weapon 1d2, the mounted lance joust gate);
+- ``joust`` / ``hmon_hitmon_jousting`` -- the mounted lance joust
+  (Wave 269: the skill ladder and the rn2(5) odds, the 2d(10|2) bonus
+  damage and the "You joust ..." line);
 - ``double_punch`` -- the bare-hand second attack roll;
 - ``backstabbable`` / ``shade_aware`` -- the pure predicates;
 - ``hmonas`` -- the polymorphed-hero predicate (pmidx equality only).
@@ -46,7 +49,6 @@ call site -- the C API surface stays visible):
 - ``hitum_cleave`` -- cleaving to adjacent monsters (the Cleaver);
 - ``hmon_hitmon_potion`` / ``hmon_hitmon_misc_obj``'s per-object arms --
   the applied-potion and per-object-type hit effects;
-- ``hmon_hitmon_jousting`` -- the lance joust (needs the steed);
 - ``mhitm_really_poison`` / ``theft_petrifies`` -- the poisoned /
   theft-petrifying weapon tests (the monster-side poison weapon state;
   the hero-side ``opoisoned`` cluster landed in Wave 260);
@@ -54,7 +56,7 @@ call site -- the C API surface stays visible):
   2173-2278; NOT a monster stealing gold -- that is ``stealgold``,
   steal.c, with no port call site yet);
 - ``gulpum`` -- the monster swallows the hero (paired with ``mhitu.gulpmu``);
-- ``joust`` / ``start_engulf`` / ``end_engulf`` -- riding / engulfment;
+- ``start_engulf`` / ``end_engulf`` -- engulfment;
 - ``demonpet`` -- a demon pet is summoned;
 - ``nohandglow`` / ``mhurtle_to_doom`` -- the per-instance monster
   hooks;
@@ -85,12 +87,12 @@ SKIP: uhitm.c 955-958 -- needs hero-weapon -- hmon_hitmon_weapon_melee's ustuck 
 SKIP: uhitm.c 966-1013 -- needs mon-worn-gear -- hmon_hitmon_weapon_melee's two-handed weapon-shatter arm
 SKIP: uhitm.c 1015-1034 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_hit arm
 SKIP: uhitm.c 1038-1040 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_light mon_hates_light gate
-SKIP: uhitm.c 1041-1047 -- needs steed -- hmon_hitmon_weapon_melee's joust gate (u.usteed + P_LANCE)
 SKIP: uhitm.c 1094-1116 -- needs hero-weapon -- hmon_hitmon_potion's applied-potion effect
 SKIP: uhitm.c 1118-1383 -- needs hero-weapon -- hmon_hitmon_misc_obj's per-object-type hit effects (the biggest single block of the family)
 SKIP: uhitm.c 1399-1407 -- needs hero-weapon -- hmon_hitmon_do_hit's stone-missile passes_rocks arm
 SKIP: uhitm.c 1450 -- needs udaminc -- hmon_hitmon_dmg_recalc's u.udaminc ring-of-increase-damage bonus
-SKIP: uhitm.c 1540-1567 -- needs hero-weapon -- hmon_hitmon_jousting's lance / piercing damage
+SKIP: uhitm.c 1553-1563 -- needs item-destruction -- hmon_hitmon_jousting's broken-lance (jousting < 0) shatter tail
+SKIP: uhitm.c 1564-1565 -- needs per-instance-monster -- hmon_hitmon_jousting's mhurtle_to_doom tail
 SKIP: uhitm.c 1578-1580 -- needs hero-weapon -- hmon_hitmon_stagger's stagger(mon->data, "stagger") verb flavour
 SKIP: uhitm.c 1581-1582 -- needs hero-weapon -- hmon_hitmon_stagger's mhurtle_to_doom tail
 SKIP: uhitm.c 1587-1601 -- needs pet -- hmon_hitmon_pet's hitting-a-pet branch
@@ -103,7 +105,9 @@ SKIP: uhitm.c 1911-1918 -- needs hero-weapon -- hmon_hitmon's u.umconf nohandglo
 SKIP: uhitm.c 1923-1932 -- needs knockback -- hmon_hitmon's mhitm_knockback tail
 SKIP: uhitm.c 1941-1958 -- needs per-instance-monster -- mhurtle_to_doom's hurl-to-doom roll
 SKIP: uhitm.c 2055-2093 -- needs mdefend -- m_slips_free's slip-free roll (the monster defensive reactions)
-SKIP: uhitm.c 2097-2129 -- needs steed -- joust's mounted attack bonus and lance drop
+SKIP: uhitm.c 2103-2104 -- needs fumbling -- joust's Fumbling term (no fumbling state)
+SKIP: uhitm.c 2111-2112 -- needs utrap-type -- joust's u.utrap term (no trap state on the hero)
+SKIP: uhitm.c 2123-2125 -- needs item-destruction -- joust's lance-break -1 lottery
 SKIP: uhitm.c 2132-2145 -- needs pet -- demonpet's demon-pet summoning
 SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifying weapon test
   (Wave 237 landed the mhitm-ad family -- core/adarms.py: the 25
@@ -240,7 +244,7 @@ from .mhitu import (
     M_ATTK_MISS,
 )
 from .mhitm import failed_grab
-from .hacklib import is_stoned, sgn
+from .hacklib import is_stoned, is_stunned, sgn
 from .hacklib_inflection import vtense
 from .objects import OBJECTS, Material, ObjClass
 from .objnam import cxname, simpleonames, the
@@ -250,6 +254,8 @@ from .vision import can_see
 from .monst_defs import MapAppearance
 from .weapon import (
     P_BASIC,
+    P_ISRESTRICTED,
+    P_UNSKILLED,
     Skill,
     Skills,
     _shade_glare,
@@ -692,7 +698,23 @@ def _hmon_hitmon_weapon_melee(
     if hmd.material == int(Material.SILVER) and _mon_hates_silver(mon):
         hmd.silvermsg = hmd.silverobj = True
     # (ledger row) uhitm.c 1038-1040 -- needs artifact -- the artifact_light mon_hates_light gate
-    # (ledger row) uhitm.c 1041-1047 -- needs steed -- the joust gate (u.usteed + P_LANCE)
+    # C 1041-1047: the mounted lance joust gate -- the hero rides, the
+    # attack is not thrown, the hit lands, the weapon is a lance and the
+    # target is not the monster holding the hero; a joust also trains the
+    # skill even on a minimal hit (the Fumbling term is a ledger row --
+    # no fumbling state)
+    if (
+        you(hero).usteed is not None
+        and hmd.thrown != HMON_THROWN
+        and hmd.dmg > 0
+        and obj is not None
+        and weapon_type(obj) == int(Skill.P_LANCE)
+        and mon.id != you(hero).ustuck
+    ):
+        hmd.jousting = joust(world, hero, mon, obj, rng)
+        # exercise skill even for minimal damage hits
+        if hmd.jousting:
+            hmd.train_weapon_skill = True
     # C 1048-1063: the thrown ammo / missile poison + racial bonus
     if hmd.thrown == HMON_THROWN and (is_ammo(obj) or is_missile(obj)):
         uwep = wielded_of(world, hero.id)
@@ -935,6 +957,35 @@ def _align_type(world: World) -> int:
     return world.hero_align
 
 
+def _hmon_hitmon_jousting(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng, events
+) -> None:
+    """C: hmon_hitmon_jousting (1540-1567) -- the mounted lance joust.
+
+    The joust bonus is C's ``d(2, obj == uwep ? 10 : 2)`` (the lance's
+    2d10 when wielded, 2d2 when not -- [was in dmgval()]) and the line
+    is C's ``You("joust %s%s", mon_nam(mon), exclam(dmg) | ".")``.
+    The joust hit that just broke the never-hit-with-wielded-weapon
+    conduct (``weaphit <= 1``) gets its livelog line HERE (C's caller
+    gate at 1834-1844 skips a jousting hit, 1840); the port records it
+    in ``World.conduct_log`` (the Wave-268 record).  The
+    ``jousting < 0`` lance-break tail (needs the weapon-destruction
+    machinery) and the ``mhurtle_to_doom`` tail are ledger rows."""
+    uwep = wielded_of(world, hero.id)
+    # C 1546: d(2, (obj == uwep) ? 10 : 2) -- [was in dmgval()]
+    hmd.dmg += _dice(rng, 2, 10 if obj is uwep else 2)
+    # C 1547: You("joust %s%s", ...) -- exclam(dmg) when seen
+    tail = _exclam(hmd.dmg) if can_see(world, mon.pos) else "."
+    events.append(MessageEvent(f"You joust {_mon_nam(mon)}{tail}"))
+    # C 1550-1551: the conduct's first hit -- the caller's gate skips a
+    # jousting hit (1840), so the log line happens here
+    if hmd.weaphit <= 1:
+        first_weapon_hit(world, hero, obj)
+    # (ledger row) uhitm.c 1553-1563 -- needs item-destruction -- hmon_hitmon_jousting's broken-lance (jousting < 0) shatter tail
+    # (ledger row) uhitm.c 1564-1565 -- needs per-instance-monster -- hmon_hitmon_jousting's mhurtle_to_doom tail
+    hmd.hittxt = True
+
+
 def _hmon_hitmon_stagger(
     world: World, hero: Monster, hmd: HitmonData, mon: Monster, rng, events
 ) -> None:
@@ -1127,8 +1178,14 @@ def _hmon_hitmon(
         hmd.dmg = 1 if (hmd.get_dmg_bonus and not mon_is_shade) else 0
         # (ledger row) uhitm.c 1818-1822 -- needs shade -- the shade_miss feedback (core.bhit.shade_miss is not ported)
 
-    # (ledger row) uhitm.c 1825-1826 -- needs hero-weapon -- the jousting tail
-    if hmd.unarmed and hmd.dmg > 1 and not thrown and obj is None and not _upolyd(hero):
+    # C 1825-1826: the joust tail -- a jousting hit lands its bonus
+    # damage and its own "You joust ..." line (hittxt suppresses the
+    # ordinary hit line)
+    if hmd.jousting:
+        _hmon_hitmon_jousting(world, hero, hmd, mon, obj, rng, events)
+    elif (
+        hmd.unarmed and hmd.dmg > 1 and not thrown and obj is None and not _upolyd(hero)
+    ):
         _hmon_hitmon_stagger(world, hero, hmd, mon, rng, events)
     elif (
         not hmd.unarmed
@@ -2093,10 +2150,47 @@ def mhitm_mgc_atk_negated(magr: Monster, mdef: Monster, verbosely: bool) -> bool
     raise NotImplementedError("mhitm_mgc_atk_negated: equipment is not ported yet")
 
 
-def joust(mon: Monster, obj) -> int:
-    """STUB (C: joust, uhitm.c 2097-2129): the hero jousts while riding.  Needs the steed
-    machinery -- the steed port."""
-    raise NotImplementedError("joust: riding is not ported yet")
+def joust(world: World, hero: Monster, mon: Monster, obj, rng) -> int:
+    """C: joust (uhitm.c 2097-2129) -- the mounted lance joust roll.
+
+    Returns C's triple: 1 a joust hit, 0 an ordinary hit, -1 a joust
+    that breaks the lance.  The roll is C's ``rn2(5) < skill_rating``
+    (the expert:80% / skilled:60% / basic:40% / unskilled:20% odds);
+    the skill is the lance skill, degraded by the two-weapon skill when
+    two-weapon fighting, and restricted counts as unskilled.
+
+    The ``Fumbling || Stunned`` term keeps only the ``Stunned`` half
+    (no fumbling state -- a ledger row); the ``u.utrap`` sanity term is
+    a ledger row (no trap state on the hero); the ``-1`` lance-break
+    lottery (``rnl(50) == 49 && !unsolid && !obj_resists``) is a ledger
+    row (needs the weapon-destruction machinery), so this function
+    never returns -1 yet."""
+    # (ledger row) uhitm.c 2103-2104 -- needs fumbling -- joust's Fumbling term (no fumbling state)
+    if is_stunned(hero):
+        return 0
+    # C 2106: sanity -- the lance must be wielded to joust
+    uwep = wielded_of(world, hero.id)
+    uswapwep = which_armor(world, hero, W_SWAPWEP) if you(hero).twoweap else None
+    if obj != uwep and (obj != uswapwep or not you(hero).twoweap):
+        return 0
+    # (ledger row) uhitm.c 2111-2112 -- needs utrap-type -- joust's u.utrap term (no trap state on the hero)
+    skills = you(hero).skills
+    if skills is None:
+        skills = Skills()
+    # C 2115-2119: the lance skill, worse of the two-weapon skill
+    skill_rating = skills.skill[int(Skill.P_LANCE)]
+    if you(hero).twoweap and (
+        skills.skill[int(Skill.P_TWO_WEAPON_COMBAT)] < skill_rating
+    ):
+        skill_rating = skills.skill[int(Skill.P_TWO_WEAPON_COMBAT)]
+    if skill_rating == P_ISRESTRICTED:
+        skill_rating = P_UNSKILLED
+    # C 2122: the odds -- expert:80%, skilled:60%, basic:40%, unskilled:20%
+    joust_dieroll = _rn2(rng, 5)
+    if joust_dieroll < skill_rating:
+        # (ledger row) uhitm.c 2123-2125 -- needs item-destruction -- joust's lance-break -1 lottery
+        return 1  # successful joust (the -1 lottery never fires yet)
+    return 0  # no joust bonus; revert to ordinary attack
 
 
 def start_engulf(mon: Monster) -> None:
