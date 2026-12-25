@@ -3,7 +3,9 @@
 The `HANDOFF-*.md` files here are the archived per-wave status / lesson
 blocks of the session handoff (HANDOFF.md keeps only the current +
 previous wave; the rest is archived here as the waves close -- read
-CHANGES.md for the per-wave detail).
+CHANGES.md for the per-wave detail).  `HANDOFF-tooling-addenda-230-255.md`
+is the archived sandbox / tooling addenda (Wave 264's compaction of
+HANDOFF section 5 item 8).
 
 **Criterion for landing here:** the plan's *own* delivery scope is in the
 tree and tested, and everything the plan still names as open belongs to a

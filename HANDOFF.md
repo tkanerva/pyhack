@@ -13,31 +13,27 @@ still bind.
 
 ## 2. Status
 
-**Wave 263 (the Wave-262 hero-throw wiring, RECOVERED AND VERIFIED)
-LANDED.**  The previous session died mid-flight with the throw driver
-conversion uncommitted and the suite red; this session finished it:
+**Wave 264 (the poisoned-throw pin, the Wave-263 pick (a)) LANDED.**
+The public-API proof of the Wave-262/263 hero-throw wiring:
+`tests/test_poison264_pins.py` (2 pins) drives a poisoned arrow at a
+goblin through `dothrow` (and once through `step(ThrowCommand)`) and
+lands the MEASURED tracer stream -- dieroll, the wielded-launcher
+melee-path dmgval 1d6, the consume lottery, the rn2(10) poison fork
+(the 1d6 bonus arm AND the poiskilled kill arm), the exercise die,
+the mulch chance.  The poiskilled pin proves the top-up kill (the
+amount == the monster's hp, C 1902).  Two facts recorded: the draw
+order is exercise (C 2267) BEFORE should_mulch_missile (C 2278); the
+thrown arrow WITH its launcher wielded takes the MELEE path's dmgval
+(the 1d2 ranged arm is the without-launcher dispatch).  No ledger
+change (test-only wave; 1656 / 414 stands).  Suite **5130 passed,
+64 skipped**; mypy / flake8 / black clean.  Mutation checks: the
+rn2(10) polarity inversion CAUGHT; the consume-lottery removal
+CAUGHT; the arm-order swap is MASKED BY DESIGN (same draws --
+recorded, not chased).
 
-- **THE DOUBLE-APPLY DEFECT FOUND AND FIXED (`core/step.py`)**: step
-  wrapped `dothrow` / `dofire` in `process_events`, but the Wave-262
-  drivers already apply their stream through `run_effects` -- every
-  DamageEvent landed TWICE.  The wrappers are gone (the use_wand
-  precedent: a driver's output is appended directly).
-- **`_thitmonst` driver**: the generator's RETURNED events (the
-  swallow vanish arm's wake + line) rode the producer's return value
-  and vanished from the driver output; they now ride the tail of the
-  applied stream (`applied + list(_gen_ret[0])`).  The two swallow255
-  pins + the kick hand-off restored with it.
-- The two test_throw.py pins re-grounded to the MEASURED tracer
-  streams (the choke-point pin: the woken goblin is ADJACENT and
-  claws back for 3; the volley pin: final amounts 6 / 7 -- the +2
-  dbon/dam bonus -- the goblin dies to shot 2, the abort fires).
-- The kick pin strengthened (the applied-state assertion).
-- Suite **5128 passed, 64 skipped**; mypy / flake8 / black clean;
-  ledger **1656 rows / 414 tokens** (unchanged -- no SKIP rows).
-- Mutation checks: the `_thitmonst` merge, the step double-apply,
-  the volley abort (both removals) and the yield-vs-return refusal
-  all CAUGHT; the `alive_before` snapshot removal alone is MASKED
-  (recorded as a fact).
+**The Wave 263 status block is summarized in CHANGES.md** (that wave
+is DONE -- the throw-driver recovery, the step.py double-apply fix
+and the `_thitmonst` event merge are all landed and pinned).
 
 **The Wave 261 status block is summarized in CHANGES.md** (that wave
 is DONE -- read CHANGES.md for the per-wave detail; the opoisoned
@@ -56,10 +52,6 @@ DONE -- read CHANGES.md for the per-wave detail).
 `done/HANDOFF-lessons-258.md`** (Wave 259's compaction: that wave is
 DONE -- read CHANGES.md for the per-wave detail).
 
-**The Wave 257 status + lesson blocks are archived below** (Wave 258's
-compaction: that wave is DONE -- read CHANGES.md for the per-wave
-detail).
-
 **The Wave 257 status + lesson blocks are archived to
 `done/HANDOFF-lessons-257.md`** (Wave 260's compaction: that wave is
 DONE -- read CHANGES.md for the per-wave detail).
@@ -68,34 +60,9 @@ DONE -- read CHANGES.md for the per-wave detail).
 `done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
 DONE -- read CHANGES.md for the per-wave detail).
 
-**Wave 256 (the swallowed-hero interactions, part 6 -- the mbodypart
-ladder, the litroom swallowed arms, monflee's ustuck release, dobuzz's
-uswallow head) LANDED AND VERIFIED.**  Step (a): the stale
-`read.c 1934-1935 -- needs swallow` rows retired (the arm has been
-LIVE since Wave 251).  Step (b): `mbodypart` (polyself.c 1971-2140)
-ported into `core/mondata.py` -- the `BodyPart` IntEnum, the 13
-part-name tables, `_NOT_CLAWS`, the full special-case ladder; seven
-PM anchors added to `mondata_data.py` (PM_AMOROUS_DEMON / JELLYFISH /
-KRAKEN / MASTODON / MUMAK / SHARK / VROCK) + the import fix.  The
-litroom swallowed arms went LIVE (read.c 2504-2567): the darkening
-"even darker in here" line, the lighting `digests` / `is_whirly` /
-glistens ladder over `mbodypart(ustuck, STOMACH)`, and C's `no_op`
-head (the swallowed clear-area walk is SKIPPED).  Step (c):
-`monflee`'s ustuck release (monmove.c 472-473 + release_hero
-360-372) -- `world` / `rng` keyword params, the release head runs
-BEFORE the flee gate and RETURNS a generator; `_release_hero`
-(expels when swallowed / unstuck + "You get released!" when stuck);
-callers threaded (monmove._flee_bystander, were.new_were,
-steal.stealgold x2, uhitm._known_hitum + C 626's `!engulfing_u`
-gate + C 630-632's second release, scrolls._monflee_untimed).  Step
-(d): dobuzz's uswallow head (zap.c 4816-4834) -- the swallowed
-hero's zap hits `u.ustuck` through ZAP_EFFECTS + the "rips into"
-line; the `type < 0` breath no-op pinned.  Ledger **1693 rows /
-416 tokens** (`gas-cloud` NEW; `swallow` keeps 2 rows -- the mhitm
-`_gulpmm` swap, the throw.py surface maw arm).  22 new pins
-(`tests/test_swallow256_pins.py`); SIX mutation gates run, ALL
-caught.  Suite **5044 passed, 64 skipped**; mypy / flake8 / black
-clean.
+**The Wave 256 status block is summarized in CHANGES.md** (that wave
+is DONE -- the mbodypart ladder, the litroom swallowed arms, monflee's
+ustuck release and dobuzz's uswallow head are all landed and pinned).
 
 **The Wave 255 status + lesson blocks are archived to
 `done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
@@ -231,6 +198,26 @@ swallowed-hero interactions part 1 (Wave 251).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 264 (the poisoned-throw pin) lessons**
+
+- **The draw order inside thitmonst's hit arm is C's line order**:
+  hmon (the weapon die + the poison cluster) -> exercise(A_DEX)
+  (C 2267) -> should_mulch_missile (C 2278).  A pin draft that
+  budgeted the mulch draw before the exercise draw gets an IndexError
+  AT THE MULCH SITE -- read the traceback's last frame (the standing
+  Wave-241 note) and re-count C's draws from the source.
+- **A thrown poisoned arrow WITH its launcher wielded takes the
+  MELEE path's dmgval** (uhitm.c 1069-1092's dispatch: the ranged
+  1d2 arm is for non-weapons / thrown WITHOUT the launcher) -- the
+  measured rnd(6) (the arrow's wsdam) is the proof, not a 1d2.
+- **The Tracer rng pays for itself again**: one run gave the exact
+  draw order (and exposed the exercise/mulch swap) with zero
+  callee-reading.  The scratch file goes to `.trash` after.
+- **A branch-order swap of two arms that read the SAME draws is
+  MASKED BY DESIGN** (the poison bonus-vs-deadly arm swap) -- record
+  it as a fact; the polarity inversion (`elif not _rn2(rng, 10)`) is
+  the mutation that IS catchable, and both pins caught it.
 
 **Wave 263 (the throw-driver recovery) lessons**
 
@@ -721,46 +708,18 @@ in the signature).
   ARCHITECTURE.md's "Definition of done for a wave";
 - `nethack_index/INDEX.md` is regenerated when the wave changed the
   pyhack tree (still open -- see §4's tooling note);
-- this file is ~900 lines: Wave 255 archived the Wave 254 lesson block to `done/HANDOFF-lessons-254.md` (the current + previous wave rule); Wave 253 archived the Wave 252 lesson block to `done/HANDOFF-lessons-252.md` (the current + previous wave rule); Wave 252 archived the Wave 251 lesson block to `done/HANDOFF-lessons-251.md` and the Wave 250 lesson block to `done/HANDOFF-lessons-250.md`; Wave 250 archived the Waves 248-249 status + lesson blocks to `done/HANDOFF-status-and-lessons-248-249.md`; Wave 243 archived the Wave 242 lesson block to `done/HANDOFF-242.md`; Wave 242 archived the Wave 241 status + lesson blocks to `done/HANDOFF-241.md`; Wave 241 archived the Wave 239 status block
-  to `done/HANDOFF-status-239.md`, the Wave 240 status block to
-  `done/HANDOFF-status-240.md` and the Wave 240 lessons to
-  `done/HANDOFF-lessons-240.md`.  Wave 197 archived the Waves 187-195 lesson
-  blocks to `done/HANDOFF-lessons-187-195.md`; Wave 201's compaction
-  archived the Quest's (Waves 168-181, 185, 186) to
-  `done/HANDOFF-lessons-quest.md`; Wave 202's archived the Waves
-  156-167 level-program block to
-  `done/HANDOFF-lessons-levels-156-167.md`; Wave 203's archived the
-  TOOLING block to `done/HANDOFF-tooling.md` (read it first); Wave
-  209's compaction archived the Waves 204-208 status blocks to
-  `done/HANDOFF-status-204-208.md` and their lesson blocks to
-  `done/HANDOFF-lessons-204-207.md`; Wave 211's archived the Wave
-  210 lessons to `done/HANDOFF-lessons-210.md` and the Waves
-  196-198 lessons to `done/HANDOFF-lessons-196-198.md`; Wave 212's
-  compaction archived the Wave 211 lessons to
-  `done/HANDOFF-lessons-211.md`; Wave 213's archived the Wave 212
-  lessons to `done/HANDOFF-lessons-212.md` and the Waves 200-204
-  follow-up lists to `done/HANDOFF-followups-200-204.md`; Wave 229's
-  archived the Waves 227-228 status + lesson blocks to
-  `done/HANDOFF-status-227-228.md` / `done/HANDOFF-lessons-227-228.md`;
-  Wave 232's compaction archived the Wave 230 status + lessons (and the
-  Wave 229 lessons) to `done/HANDOFF-status-and-lessons-230.md` (the
-  file was 886 lines -- the lesson blocks stay in §4 only for the
-  current and previous waves); Wave 233's compaction archived the
-  Waves 231-232 status + lesson blocks to
-  `done/HANDOFF-status-and-lessons-231-232.md`; Wave 234's compaction
-  archived the Wave 220 lesson block to `done/HANDOFF-lessons-220.md`;
-  Wave 239's compaction archived the Wave 237/238 lesson blocks to
-  `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
-  to `done/HANDOFF-status-236-237.md`.
+- this file stays near 800 lines: EVERY past wave's status + lesson
+  blocks live in `done/HANDOFF-*.md` (one file per compaction wave,
+  listed in §2's archive pointers) -- the current + previous wave only
+  stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 263 recovered the Wave-262
-   hero-throw wiring (the driver conversion + the step.py double-apply
-   fix + the `_thitmonst` event merge) and ran the whole suite: **5128
-   passed, 64 skipped**; mypy / flake8 / black clean; the ledger pin
-   is **1656 rows / 414 tokens**.  Call `mypy_check__run_pytest`
-   (no paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 264 landed the poisoned-throw pin
+   (test-only; no ledger change) on top of Wave 263's recovered
+   hero-throw wiring: **5130 passed, 64 skipped**; mypy / flake8 /
+   black clean; the ledger pin is **1656 rows / 414 tokens**.  Call
+   `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 263's block is the latest), and the queue in §3.
+   lessons (Wave 264's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -776,26 +735,40 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   Wave 263 CLOSED the hero-throw wiring: the poison cluster is
-   reachable through the public throw API (a thrown poisoned dagger /
-   arrow now runs the real uhitm pipeline).  Cheapest-first picks:
+   Wave 264 CLOSED pick (a): the poisoned-throw pin landed --
+   `tests/test_poison264_pins.py` proves the public throw API
+   end-to-end (both poison arms, the top-up kill, the step() wiring).
+   Cheapest-first picks:
 
-   (a) A POISONED-THROW PIN: the public-API proof of the wiring --
-       a poisoned arrow / dagger thrown at a goblin through `dothrow`
-       lands the uhitm poison cluster (the ispoisoned gate, the
-       consume lottery, the rn2(10) fork).  The fixture shape is the
-       test_throw.py choke-point pin with `opoisoned=True` on the
-       item (the draw budget: the consume lottery's rn2(nopoison) +
-       the rn2(10) fork + the rnd(6) bonus -- the Wave-260 lesson's
-       owt note applies: a hand-built Item MUST set owt).
-   (b) THE `hero-weapon` STUBS (the weapon.py stubs whose
+   (a) THE `hero-weapon` STUBS (the weapon.py stubs whose
        implementations live in mthrowu.py; ARCHITECTURE.md item 9).
-   (c) THE `steed` (24) / `martial` (21) follow-ups.
+       Read `core/weapon.py`'s stub list docstring +
+       `core/mthrowu.py` first; the wave shape is the ARCHITECTURE
+       "one home per C function" item -- give each stub its real
+       home, keep the stub as a delegator where a caller still reads
+       it, and pin the moved behaviour.
+   (b) THE `steed` (24) / `martial` (21) follow-ups (the ledger
+       histogram rows named in §5 item 3).
+   (c) A thrown-DAGGER poison pin (the non-ammo side of the same
+       wiring -- the dagger's `throwing_weapon` +2 to-hit and the
+       same poison cluster; the fixture is Wave 264's minus the
+       launcher and bow skill).
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with
    the strict recursive-walk recipe), then update HANDOFF §2/§4/§5 and
    CHANGES.md, and commit.
+
+   **Wave-264 postscript (the uncommitted REVIEW.md):** the session
+   found `REVIEW.md` MODIFIED in the tree at start-up (an outside
+   review of Waves 246/247 landed uncommitted).  BOTH of its bugs are
+   ALREADY FIXED in the tree (verified by grep + the suite: the
+   `_ad_dgst` minion gate reads `magr.isminion` with the C-4550
+   comment + a pin in `test_swallow257_pins.py`; `_mdamagem` reads
+   `grow_up`'s `_ptr` return) -- REVIEW.md was rewritten to record
+   that and keep the review's POLISH items (the sgld message wording,
+   the two docstring inversions, the hitflag magic numbers) as the
+   live residue.  Commit it WITH this wave.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
@@ -855,189 +828,24 @@ in the signature).
    (allmain.c 812 / 834 / 867); then `core.worldgen._starting_kit`
    (the demo's pinned kit) becomes the explicit demo divergence.
    The `newgame` ledger token is the marker.
-8. **Tooling notes:** the pytest tool is BACK (Wave 216+); the
-   flake8 tool is `mypy_check__run_pyflakes` (no `run_flake8`);
-   `mypy_check__run_python`'s `read_text` / `write_text` is the
-   clean way to do a surgical string edit (assert
-   `t.count(old) == 1` then `replace`); `mypy_check__run_black`
-   really REWRITES the files it is given -- re-run `run_pyflakes`
-   and the file's tests after it.  **The pytest runner's file
-   view can lag the workspace for minutes** (a just-edited file
-   executes as old bytecode -- when a run contradicts the tree,
-   RE-RUN once before debugging).  The ledger pin is a manual
-   edit in `tests/test_skip_markers.py` (count `SKIP:`
-   OCCURRENCES deleted, not sources: a docstring row plus its
-   `# SKIP:` code comment is TWO).  `simplegit__run_git_diff`
-   wants the path RELATIVE to project_root (`core/zap.py`, not
-   `pyhack/core/zap.py`).  A mutation-check RESTORE can silently
-   fail in a parallel call -- restore and verify with a read-back
-   in the SAME script, never in parallel with another tool call.
-   **Wave 230 notes:** `mypy_check__run_python` has NO `glob` (nor
-   `os` / `pathlib`) -- to scan the ledger across `core/*.py`,
-   enumerate the module names explicitly (a plain string list; the
-   dir listing is `filesystem__list_directory`), read each with
-   `read_text` and apply the `SKIP:` regex; grouping by the
-   cfile->group table from PLAN-SKELETON §3 gives the per-group
-   histogram in ONE call (the fastest way to pick the next wave).
-   `filesystem__edit_file` silently ACCEPTS a no-op edit
-   (`oldText == newText`) inside a multi-edit call -- never use it
-   as a read-back check; use `mypy_check__run_python`'s
-   `read_text(...).count(...)`.  A mutation that SURVIVES is a pin
-   gap, not a tool failure: this wave's `if drag.cause_delay:`
-   mutant needed a new pin (the nothing-moved drag) to catch.
-   The ledger pin is `tests/test_skip_markers.py:631`.
-   **Wave 247 notes:** the unconditional `grow_up` tail (C 1115-1116)
-   runs on EVERY kill through `_mdamagem`, so EVERY existing kill pin
-   needs two extra draws (`rnd(victim m_lev + 1)` + `rn2(max_increase`
-   when > 1)); a pin whose budget was too loose SURVIVED the mutation
-   -- strengthen it to a STATE assertion (`max_hp == before + 1`), not
-   just the budget, and give the eater a real `m_lev` (the fixture's
-   `lev` keyword is the DUNGEON level, not the instance level --
-   `grow_up`'s threshold reads `m_lev`, default 0 -> threshold 4 ->
-   the gain clamps to 0).  The `_digestion_tail` returns a THREE-tuple
-   `(tail, agr_died, early)` -- the `early` flag is the wraith arm's
-   "dont grow up twice" signal (C 1106-1107 RETURNS before the
-   unconditional grow_up).  The dgst virtual corpse's `mksobj`
-   gender coin (C mkobj.c 1216-1223) runs REGARDLESS of `init` --
-   a neutral-gender victim spends its `rn2(2)`.
-   **Wave 248 notes:** the DEADMONSTER arm RETURNS before the
-   `damage = 0` tail (the rolled dice ride on the dead path -- pin the
-   input value, not 0).  The petrify pin needs a TINY defender (the
-   rock path in `apply_monstone`; the statue path runs `rndmonnum`,
-   ~300 draws) AND a SEPARATE stealable item FIRST in the pack (the
-   wielded corpse must survive the theft so `mselftouch` reads it
-   through `MON_WEP`).  Build a `FixedRng` (randint / rn1 / rn2 / rne
-   / choice) for the draw-fragile paths -- `SeqRng` lacks `rn1` / `rne`
-   and the statue / rock paths need them.  A non-nymph attacker
-   isolates the theft (no S_NYMPH rloc tail -> no draws).
-   **Wave 231 notes:** the ledger histogram MUST include
-   `core/levels/*.py` (~110 modules, 8 rows) plus `ui/console.py`,
-   `ui/prompts.py` and `main.py`, or the row count is 8 short and the
-   token count is off by the levels' 3 (this session's first scan
-   said 1745/416 instead of 1753/417).  `simplegrep__grep` also
-   matches `__pycache__/*.pyc` (the binary matches are noise -- use
-   `mypy_check__run_python`'s `read_text` loop for scanning `core/`).
-   `mypy_check__run_pytest`'s `keyword` filter is the cheap way to
-   run one gate's tests during a mutation check.  `filesystem__edit_file`
-   needs the FULL old text; for a long block rewrite,
-   `mypy_check__run_python` with `t.index(start) / t.index(end)` and
-   a slice replace is steadier than a giant oldText.
-   **Wave 233/235 notes:** a `SKIP:` row is only COUNTED when the marker
-   STARTS the line (after the indent and an optional `# `):
-   `iter_markers`'s MAYBE_RE is `^\s*(?:#\s*)?SKIP:`.  A scan with a
-   looser regex over-counts by ~4 rows -- compute the ledger pin from
-   the strict shape.  A mutation RESTORE that searches a generic line
-   (`    return True`) can match a dozen sites and the
-   `assert t.count(old) == 1` guard refuses -- scope the replacement by
-   slicing the function first (`i = t.index("def f"); j = t.index("def g", i)`).
-   `mypy_check__run_python` code is parsed by a restricted interpreter:
-   keep apostrophes out of single-quoted strings (write the docstring
-   text without `'`) or the whole snippet fails to PARSE.
-   **Wave 236 notes:** the ledger histogram must also include
-   `ui/web/*.py` (this session's first scan was one token short until
-   it did).  `mypy_check__run_python` has no `subprocess` / `json` is
-   fine but the git tools live in `simplegit__*`.  A wholesale module
-   rewrite is steadier as ONE `write_text` of the assembled text than
-   a chain of `edit_file` calls; write the parts to
-   `core/<mod>.py.part<N>` and merge in one `read_text`/`write_text`
-   pass (drop the parts into `/Users/topik/llm_workspace/.trash`
-   afterwards).  When a draw-stream change re-grounds a suite, run the
-   file's tests, read the failing SeqRng index from the traceback, and
-   count C's draws from the source -- the new sequence is usually the
-   old one plus the new `exercise` / flee draw.
-   **Wave 237 notes:** `mypy_check__run_python` also has NO
-   `importlib` -- to inspect a module's data (e.g. a token tuple) use
-   `read_text` + a string scan, or run the real gate with the
-   `keyword` filter.  A ledger recount must use the STRICT marker
-   grammar (`tools/list_skips.py`'s MARKER_RE, both dash spellings)
-   over `core/**` + `ui/**` + `main.py` -- a looser regex over-counts.
-   `filesystem__read_file` cannot take `head` AND `tail` together;
-   use `simplegrep__grep` with before/after context for mid-file
-   spans.
-   **Wave 238 note:** `mypy_check__run_pytest` was DOWN the whole
-   session ("XPC connection error: Connection invalid") while
-   `run_mypy`, `run_pyflakes`, `run_black` and `run_python` all
-   worked -- so a session can still verify statically: the ledger
-   recount runs in the sandbox (`read_text` over a list built by
-   walking `list_files`, with the strict MAYBE_RE / MARKER_RE), and
-   `run_black` on the changed files doubles as the formatting gate
-   (re-run `run_pyflakes` after it).  `mypy_check__run_python`'s
-   `list_files` wants the WORKSPACE-relative path
-   (`pyhack/core`, not `core`) and returns names only (no
-   recursion).
-   **Wave 239 notes:** `mypy_check__run_pytest` was DOWN again (the
-   same XPC error) -- the session was static-only (mypy + flake8 +
-   black + a sandbox ledger recount) and the mutation checks could NOT
-   run, so they are owed by the next session.  A sandbox loop that
-   `read_text`s ~230 modules and regexes every line hits `Monty
-   RuntimeError: suspension limit 1000 exceeded` -- the ledger recount
-   (a plain `MAYBE_RE.match` per line, ~229 files) does NOT; but a
-   nested per-line `re.search` over all modules does.  Use
-   `simplegrep__grep` for cross-module identifier scans instead.
-   `filesystem__read_text_file`'s `head=N` re-reads a file from line 1
-   (calling `head=470` then `head=721` reads the file TWICE) -- use
-   `rust__read_source_lines` with `context_before`/`context_after` for a
-   mid-file span and read a doc file once.
-   **Wave 245 notes:** the bare `_adtyping` test driver does NOT apply
-   `mhm.damage` (production's `_mdamagem` does) -- do not "fix" it by
-   applying the damage (that double-applies and breaks the drli /
-   fire / tlpt pins); pin the scratch value instead.  A C global
-   threaded as a parameter (`gs.skipdrin`) must ride the PRODUCER's
-   return tuple (`(result, skipdrin)`), not a fresh scratch -- and a
-   loop-level gate needs a LOOP-level pin (the first mutation run
-   survived with no pin reading it).  A ledger recount MUST use the
-   strict MARKER_RE (the `SEP` regex accepts BOTH the em dash and the
-   ASCII `--`; a looser regex over-counts) -- the sandbox recount
-   (1734 / 415) matched the pin exactly.  `mypy_check__run_python`'s
-   `list_files` wants the WORKSPACE-relative path (`pyhack/core`, not
-   `core`) and returns names only (no recursion).
-   **Wave 241 notes:** the pytest tool is UP and the whole suite runs in
-   ~30 s -- the mutation-check loop (neuter -> keyword-run -> restore ->
-   re-run) is cheap again.  A `SeqRng` that runs dry mid-arm raises
-   `IndexError: pop from empty list` AT THE DRAW SITE -- read the
-   traceback's last frame to find WHICH roll the pin forgot to budget
-   (this wave: the negation `rn2(10)` before the gate, and `newmonhp`'s
-   HP roll after the form pick).  `filesystem__edit_file`'s oldText must
-   match the file's WRAPPING exactly -- when it misses, copy the
-   closest-lines echo verbatim or split into smaller edits.
-   **Wave 249 notes:** a `from tests.test_kick import X` in a test
-   makes mypy resolve `test_kick` under TWO module names
-   ("Source file found twice under different module names") and the
-   whole `run_mypy` gate fails with exit 2 -- import test helpers
-   FLAT (`from test_kick import X`, the conftest shape).  A stale
-   `.mypy_cache` does NOT cause this error (the cache was cleared and
-   it persisted) -- it is the package-import shape, always.
-   `mypy_check__run_python`'s `next()` over a `list` works but the
-   sandbox rejects some builtin shapes -- use explicit `for` loops
-   when locating line indices.  `run_black` REWRITES files: re-run
-   `run_pyflakes` + the file's tests after it (the standing rule), and
-   re-run `run_mypy` before committing when black touched a file
-   AFTER the mypy run.
-   **Wave 252 note:** `mypy_check__run_python`'s `read_text` / `write_text`
-are WORKSPACE-relative -- a project file is `pyhack/done/x.md`, NOT
-`done/x.md` (a project-relative path silently writes OUTSIDE the repo,
-at the workspace root).  Always prefix project files with `pyhack/`.
-   **Wave 253 notes:** the ledger recount's RECURSIVE walk (a stack of
-   `list_files` dirs over `pyhack/core` + `pyhack/ui` + `pyhack/main.py`)
-   is the recipe that matches the pin exactly (231 files, 1708 / 415);
-   a flat walk misses `core/levels`.  A mutation gate whose two arms
-   answer the same state on the same tile is MASKED -- strengthen the
-   pin by making the mutant DIVERGE (move the object off the hero's
-   square; make the hero invisible so the mutant must draw).  The
-   `mypy_check__run_python` sandbox has no `importlib` -- load
-   `tools/list_skips.py` by re-implementing its regexes inline (the
-   Wave-253 recount shape) or run the real gate with `keyword=`.
-   **Wave 255 notes:** the sandbox's recursive `list_files` walk must
-   SKIP non-.py entries whose name contains a dot (a stylesheet /
-   data file raises "Not a directory" when pushed on the stack) --
-   the guard is `"." not in name`.  A ledger recount that disagrees
-   with the hand arithmetic is the TREE's truth: re-count by token
-   (the per-token row lists) before editing the pin -- this wave's
-   7 closed rows were 5 C spans x (docstring + code-site), and the
-   `swallow` token kept 11 live rows (the mhitm / monmove / scrolls /
-   zap / throw-surface arms), so the token count STANDS at 415.
-   `mypy_check__run_black` reformats the test file too -- re-run
-   `run_pyflakes` on it after (the standing rule).
+8. **Tooling notes:** the standing field guide is
+   `done/HANDOFF-tooling.md` (READ IT before the first tool call).
+   The per-wave addenda (Waves 230-255: the sandbox's missing
+   modules -- no `os` / `glob` / `pathlib` / `importlib` /
+   `subprocess` / imports at all; the `list_files` workspace-relative
+   paths + the dot-guard; the read_text/write_text workspace-prefix
+   rule; the pytest-runner lag; the strict ledger regexes; the
+   mutation-restore read-back rule; the flat test-helper import rule;
+   the black re-write rule) are archived in
+   `done/HANDOFF-tooling-addenda-230-255.md` -- read it before a
+   wave that touches the ledger or runs mutation checks.
+   **Wave 264 note:** `mypy_check__run_python`'s sandbox has NO
+   imports at all -- a scratch probe must be a real test file
+   (`tests/test_zz_scratch_*.py`, run with `paths=`, moved to
+   `/Users/topik/llm_workspace/.trash` after).  A Tracer rng that
+   logs every `(a, b, value)` draw is the cheapest draw-order probe
+   (the Wave-263 pattern, re-confirmed: one run exposed an
+   exercise-vs-mulch draw-order error in a fresh pin draft).
 
 **The pytest runner lag** recurred once (a just-edited test file
    ran as the old version): the standing rule held -- re-run once

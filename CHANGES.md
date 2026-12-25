@@ -5,6 +5,59 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 264: the poisoned-throw pin (the public-API proof of the wiring)
+
+**What landed** -- the Wave-263 pick (a): a new
+`tests/test_poison264_pins.py` (2 pins) proves the public `dothrow`
+API reaches the uhitm poison cluster end-to-end
+(`dothrow -> throw_obj -> throwit -> thitmonst -> _hmon_thrown ->
+uhitm._hmon -> _hmon_hitmon -> the poison cluster`):
+
+1. **The choke-point pin**: a poisoned arrow thrown at the sleeping
+   goblin through `dothrow` lands the measured stream (the Wave-263
+   Tracer): dieroll 12, the ranged weapon die 1d6 (2), the consume
+   lottery rn2(10)=6 (kept), the poison fork rn2(10)=8 (the 9-in-10
+   arm), the rnd(6) bonus 4, the exercise rn2(19)=0, the mulch chance
+   rn2(3)=1 (the arrow is used up -- C 2281-2282's gone flag).  The
+   applied amount is 6 (1d6 + 1d6 poison + 0 skill bonus); the same
+   stream is re-pinned through `step(ThrowCommand)` (the Wave-263
+   driver contract: no double-apply -- the woken adjacent goblin's
+   claw lands once, 25-3).
+2. **The poiskilled kill pin**: the poison fork's zero arm through the
+   public API -- "The poison was deadly..." rides the tail, the
+   goblin (8 hp) dies OUTRIGHT (the top-up amount == its hp, C 1902)
+   even though the weapon die (1) alone would not land; the mulch
+   chance survives (preset 0) so the arrow lands on the target's
+   square.
+3. **Two new facts recorded** (in the pin docstrings):
+   - the draw order is exercise (C 2267) BEFORE should_mulch_missile
+     (C 2278) -- the port reads C's line order, and the first draft
+     of the pin had them swapped (the IndexError at the mulch draw
+     exposed it);
+   - a thrown poisoned arrow WITH its launcher wielded takes the
+     MELEE path's `dmgval` (the arrow's wsdam 1d6 -- the measured
+     stream's rnd(6) confirms); the 1d2 ranged arm is the
+     without-launcher dispatch (uhitm.c 1069-1092).
+4. **No ledger change** (test-only wave): 1656 rows / 414 tokens
+   stands.  Suite **5130 passed, 64 skipped**; mypy / flake8 /
+   black clean.  Mutation checks: the rn2(10) polarity inversion
+   CAUGHT (both pins); the consume-lottery removal CAUGHT (both pins
+   -- the draw stream shifts into the poison fork); a branch-order
+   swap of the two poison arms is MASKED BY DESIGN (it reads the
+   same draws -- recorded as a fact, not chased).
+5. **The REVIEW.md residue**: an outside review of Waves 246/247 had
+   landed UNCOMMITTED in the tree at session start.  Both of its bugs
+   were verified ALREADY FIXED in the tree (the `_ad_dgst` minion
+   gate reads the eater's `magr.isminion` + a pin; `_mdamagem` reads
+   `grow_up`'s `_ptr` return); REVIEW.md was rewritten to record that
+   and keep its POLISH items (the sgld message wording, two docstring
+   inversions, the hitflag magic numbers) as the live residue.
+6. **HANDOFF compaction**: the file was over 1000 lines -- the
+   Waves 256-263 status blocks were compacted to pointers, and the
+   per-wave tooling addenda (Waves 230-255) were archived to
+   `done/HANDOFF-tooling-addenda-230-255.md` (done/README.md notes
+   it).  The file is ~850 lines.
+
 # Wave 262+263: the hero-throw wiring (the driver conversion) + its recovery
 
 **What landed** -- the hero's thrown-weapon hits now run the REAL
