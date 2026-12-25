@@ -303,6 +303,22 @@ survived).  8 pins, FOUR mutations CAUGHT, suite 5171 green + 64
 skipped, ledger 1656 -> 1653 rows / 414 tokens (3 closed; the
 `hero-weapon` token stays, 21 rows).
 
+**Update (Wave 272):** the misc_obj per-object arms landed -- FIVE of
+`hmon_hitmon_misc_obj`'s per-object arms (uhitm.c 1130-1340: the
+mirror shatter 1130-1141, the petrifying corpse touch 1151-1176, the
+garlic flee 1259-1264, the cream pie / blinding venom blind arm
+1265-1318, the acid venom arm 1319-1340), `_hmon_hitmon_misc_obj` now
+an effect-yielding producer threaded through `_hmon_hitmon_do_hit` /
+`_hmon`.  TWO fidelity fixes (C wins): the mirror's `useup` (not
+`useupall` -- C 1134 decrements a stacked mirror) and the pie's
+stacked-melee `An(singular(obj))` article (C 1283-1284); the
+resists_ston mutation check exposed the doreturn-vs-`break` defect
+(C 1162-1163 falls through with dmg 1) -- fixed.  The old single
+ledger row 1118-1383 SPLIT into the camera row (1142-1150, needs
+`release_camera_demon`) + the egg row (1186-1258, needs `stale_egg`):
+ledger 1652 -> 1653 rows / 414 tokens; 17 `hero-weapon` rows stand.
+11 pins, FIVE mutations CAUGHT, suite 5191 green + 64 skipped.
+
 **Update (Wave 269):** the steed joust family landed -- `joust()`
 (uhitm.c 2097-2129: the Stunned head, the wielded-lance sanity check,
 the P_SKILL ladder with the two-weapon degradation, the `rn2(5) <

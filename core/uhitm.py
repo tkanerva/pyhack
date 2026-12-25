@@ -92,7 +92,8 @@ SKIP: uhitm.c 966-1013 -- needs mon-worn-gear -- hmon_hitmon_weapon_melee's two-
 SKIP: uhitm.c 1015-1034 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_hit arm
 SKIP: uhitm.c 1038-1040 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_light mon_hates_light gate
 SKIP: uhitm.c 1094-1116 -- needs hero-weapon -- hmon_hitmon_potion's applied-potion effect
-SKIP: uhitm.c 1118-1383 -- needs hero-weapon -- hmon_hitmon_misc_obj's per-object-type hit effects (the biggest single block of the family)
+SKIP: uhitm.c 1142-1150 -- needs hero-weapon -- hmon_hitmon_misc_obj's EXPENSIVE_CAMERA arm (release_camera_demon unported)
+SKIP: uhitm.c 1186-1258 -- needs hero-weapon -- hmon_hitmon_misc_obj's EGG arm (stale_egg unported; the PM_PYROLISK explode tail is entangled)
 SKIP: uhitm.c 1399-1407 -- needs hero-weapon -- hmon_hitmon_do_hit's stone-missile passes_rocks arm
 SKIP: uhitm.c 1450 -- needs udaminc -- hmon_hitmon_dmg_recalc's u.udaminc ring-of-increase-damage bonus
 SKIP: uhitm.c 1553-1563 -- needs item-destruction -- hmon_hitmon_jousting's broken-lance (jousting < 0) shatter tail
@@ -175,7 +176,7 @@ from dataclasses import dataclass
 from typing import Generator, List, Optional
 
 from .attrib import A_DEX, exercise
-from .events import DamageEvent, Event, MessageEvent, StatusEvent
+from .events import DamageEvent, DiscoveryEvent, Event, MessageEvent, StatusEvent
 from .hacklib_inflection import s_suffix
 from .invent import mshot_xname
 from .items import wielded_of
@@ -195,6 +196,7 @@ from .mondata import (
     hates_silver,
     is_animal,
     is_rider,
+    is_undead,
     is_whirly,
     noncorporeal,
     poly_when_stoned,
@@ -203,6 +205,7 @@ from .mondata import (
     resists_elec,
     resists_fire,
     resists_poison,
+    resists_ston,
     stagger,
     sticks,
     thick_skinned,
@@ -247,14 +250,14 @@ from .mhitu import (
     M_ATTK_MISS,
 )
 from .mhitm import failed_grab
-from .hacklib import is_stoned, is_stunned, sgn
+from .hacklib import is_blind, is_stoned, is_stunned, sgn
 from .hacklib_inflection import makeplural, vtense
-from .objects import OBJECTS, Material, ObjClass
-from .objnam import cxname, simpleonames, the
+from .objects import OBJECTS, Material, ObjClass, ObjType
+from .objnam import corpse_xname, cxname, simpleonames, the
 from .rules import current_ability, run_effects
 from .types import DamageType, Monster, World, you
 from .vision import can_see
-from .monst_defs import MapAppearance
+from .monst_defs import MapAppearance, PM_FLOATING_EYE
 from .weapon import (
     P_BASIC,
     P_ISRESTRICTED,
@@ -795,23 +798,183 @@ def _hmon_hitmon_weapon(
 
 
 def _hmon_hitmon_misc_obj(
-    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng
-) -> None:
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng, events
+) -> Generator[List[Event], List[Event], None]:
     """C: hmon_hitmon_misc_obj (1118-1383) -- the non-weapon object hit.
 
     The port keeps the three ``dmgval`` cases (a boulder / heavy iron
-    ball / iron chain) and the DEFAULT weight-based arm (1341-1382);
-    the per-object-type arms are the ledger row.
-    """
-    from .objects_enum import ObjType as OT
+    ball / iron chain), the per-object arms that landed with Wave 272
+    (the mirror / corpse / garlic / pie / venom), and the DEFAULT
+    weight-based arm (1341-1382); the camera and egg arms are the
+    ledger rows.
 
+    An effect-yielding producer (the phase-4 pattern): it yields the
+    intent batch and resumes with the applied world, so the CORPSE
+    arm's ``DEADMONSTER(mon)`` read (C 1166) sees the ``minstapetrify``
+    forced kill applied.
+    """
+    from .monmove import setmangry  # local import: monmove imports nothing cyclic
+    from .throw import breaktest  # local import: throw imports nothing cyclic
+    from .traps import minstapetrify  # local import: traps imports nothing cyclic
+
+    OT = ObjType  # the objects_enum alias the C switch reads
     otyp = int(obj.otyp)
     mdat = hmd.mdat
     assert mdat is not None
     if otyp in (OT.BOULDER.value, OT.HEAVY_IRON_BALL.value, OT.IRON_CHAIN.value):
         hmd.dmg = dmgval(obj, mdat, _RngLike(rng))
         return
-    # (ledger row) uhitm.c 1130-1340 -- needs hero-weapon -- hmon_hitmon_misc_obj's per-object-type arms (mirror / camera / corpse / egg / garlic / pie / venom)
+    # C 1130-1141: a mirror shatters -- the bad-luck line, the -2 luck,
+    # the mirror goes, and the hit is spoken by the arm's own line
+    # (hittxt) with a nominal 1 damage
+    if otyp == OT.MIRROR.value:
+        if breaktest(obj):
+            from .invent import useup  # local import: invent imports nothing cyclic
+
+            events.append(
+                MessageEvent(f"You break {simpleonames(obj)}.  That's bad luck!")
+            )
+            from .attrib import (
+                change_luck,
+            )  # local import: attrib imports nothing cyclic
+
+            change_luck(hero, -2)
+            # C 1134: useup(obj) -- C wins (the stacked-mirror case
+            # decrements, it does not consume the whole stack)
+            useup(world, hero.id, obj)
+            # C: obj = 0 (the mirror is gone); the flags keep the
+            # "obj==0 confusion" away
+            hmd.unarmed = False
+            hmd.get_dmg_bonus = False
+            hmd.hittxt = True
+        hmd.dmg = 1
+        return
+    # (ledger row) uhitm.c 1142-1150 -- needs hero-weapon -- the EXPENSIVE_CAMERA arm (release_camera_demon unported)
+    # C 1151-1176: a petrifying corpse's touch turns the target to stone
+    if otyp == OT.CORPSE.value:
+        from .monst import MONS  # local import: the table query
+
+        ptr = MONS[obj.corpsenm] if 0 <= obj.corpsenm < len(MONS) else None
+        if ptr is not None and touch_petrifies(ptr):
+            hmd.dmg = 1
+            hmd.hittxt = True
+            # C 1155-1158: the arm's own hit line (the corpse's name,
+            # CXN_PFX_THE when dknown else CXN_ARTICLE -- the port's
+            # corpse_xname default carries the article for quan 1)
+            events.append(
+                MessageEvent(f"You hit {_mon_nam(mon)} with {corpse_xname(obj)}.")
+            )
+            # C 1159: observe_object(obj) -- the DiscoveryEvent intent
+            # (the core choke point applies it; rules.py 902)
+            events.append(
+                DiscoveryEvent(otyp=otyp, item_id=obj.id, mark_encountered=True)
+            )
+            # C 1160-1161: the !munstone(mon, TRUE) head reduces to the
+            # bare minstapetrify call (no stoned monsters exist -- the
+            # mthrowu.ohitmon precedent, 682-683); minstapetrify is an
+            # effect-yielding producer -- its forced kill is applied
+            # before the DEADMONSTER read below
+            yield from minstapetrify(world, mon, True, rng)
+            if resists_ston(mdat):
+                # C 1162-1163: the ``break`` -- fall through with dmg 1
+                # (the pipeline's nominal-1 floor) under the arm's own
+                # hit line; NOT doreturn (C's break reaches the damage
+                # application, the early return does not)
+                return
+            # C 1165-1166: note: hp may be <= 0 even if munstoned==TRUE
+            hmd.doreturn = True
+            hmd.retval = mon.alive
+            return
+        # C 1174-1175: the corpse's size + 1 (0 for a non-monster)
+        hmd.dmg = (ptr.msize if ptr is not None else 0) + 1
+        return
+    # (ledger row) uhitm.c 1186-1258 -- needs hero-weapon -- the EGG arm (stale_egg unported; the PM_PYROLISK explode tail is entangled)
+    # C 1259-1264: garlic -- an undead (or vampshifter) target flees
+    # (is_vampshifter is a named skip: no vampshifter in the port);
+    # monflee answers the u.ustuck release generator when the hero is
+    # stuck in the fleeing monster
+    if otyp == OT.CLOVE_OF_GARLIC.value:
+        if is_undead(mdat):
+            release = monflee(mon, _dice(rng, 2, 4), False, True, world=world, rng=rng)
+            if release is not None:
+                yield from release
+        hmd.dmg = 1
+        return
+    # C 1265-1318: the cream pie / blinding venom arms -- the target is
+    # woken, blinded (rnd(25) + 20 through the StatusEvent applier, the
+    # mthrowu.ohitmon precedent at its blind-venom arm), made angry and
+    # the object goes; the final dmg is 0 (C 1317 overwrites the
+    # blindinc roll)
+    if otyp in (OT.CREAM_PIE.value, OT.BLINDING_VENOM.value):
+        mon.sleeping = 0  # C 1267
+        # C 1268-1272: can_blnd(&gy.youmonst, ...) reduces to the
+        # target's own blind state (the mthrowu.ohitmon precedent:
+        # the hero-props read is the props wave)
+        if not is_blind(mon):
+            if is_blind(hero):
+                # C 1273-1275: a blind hero gets the bare splat / splash
+                events.append(
+                    MessageEvent("Splat!" if otyp == OT.CREAM_PIE.value else "Splash!")
+                )
+            else:
+                # C 1276-1292: the venom's "blinds" line, the pie's
+                # "splashes over <mon>'s face" line (the haseyes arm --
+                # the floating eye keeps the plain mon_nam)
+                from .mondata import mbodypart
+                from .monst_defs import BodyPart
+
+                if otyp == OT.BLINDING_VENOM.value:
+                    events.append(MessageEvent(f"The venom blinds {_mon_nam(mon)}!"))
+                else:
+                    whom = _mon_nam(mon)
+                    if haseyes(mdat) and mdat.pmidx != PM_FLOATING_EYE:
+                        whom = f"{s_suffix(whom)} {mbodypart(mdat, int(BodyPart.FACE))}"
+                    # C 1281-1284: The(xname) -- but a stacked, melee
+                    # pie reads An(singular(obj, xname))
+                    if not hmd.thrown and obj.quan > 1:
+                        from .objnam import singular
+                        from .hacklib_inflection import an
+
+                        what = an(singular(world, obj))
+                    else:
+                        what = f"the {OBJECTS[otyp].name}"
+                    events.append(
+                        MessageEvent(f"{what} {vtense(what, 'splash')} over {whom}!")
+                    )
+        events += setmangry(world, mon, via_attack=True, rng=rng)
+        blindinc = _rnd(rng, 25) + 20
+        events.append(StatusEvent(target=mon.id, effect="blind", duration=blindinc))
+        # C 1304-1314: the object goes away (thrown -> obfree, melee ->
+        # useup); the port's useup covers both (a lone item takes the
+        # useupall / delobj path, C's obfree shape)
+        from .invent import useup  # local import: invent imports nothing cyclic
+
+        more_than_1 = obj.quan > 1
+        useup(world, hero.id, obj)
+        if not more_than_1:
+            obj = None
+        hmd.hittxt = True
+        hmd.get_dmg_bonus = False
+        hmd.dmg = 0
+        return
+    # C 1319-1340: the acid venom -- the acid-resistant target shrugs it
+    # off, the venom burns otherwise (dmgval); the object goes (C 1327-1337)
+    if otyp == OT.ACID_VENOM.value:
+        if resists_acid(mdat):
+            events.append(MessageEvent(f"Your venom hits {_mon_nam(mon)} harmlessly."))
+            hmd.dmg = 0
+        else:
+            events.append(MessageEvent(f"Your venom burns {_mon_nam(mon)}!"))
+            hmd.dmg = dmgval(obj, mdat, _RngLike(rng))
+        from .invent import useup  # local import: invent imports nothing cyclic
+
+        more_than_1 = obj.quan > 1
+        useup(world, hero.id, obj)
+        if not more_than_1:
+            obj = None
+        hmd.hittxt = True
+        hmd.get_dmg_bonus = False
+        return
     material = int(OBJECTS[otyp].material)
     oclass = int(obj.oclass)
     if material in (int(Material.VEGGY), int(Material.PAPER)) and oclass != int(
@@ -854,8 +1017,12 @@ def _hmon_hitmon_do_hit(
     obj,
     rng,
     events: List[Event],
-) -> None:
-    """C: hmon_hitmon_do_hit (1386-1433) -- the attack-form dispatch."""
+) -> Generator[List[Event], List[Event], None]:
+    """C: hmon_hitmon_do_hit (1386-1433) -- the attack-form dispatch.
+
+    An effect-yielding producer (Wave 272): the misc-object arm yields
+    its own intents (the corpse petrification, the pie / venom anger),
+    so the dispatch passes them through."""
     if obj is None:  # attack with bare hands
         _hmon_hitmon_barehands(world, hero, hmd, mon, rng)
         return
@@ -870,7 +1037,7 @@ def _hmon_hitmon_do_hit(
         if hmd.mdat is not None and hmd.mdat.pmidx == PM_SHADE and not shade_aware(obj):
             hmd.dmg = 0
         else:
-            _hmon_hitmon_misc_obj(world, hero, hmd, mon, obj, rng)
+            yield from _hmon_hitmon_misc_obj(world, hero, hmd, mon, obj, rng, events)
 
 
 def _hmon_hitmon_dmg_recalc(
@@ -1192,7 +1359,7 @@ def _hmon_hitmon(
         thrown == HMON_APPLIED and uwep is not None and is_pole(uwep)
     )
 
-    _hmon_hitmon_do_hit(world, hero, hmd, mon, obj, rng, events)
+    yield from _hmon_hitmon_do_hit(world, hero, hmd, mon, obj, rng, events)
     if hmd.doreturn:
         yield from _apply_now(events)
         return hmd.retval

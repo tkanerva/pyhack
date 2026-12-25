@@ -5,6 +5,82 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 272: the misc_obj per-object arms (mirror / corpse / garlic / pie / venoms)
+
+**What landed** -- the §5 pick (a) item 4's biggest sub-arm: FIVE of
+`hmon_hitmon_misc_obj`'s per-object arms (uhitm.c 1130-1340), ported
+into `_hmon_hitmon_misc_obj` (now an effect-yielding producer, the
+phase-4 pattern, threaded through `_hmon_hitmon_do_hit` / `_hmon`):
+
+1. **The MIRROR shatter** (1130-1141): `breaktest` -> the bad-luck
+   line (`You break {simpleonames(obj)}.  That's bad luck!` -- the
+   port's stored-name rendering, the documented divergence class),
+   `change_luck(hero, -2)`, `useup(obj)` (C 1134: useup, NOT
+   useupall -- a stacked mirror DECREMENTs; the fidelity fix against
+   the previous draft's useupall), the arm's own hit line (hittxt)
+   and the nominal 1 damage.
+2. **The petrifying CORPSE touch** (1151-1176): `touch_petrifies` ->
+   the arm's own hit line (`corpse_xname`'s stored name), the
+   `observe_object` DiscoveryEvent intent, `yield from
+   minstapetrify(world, mon, True, rng)` (the forced kill lands
+   BEFORE the DEADMONSTER read -- the producer protocol's whole
+   point), the `resists_ston` gate (C 1162-1163's `break`: fall
+   through with dmg 1, NOT doreturn) and the `doreturn` early exit
+   for the petrified / dead target.
+3. **The garlic arm** (1259-1264): an undead target flees --
+   `monflee(d(2,4))`'s TWO 1d4 draws, the `mfleetim` / `mflee` state;
+   `is_vampshifter` stays a named skip (no vampshifter in the port).
+4. **The CREAM_PIE / BLINDING_VENOM arm** (1265-1318): the target is
+   woken, the blind gate (`is_blind`), the splat / splash / blinds /
+   "splashes over <mon>'s face" line ladder (the haseyes FACE suffix
+   with the floating-eye exception; the stacked-melee
+   `An(singular(obj))` article arm, C 1283-1284 -- the second
+   fidelity fix), `setmangry(via_attack=True)`, the blind lottery
+   `rnd(25) + 20` as ONE StatusEvent draw, `useup` + `obj = None`
+   and dmg 0.
+5. **The ACID_VENOM arm** (1319-1340): the acid-resistant target
+   shrugs it off ("harmlessly.", dmg 0, no draw), else "burns" +
+   `dmgval` (the venom's wsdam 6 + its rnd(6) extra -- TWO draws);
+   the object goes (the thrown obfree / melee useup shapes).
+
+**Ledger**: the OLD single row `uhitm.c 1118-1383 -- needs
+hero-weapon` SPLIT -- its five landed arms close, the block's two
+remaining arms keep rows: `uhitm.c 1142-1150` (the EXPENSIVE_CAMERA
+arm, `release_camera_demon` unported) and `uhitm.c 1186-1258` (the
+EGG arm, `stale_egg` unported; the PM_PYROLISK explode tail is
+entangled): **1652 -> 1653 rows / 414 tokens** (`hero-weapon` keeps
+its rows; no retirement).
+
+**Tests** -- `tests/test_uhitm272_misc_obj_pins.py` (11 pins, driven
+through the real `_hmon_hitmon` generator + `run_effects`, the
+test_poison260 `_drive` shape): the mirror (line, luck, useup, dmg 1,
+no draws) + the STACKED-mirror decrement (the useup-vs-useupall
+mutation needs a stack fixture -- a lone item masks it), the
+cockatrice corpse (the petrify line ladder, the forced kill, the
+doreturn exit, no ordinary line), the stone-resistant shrug (a
+KOBOLD ZOMBIE + MR_STONE fixture -- the gelatinous cube MASKED the
+mutation: its MR_STONE also makes `apply_damage`'s resists() eat the
+MELEE damage), the non-petrifying corpse (size + 1), the garlic
+(undead flees -- two (1,4) draws; living target unaffected), the
+pie (the stacked-melee article, the (1,25) blind width, the melee
+useup decrement), the blinding venom (the thrown obfree path), the
+acid venom (burns: two (1,6) draws; resistant cube: harmlessly, no
+draw).  FIVE mutations CAUGHT and restored: the mirror's useup ->
+useupall, the pie's stacked-article arm neutered, the corpse's
+resists_ston gate neutered (EXPOSED the doreturn-vs-break defect --
+the gate now falls through with dmg 1, C's `break` semantics), the
+garlic's undead gate neutered, the acid-resist gate neutered.
+Suite **5191 passed, 64 skipped**; mypy / flake8 / black clean.
+
+**Fixture lessons**: the port's `ObjectType` (core.types) has NO
+VENOM member -- a hand-built venom item carries `ObjectType.FOOD`
+(the coarse tag is display-only; the fine identity is `otyp` +
+`oclass` from the OBJECTS row, `ObjClass.VENOM`).  `PM_HUMAN_MUMMY`
+and `MONS` do NOT live in `core.monst_defs` the way the post-mortem
+claimed: `MONS` is in `core.monst`, the PM anchors in
+`core.monst_defs`, and there is no PM_HUMAN_MUMMY at all (use
+PM_HUMAN_ZOMBIE / PM_KOBOLD_ZOMBIE for undead fixtures).
+
 # Wave 271: the Healer anatomy bonus + the mondead kill counter
 
 **What landed** -- the §5 pick (a) item 4's first sub-arm, one ledger

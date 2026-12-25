@@ -1084,7 +1084,16 @@ def test_the_ledger_size_is_pinned():
     # does NOT retire (21 rows stand):
     # 1656 - 3 = 1653 rows.  RECOUNTED STRICTLY (the recursive walk):
     # 1653 rows / 414 tokens.
-    assert len(skips) == 1652 and len(tokens) == 414 and bad == [], facts
+    # Wave 272 (the misc_obj per-object arms): the OLD single row
+    # `uhitm.c 1118-1383 -- needs hero-weapon` (the per-object-type hit
+    # effects block) is SPLIT: its five landed arms (mirror 1130-1141,
+    # corpse 1151-1176, garlic 1259-1264, pie/venom 1265-1318, acid
+    # venom 1319-1340) close, and the block's two remaining arms keep
+    # rows -- `uhitm.c 1142-1150` (the EXPENSIVE_CAMERA arm,
+    # release_camera_demon unported) and `uhitm.c 1186-1258` (the EGG
+    # arm, stale_egg unported).  Net: 1652 - 1 + 2 = 1653 rows; the
+    # `hero-weapon` token keeps its rows (no retirement).
+    assert len(skips) == 1653 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
