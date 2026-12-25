@@ -1371,6 +1371,13 @@ class Item:
     # accepted and always 0: pyhack has no artifact system
     # (C: obj->oartifact)
     oartifact: int = 0
+    # C: obj->opoisoned -- the weapon / ammo is coated with poison.
+    # Writers: core.mkobj.mksobj_init (the 1-in-100 genesis roll),
+    # core.makemon.initthrow (the orcish arrow), and the hero's own
+    # poison application (core.uhitm._hmon_hitmon_poison clears it on
+    # the consume roll).  Readers: core.uhitm's poison gates and
+    # core.weapon.is_poisonable.  (Wave 260.)
+    opoisoned: bool = False
     # --- the shop billing state (C: obj->unpaid / obj->no_charge,
     # PLAN-SPECIAL-ROOMS.md phase 4b) ---
     # unpaid: the item is on a shopkeeper's bill (taken, not yet paid).

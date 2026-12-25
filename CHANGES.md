@@ -5,6 +5,80 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 260: the opoisoned state + the hero poison cluster (uhitm.c 1048-1066 / 1509-1538 / 1897-1921)
+
+**What landed** -- the hero's poisoned-weapon cluster, C's gates and
+C's message tails, over the new `Item.opoisoned` field:
+
+1. **`core/types.py`**: `Item.opoisoned: bool = False` -- the coat
+   state (writers: mkobj's genesis roll [DEFERRED, see below],
+   makemon's orcish arrow, the hero's own consume lottery; readers:
+   uhitm's poison gates + weapon.is_poisonable).
+2. **`core/weapon.py`**: `permapoisoned()` (C artifact.c 2835-2840 --
+   the Grimtooth artifact read, dead in the no-artifact port, always
+   False; the shape stays for the artifact wave); `is_poisonable`'s
+   docstring re-grounded to the shuriken..bow band + the permapoisoned
+   disjunct.
+3. **`core/uhitm.py`**:
+   - `_hmon_hitmon_weapon_melee`'s C 1048-1063 thrown poison + racial
+     bonus gates (the samurai YA/YUMI +1, the elf elven-arrow/elven-bow
+     +1, the `obj.opoisoned && is_poisonable` -> ispoisoned gate) and
+     the C 1064-1066 permapoisoned gate;
+   - `_hmon_hitmon_poison` (C 1509-1538) LIVE: the consume lottery
+     `nopoison = max(10 - owt//10, 2)`, the samurai "dishonorably" +
+     `adjalign(-sgn)` arm, the lawful-coward arm, the consume roll
+     clearing `obj.opoisoned` (a direct Item write -- the house rule:
+     an Item's state is not an event-choke-point field) + the deferred
+     "no longer poisoned" line, `resists_poison` -> needpoismsg, else
+     the `rn2(10)` -> 1d6 bonus / poiskilled fork;
+   - `_hmon_hitmon`'s C 1887-1921 tails: the saved_oname reformat,
+     the needpoismsg / poiskilled lines, the poison-kill top-up
+     (`amount = mon.hp` when poiskilled), the "Your <name> is no
+     longer poisoned." vtense tail, and `destroyed = poiskilled or not
+     mon.alive`;
+   - `_align_type` (the `World.hero_align` reader, C's u.ualign.type).
+4. **`core/makemon.py`**: `initthrow`'s orcish arrow carries the
+   poison (C makemon.c 155-156).
+5. **`core/u_init.py`**: the kit clear LIVE (C u_init.c 1224-1225 --
+   a non-chaotic hero's kit starts clean); the `opoisoned` ledger row
+   CLOSED.
+6. **`core/mkobj.py`**: the C 886-887 genesis roll is **DEFERRED** to
+   the throwing wave (a documented divergence: C spends the 1-in-100
+   `rn2(100)` on every poisonable weapon at mkobj.c 886-887; the port
+   does NOT spend it yet because the roll's only consumer -- poison via
+   a genesis-coated weapon -- rides the throwing / ammo machinery
+   (mthrowu thitu/ohitmon), which is not ported, and spending a
+   1-in-100 core draw would re-shuffle every seeded world's RNG stream
+   and break the castle / quest / minefill / minetn / gehennom / medusa
+   crowd-and-trap pins).  The `opoisoned` token stays for that wave.
+
+**The C fact that shapes the pins**: C's poison gate lives INSIDE the
+`hmd->thrown == HMON_THROWN && (is_ammo || is_missile)` arm (uhitm.c
+1048-1063) -- a MELEE weapon hit never sets ispoisoned, so a hero
+swinging a poisoned dagger in melee does NOT poison in NetHack.  The
+port mirrors that exactly.  No PUBLIC entry reaches the gate yet
+(`uhitm()` always passes HMON_MELEE; `throw.py`'s thitmonst emits its
+own events and never calls hmon) -- the throwing-wave integration.
+The pins drive the real `_hmon_hitmon` generator through
+`core.rules.run_effects` with `thrown=HMON_THROWN`.
+
+**A REAL BUG the wave fixed**: the first draft of
+`_hmon_hitmon_poison` had the `rn2(10)` fork INVERTED (`elif not
+_rn2(rng, 10): dmg += ...; else: poiskilled`) -- C is `else if
+(rn2(10)) dmg += rnd(6); else poiskilled` (the 9-in-10 bonus, the
+rare 1-in-10 deadly).  The pins caught it (the poison-damage pin
+landed 50 instead of 6).  Fixed + mutation-checked.
+
+**Ledger 1660 rows / 414 tokens** (FIVE rows closed: the four
+`hero-weapon` rows 1048-1063 / 1064-1066 / 1509-1538 / 1899-1910 and
+the one `opoisoned` row u_init.c 1224-1225; `opoisoned` does NOT
+retire -- its six mthrowu + dogmove + monmove rows stand).  15 new
+pins (`tests/test_poison260_pins.py`); TEN mutation gates -- NINE
+caught, ONE masked (the thrown-gate conjunct removal is
+SEMANTICALLY-EQUIVALENT: `_hmon_hitmon_weapon` only routes ammo /
+missile to the melee path when `thrown == HMON_THROWN`, so removing
+the conjunct changes nothing -- recorded as a fact).  Suite **5110
+passed, 64 skipped**; mypy / flake8 / black clean.
 ## Wave 259: the mimic-reveal queue (the seemimic arms across mthrowu / mhitm / kick / uhitm)
 
 **What landed** -- the continuation of Wave 258's disguise family: a

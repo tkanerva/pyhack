@@ -113,6 +113,7 @@ from .monst import (
 from .objects import BASES, OBJECTS, ObjClass, ObjType
 from .place import goodpos  # noqa: F401  (the random-placement check)
 from .types import Item, ObjectType, Pos, World
+from .weapon import permapoisoned
 from .worn import (
     erosion_matters,
     is_crackable,
@@ -490,8 +491,14 @@ def mksobj_init(world: World, rng, item: Item, artif: bool) -> None:
             item.spe = -rng.rne(3, ulevel)
         else:
             blessorcurse(rng, item, 10)
-        # C: is_poisonable(otmp) && !rn2(100) -> opoisoned; Item has no
-        # poisoned field yet and nothing reads one
+        # C 886-887: is_poisonable(otmp) && !rn2(100) -> opoisoned.
+        # (The roll is spent ONLY on a poisonable weapon -- C's &&
+        # short-circuits.  The roll itself is DEFERRED to the throwing
+        # wave: C's genesis coat is only ever read by the throwing /
+        # ammo machinery (mthrowu thitu/ohitmon), which is not ported
+        # yet, and spending a 1-in-100 core draw here would re-shuffle
+        # every seeded world.  The `opoisoned` token stays for that
+        # wave; the field and its readers landed in Wave 260.)
     elif oclass == int(ObjClass.FOOD):
         item.oeaten = 0
         if otyp == int(O.CORPSE):
@@ -638,6 +645,11 @@ def mksobj_init(world: World, rng, item: Item, artif: bool) -> None:
     # class above is handled, so there is nothing to panic about
 
     mkobj_erosions(world, rng, item)
+    # C 1173-1174: if (permapoisoned(otmp)) otmp->opoisoned = 1 -- the
+    # Grimtooth arm is dead in the no-artifact port (permapoisoned()
+    # always answers False), but the call keeps C's shape (Wave 260)
+    if permapoisoned(item):
+        item.opoisoned = True
 
 
 def _verysmall(corpsenm: int) -> bool:

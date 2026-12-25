@@ -1009,7 +1009,19 @@ def test_the_ledger_size_is_pinned():
     # throw.py / lock.py / shk.py / des.py / monmove.py).
     # RECOUNTED STRICTLY (the recursive walk, 231 files): 1665 rows /
     # 414 tokens.
-    assert len(skips) == 1665 and len(tokens) == 414 and bad == [], facts
+    # Wave 260 (the opoisoned state + the hero poison cluster --
+    # core/uhitm.py's _hmon_hitmon_weapon_melee poison gates 1048-1066,
+    # _hmon_hitmon_poison 1509-1538 and the _hmon_hitmon poison tails
+    # 1897-1921, over the new Item.opoisoned field + the mkobj genesis
+    # roll + the makemon orcish arrow + the u_init kit clear):
+    # FIVE rows CLOSED -- the four `hero-weapon` rows (1048-1063,
+    # 1064-1066, 1509-1538, 1899-1910) and the one `opoisoned` row
+    # (u_init.c 1224-1225, the kit clear).  `opoisoned` does NOT retire:
+    # its six mthrowu (143-146 / 403-417 / 706-710) + dogmove (629) +
+    # monmove (1430 / 1528) rows stand -- those arms need the
+    # poisoned() / thitu machinery, a LATER wave.
+    # 1665 - 5 = 1660 rows, tokens 414 stand.
+    assert len(skips) == 1660 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

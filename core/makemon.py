@@ -1727,7 +1727,9 @@ def initthrow(world: World, rng, mon: Monster, otyp: int, oquan: int) -> None:
     item = mksobj(world, rng, otyp, True, False)
     item.quan = rng.rn1(oquan, 3)
     item.owt = weight(world, item)
-    # C: an orcish arrow is poisoned -- Item has no opoisoned yet
+    # C makemon.c 155-156: an orcish arrow is poisoned
+    if otyp == int(OType.ORCISH_ARROW.value):
+        item.opoisoned = True
     addinv(world, mon.id, item)
 
 

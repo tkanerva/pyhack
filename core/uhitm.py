@@ -48,7 +48,8 @@ call site -- the C API surface stays visible):
   the applied-potion and per-object-type hit effects;
 - ``hmon_hitmon_jousting`` -- the lance joust (needs the steed);
 - ``mhitm_really_poison`` / ``theft_petrifies`` -- the poisoned /
-  theft-petrifying weapon tests (no opoisoned state);
+  theft-petrifying weapon tests (the monster-side poison weapon state;
+  the hero-side ``opoisoned`` cluster landed in Wave 260);
 - ``steal_it`` -- the hero's theft attack against a monster (uhitm.c
   2173-2278; NOT a monster stealing gold -- that is ``stealgold``,
   steal.c, with no port call site yet);
@@ -85,13 +86,10 @@ SKIP: uhitm.c 966-1013 -- needs mon-worn-gear -- hmon_hitmon_weapon_melee's two-
 SKIP: uhitm.c 1015-1034 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_hit arm
 SKIP: uhitm.c 1038-1040 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_light mon_hates_light gate
 SKIP: uhitm.c 1041-1047 -- needs steed -- hmon_hitmon_weapon_melee's joust gate (u.usteed + P_LANCE)
-SKIP: uhitm.c 1048-1063 -- needs hero-weapon -- hmon_hitmon_weapon_melee's thrown ammo / launcher race bonus and its poison gate
-SKIP: uhitm.c 1064-1066 -- needs hero-weapon -- hmon_hitmon_weapon_melee's permapoisoned(obj) poison gate
 SKIP: uhitm.c 1094-1116 -- needs hero-weapon -- hmon_hitmon_potion's applied-potion effect
 SKIP: uhitm.c 1118-1383 -- needs hero-weapon -- hmon_hitmon_misc_obj's per-object-type hit effects (the biggest single block of the family)
 SKIP: uhitm.c 1399-1407 -- needs hero-weapon -- hmon_hitmon_do_hit's stone-missile passes_rocks arm
 SKIP: uhitm.c 1450 -- needs udaminc -- hmon_hitmon_dmg_recalc's u.udaminc ring-of-increase-damage bonus
-SKIP: uhitm.c 1509-1538 -- needs hero-weapon -- hmon_hitmon_poison's poisoned-weapon application
 SKIP: uhitm.c 1540-1567 -- needs hero-weapon -- hmon_hitmon_jousting's lance / piercing damage
 SKIP: uhitm.c 1578-1580 -- needs hero-weapon -- hmon_hitmon_stagger's stagger(mon->data, "stagger") verb flavour
 SKIP: uhitm.c 1581-1582 -- needs hero-weapon -- hmon_hitmon_stagger's mhurtle_to_doom tail
@@ -102,7 +100,6 @@ SKIP: uhitm.c 1825-1826 -- needs hero-weapon -- hmon_hitmon's jousting tail
 SKIP: uhitm.c 1829-1832 -- needs knockback -- hmon_hitmon's maybe_knockback gate
 SKIP: uhitm.c 1834-1844 -- needs hero-weapon -- hmon_hitmon's first_weapon_hit call (the conduct counter)
 SKIP: uhitm.c 1872-1875 -- needs hero-weapon -- hmon_hitmon's dryit (wet towel) tail
-SKIP: uhitm.c 1899-1910 -- needs hero-weapon -- hmon_hitmon's poiskilled / killed message tails (the port's apply_damage speaks the death)
 SKIP: uhitm.c 1911-1918 -- needs hero-weapon -- hmon_hitmon's u.umconf nohandglow / confusion arm
 SKIP: uhitm.c 1923-1932 -- needs knockback -- hmon_hitmon's mhitm_knockback tail
 SKIP: uhitm.c 1941-1958 -- needs per-instance-monster -- mhurtle_to_doom's hurl-to-doom roll
@@ -201,6 +198,7 @@ from .mondata import (
     resists_cold,
     resists_elec,
     resists_fire,
+    resists_poison,
     sticks,
     thick_skinned,
     touch_petrifies,
@@ -208,6 +206,7 @@ from .mondata import (
 )
 from .monmove import monflee
 from .monst import (
+    A_LAWFUL,
     AD_ACID,
     AD_ANY,
     AD_BLND,
@@ -242,7 +241,8 @@ from .mhitu import (
     M_ATTK_MISS,
 )
 from .mhitm import failed_grab
-from .hacklib import is_stoned
+from .hacklib import is_stoned, sgn
+from .hacklib_inflection import vtense
 from .objects import OBJECTS, Material, ObjClass
 from .objnam import cxname, the
 from .rules import current_ability, run_effects
@@ -266,15 +266,17 @@ from .weapon import (
     is_launcher,
     is_missile,
     is_pole,
+    is_poisonable,
     is_wet_towel,
     is_weptool,
+    permapoisoned,
     use_skill,
     uwep_skill_type,
     weapon_dam_bonus,
     weapon_hit_bonus,
     weapon_type,
 )
-from .role import role_if
+from .role import race_if, role_if
 from .worn import is_shield, which_armor
 
 # ------------------------------------------------------------
@@ -355,6 +357,7 @@ PM_ROGUE = PM_NAMES.index("rogue")
 PM_SAMURAI = PM_NAMES.index("samurai")
 PM_BARBARIAN = PM_NAMES.index("barbarian")
 PM_MONK = PM_NAMES.index("monk")
+PM_ELF = PM_NAMES.index("elf")
 
 # C: the W_* masks the hero's equipment reads
 W_ARM = 0x00000001
@@ -683,8 +686,34 @@ def _hmon_hitmon_weapon_melee(
         hmd.silvermsg = hmd.silverobj = True
     # (ledger row) uhitm.c 1038-1040 -- needs artifact -- the artifact_light mon_hates_light gate
     # (ledger row) uhitm.c 1041-1047 -- needs steed -- the joust gate (u.usteed + P_LANCE)
-    # (ledger row) uhitm.c 1048-1063 -- needs hero-weapon -- the thrown ammo / launcher race bonus and its poison gate
-    # (ledger row) uhitm.c 1064-1066 -- needs hero-weapon -- the permapoisoned(obj) poison gate
+    # C 1048-1063: the thrown ammo / missile poison + racial bonus
+    if hmd.thrown == HMON_THROWN and (is_ammo(obj) or is_missile(obj)):
+        uwep = wielded_of(world, hero.id)
+        if ammo_and_launcher(obj, uwep):
+            # elves and samurai do extra damage using their own
+            # bows with their own arrows; they're highly trained
+            if (
+                role_if(world, PM_SAMURAI)
+                and int(obj.otyp) == _otyp("YA")
+                and uwep is not None
+                and int(uwep.otyp) == _otyp("YUMI")
+            ):
+                hmd.dmg += 1
+            elif (
+                race_if(world, PM_ELF)
+                and int(obj.otyp) == _otyp("ELVEN_ARROW")
+                and uwep is not None
+                and int(uwep.otyp) == _otyp("ELVEN_BOW")
+            ):
+                hmd.dmg += 1
+            hmd.train_weapon_skill = hmd.dmg > 0
+        if obj.opoisoned and is_poisonable(obj):
+            hmd.ispoisoned = True
+    # C 1064-1066: permapoisoned is non-ammo/missile, limit the poison
+    # (permapoisoned() is the Grimtooth artifact read -- dead in the
+    # no-artifact port, so this gate never fires; the shape stays)
+    if permapoisoned(obj) and hmd.dieroll <= 5:
+        hmd.ispoisoned = True
 
 
 def _upolyd(hero: Monster) -> bool:
@@ -852,10 +881,51 @@ def _hmon_hitmon_poison(
     world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj, rng, events
 ) -> None:
     """C: hmon_hitmon_poison (1509-1538) -- the poisoned-weapon
-    application.  Needs the object's ``opoisoned`` state (the Item has
-    no poison flag yet), so the caller never sets ``ispoisoned``.
-    """
-    raise NotImplementedError("hmon_hitmon_poison: the poison state is not ported yet")
+    application (Wave 260, over the new ``Item.opoisoned``).
+
+    C's shape: the consume lottery ``nopoison = max(10 - owt//10, 2)``
+    (a heavy weapon keeps its poison longer); the samurai "dishonorably
+    use a poisoned weapon!" line + ``adjalign(-sgn)``; the lawful-coward
+    arm; the consume roll clears ``obj.opoisoned`` (a direct Item write
+    -- the house rule: an Item's state is not an event-choke-point
+    field, the ``set_corpsenm`` / ``curse`` precedent) and defers the
+    "no longer poisoned" line to the tail; ``resists_poison`` -> the
+    needpoismsg tail; else ``rn2(10)`` -> the 1d6 poison bonus, or the
+    poiskilled tail (the lethal kill rides the pipeline's DamageEvent /
+    apply_damage, which speaks the death -- the standing row note)."""
+    from .attrib import adjalign  # local import: cycle guard
+
+    nopoison = 10 - (int(obj.owt) // 10)
+    if nopoison < 2:
+        nopoison = 2
+    if role_if(world, PM_SAMURAI):
+        events.append(MessageEvent("You dishonorably use a poisoned weapon!"))
+        adjalign(world, -sgn(_align_type(world)))
+    elif _align_type(world) == A_LAWFUL and you(hero).ualign_record > -10:
+        events.append(
+            MessageEvent("You feel like an evil coward for using a poisoned weapon.")
+        )
+        adjalign(world, -1)
+    if not permapoisoned(obj) and not _rn2(rng, nopoison):
+        # remove poison now in case obj ends up in a bones file
+        obj.opoisoned = False
+        # defer "obj is no longer poisoned" until after hit message
+        hmd.unpoisonmsg = True
+    if mon.mdata is not None and resists_poison(mon.mdata):
+        hmd.needpoismsg = True
+    elif _rn2(rng, 10):
+        # C 1534-1535: rn2(10) NON-zero (the 9-in-10) -> the 1d6 bonus
+        hmd.dmg += _rnd(rng, 6)
+    else:
+        # C 1536-1537: the rare 1-in-10 -> the deadly poison
+        hmd.poiskilled = True
+
+
+def _align_type(world: World) -> int:
+    """C: u.ualign.type -- the port's ``World.hero_align`` (the demo's
+    constant until the alignment system lands; the role's initial
+    alignment is the writer, core.role)."""
+    return world.hero_align
 
 
 def _hmon_hitmon_stagger(
@@ -1057,19 +1127,50 @@ def _hmon_hitmon(
     if hmd.lightobj:
         _hmon_hitmon_msg_lightobj(world, hmd, mon, events)
 
-    if hmd.dmg > 0:
+    # C 1887-1890: the "no longer poisoned" tail reformat -- the name
+    # is saved while obj is still accessible (obj may go away during
+    # the kill)
+    if hmd.unpoisonmsg and obj is not None:
+        hmd.saved_oname = cxname(obj)
+    # C 1897-1921: the poison message tails, in C's order (the death
+    # line rides the DamageEvent's apply_damage, so the whole stream is
+    # ONE batch: hit line -> [deadly...] -> death -> [no longer poisoned.])
+    if hmd.needpoismsg:
+        events.append(
+            MessageEvent(f"The poison doesn't seem to affect {_mon_nam(mon)}.")
+        )
+    if hmd.poiskilled:
+        events.append(MessageEvent("The poison was deadly..."))
+    # C 1845: mon->mhp -= hmd.dmg -- the port rides the DamageEvent
+    # (apply_damage is the only HP writer); the poison kill (C 1902's
+    # xkilled) dies OUTRIGHT even when the weapon damage alone would
+    # not land, so the amount is topped up to the monster's hp
+    amount = hmd.dmg
+    if hmd.poiskilled and mon.alive and mon.hp > amount:
+        amount = mon.hp
+    if amount > 0:
         events.append(
             DamageEvent(
                 target=mon.id,
-                amount=hmd.dmg,
+                amount=amount,
                 damage_type=DamageType.MELEE,
                 source=hero.id,
             )
         )
+    if hmd.unpoisonmsg:
+        # C 1919-1921: Your("%s %s no longer poisoned.", saved_oname,
+        # vtense(saved_oname, "are")) -- C's LAST word
+        events.append(
+            MessageEvent(
+                f"Your {hmd.saved_oname} "
+                f"{vtense(hmd.saved_oname, 'are')} no longer poisoned."
+            )
+        )
     yield from _apply_now(events)
 
-    hmd.destroyed = not mon.alive
-    # (ledger row) uhitm.c 1899-1910 -- needs hero-weapon -- the poiskilled / killed message tails (the port's apply_damage speaks the death)
+    # C 1863-1864: DEADMONSTER(mon) -- read after the damage batch;
+    # C 1902-1903: the poison kill sets destroyed outright
+    hmd.destroyed = hmd.poiskilled or not mon.alive
     # (ledger row) uhitm.c 1911-1918 -- needs hero-weapon -- the u.umconf nohandglow / confusion arm
 
     if hmd.destroyed or hmd.offmap:

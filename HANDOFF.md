@@ -13,48 +13,63 @@ still bind.
 
 ## 2. Status
 
-**Wave 259 (the mimic-reveal queue -- the seemimic arms across
-mthrowu / mhitm / kick / uhitm) LANDED AND VERIFIED.**
+**Wave 260 (the opoisoned state + the hero poison cluster -- uhitm.c
+1048-1066 / 1509-1538 / 1897-1921) LANDED AND VERIFIED.**
 
-- **mthrowu.py `ohitmon`**: the `ismimic` head (C 335: `m_ap_type &&
-  != M_AP_MONSTER`), the miss-line gate (C 351), the damage arm's
-  `seemimic` before the wake (C 380-381).  The potion arm's
-  C 362-363 head stays under the deferred potionhit row.
-- **mhitm.py**: the new `_pre_mm_attack` (C 40-72 -- per-actor
-  m_ap_type -> seemimic, elif mundetected -> the `reveal` StatusEvent;
-  the display tail is the standing no-op), wired into `_hitmm` (C 657)
-  and `_missmm` (C 81); `_gazemm`'s own C 746-748 head (the S_MIMIC +
-  != M_AP_NOTHING gate); `mdisplacem`'s seemimic arm (C 210-211) +
-  `finish_meating` (C 215 -- the STALE `meateating` row closed).  The
-  mattackm head's C 327-351 mundetected clear STAYS (C keeps it;
-  pre_mm_attack re-clears at the hitmm/missmm sites -- idempotent).
-- **kick.py**: `kickdmg`'s C 65-66 seemimic; `kick_monster`'s C
-  162-175 reveal head after setmangry (seemimic + mundetected clear +
-  "There is an <name> here." / "There is something hidden here." --
-  C's a_monnam reduces to `an(mon.name)`, the canspotmon gate to the
-  port's `can_see`).  The reveal's map_invisible / newsym pair stays
-  deferred (re-tokenised rows at 170-172), so `hidden-monster` does
-  NOT retire (its glyph-bookkeeping rows stay open).
-- **uhitm.py**: `that_is_a_mimic` (C 6200-6276 -- the documented
-  name-arm reductions: Blind / minvis -> generic "a monster";
-  M_AP_MONSTER -> `an(mon.name)`; a sleeping / stuck OBJECT- or
-  FURNITURE-shaped S_MIMIC -> `an("sleeping <name>")`; else
-  `an(mon.name)`; the `omit_wait` prefix drop; seemimic on reveal) +
-  `stumble_onto_mimic` (C 6281-6297 -- the stuck arm
-  `ustuck is None and not mflee and dmgtype(mdata, AD_STCK) and
-  distmin <= 1` as the m_next2u stand-in -> steed.set_ustuck; the wake
-  rides the `wake` StatusEvent); the `_hitum` pre-roll stumble head
-  (C 254-266's shape; the sensemon / glyph / Protection terms are
-  named skips; the gate reduces to `not can_see`).
+- **`Item.opoisoned`** (core/types.py) + `weapon.permapoisoned()` (the
+  Grimtooth artifact read, dead -- always False) + `is_poisonable`
+  re-grounded.
+- **uhitm.py**: the C 1048-1063 thrown poison + racial bonus gates (the
+  samurai YA/YUMI +1, the elf elven-arrow/bow +1, the
+  `obj.opoisoned && is_poisonable` -> ispoisoned gate) + the C
+  1064-1066 permapoisoned gate; `_hmon_hitmon_poison` LIVE (C
+  1509-1538: the consume lottery `nopoison = max(10 - owt//10, 2)`,
+  the samurai / lawful-coward alignment arms, the consume roll clearing
+  `opoisoned` + the deferred "no longer poisoned" line,
+  `resists_poison` -> needpoismsg, else the `rn2(10)` -> 1d6 / poiskilled
+  fork); the C 1887-1921 message tails (saved_oname reformat, the
+  needpoismsg / poiskilled lines, the poison-kill top-up `amount =
+  mon.hp`, the vtense tail, `destroyed = poiskilled or not mon.alive`);
+  `_align_type` (the `World.hero_align` reader).
+- **makemon.py**: `initthrow`'s orcish arrow carries the poison (C
+  makemon.c 155-156).  **u_init.py**: the kit clear LIVE (C u_init.c
+  1224-1225); the `opoisoned` row CLOSED.
+- **mkobj.py**: the C 886-887 genesis roll is **DEFERRED** to the
+  throwing wave (a DOCUMENTED DIVERGENCE -- C spends the 1-in-100
+  `rn2(100)` on every poisonable weapon; the port does not yet, because
+  the roll's only consumer rides the unported throwing / ammo machinery
+  and spending a 1-in-100 core draw would re-shuffle every seeded
+  world's stream and break the crowd-and-trap pins).  The `opoisoned`
+  token stays for that wave.
 
-Ledger **1665 rows / 414 tokens** (FIVE `mimic` + EIGHT
-`hidden-monster` rows closed, ONE re-tokenised, ONE `meateating` row
-closed -- `meateating` RETIRES into LANDED_SYSTEMS).  16 new pins
-(`tests/test_mimic259_pins.py`); EIGHT mutation gates -- SEVEN caught,
-ONE masked (the mdisplacem seemimic over a NON-mimic defender:
-`finish_meating`'s reset clears the same field -- STRENGTHENED with a
-mimic-defender pin, which catches it).  Suite **5095 passed, 64
+**The C fact that shapes the pins**: C's poison gate lives INSIDE the
+`hmd->thrown == HMON_THROWN && (is_ammo || is_missile)` arm -- a MELEE
+weapon hit never sets ispoisoned (a hero swinging a poisoned dagger in
+melee does NOT poison in NetHack).  No PUBLIC entry reaches the gate
+yet (`uhitm()` always passes HMON_MELEE; `throw.py`'s thitmonst emits
+its own events) -- the THROWING-WAVE integration.  The pins drive the
+real `_hmon_hitmon` generator through `run_effects` with
+`thrown=HMON_THROWN`.
+
+**A REAL BUG the wave fixed**: the first draft of `_hmon_hitmon_poison`
+had the `rn2(10)` fork INVERTED (`elif not _rn2(...)` -- poiskilled
+9-in-10); C is `else if (rn2(10)) dmg += rnd(6); else poiskilled` (the
+9-in-10 bonus, the rare 1-in-10 deadly).  The pins caught it.
+
+Ledger **1660 rows / 414 tokens** (FIVE rows closed: the four
+`hero-weapon` rows 1048-1063 / 1064-1066 / 1509-1538 / 1899-1910 and
+the one `opoisoned` row u_init.c 1224-1225; `opoisoned` does NOT retire
+-- its six mthrowu + dogmove + monmove rows stand).  15 new pins
+(`tests/test_poison260_pins.py`); TEN mutation gates -- NINE caught,
+ONE masked (the thrown-gate conjunct removal is SEMANTICALLY
+EQUIVALENT -- `_hmon_hitmon_weapon` only routes ammo / missile to the
+melee path when `thrown == HMON_THROWN`, so removing the conjunct
+changes nothing -- recorded as a fact).  Suite **5110 passed, 64
 skipped**; mypy / flake8 / black clean.
+
+**The Wave 259 status + lesson blocks are archived to
+`done/HANDOFF-lessons-259.md`** (Wave 260's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 258 status + lesson blocks are archived to
 `done/HANDOFF-lessons-258.md`** (Wave 259's compaction: that wave is
@@ -64,34 +79,9 @@ DONE -- read CHANGES.md for the per-wave detail).
 compaction: that wave is DONE -- read CHANGES.md for the per-wave
 detail).
 
-**Wave 257 (the REVIEW.md fixes + the swallow token's retirement --
-the surface maw arm, the gulpmm mswallower window) LANDED AND
-VERIFIED.**  Step (a): the three REVIEW.md entries landed -- (1) the
-`_ad_dgst_mhitm` pet-nutrition gate reads the EATER's `magr.isminion`
-(C 4550), not the victim's M2_MINION row flag; (2) `_mdamagem`'s
-unconditional `grow_up` tail now grows the `M_ATTK_AGR_DIED` bit on a
-NULL return (C 1115-1116, the `_ad_sedu_mhitm` idiom); (3) the minors
--- the C 4542 `DEADMONSTER(magr)` re-read, the sgld message re-grounded
-to `_monnam(mdef)` ("the Orc" -- C's `mon_nam` under the `canseemon`
-gate is ARTICLE_THE and `do_it` needs `!canspotmon`, do_name.c
-863/876; the previous session's "from it." note was WRONG, the
-pin re-grounded), the two docstring fixes.  Step (b):
-`surface()` (throw.py) gained the `(world, pos)` signature + the
-swallowed-hero maw arm (dungeon.c 1766-1770: "maw" / "husk" /
-"nonesuch" over `is_animal` / `digests` / `enfolds`); the five callers
-threaded; the `dungeon.c 1766-1770 -- needs swallow` row CLOSED.  Step
-(c): `_gulpmm` (mhitm.py) sets `world.mswallower` +
-`world.suppress_boom` around the `_mdamagem` call (C 909-911, the
-`uhitm._engulf_mhitm` precedent -- the swallowed AT_BOOM defender's
-blast is CONTAINED), reset in a `finally`; C's position swap (894-907)
-is a NAMED DIVERGENCE (display bookkeeping only); the
-`mhitm.c 900-912 -- needs swallow` row CLOSED.  Step (d): the
-`swallow` token RETIRED (its last two rows closed -- LANDED_SYSTEMS +
-out of KNOWN_NEED_TOKENS in the same commit; the oracle test's
-unlanded control moved to `mimic`).  Ledger **1691 rows / 415
-tokens**.  11 new pins (`tests/test_swallow257_pins.py`); FIVE
-mutation gates run, ALL caught.  Suite **5055 passed, 64 skipped**;
-mypy / flake8 / black clean.  REVIEW.md emptied.
+**The Wave 257 status + lesson blocks are archived to
+`done/HANDOFF-lessons-257.md`** (Wave 260's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 256 status + lesson blocks are archived to
 `done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
@@ -261,74 +251,52 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 259 (the mimic-reveal queue) lessons**
+**Wave 260 (the opoisoned cluster) lessons**
 
-- **A mutation can be MASKED by a LATER call that clears the same
-  field**: the mdisplacem seemimic pin SURVIVED its neuter because
-  `finish_meating` (C 215, called right after) clears `m_ap_type` for a
-  NON-mimic defender too.  The fix is a STRENGTHENED pin over a MIMIC
-  defender (whose disguise `finish_meating`'s `mlet != S_MIMIC` gate
-  leaves intact) -- not a fake fixture.  When two arms clear the same
-  state, pin the arm through a fixture the OTHER arm cannot reach.
-- **The mhitm purity gate (tests/test_mhitm_purity.py) forbids ANY
-  Monster-field write in core/mhitm.py** -- the mundetected clear in
-  `_pre_mm_attack` must ride the `reveal` StatusEvent (the rules choke
-  point applies it), NOT the in-place write.  A direct write fails the
-  gate's AST scan.
-- **A kick producer's non-yielded tail rides its RETURN value** --
-  `run_effects` collects only the YIELDED batches; the "You kick the
-  X." / anger lines ride the StopIteration.value, so a kick pin must
-  use the `_drive_kick` pump shape (the Wave-249 discipline: collect
-  the applied batches AND the return value).
-- **The sandbox's `read_text` can lag the workspace** (the Wave-238
-  lesson, re-confirmed): a sandbox ledger recount read a STALE
-  mhitm.py and disagreed with the tree's own gate by one row.  The
-  TREE's gate (`test_skip_markers.py`'s `iter_markers`) is the
-  authority -- when a sandbox recount and the gate disagree, trust the
-  gate and re-count through it.
-- **`an()` carries the article**: never wrap an already-articled string
-  in `an()` ("There an an Orc here.").  C's `There("is %s here.",
-  a_monnam(mon))` reduces to `f"There is {an(mon.name)} here."`.
-- **The `meateating` token retired** (mdisplacem's C 215
-  finish_meating call closed its last row); `hidden-monster` and
-  `mimic` stay alive (their display / glyph rows remain).
+- **C's poison gate is inside the `thrown == HMON_THROWN` arm**
+  (uhitm.c 1048-1063): a MELEE weapon hit never sets ispoisoned -- a
+  hero swinging a poisoned dagger in melee does NOT poison.  The pins
+  must drive `_hmon_hitmon` with `thrown=HMON_THROWN` (the private
+  generator through `run_effects`); the public `uhitm()` entry always
+  passes HMON_MELEE, so no public entry reaches the gate yet (the
+  throwing-wave integration -- noted for the next wave).
+- **A hand-built Item MUST set `owt`** (C's mksobj sets it; the
+  default 0 makes the consume lottery's `nopoison = max(10 - owt//10,
+  2)` read the wrong width and the poison draw mis-budget).  The
+  arrow's table unit weight is 1 -> nopoison 10.
+- **The `rn2(10)` poison fork is C's**: `else if (rn2(10)) dmg +=
+  rnd(6); else poiskilled` -- the 9-in-10 bonus, the RARE 1-in-10
+  deadly.  An inverted `elif not _rn2(...)` fires poiskilled 9-in-10
+  (the wave's first draft had it; the pins caught it).  Read the C
+  arm's polarity before writing a lottery.
+- **A poison kill tops the damage up to the monster's hp** (the
+  poiskilled arm's xkilled dies OUTRIGHT even when the weapon damage
+  alone would not land) -- `amount = mon.hp` when poiskilled, and the
+  death-hook draws (the kill-XP level-up's newpw) ride the driver's
+  pump AFTER the producer's stream, so a kill pin's budget stops at
+  the producer's last draw.
+- **The mkobj genesis roll (C 886-887) is DEFERRED, not ported**: the
+  1-in-100 `rn2(100)` re-shuffles every seeded world's stream (it
+  broke 28 crowd-and-trap pins).  The deferral pin uses a CountingRng
+  over a POISONABLE weapon (an arrow -- a dagger's positive subtyp is
+  OUTSIDE the shuriken..bow band and short-circuits C's &&, so the
+  roll is never spent on one) and asserts the draw count is the
+  pre-deferral stream (the genesis roll would add one draw).
+- **A mutation that is SEMANTICALLY EQUIVALENT is masked, not a pin
+  gap**: removing the `thrown == HMON_THROWN` conjunct from the melee
+  poison gate changes nothing, because `_hmon_hitmon_weapon` only
+  routes ammo / missile to the melee path when `thrown == HMON_THROWN`
+  -- record it as a fact (the house rule), do not chase a pin.
+- **`is_poisonable`'s band is the shuriken..bow SKILL band** (the
+  thrown / launched weapons): a dagger (positive subtyp) is NOT
+  poisonable; an arrow / bolt / shuriken / dart is.  The genesis roll
+  and the melee gate both read it.
 
 **The Wave 258 lesson block is archived to
 `done/HANDOFF-lessons-258.md`** (Wave 259's compaction).
 
 **The Wave 257 lesson block is archived below** (Wave 258's
 compaction).
-
-**Wave 257 (the REVIEW.md fixes + the swallow token's retirement)
-lessons**
-
-- **A `mon_nam` / `Monnam` call site's rendering depends on the
-  VISIBILITY gate around it**: C's `mon_nam(mdef)` under a
-  `canseemon(mdef)` gate (uhitm.c 2842-2844) is ARTICLE_THE and
-  `do_it` needs `!canspotmon` (do_name.c 863/876) -- so the line can
-  NEVER answer "it"; the port's rendering is `_monnam(mdef)` ("the
-  <name>").  A previous session's note claimed "from it." -- WRONG;
-  the pin was re-grounded to "from the Orc."  Read the gate, not the
-  macro name, before re-grounding a name pin.
-- **The unconditional `grow_up` tail's NULL is the AGR_DIED arm**
-  (mhitm.c 1115-1116): every monster kill through `_mdamagem` feeds
-  the eater experience, and a NULL return (the G_GENOD growth death,
-  the flat-stat no-row reduction, the dead-eater arm) grows the
-  `M_ATTK_AGR_DIED` bit -- the `_ad_sedu_mhitm` idiom
-  (`if _ptr is None: agr_died |= ...`).  The draw stream EXPOSES it:
-  a spore killed inside an engulfer now spends the grow_up victim-arm
-  die (the pin's SeqRng budget grew by one).
-- **A signature change to a shared primitive re-grounds EVERY direct
-  call site, tests included**: `surface(typ)` -> `surface(world, pos)`
-  (the maw arm reads the hero's square) touched five core callers AND
-  the test_throw terrain pin (which called `surface(TerrainType...)`
-  directly -- re-grounded to the `(world, pos)` shape).  Grep the
-  whole tree (core + tests) before renaming a helper's signature.
-- **Retiring a token re-grounds the oracle test's synthetic fixtures**:
-  the `swallow` token entered LANDED_SYSTEMS, so
-  `test_retired_finds_the_rows_whose_machinery_landed`'s "not landed"
-  control token had to move off it (to `mimic`) -- the same-commit
-  rule's third touchpoint (the map, the tuple, the test fixtures).
 
 **The Wave 256 lesson block is archived to
 `done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
@@ -555,19 +523,9 @@ it is the field guide to the sandbox (the edit_file all-or-nothing
 rule, the pytest lag, the list_files non-recursion, the truncation
 limits, the mutation-check traps).
 
-**Wave 257 tooling notes** (the field guide continues):
+**The Wave 257 tooling notes are archived to
+`done/HANDOFF-lessons-257.md`** (Wave 260's compaction).
 
-- **`filesystem__edit_file` is ALL-OR-NOTHING across the whole
-  `edits` list**: when one edit's `oldText` does not match, NONE of
-  the edits are written -- and the error's "closest text" shows the
-  file's CURRENT line numbers (after the edits already applied in a
-  PREVIOUS call).  Copy the `oldText` from the error's closest-text
-  dump, not from memory; a line that wraps mid-token (``you(...`` /
-  `you(...)`) must be copied character-exact.
-- **Do NOT pair `filesystem__append_file` / `edit_file` / `write_file`
-  with another tool call in the same block** -- the second call's
-  markup leaks into the file as garbage (the ADDITIONAL_INFO rule).
-  File writes go ALONE.
 - **`rust__read_source_lines` is the partial-read tool** (the
   `filesystem__read_file` head/tail is limited); give the FULL span
   with `context_before` / `context_after` to avoid repeat calls.
@@ -780,14 +738,14 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-0. **THE SUITE IS GREEN** -- Wave 256 landed the mbodypart ladder,
-   the litroom swallowed arms, monflee's ustuck release and dobuzz's
-   uswallow head (part 6 of the swallowed-hero interactions) and ran
-   the whole suite: **5044 passed, 64 skipped**; mypy / flake8 /
-   black clean; the ledger pin is **1693 rows / 416 tokens**.  Call
-   `mypy_check__run_pytest` (no paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 260 landed the opoisoned state +
+   the hero poison cluster (the uhitm.c 1048-1066 / 1509-1538 /
+   1897-1921 arms) and ran the whole suite: **5110 passed, 64
+   skipped**; mypy / flake8 / black clean; the ledger pin is **1660
+   rows / 414 tokens**.  Call `mypy_check__run_pytest` (no paths)
+   first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 256's block is the latest), and the queue in §3.
+   lessons (Wave 260's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -802,33 +760,30 @@ in the signature).
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 259 PLAN (the §3 queue): the next playability pick.**
-   Wave 258 landed the mimic disguise family (the `mimic` token's
-   genesis half: set_mimic_sym / quickmimic / finish_meating /
-   seemimic / the deadmimic tail / the search gate).  The remaining
-    `mimic` rows (18 live) are the REVEAL / interaction arms -- the
-   des.py appear_as arm, the mhitm / uhitm / kick reveal arms, the
-   mthrowu miss-line gate, the lock.py door-mimic arm, the shk
-   sensemon disjunct.  Cheapest-first picks from §5 item 3's
-   histogram:
+2. **THE WAVE 261 PLAN (the §3 queue): the next playability pick.**
+   Wave 260 landed the opoisoned state + the hero poison cluster
+   (uhitm.c 1048-1066 / 1509-1538 / 1897-1921) -- a thrown poisoned
+   arrow now poisons (the consume lottery, the alignment arms, the
+   poiskilled fork, the message tails).  The cluster is LANDED but
+   NOT REACHABLE through the public API (no caller passes
+   HMON_THROWN).  Cheapest-first picks from §5 item 3's histogram:
 
-   (a) THE `mimic` REVEAL ARMS (the most visible monster behaviour
-       left): `seemimic` now EXISTS (monmove.py) -- the wave wires its
-       call sites: the mhitm pre_mm_attack / gazemm heads (mhitm.c
-       40-72 / 746-747), the uhitm that_is_a_mimic / stumble_onto arms
-       (uhitm.c 6200-6297), the mthrowu miss-line gate (mthrowu.c
-       351 / 380-381), the kick reveal arms (dokick.c 65-66 /
-       164-175).  Each is a seemimic call gated on the disguise state
-       the wave just landed.
-   (b) THE `hero-weapon` STUBS (28 rows -- the weapon.py stubs whose
+   (a) THE THROWING WAVE (the most visible): rewire `throw.py`'s
+       `thitmonst` to call `hmon` (the HMON_THROWN path) so the poison
+       cluster + the mthrowu thitu/ohitmon arms become reachable;
+       re-ground the mkobj genesis roll (C 886-887) WITH it (the
+       deferral pin is re-grounded in the same commit); close the six
+       `opoisoned` rows (mthrowu 143-146 / 403-417 / 706-710, dogmove
+       629, monmove 1430 / 1528) -- the token then RETIRES.
+   (b) THE `hero-weapon` STUBS (the weapon.py stubs whose
        implementations live in mthrowu.py; ARCHITECTURE.md item 9).
    (c) THE `steed` (24) / `martial` (21) follow-ups.
 
-   Ask the user or take the mimic reveal queue (a) -- it is the direct
-   continuation of Wave 258 and the most visible.
+   Ask the user or take the throwing wave (a) -- it is the direct
+   continuation of Wave 260 and makes the poison cluster playable.
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
-    whole-suite, mutation-check every new pin, recount the ledger with
+   whole-suite, mutation-check every new pin, recount the ledger with
    the strict recursive-walk recipe), then update HANDOFF §2/§4/§5 and
    CHANGES.md, and commit.
 

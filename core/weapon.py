@@ -518,10 +518,20 @@ def throwing_weapon(otmp: ObjLike) -> bool:
     )
 
 
+def permapoisoned(otmp: Optional[ObjLike]) -> bool:
+    """C: permapoisoned (artifact.c 2835-2840) -- is the object
+    permanently poisoned?  C's answer is ``obj && is_art(obj,
+    ART_GRIMTOOTH)``; the port has no artifact system, so the Grimtooth
+    arm is dead and the answer is always False (documented -- when the
+    artifact wave lands, this reads ``otmp.oartifact``)."""
+    return False
+
+
 def is_poisonable(otmp: ObjLike, permapoisoned: bool = False) -> bool:
-    """C: is_poisonable.  `permapoisoned` is the attached-poison-vial
-    check (C: permapoisoned(otmp), object oextra); STUB: False until
-    the mkobj.c port."""
+    """C: is_poisonable -- the thrown / launched weapons that can carry
+    a poison coat (the shuriken-through-bow skill band, plus
+    C's ``permapoisoned(otmp)`` disjunct -- the port's
+    ``permapoisoned()`` is the artifact Grimtooth read, dead here)."""
     if int(otmp.oclass) == int(ObjClass.WEAPON):
         t = OBJECTS[int(otmp.otyp)].subtyp
         if -int(Skill.P_SHURIKEN) <= t <= -int(Skill.P_BOW):
@@ -1672,6 +1682,7 @@ __all__ = [
     "is_graystone",
     "throwing_weapon",
     "is_poisonable",
+    "permapoisoned",
     "matching_launcher",
     "ammo_and_launcher",
     "greatest_erosion",

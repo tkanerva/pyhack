@@ -47,7 +47,6 @@ Ledger rows for what src/u_init.c still defers:
 
   SKIP: u_init.c 943-1036 — needs newgame — u_init_misc (the hero-state zeroing and the newgame-only fields: ublesscnt / ualignbase / nv_range / uhantedness / max_rank_sz)
   SKIP: u_init.c 746-752 — needs objname — the Samurai Japanese_item_name pre-discovery loop
-  SKIP: u_init.c 1224-1225 — needs opoisoned — obj->opoisoned clear on the non-chaotic hero's kit
   SKIP: u_init.c 1296-1297 — needs spells — initialspell(obj) (the starting spellbook is not memorised)
   SKIP: u_init.c 1383-1384 — needs options — the ``discover`` (wizard-mode) wand-of-wishing kit
 
@@ -83,6 +82,7 @@ from .objects import (
     Prop,
     Skill,
 )
+from .monst_defs import A_CHAOTIC
 from .role import (
     A_CON,
     A_STR,
@@ -1254,8 +1254,9 @@ def ini_inv_adjust_obj(world: World, rng, trop: TrObj, obj: Item) -> bool:
             obj.lknown = True
             obj.otrapped = False
         obj.cursed = False
-        # C: if (obj->opoisoned && u.ualign.type != A_CHAOTIC)
-        # obj->opoisoned = 0 -- the ledger row above (no Item.opoisoned)
+        # C u_init.c 1224-1225: a non-chaotic hero's kit starts clean
+        if obj.opoisoned and world.hero_align != A_CHAOTIC:
+            obj.opoisoned = False
         if obj.oclass in (int(ObjClass.WEAPON), int(ObjClass.TOOL)):
             obj.quan = trquan(rng, trop)
             stop = True
