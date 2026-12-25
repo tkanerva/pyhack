@@ -331,8 +331,14 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # polymorph kick-attack loop (Wave 134) may return a
             # GENERATOR instead (the _mdamagem reuse needs the
             # yield-to-apply protocol): run_effects pumps it through
-            # the same choke point (the mhitm pattern)
-            _kick = dokick(world, "player", cmd.dx, cmd.dy, rng)
+            # the same choke point (the mhitm pattern).  `cmd.confirm`
+            # is C's "Kick your steed?" yn answer (dokick.c 1274,
+            # Wave 276) -- only the mounted hero's front-end asks it;
+            # False is C's ECMD_OK (the direction keystroke cancelled,
+            # no turn), so the step skips the clock for it too.
+            if cmd.confirm is False and you(world.hero).usteed is not None:
+                return events  # C: ECMD_OK -- no turn, no clock tick
+            _kick = dokick(world, "player", cmd.dx, cmd.dy, rng, cmd.confirm)
             if isinstance(_kick, Generator):
                 _bits, _kick = run_effects(world, _kick, rng)
             events += process_events(world, _kick, rng)

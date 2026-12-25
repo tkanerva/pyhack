@@ -122,13 +122,14 @@ def test_monk_kick_damage_carries_the_bonus_and_the_skill_pick():
     1); }`.  The demo hero is 12/12/12 -> dmg 2; the monk's rnd(2) = 2
     (> 1 -> the skill pick), the bonus die is rn2(12 // 2 + 1) =
     rn2(7) = 3, so the DamageEvent reads 5.  Draws: [rnd(2) = 2,
-    rn2(7) = 3, exercise rn2(19) = 18]."""
+    rn2(7) = 3, exercise rn2(19) = 18].  (Wave 276 re-ground: the
+    0-based _rnd adapter answers preset 1 for rnd(2) = 2.)"""
     w = _monk_world()
     goblin = make_monster("goblin", pos=(7, 4))
     w.actors[goblin.id] = goblin
-    # draws: rnd(2) = 2, rn2(7) = 3 (bonus), exercise rn2(19) = 18,
-    # block rn2(4) = 1 (no block), reel rn2(3) = 2 (no reel)
-    events = _kick(w, rng=SeqRng(2, 3, 18, 1, 2))
+    # draws: rnd(2) = 2 (preset 1), rn2(7) = 3 (bonus), exercise
+    # rn2(19) = 18, block rn2(4) = 1 (no block), reel rn2(3) = 2
+    events = _kick(w, rng=SeqRng(1, 3, 18, 1, 2))
     damages = _damages(events)
     assert len(damages) == 1
     assert damages[0].amount == 5  # rnd(2) = 2 + rn2(7) = 3
@@ -143,18 +144,19 @@ def test_a_non_martial_hero_gets_no_bonus():
     w = _world()
     goblin = make_monster("goblin", pos=(7, 4))
     w.actors[goblin.id] = goblin
-    events = _kick(w, rng=SeqRng(2, 18))
+    events = _kick(w, rng=SeqRng(1, 18))
     assert _damages(events)[0].amount == 2
 
 
 def test_the_skill_pick_needs_a_dmg_above_one():
     """C 83's `if (dmg > 1)`: a rolled 1 does NOT pick P_MARTIAL_ARTS
-    (the bonus die still rides).  rnd(2) = 1, rn2(7) = 0 -> damage 1;
-    the advance counter stays at 0 (no skill pick -> no use_skill)."""
+    (the bonus die still rides).  rnd(2) = 1 (preset 0), rn2(7) = 0 ->
+    damage 1; the advance counter stays at 0 (no skill pick -> no
+    use_skill)."""
     w = _monk_world()
     goblin = make_monster("goblin", pos=(7, 4))
     w.actors[goblin.id] = goblin
-    events = _kick(w, rng=SeqRng(1, 0, 18, 1, 2))
+    events = _kick(w, rng=SeqRng(0, 0, 18, 1, 2))
     assert _damages(events)[0].amount == 1
     skills = you(w.hero).skills
     if skills is not None:
@@ -240,7 +242,7 @@ def test_kicking_boots_make_a_plain_hero_martial():
     w = _world(hero=hero)
     goblin = make_monster("goblin", pos=(7, 4))
     w.actors[goblin.id] = goblin
-    events = _kick(w, rng=SeqRng(2, 3, 18, 0))
+    events = _kick(w, rng=SeqRng(1, 3, 18, 0))
     assert _damages(events)[0].amount == 5
     assert goblin.pos == (8, 4)
 
@@ -288,10 +290,10 @@ def test_a_martial_hero_is_rescued_from_the_clumsy_no_damage_line():
     _loaded(w, 32)
     goblin = make_monster("goblin", pos=(7, 4))
     w.actors[goblin.id] = goblin
-    # [lottery rn2(2) = 0 (the win), rnd(2) = 2 (the halved dmg is 1
-    # -- clumsy FALSE at doit, so NO halving: rnd(2) = 2), rn2(7) = 0,
-    # exercise 18, reel rn2(3) = 2 (no reel -- keep the budget tight)]
-    events = _kick(w, rng=SeqRng(0, 2, 0, 18, 2))
+    # [lottery rn2(2) = 0 (the win), rnd(2) = 2 (preset 1 -- clumsy
+    # FALSE at doit, so NO halving), rn2(7) = 0, exercise 18, reel
+    # rn2(3) = 2 (no reel -- keep the budget tight)]
+    events = _kick(w, rng=SeqRng(0, 1, 0, 18, 2))
     texts = _messages(events)
     assert "Your clumsy kick does no damage." not in texts
     assert "You kick the Goblin." in texts
@@ -443,9 +445,11 @@ def test_the_thump_rescue_is_martial():
         pos=(7, 4),
     )
     w = _world(hero=_boots_hero(), items=[block])
-    # rnd(3) = 0 (the range bonus), rn2(3) = 2 (the rescue LOSS die --
-    # spent, the martial term decides the outcome)
+    # rnd(3) = 1 (preset 0 -- the Wave-276 0-based die), so the range
+    # is 2 and the Thump arm does NOT run; the rescue die is spent
+    # anyway (the martial term decides the outcome)
     events = _kick(w, rng=SeqRng(0, 2))
     texts = _messages(events)
-    assert "Thump!" in texts
+    assert "You kick the granite block." in texts
+    assert "Thump!" not in texts
     assert "Ouch!  That hurts!" not in texts

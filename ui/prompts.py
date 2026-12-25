@@ -112,6 +112,7 @@ from core.worn import W_ACCESSORY, W_ARMOR
 ITEM = "item"
 DIRECTION = "direction"
 THROW = "throw"
+YN = "yn"  # C's yn_function (the '#kick' steed query, Wave 276)
 # the coordinate question (C: getpos) -- the third want beside the two
 # C's getobj / getdir ask; the answer is a core.getpos.GetposResult
 COORD = "coord"
@@ -175,10 +176,13 @@ class Question:
     """
 
     key: str  # the command letter that asked: "W", "z", "c", ...
-    want: str  # ITEM / DIRECTION / THROW / COORD
+    want: str  # ITEM / DIRECTION / THROW / COORD / YN
     word: str = ""  # C's getobj word: "wear", "zap", ...
     item_id: str = ""  # the object already chosen, once there is one
     coord: Optional[CoordAsk] = None  # the coordinate question's args
+    # the command's own data, carried through a multi-question ladder
+    # (the '#kick' steed query holds the chosen direction, Wave 276)
+    payload: object = None
 
 
 @dataclass(frozen=True)
@@ -497,6 +501,8 @@ def prompt_for(world: World, question: Question) -> Prompt:
         return _item_prompt(world, question)
     if question.want == COORD:
         return _coord_prompt(world, question)
+    if question.want == YN:
+        return _steed_kick_prompt(question, world)
     return _direction_prompt(question)
 
 
@@ -544,6 +550,26 @@ def _item_prompt(world: World, question: Question) -> Prompt:
         else f"What do you want to {question.word}? [*]"
     )
     return Prompt(ITEM, text, tuple(choices))
+
+
+def _steed_kick_prompt(question: Question, world: World) -> Prompt:
+    """C's dokick.c 1274 yn_function: "Kick your steed?" with C's own
+    answers -- 'y' the default (ynchars, C's yn_function), 'n' the
+    cancel (C's ECMD_OK: the direction keystroke is thrown away, no
+    turn).  Anything else is C's default: yes (Wave 276)."""
+    return Prompt(
+        YN,
+        "Kick your steed? [y/n]:",
+        (Choice("y", "yes (default)"), Choice("n", "no")),
+    )
+
+
+def steed_kick_question(direction: Tuple[int, int]) -> Question:
+    """The '#kick' ladder's second question (Wave 276): the mounted
+    hero's "Kick your steed?" -- ``direction`` is the DIRECTION answer
+    the command carries until the yn lands (a non-mounted hero never
+    opens it; the console asks its own one-line question)."""
+    return Question(key="#kick", want=YN, payload=direction)
 
 
 def _loot_action_prompt(question: Question, world: World) -> Prompt:
@@ -620,6 +646,16 @@ def answer(world: World, question: Question, key: str) -> Answer:
         # C's getpos reads ESC itself (it aborts with result -1, leaving
         # cc at (-10,-10)) -- the cancel check below is getobj / getdir's
         return _coord_answer(world, question, key)
+    if question.want == YN:
+        # C's yn_function (dokick.c 1274): ESC is the default 'y', not
+        # a cancel -- C's ynchars carry no ESC, so every answer except
+        # 'n' is yes; the direction rides in the question's payload
+        direction = question.payload
+        if not isinstance(direction, tuple):
+            direction = (0, 0)
+        if key in ("n", "N"):
+            return None
+        return KickCommand(direction[0], direction[1], True)
     if key in CANCEL_KEYS:
         return None
     if question.want == ITEM:

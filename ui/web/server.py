@@ -92,6 +92,7 @@ from core.calendar import getnow, midnight, night, phase_of_the_moon
 from core.commands import (
     Command,
     ContainerCommand,
+    KickCommand,
     ListCommand,
     LookCommand,
     MoveCommand,
@@ -563,6 +564,28 @@ class Game:
             if outcome.coord is None or item_id is None:
                 return self.state()
             return self.run(ReadCommand(item_id, outcome.coord))
+        if question.key == "#kick" and question.want == prompts.DIRECTION:
+            # C's dokick.c 1273-1280 (Wave 276): the MOUNTED hero's
+            # kick is answered by C's "Kick your steed?" yn_function
+            # -- a second question carrying the chosen direction; the
+            # non-mounted kick runs as-is
+            if (
+                outcome.question is None
+                and isinstance(outcome.command, KickCommand)
+                and you(self.world.hero).usteed is not None
+            ):
+                self.question = prompts.steed_kick_question(
+                    (outcome.command.dx, outcome.command.dy)
+                )
+                return self.state()
+        if question.key == "#kick" and question.want == prompts.YN:
+            # the yn landed: 'y' (or C's default) builds the
+            # KickCommand with confirm=True; 'n' / ESC is C's ECMD_OK
+            # (the direction keystroke cancelled -- no turn, no state)
+            if outcome.command is None:
+                return self.state()
+            assert isinstance(outcome.command, KickCommand)
+            return self.run(outcome.command)
         if question.key == "#loot":
             # the '#loot' ladder's two questions, told apart by their
             # word (the direction question is the one prompts.ask

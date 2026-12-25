@@ -13,33 +13,29 @@ still bind.
 
 ## 2. Status
 
-**Wave 275 (the mhitm_ad_stun family) LANDED.**
-The §5 pick (a) item 6's stagger() call-site fold-in: C's
-`mhitm_ad_stun` (uhitm.c 4387-4422) -- the mhitu half (`hitmu`: the
-1-in-4 stun for the PRE-halving damage + the halving, C's order
-kept: dice -> adtyping -> AC adjustment) + the mhitm half's
-stagger-verb ladder (`adarms._ad_stun`: `makeplural(stagger(pd,
-"stagger"))`, draw-free) + the passivemm AD_STUN arm (mhitm.c
-1410-1418: the aggressor's passive stun LIVES -- the StatusEvent
-intent + the verb line; the purity gate caught the first draft's
-direct field write).  1 row CLOSED (`mhitm.c 1396-1402 -- needs
-mon-stun`); the token keeps its other rows: ledger **1665 -> 1664
-rows / 413 tokens**.  ONE new rn2(4) draw, AD_STUN-path only --
-ZERO pins re-grounded.  8 new pins in
-`tests/test_adarms275_stun_pins.py`; THREE mutations CAUGHT,
-restores read-back-verified.  Suite **5221 passed, 64 skipped**;
-mypy / flake8 / black clean.  (CHANGES.md's Wave-275 entry carries
-the detail, incl. the stunned-monster turn lesson: C's dochug does
-NOT skip a stunned monster's turn -- do NOT add a stunned-skip to
-`step._monster_turn`; and the types.py "mstun does not exist yet"
-comment is STALE.)
+**Wave 276 (the mounted kick) LANDED.**  The §5 pick (b)'s steed
+follow-up: C's dokick `u.usteed` arm (dokick.c 1273-1280) -- the
+mounted hero's kick is C's "Kick your steed?" yn_function (default
+'y'): yes = "You kick <steed>." + `kick_steed()` (the live Wave-202
+port), no = C's ECMD_OK (the direction keystroke cancelled, NO turn
+-- `step` skips the clock for it).  The yn answer rides in a new
+`KickCommand.confirm` field (default True); the console asks its own
+one-line question while mounted, the web port the shared ladder (the
+new `prompts.YN` want + `Question.payload`).  3 rows CLOSED
+(`dokick.c 1273-1280 -- needs steed` x3); the `steed` token keeps
+its other 15 rows: ledger **1664 -> 1661 rows / 413 tokens**.  11
+new pins in `tests/test_kick276_steed_pins.py`; THREE mutations
+CAUGHT, restores read-back-verified.  Suite **5233 passed, 64
+skipped**; mypy / flake8 / black clean.  TWO draw-stream fidelity
+fixes came with it (CHANGES.md's Wave-276 entry carries the detail):
+`steed.landing_spot`'s tie-break coin was INVERTED vs C (steed.c
+543's `!rn2(viable)`), and `kick._rnd` was an off-by-one that could
+never answer 1 -- both fixed, 22 pins re-grounded (test_kick +
+test_martial_pins + test_steed).
 
-**The Waves 268-273 status blocks are archived to
-`done/HANDOFF-status-268-273.md`** (those waves are DONE -- Wave 273:
-the passive / passive_obj hero defences, ledger 1653 -> 1668; Wave
-272: the misc_obj per-object arms; Wave 269: the steed joust family;
-Wave 268: the first_weapon_hit conduct; read CHANGES.md for the
-per-wave detail).
+**The Waves 268-275 status blocks are archived to
+`done/HANDOFF-status-272-275.md`** (those waves are DONE -- read
+CHANGES.md for the per-wave detail).
 
 **The Waves 203-250 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
@@ -149,186 +145,46 @@ interactions (Waves 251-256).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 273 (the passive / passive_obj hero defences) lessons**
+**Wave 276 (the mounted kick) lessons**
 
-- **A new draw at a shared call site shifts EVERY downstream pin**
-  (the Wave-212 lesson, re-confirmed at scale): the trailing
-  rn2(3) live-half gate of `_passive_events` re-grounded 17 pins
-  across SEVEN test files (test_uhitm / test_rings / test_demo /
-  test_mimic259 / test_daggerthrow266 / test_uhitm269 /
-  test_uhitm270).  The fix shape: append ONE preset to each affected
-  SeqRng / TracingRng (the gate's "out" value 3), and for a monster
-  whose first AT_NONE slot carries dice (the floating eye's 0/70),
-  budget the passive dice draws BEFORE the gate (the
-  `_stagger_draws(mon)` helper shape).
-- **The Tracer probe is the only reliable draw-budget source**: the
-  first pin draft guessed the budget and missed the passive damage
-  roll's width (the goblin's 1d4 slot dice survive a hand-built
-  `replace(..., aatyp=0, adtyp=8)` row -- the row KEEPS its damn/damd);
-  one Tracer run showed the exact order (d20, exercise, dmgval, flee,
-  passive dice, splash, corrode, rn2(6), A_STR, rn2(3)).
-- **A hand-built item needs its REAL otyp for erosion**: `otyp=0` made
-  `erosion_matters` / `is_rustprone` answer False (the OBJECTS row
-  lookup fails) -- the pin's dagger must carry `ObjType.DAGGER.value`
-  (the test_uhitm271 `_knife` shape).
-- **`mdamageu` APPLIES (it must not be yielded through the pump)**:
-  the passive arms emit bare typed DamageEvent intents instead (the
-  Gulpmu precedent, mhitu's own docstring) -- a returned list from
-  `mdamageu` double-applies if re-yielded.
+- **The Tracer's draw list is the ONLY reliable preset budget**: the
+  die-position math in the re-ground trial-and-error burned ~6
+  rounds; ONE Tracer run per fixture shape settles it.  The kick's
+  draw order for a monster kick is: rn2(4) block coin, rn2(3) block
+  coin (when the first wins), rnd(dmg) die, exercise rn2(19) -- the
+  block coin is drawn UNCONDITIONALLY at its position (C's leftmost
+  `&&` term).
+- **`SeqRng` returns presets VERBATIM and the 0-based adapters add
+  their own +1 / +off** -- a 1-based C die is fed the 0-BASED preset
+  (rnd(2) = 2 is preset 1, NOT 2; rnd(5) = 5 is preset 4).  A pin
+  draft that feeds the 1-based value is wrong by one.
+- **C's `kick_steed` lottery reads the POST-decrement mtame** -- a
+  1-tame steed hits C's `!mtame` short-circuit and ALWAYS throws
+  (no lottery draw at all); a galloping steed needs mtame >= 2.
+- **A 0-based draw adapter that answers `randint(1, n)` is an
+  off-by-one** (it can never answer 1, while C's `rnd(n)` can) --
+  the house rule is `_rnl(rng, n) + 1` (the steed.py / detect.py
+  precedent).  Pins that ABSORBED such an adapter must be re-grounded
+  when it is fixed (this wave: 22 pins).
+- **The yn answer of a two-keystroke command rides in the COMMAND
+  field** (`KickCommand.confirm`), because the direction is typed
+  ahead of the prompt; the web port carries the direction through a
+  multi-question ladder in `Question.payload` (the new `prompts.YN`
+  want).  C's yn_function ESC is the DEFAULT 'y', NOT a cancel
+  (ynchars carry no ESC).
 
-**The Wave 272 (the misc_obj per-object arms) lessons**
-
-- **A resistance can MASK a gate mutation twice over**: the
-  stone-resistant corpse pin's first fixture was the gelatinous cube
-  -- its MR_STONE not only no-ops `minstapetrify` but ALSO makes
-  `apply_damage`'s `resists()` eat the MELEE damage, so the
-  neutered-gate mutation changed nothing observable (hp stayed 40
-  either way).  Rule: the mutation fixture must differ on the ONE
-  axis under test -- a stone-resistant but MELEE-vulnerable species
-  (a kobold zombie + `MR.STONE` via `dataclasses.replace`) is the
-  shape.  The neutered gate then EXPOSED the real defect (the early
-  return skipped C 1162-1163's `break` fall-through dmg 1).
-- **C's `break` vs `return` inside a hit arm is observable**: an
-  arm that `break`s (falls through to the damage application) and
-  one that `return`s early (doreturn) land different hp.  When
-  porting a C arm, check which control-flow word it is -- the
-  `resists_ston` gate's `break` means dmg 1 + the ordinary pipeline,
-  NOT the doreturn exit.
-- **A lone-item fixture MASKS useup-vs-useupall** (they differ only
-  on a stack): the fidelity fix's mutation check needs a quan > 1
-  fixture (the stacked mirror decrements to 1 and survives).
-- **The port's `ObjectType` (core.types) has NO VENOM member**: a
-  hand-built venom item carries `ObjectType.FOOD` (the coarse tag is
-  display-only; the fine identity is `otyp` + `oclass` read from the
-  OBJECTS row -- `ObjClass.VENOM`).  Also: `MONS` lives in
-  `core.monst`, the PM anchors in `core.monst_defs`; there is NO
-  `PM_HUMAN_MUMMY` (undead fixtures: `PM_HUMAN_ZOMBIE` / 
-  `PM_KOBOLD_ZOMBIE`).
-- **The acid venom's dmgval spends TWO draws** (its wsdam 6 die PLUS
-  its `_DMG_EXTRA_SMALL` rnd(6) extra) -- budget both when pinning.
-- **A previous session's post-mortem fixture facts can be wrong**
-  (this round's claimed `PM_HUMAN_MUMMY` / `core.monst` anchor
-  locations did not exist): verify every anchor with one grep before
-  writing the fixture; an ImportError is the cheapest detector.
-
-**The Wave 269-271 lesson blocks are archived to
-`done/HANDOFF-lessons-270-271.md`** (Wave 272's compaction: those
-waves are DONE -- read CHANGES.md for the per-wave detail).
-
-**Wave 269 (the steed joust family) lessons**
-
-- **A jousting hit logs the conduct ITSELF** (C 1550-1551): the
-caller's 1834-1844 gate skips a jousting hit (1840's `!hmd.jousting`),
-so `hmon_hitmon_jousting` carries the `first_weapon_hit` call -- the
-port records it on `World.conduct_log` through `HitmonData.weaphit`
-(the §5.12 value rule, as Wave 268).
-- **The joust line REPLACES the ordinary hit line** (`hmd.hittxt =
-True`, C 1566) -- pin BOTH halves (the joust line present AND no
-"You hit" line), else a regression that prints both passes.
-- **A dead-pick survey is a wave-defining fact**: two §5 rank-1/2
-picks (`theft_petrifies`, `damageum`) were dead until their callers
-(`steal_it`, `hmonas`) land -- verify a pick's CALLER is live before
-committing a wave to it; the PARK notes in §5 item 2 carry the
-reason.
-- **The `unsolid` / `obj_resists` lance-break lottery stays a skip**:
-`joust` never returns -1 yet (needs the weapon-destruction machinery)
--- do NOT import `unsolid` speculatively (flake8 F401).
-
-**The lesson blocks of Waves 255-268 are archived to
-`done/HANDOFF-lessons-25*.md` / `done/HANDOFF-lessons-26*.md`** (one
-file per compaction wave; those waves are DONE -- read CHANGES.md for
-the per-wave detail).  The one-line summary that survived: the poison
-gate is inside the `thrown == HMON_THROWN` arm, uhitm.c 1048-1063 --
-a MELEE weapon hit never sets ispoisoned (`done/HANDOFF-lessons-260.md`).
-
-**The Wave 255 lesson block is archived to
-`done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
-DONE -- read CHANGES.md).
-
-**The Wave 252 death-hook lesson (the one that still binds) is
-repeated here in one line**: the port's death hook fires BEFORE the
-caller's `corpse_chance`, so a CONTAINED blast (a spore dying inside
-an engulfer) rides `World.suppress_boom` -- the driver sets the flag
-around the forced kill, the hook reads + clears it.  (`SeqRng.randint`
-pops the preset VERBATIM -- read the rng class before budgeting; the
-full Wave-252 block is in `done/HANDOFF-lessons-252.md`.)
-
-**The Wave 248-249 lesson blocks are archived to
-`done/HANDOFF-status-and-lessons-248-249.md`** (Wave 250's
-compaction: those waves are DONE -- read CHANGES.md).
-
-**The Wave 246 lesson block is archived to
-`done/HANDOFF-lessons-246.md`** (Wave 247's compaction: the wave is
-DONE and verified -- read CHANGES.md).
-
-**The Wave 243 lesson block is archived to `done/HANDOFF-243.md`**
-(Wave 244's compaction: the wave is DONE and verified -- read
-CHANGES.md).
-
-**The Wave 241 lesson block is archived to
-`done/HANDOFF-241.md`** (Wave 242's compaction: the wave is DONE
-and verified -- read CHANGES.md).
-
-**The Wave 240 lesson block is archived to
-`done/HANDOFF-lessons-240.md`** (Wave 241's compaction: the wave is
-DONE and verified -- read CHANGES.md).
-
-**The Wave 239 lesson block is archived to
-`done/HANDOFF-lessons-239.md`** (Wave 240's compaction: the wave is
-DONE and verified -- read CHANGES.md).
-
-**The Wave 236 lesson block is archived to
-`done/HANDOFF-lessons-236.md`** (Wave 238's compaction: the wave is DONE -- read
-CHANGES.md).  **The Wave 237/238 lesson blocks are archived to
-`done/HANDOFF-lessons-237-238.md`** (Wave 239's compaction).
-
-**The Waves 233-235 lesson blocks are archived to
-`done/HANDOFF-status-and-lessons-233-235.md`** (Wave 236's
-compaction: those waves are DONE -- read CHANGES.md).
-
-**The Waves 227-228 lesson blocks are archived to
-`done/HANDOFF-lessons-227-228.md`** (Wave 229's compaction: those waves
-are DONE -- read CHANGES.md).
-
-**The Wave 221-226 lesson blocks are archived to
-`done/HANDOFF-lessons-221-226.md`** (Wave 228's compaction: those waves
-are DONE -- read CHANGES.md).
-
-**The Wave 220 lesson block is archived to `done/HANDOFF-lessons-220.md`** (Wave 234's compaction: the wave is DONE -- read CHANGES.md).
-
-**The Waves 218-219 lesson blocks are archived to
-`done/HANDOFF-lessons-218-219.md`** (Wave 220's compaction: the
-waves are DONE -- read CHANGES.md).
-
-**The Wave 217 lesson block is archived to `done/HANDOFF-lessons-217.md`**
-(Wave 219's compaction: the wave is DONE -- read CHANGES.md).
-
-**The Waves 213-216 lesson blocks are archived to `done/HANDOFF-lessons-213-216.md`** (Wave 217's compaction).
-
-**The Wave 212 lesson block is archived to `done/HANDOFF-lessons-212.md`** (Wave 213's compaction: the pytest outage, the ledger-count recipe, the `#`-extended-question shape, the newcham steed hook, the `tele_restrict` tuple).
-
-**The Wave 210 lesson block is archived to `done/HANDOFF-lessons-210.md`** (Wave 211's compaction).
-
-**The Waves 208-209 lesson blocks are archived to
-`done/HANDOFF-lessons-208-209.md`** -- the waves are DONE; read
-CHANGES.md for the per-wave detail.
-
-**The Waves 200, 202 and 203 lesson blocks are archived to
-`done/HANDOFF-lessons-200-203.md`** (Wave 238's compaction: the waves are
-DONE -- read CHANGES.md).
-
-**The Waves 196-198 lesson blocks are archived to `done/HANDOFF-lessons-196-198.md`** (Wave 211's compaction).
-
-**Waves 187-195 (the fillers / Val-strt / Vlad's Tower / fakewiz /
-wizard tower / orcus-asmodeus / baalz / juiblex / the vibrating
-square) lessons: archived to `done/HANDOFF-lessons-187-195.md`**
-(Wave 197's compaction: the waves are DONE -- read CHANGES.md for
-the per-wave detail).
-
-**The Quest's level-program lessons (Waves 168-181, 185, 186):
-archived to `done/HANDOFF-lessons-quest.md`** (the Quest IS
-CLOSED -- Wave 188 fixed its last defect -- read CHANGES.md for
-the per-wave detail).
+**The Waves 200-275 lesson blocks are archived to
+`done/HANDOFF-lessons-*.md` / `done/HANDOFF-status-*.md`** (read
+CHANGES.md for the per-wave detail).  The one-line summaries that
+survived: the poison gate is inside the `thrown == HMON_THROWN` arm
+(uhitm.c 1048-1063); the death hook fires BEFORE `corpse_chance` (the
+contained blast rides `World.suppress_boom`); a jousting hit logs the
+conduct ITSELF (uhitm.c 1550-1551) and REPLACES the ordinary hit line
+(`hmd.hittxt`); a dead-pick survey is a wave-defining fact -- verify
+a pick's CALLER is live before committing a wave to it; a resistance
+can MASK a gate mutation twice over -- the mutation fixture must
+differ on the ONE axis under test; C's `break` vs `return` inside a
+hit arm is observable; a lone-item fixture MASKS useup-vs-useupall.
 
 **House rules**
 
@@ -673,13 +529,14 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 275 landed the mhitm_ad_stun
-   family (uhitm.c 4387-4422 + mhitm.c 1410-1418; 1 mon-stun row
-   closed): **5221 passed, 64 skipped**; mypy / flake8 / black
-   clean; the ledger pin is **1664 rows / 413 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 276 landed the mounted kick
+   (dokick.c 1273-1280; 3 steed rows closed) + the two draw-stream
+   fidelity fixes (the landing_spot tie-break coin, the kick `_rnd`
+   off-by-one): **5233 passed, 64 skipped**; mypy / flake8 / black
+   clean; the ledger pin is **1661 rows / 413 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (CHANGES.md's Wave-275 entry is the latest), and the
+   lessons (CHANGES.md's Wave-276 entry is the latest), and the
    queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
@@ -696,15 +553,16 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   **Wave 275 (the mhitm_ad_stun family) LANDED** -- uhitm.c
-   4387-4422 + mhitm.c 1410-1418 (the mhitu stun half in `hitmu`,
-   the mhitm verb ladder, the passivemm stagger arm); ledger 1664
-   rows / 413 tokens (CHANGES.md's Wave-275 entry carries the
-   detail).  The C survey had PARKED the rank-1 `theft_petrifies`
-   (uhitm.c 2147-2165; its only caller `steal_it` + the fatal tail
-   `instapetrify` unported) and the rank-2 `damageum` (4834-4884; its
-   only caller `hmonas` unported) as DEAD CODE -- they stay parked
-   until their callers land.
+   **Wave 276 (the mounted kick) LANDED** -- dokick.c 1273-1280
+   (the "Kick your steed?" yn + `kick_steed` wiring through
+   `KickCommand.confirm` / the console / the web YN ladder); ledger
+   1661 rows / 413 tokens (CHANGES.md's Wave-276 entry carries the
+   detail, incl. the two draw-stream fidelity fixes and the
+   Tracer-budget lesson).  The C survey had PARKED the rank-1
+   `theft_petrifies` (uhitm.c 2147-2165; its only caller `steal_it`
+   + the fatal tail `instapetrify` unported) and the rank-2
+   `damageum` (4834-4884; its only caller `hmonas` unported) as DEAD
+   CODE -- they stay parked until their callers land.
   
    Cheapest-first picks AFTER this wave:
   
@@ -746,11 +604,24 @@ in the signature).
           swallowed-monster rows in mhitm.py).  Do NOT re-survey the
           parked hero-weapon arms -- the Dec-2026 survey + Wave 275
           verified every one (see CHANGES.md).
-   (b) THE `steed` (22) / `martial` (21) follow-ups (the ledger
-       histogram rows named in §5 item 3).
+   (b) THE `steed` / `martial` follow-ups.  Wave 276 closed the
+       dokick steed query (3 rows); the `steed` token keeps 15 rows
+       (the dogmove / monmove / zap / traps / tame / throw / scrolls /
+       uhitm / mhitm / shk arms -- `done/HANDOFF-followups-200-204.md`
+       carries the per-module list, though its steed rows are now
+       STALE where a wave already landed them: verify each with the
+       ledger before picking).  The `martial` token's 3 rows all live
+       inside the comes-loose / container-impact skip branches (the
+       kick.py docstring) -- they land with those arms, not alone.
    (c) The swallow-adjacent rows (the `swallow` token retired at Wave
        257; what stands are the `swallowed-monster` rows -- mhitm.py's
        gulpmm shared-square death re-place and its twin).
+   (d) **THE NEXT WAVE'S PICK**: (b)'s next-cheapest steed arm --
+       the zap intercept (zap.c 4973-4975, the steed takes the beam
+       through `goto buzzmonst`) or the mhitm AT_ENGL arm (mhitm.c
+       520-523) -- or a fresh survey of the `swallow`-token rows.
+       Do NOT re-survey the parked hero-weapon arms (the Dec-2026
+       survey + Wave 275 verified every one).
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with
@@ -847,30 +718,4 @@ in the signature).
    double-apply without reading a single callee.  (The scratch file
    goes to `.trash` after: `test_zz_scratch_w263{,b}.py`.)
 
-**Wave 275 lessons (short).**  (1) The mhitm PURITY gate
-(`tests/test_mhitm_purity.py`, an AST scan) catches in-place Monster
-field writes in `core/mhitm.py` -- emit the StatusEvent intent
-instead (C's `mstun = 1` write has an intent counterpart).  (2)
-`conftest.SeqRng` returns presets VERBATIM (a `randint(1, 6)` fed
-preset 5 answers 5, NOT 6) and `_passivemm`'s gate is
-`if _rn2(rng, 3):` -- the arms run on a NONZERO roll.  (3) The C
-fact worth keeping: `Monster.stunned` IS live for monsters; C's
-dochug does NOT skip a stunned monster's turn (the 717 head is the
-mcanmove frozen check); the 1-in-10 wake roll (741-742) is the
-monmove temporary-trouble escape, already ported.
-
-**Wave 274 tooling notes.**  (1) A docstring that ENDS with a quoted
-   C phrase (`..."lessens."""`) collides with the closing `"""` --
-   mypy catches it as a syntax error; rephrase the docstring so the
-   quote does not abut the terminator.  (2) `filesystem__edit_file`
-   applied a multi-edit block whose FIRST edit left a dangling `elif`
-   (the second edit's `if` replaced the chain head) -- mypy caught it;
-   when editing a control-flow chain, read the surrounding block FIRST
-   and write the whole chain in one edit.  (3) The `umconf-drain`
-   retirement confirms the same-commit rule: the token's LAST TWO rows
-   (both in scrolls.py -- the module docstring + the ledger block; the
-   in-code writer comment is NOT scanner-counted) closed in the same
-   commit the token left `KNOWN_NEED_TOKENS` and entered
-   `LANDED_SYSTEMS`.  (4) `world.hero_ulevel` (types.py:2666) is the
-   C `u.ulevel` read for the mr lottery's `alev` (the genesis-safe
-   accessor).
+**Wave 276 tooling notes.**  (1) The re-ground trial-and-error for the `_rnd` off-by-one burned ~6 rounds because the die-position math was guessed -- the Tracer's draw list (the Wave-263 pattern) settles it in ONE run per fixture shape; use it BEFORE writing a preset budget, not after.  (2) `mypy_check__run_python`'s sandbox `read_text` / `write_text` are workspace-relative and the project files are under `pyhack/` -- pass `"pyhack/..."`.  (3) A scratch probe file must be a real test (`tests/test_zz_scratch_*.py`) and goes to `/Users/topik/llm_workspace/.trash` after (the delete tool refuses without confirmation; `filesystem__move_file` CAN move it out).

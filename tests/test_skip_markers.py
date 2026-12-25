@@ -1128,7 +1128,7 @@ def test_the_ledger_size_is_pinned():
     # stand-in, the stagger-verb ladder rides the line).  The
     # `mon-stun` token does NOT retire (its dogmove / monmove / kick /
     # uhitm rows stand): 1665 - 1 = 1664 rows / 413 tokens.
-    assert len(skips) == 1664 and len(tokens) == 413 and bad == [], facts
+    assert len(skips) == 1661 and len(tokens) == 413 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

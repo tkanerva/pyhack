@@ -152,10 +152,18 @@ class KickCommand:
     hurts the hero's foot against anything else.  A turn is spent, as
     in C (the ECMD_TIME of dokick; the house rule spends it on the
     refusals too, which are unreachable for the human hero).
+
+    ``confirm`` answers C's "Kick your steed?" yn_function (dokick.c
+    1274, default 'y') -- asked by the front-end ONLY while the hero
+    is mounted (Wave 276).  ``True`` kicks the steed (``kick_steed``,
+    steed.c 401-450, ECMD_TIME); ``False`` is C's ECMD_OK (no turn,
+    the direction keystroke cancelled).  A non-mounted hero ignores
+    the field, so the existing pins keep their two-field shape.
     """
 
     dx: int
     dy: int
+    confirm: bool = True
 
 
 @dataclass(frozen=True)

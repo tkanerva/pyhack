@@ -1,5 +1,67 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 276: the mounted kick (dokick.c 1273-1280) + two draw-stream
+# fidelity fixes
+
+**What landed** -- the §5 pick (b)'s steed follow-up, the most visible
+one: C's dokick `u.usteed` arm.  A MOUNTED hero's kick is C's
+"Kick your steed?" yn_function (default 'y'): yes = "You kick <steed>."
++ `kick_steed()` (the live Wave-202 port: the helpless ladder / the
+tame ladder / the gallop), no = C's ECMD_OK (the direction keystroke
+cancelled, NO turn).  The yn answer rides in a new
+`KickCommand.confirm` field (default True -- the existing pins keep
+their two-field shape) because the direction is typed ahead of the
+prompt; the console asks its own one-line question while mounted, the
+web port the shared ladder (a new `prompts.YN` want +
+`Question.payload` carrying the direction through the two-question
+ladder; ESC is C's default 'y', NOT a cancel -- ynchars carry no ESC).
+
+**Two draw-stream fidelity fixes found by the Tracer** (the wave's
+real yield):
+
+1. **`steed.landing_spot`'s tie-break coin was INVERTED vs C**
+   (steed.c 543): C's `!rn2(viable)` fires when rn2(viable) == 1 (C's
+   rn2 is 1-based); the port read `_rn2(rng, viable) == 0` -- the
+   complementary event.  Fixed to `== 1` (the 0-based answer for the
+   same event) + the four landing_spot / dismount pins re-grounded
+   (the feeds swapped 0<->1).
+2. **`kick._rnd` was an off-by-one** (`rng.randint(1, n)` -- it could
+   NEVER answer 1, while C's `rnd(n)` can).  Fixed to the 0-based
+   adapter `_rnl(rng, n) + 1` (the steed.py precedent).  The pins that
+   had ABSORBED the off-by-one were re-grounded: 16 in test_kick.py
+   (the damage die's presets shift by one; one new pin pins the
+   die-reaches-1 fact) + 6 in test_martial_pins.py (the same shift).
+
+**Ledger**: 3 rows CLOSED (`dokick.c 1273-1280 -- needs steed`, the
+module-docstring + function-docstring + code-site occurrences of the
+same span).  The `steed` token does NOT retire (15 rows stand).
+**1664 -> 1661 rows / 413 tokens**.
+
+**Tests** -- `tests/test_kick276_steed_pins.py` (11 pins): the
+gallop (the tame ladder's POST-decrement quirk: a 1-tame steed hits
+C's `!mtame` short-circuit and throws with NO lottery draw), the
+resistance throw, the ECMD_OK no-op (the empty-SeqRng tripwire +
+the turn pin), the helpless "does not respond.", the step turn
+accounting, the console's mounted-only question, the web ladder's
+direction carry-through, and the wiring pin.  THREE mutations CAUGHT
+(the neutered mounted arm -- 7 pins; the inverted tie-break coin --
+4 pins; the off-by-one `_rnd` -- 16 pins), restores read-back-
+verified.  Suite **5233 passed, 64 skipped**; mypy / flake8 / black
+clean.
+
+**Lessons (for the next wave)**: (1) the Tracer's draw list is the
+ONLY reliable preset budget -- the die-position math in the re-ground
+trial-and-error burned ~6 rounds; ONE Tracer run per fixture shape
+would have settled it.  (2) `SeqRng` returns presets VERBATIM and the
+0-based adapters add their own +1 / +off -- a 1-based C die is fed
+the 0-based preset (rnd(2)=2 is preset 1, NOT 2).  (3) The kick's
+draw order for a monster kick is: rn2(4) block coin, rn2(3) block
+coin (when the first wins), rnd(dmg) die, exercise rn2(19) -- the
+block coin is drawn UNCONDITIONALLY at its position (C's leftmost
+`&&` term).  (4) C's `kick_steed` lottery reads the POST-decrement
+mtame -- a 1-tame steed ALWAYS throws (the `!mtame` short-circuit,
+no draw).
+
 House log of the implementation sessions: for each change, the why
 and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and

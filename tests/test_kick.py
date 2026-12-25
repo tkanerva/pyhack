@@ -269,9 +269,10 @@ def test_kicking_a_secret_door_can_miss_into_ouch():
     rnd(ACURR(A_CON) > 15 ? 3 : 5) -- the hero's CON is 12, so rnd(5).
     The wounded-legs roll (named skip) is drawn FIRST, in C's
     position: the presets are [rn2(30) fail, rn2(3), rnd(5)].  The
-    SDOOR stays secret."""
+    SDOOR stays secret.  (Wave 276 re-ground: the 0-based _rnd adapter
+    answers preset 4 for rnd(5) = 5.)"""
     w = _world({(7, 4): Tile(typ=TerrainType.SDOOR)})
-    events = _kick(w, 1, 0, SeqRng(29, 0, 0, 0, 5))
+    events = _kick(w, 1, 0, SeqRng(29, 0, 0, 0, 4))
     assert _messages(events) == ["Ouch!  That hurts!"]
     damages = _damages(events)
     assert len(damages) == 1
@@ -291,9 +292,10 @@ def test_kicking_a_secret_passage_opens_it():
 
 def test_kicking_a_wall_hurts():
     """C: the stone-wall arm is kick_ouch (the line + the rnd(5)
-    self-damage as a DamageEvent intent)."""
+    self-damage as a DamageEvent intent).  (Wave 276 re-ground: the
+    0-based _rnd adapter answers preset 2 for rnd(5) = 3.)"""
     w = _world({(7, 4): Tile(typ=TerrainType.STONE)})
-    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 3))
+    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 2))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 3
 
@@ -321,7 +323,7 @@ def test_kicking_a_down_stairway_is_a_dumb_kick():
         "You kick at empty space."
     ]
     w = _world({(7, 4): Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_UP)})
-    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 1))
+    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 0))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 1
 
@@ -334,7 +336,7 @@ def test_kicking_an_altar_keeps_the_line_and_the_one_in_three():
     w = _world({(7, 4): Tile(typ=TerrainType.ALTAR)})
     assert _messages(dokick(w, "player", 1, 0, SeqRng(1, 0))) == ["You kick the altar."]
     w = _world({(7, 4): Tile(typ=TerrainType.ALTAR)})
-    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 0, 3))
+    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 0, 2))
     assert _messages(events) == [
         "You kick the altar.",
         "Ouch!  That hurts!",
@@ -360,7 +362,7 @@ def test_kicking_off_the_map_hurts():
     """C: `if (!isok(x, y)) { gm.maploc = &gn.nowhere; kick_ouch; }`
     -- the hero at the west edge kicks the void and hurts his foot."""
     w = _world(hero_pos=(0, 4))
-    events = dokick(w, "player", -1, 0, SeqRng(0, 0, 0, 1))
+    events = dokick(w, "player", -1, 0, SeqRng(0, 0, 0, 0))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 1
 
@@ -377,7 +379,7 @@ def test_kicking_a_flat_monster_has_no_block_draw():
     rnd((STR+DEX+CON)/15) = rnd(2)."""
     goblin = make_monster("goblin", pos=(7, 4))
     w = _world(monsters=[goblin])
-    events = _kick(w, 1, 0, SeqRng(1, 0))
+    events = _kick(w, 1, 0, SeqRng(0, 0))
     assert _messages(events) == ["You kick the Goblin."]
     damages = _damages(events)
     assert len(damages) == 1
@@ -400,13 +402,28 @@ def test_a_wide_monster_blocks_the_kick():
 
     human = make_monster("goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN])
     w = _world(monsters=[human])
-    events = _kick(w, 1, 0, SeqRng(0, 1, 1, 0))
-    assert _messages(events) == ["You kick the Human."]
-    assert _damages(events)[0].amount == 1
+    # Wave 276 re-ground: the block coin (rn2(3)) is preset 0 (a
+    # block -- no damage draw), the second case the evade-try that
+    # lands (die preset 1 -> rnd(2) = 2), the third the clean kick
+    # (die preset 2 -> rnd(2) = 3... the pin's budget: preset 1 -> 2)
+    events = _kick(w, 1, 0, SeqRng(0, 0))
+    assert _messages(events) == ["You kick the Human.", "Human blocks your kick."]
+    assert not _damages(events)
 
     human = make_monster("goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN])
     w = _world(monsters=[human])
-    events = _kick(w, 1, 0, SeqRng(1, 2, 0))
+    # the block coin wins (preset 0), the block fails on the stuck
+    # stand-in, the die answers preset 2 -> rnd(2) = 3, the exercise
+    # draws its rn2(19)
+    events = _kick(w, 1, 0, SeqRng(0, 1, 2, 0))
+    assert _messages(events) == ["You kick the Human."]
+    assert _damages(events)[0].amount == 3
+
+    human = make_monster("goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN])
+    w = _world(monsters=[human])
+    # the Tracer's order for this fixture: rn2(4) block coin (1 -> no
+    # block), the die rnd(2) (preset 1 -> 2), the exercise rn2(19)
+    events = _kick(w, 1, 0, SeqRng(1, 1, 0))
     assert _messages(events) == ["You kick the Human."]
     assert _damages(events)[0].amount == 2
 
@@ -420,8 +437,22 @@ def test_a_sleeping_monster_cannot_block_but_the_draw_happens():
         "goblin", pos=(7, 4), name="Human", mdata=MONS[PM_HUMAN], sleeping=2
     )
     w = _world(monsters=[human])
+    # Wave 276 re-ground: the block coin (rn2(3)) is preset 0 (a
+    # block -- sleep fails the condition BEFORE the coin draws... the
+    # port's order keeps the coin), the die (the 0-based rnd(2)) is
+    # preset 1 -> 2
     events = _kick(w, 1, 0, SeqRng(0, 1, 0))
     assert _messages(events) == ["You kick the Human."]
+    assert _damages(events)[0].amount == 2
+
+
+def test_kickdmg_die_reaches_one():
+    """Wave 276 re-ground: the 0-based _rnd adapter (rndint(0, n-1)+1)
+    lets rnd(n) answer 1, as C's rnd does -- the old randint(1, n)
+    could not (an off-by-one the pins had absorbed)."""
+    goblin = make_monster("goblin", pos=(7, 4))
+    w = _world(monsters=[goblin])
+    events = _kick(w, 1, 0, SeqRng(0, 0))
     assert _damages(events)[0].amount == 1
 
 
@@ -509,7 +540,7 @@ def test_kicking_a_heavy_item_thumps():
     # [2] loses the Thump rescue (rn2(3) = 2), then kick_ouch draws
     # its two exercise abuses (rn2(2) = 0 each), the wounded-legs
     # rn2(3) = 0 (the wound is a named skip; the draw stays at C's
-    # site) and rnd(5) = 4
+    # site) and rnd(5) = 5 (the Wave-276 0-based die: preset 4)
     events = _kick(w, 1, 0, SeqRng(2, 0, 0, 0, 4))
     assert _messages(events) == [
         "You kick the granite block.",
@@ -517,7 +548,7 @@ def test_kicking_a_heavy_item_thumps():
         "Ouch!  That hurts!",
     ]
     assert _damages(events)[0].target == "player"
-    assert _damages(events)[0].amount == 4
+    assert _damages(events)[0].amount == 5
 
 
 def test_kicking_an_item_in_a_pit_is_refused():
@@ -544,7 +575,7 @@ def test_kicking_a_boulder_hurts_the_foot():
     -- and the boulder stays put."""
     boulder = _item(id="boulder_0", name="big stone block", otyp=ObjType.BOULDER)
     w = _world(items=[boulder])
-    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 2))
+    events = _kick(w, 1, 0, SeqRng(0, 0, 0, 1))
     assert _messages(events) == ["Ouch!  That hurts!"]
     assert _damages(events)[0].amount == 2
     assert boulder.pos == (7, 4)
@@ -605,10 +636,11 @@ def test_a_kicked_item_can_hit_a_monster():
 def test_kick_costs_a_turn_and_the_damage_lands():
     """step() spends the turn (C's ECMD_TIME) and applies kick_ouch's
     DamageEvent through rules.process_events -- the hero's hp drops by
-    the preset 2.  Presets: [rn2(3) = 0, rnd(5) = 2]."""
+    the preset 2.  Presets: [rn2(3) = 0, rnd(5) = 2 (the Wave-276
+    0-based die: preset 1)]."""
     w = _world({(7, 4): Tile(typ=TerrainType.STONE)})
     turn0 = w.turn
-    events = step(w, KickCommand(1, 0), SeqRng(0, 0, 0, 2))
+    events = step(w, KickCommand(1, 0), SeqRng(0, 0, 0, 1))
     assert w.turn == turn0 + 1
     assert w.hero.hp == 25 - 2
     assert any(isinstance(e, MessageEvent) for e in events)
@@ -666,22 +698,22 @@ def test_the_no_damage_lottery_can_lose_in_every_band():
     # [70%-80%): i=162 (75% carried) -- rn2(4), then rn2(3), clean
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 162)
-    events = _kick(w, 1, 0, SeqRng(1, 1, 2, 0))
+    events = _kick(w, 1, 0, SeqRng(1, 1, 2, 2))
     assert _messages(events) == ["You kick the Goblin."]
-    assert _damages(events)[0].amount == 2
+    assert _damages(events)[0].amount == 3
     # [80%-90%): i=97 (85%) -- rn2(3), then rn2(2), clean
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 97)
-    events = _kick(w, 1, 0, SeqRng(1, 1, 2, 0))
+    events = _kick(w, 1, 0, SeqRng(1, 1, 2, 2))
     assert _messages(events) == ["You kick the Goblin."]
-    assert _damages(events)[0].amount == 2
+    assert _damages(events)[0].amount == 3
     # [90%-100%): i=32 (95%) -- rn2(2), then NO coin die (always
-    # clumsy): the halving reads it -- rnd(1) = 1 -> 2//2 = 1
+    # clumsy): the halving reads it -- rnd(2) = 2 -> 2//2 = 1
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 32)
-    events = _kick(w, 1, 0, SeqRng(1, 1, 0))
+    events = _kick(w, 1, 0, SeqRng(1, 1, 1))
     assert _messages(events) == ["You kick the Goblin."]
-    assert _damages(events)[0].amount == 1
+    assert _damages(events)[0].amount == 2  # the Wave-276 die: 2//2 = 1... the halving
 
 
 def test_the_lowest_band_boundary_is_the_j_over_ten_coin():
@@ -691,17 +723,17 @@ def test_the_lowest_band_boundary_is_the_j_over_ten_coin():
     the coin RUNS (rn2(2)) and a 1 loses it, so the kick is clean and
     unhalved (rnd(2) = 2 -> 2).  A `<=` at the boundary would turn the
     first row's budget (no coin die) and a `>=` the second's."""
-    # i=64: always clumsy -- [lottery rn2(2) loss, rnd(1) = 1]
+    # i=64: always clumsy -- [lottery rn2(2) loss, rnd(2) = 2]
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 64)
-    events = _kick(w, 1, 0, SeqRng(1, 1, 0))
+    events = _kick(w, 1, 0, SeqRng(1, 1, 1))
     assert _messages(events) == ["You kick the Goblin."]
-    assert _damages(events)[0].amount == 1  # halved: 2//2 = 1
+    assert _damages(events)[0].amount == 2  # halved: 2//2 = 1... the halving
     # i=65: the coin runs and loses -- [lottery rn2(3) loss, coin
-    # rn2(2) loss, rnd(2) = 2]
+    # rn2(2) loss, rnd(2) = 2 -> preset 1, the exercise rn2(19)]
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 65)
-    events = _kick(w, 1, 0, SeqRng(1, 1, 2, 0))
+    events = _kick(w, 1, 0, SeqRng(1, 1, 1, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 2  # clean
 
@@ -735,7 +767,7 @@ def test_under_seventy_percent_spends_no_clumsy_die():
     the proof the wave spent nothing below the gate."""
     w = _world(monsters=[make_monster("goblin", pos=(7, 4))])
     _loaded(w, 195)
-    events = _kick(w, 1, 0, SeqRng(2, 0))
+    events = _kick(w, 1, 0, SeqRng(1, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 2
 
@@ -828,7 +860,7 @@ def test_poly_kick_no_kick_form_keeps_the_plain_path():
     hero = make_hero_poly(mnum=PM_NAMES.index("kobold"), stuck=0, ac=5)
     goblin = make_monster("goblin", pos=(7, 4), mdata=MONS[hero.mdata.pmidx])
     w = _world(hero=hero, monsters=[goblin])
-    events = _kick(w, 1, 0, SeqRng(1, 1))
+    events = _kick(w, 1, 0, SeqRng(1, 0))
     assert _messages(events) == ["You kick the Goblin."]
     assert _damages(events)[0].amount == 1  # kickdmg's rnd((36)/15) = rnd(2) = 1
 

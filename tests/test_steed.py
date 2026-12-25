@@ -423,16 +423,26 @@ def test_kick_steed_rousing_a_sleeping_steed_needs_the_rn2_2_roll():
 
 
 def test_landing_spot_picks_the_first_viable_square_when_no_tie_breaks():
+    """The 1-in-viable tie-break coin does NOT fire (the port's
+    0-based draw answers 1 = C's rn2(viable) == 1-1 = 0), so the first
+    viable square stands.  (Wave 276 re-grounded: the coin's polarity
+    was fixed to C's `!rn2(viable)` and the feeds swapped.)"""
     hero = make_hero(pos=(6, 4))
     w = make_world(hero=hero)
-    spot = steed.landing_spot(w, DISMOUNT_BYCHOICE, False, _Rng(*([1] * 12)))
+    spot = steed.landing_spot(w, DISMOUNT_BYCHOICE, False, _Rng(*([0] * 12)))
     assert spot == (5, 4)  # C's direction order starts at W
 
 
 def test_landing_spot_tie_break_substitutes_on_a_zero_rn2_viable():
+    """C's tie-break (steed.c 543): `distance == min_distance &&
+    !rn2(viable)` -- C's rn2 is 1-BASED, so the substitution fires
+    when rn2(viable) == 1 (the 1-in-viable coin); the port's 0-based
+    draw answers == 0 for the same event.  (Wave 276 re-grounded this
+    pin: the first draft fed 0s -- the coin that does NOT substitute --
+    and the inverted port read it as a substitution.)"""
     hero = make_hero(pos=(6, 4))
     w = make_world(hero=hero)
-    spot = steed.landing_spot(w, DISMOUNT_BYCHOICE, False, _Rng(*([0] * 12)))
+    spot = steed.landing_spot(w, DISMOUNT_BYCHOICE, False, _Rng(*([1] * 12)))
     # C's tie-break only fires against an EQUAL distance: the
     # orthogonal spots (distu 1) substitute, the diagonals (distu 2)
     # never do -- the last orthogonal square is S
@@ -440,12 +450,16 @@ def test_landing_spot_tie_break_substitutes_on_a_zero_rn2_viable():
 
 
 def test_landing_spot_avoids_a_seen_trap_on_the_first_pass():
+    """The known trap on the W square is skipped on pass 0; the coin
+    does NOT fire (the 0-based draw answers 1), so the first
+    non-trap viable square (N) stands.  (Wave 276 re-ground: the coin
+    feed swapped with the polarity fix.)"""
     from core.types import Trap, TrapType
 
     hero = make_hero(pos=(6, 4))
     trap = Trap(id="trap_0", trap_type=TrapType.BEAR_TRAP, pos=(5, 4), seen=True)
     w = make_world(hero=hero, traps=[trap])
-    spot = steed.landing_spot(w, DISMOUNT_BYCHOICE, False, _Rng(*([1] * 12)))
+    spot = steed.landing_spot(w, DISMOUNT_BYCHOICE, False, _Rng(*([0] * 12)))
     assert spot == (6, 3)  # N: the W square is the known trap, NW is farther
 
 
@@ -471,7 +485,7 @@ def test_dismount_bychoice_steps_the_hero_off_and_clears_the_state():
     hero = make_hero(pos=(6, 4), usteed=pony.id, ugallop=7)
     hero.pos = pony.pos = (6, 4)
     w = make_world(hero=hero, monsters=[pony])
-    events = steed.dismount_steed(w, DISMOUNT_BYCHOICE, _Rng(*([1] * 12)))
+    events = steed.dismount_steed(w, DISMOUNT_BYCHOICE, _Rng(*([0] * 12)))
     assert you(hero).usteed is None
     assert you(hero).ugallop == 0
     assert hero.pos == (5, 4)  # landing_spot's first pick

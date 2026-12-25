@@ -23,6 +23,7 @@ from core.commands import (
     ContainerCommand,
     DropCommand,
     FireCommand,
+    KickCommand,
     ListCommand,
     LookCommand,
     MoveCommand,
@@ -204,6 +205,14 @@ def _or_wait(command: Optional[Command]) -> Command:
     """A cancelled or refused question is a wait (C: the ECMD_CANCEL of
     a getobj / getdir that returned nothing)."""
     return WaitCommand() if command is None else command
+
+
+def _riding(world: World) -> bool:
+    """C's Riding macro (u.usteed != NULL) -- the mounted test the
+    '#kick' question needs (Wave 276)."""
+    from core.types import you
+
+    return you(world.hero).usteed is not None
 
 
 def _read_coord_command(
@@ -604,10 +613,19 @@ def read_command(
     # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
     # A): C's own extended-command spelling, and the direction is typed
     # ahead of the prompt exactly like every other two-keystroke
-    # command (`#kickl` is C's '#kick' and then 'l' at getdir)
+    # command (`#kickl` is C's '#kick' and then 'l' at getdir).  A
+    # MOUNTED hero gets C's "Kick your steed?" yn_function (dokick.c
+    # 1273-1280, default 'y') AFTER the direction (Wave 276): 'y' (or
+    # anything else, C's default) kicks the steed, 'n' cancels the
+    # keystroke -- C's ECMD_OK, so the step spends no turn.
     if raw[:5] == "#kick":
         kick_question = prompts.Question(key="#kick", want=prompts.DIRECTION)
         chosen = _ask(world, kick_question, raw[5:], log)
+        if isinstance(chosen, KickCommand) and _riding(world):
+            answer = input("Kick your steed? [y/n]: ").strip().lower()
+            if answer in ("n", "no"):
+                return WaitCommand()
+            return KickCommand(chosen.dx, chosen.dy, True)
         return _or_wait(chosen)
     # the ride (C: '#ride' -> doride, src/steed.c 177-193; Wave 202):
     # C's own extended-command spelling, the direction typed ahead of

@@ -80,7 +80,9 @@ STUBs / named skips -- the ledger (one verified row per deferred
 branch; every C span read against the clone, Wave 104):
 
   - the no_kick guards that need state the port does not have:
-    SKIP: dokick.c 1273-1280 -- needs steed -- the "Kick your steed?" query and kick_steed
+    (the "Kick your steed?" query + kick_steed LANDED, Wave 276 --
+    dokick.c 1273-1280; the yn answer rides in `KickCommand.confirm`
+    because the direction is typed ahead of the prompt)
     SKIP: dokick.c 1281-1283 -- needs wounded-legs -- the Wounded_legs refusal and legs_in_no_shape
     SKIP: dokick.c 1284-1286 -- needs encumber-msg -- near_capacity() > SLT_ENCUMBER (the weight helpers exist, the refusal line does not)
     SKIP: dokick.c 1287-1289 -- needs lizard -- S_LIZARD's "legs cannot kick effectively."
@@ -251,6 +253,7 @@ from .monst_defs import (
     PM_SOLDIER,
     S_EEL,
 )
+from .steed import kick_steed
 from .mhitm import M_ATTK_DEF_DIED
 from .mondata_data import PM_SHADE
 from .monst_data import PM_NAMES
@@ -304,9 +307,10 @@ def _rnl(rng, n: int) -> int:
 
 
 def _rnd(rng, n: int) -> int:
-    """C: rnd(n) -- 1..n (``Rng.rnd`` / ``random.Random.randint(1, n)``
-    agree; the demo cave can kick too)."""
-    return rng.randint(1, n)
+    """C: rnd(n) -- 1..n (the 0-based adapter: ``Rng.rnd`` and
+    ``random.Random.randint(1, n)`` agree with it; the demo cave can
+    kick too)."""
+    return _rnl(rng, n) + 1
 
 
 def _worn_boots(hero: Monster) -> Optional[Item]:
@@ -1506,7 +1510,12 @@ def _kick_nondoor(world: World, pos: Pos, avrg: int, rng) -> List[Event]:
 
 
 def dokick(
-    world: World, mon_id: str, dx: int, dy: int, rng
+    world: World,
+    mon_id: str,
+    dx: int,
+    dy: int,
+    rng,
+    confirm: bool = True,
 ) -> Union[List[Event], Generator[List[Event], List[Event], List[Event]]]:
     """C: dokick.c#dokick -- the '#kick' command, in C's order.
 
@@ -1528,7 +1537,8 @@ def dokick(
     present order" comment is dokick.c 1395-1406; the module
     docstring's "1050-1090" span was STALE and is corrected here).
 
-    SKIP: dokick.c 1273-1280 -- needs steed -- the steed query
+    (dokick.c 1273-1280, the mounted "Kick your steed?" query, LANDED
+    Wave 276 -- the yn answer rides in `KickCommand.confirm`.)
     SKIP: dokick.c 1281-1283 -- needs wounded-legs -- the Wounded_legs refusal
     SKIP: dokick.c 1284-1286 -- needs encumber-msg -- near_capacity() > SLT_ENCUMBER
     SKIP: dokick.c 1287-1289 -- needs lizard -- the S_LIZARD refusal
@@ -1555,7 +1565,25 @@ def dokick(
             return [MessageEvent("You have no legs to kick with.")]
         if verysmall(mdata):
             return [MessageEvent("You are too small to do any kicking.")]
-    # SKIP: dokick.c 1273-1280 -- needs steed -- the steed query
+    # C 1273-1280 (Wave 276): the mounted hero's kick targets the
+    # STEED -- C's yn_function "Kick your steed?" (default 'y') is the
+    # front-end's question while riding; the answer rides in
+    # `confirm`.  Yes: "You kick <steed>." then kick_steed (ECMD_TIME).
+    # No: C's ECMD_OK -- the direction keystroke is cancelled, no
+    # turn, and the port's step spends none (the documented
+    # divergence: C's `return ECMD_OK` skips mmove / the clock, the
+    # house rule's kick refusals spend it -- a cancelled kick cannot
+    # do that, or a stray 'n' would burn the turn).
+    steed_id = you(hero).usteed
+    if steed_id is not None:
+        if confirm:
+            # C's mon_nam(u.usteed): "the <name>"
+            steed = world.actors[steed_id]
+            kick_msg = f"You kick the {steed.name}."
+            events: List[Event] = [MessageEvent(kick_msg)]
+            events += kick_steed(world, rng)
+            return events
+        return []
     # SKIP: dokick.c 1281-1283 -- needs wounded-legs -- the Wounded_legs refusal
     # SKIP: dokick.c 1284-1286 -- needs encumber-msg -- near_capacity > SLT_ENCUMBER
     # SKIP: dokick.c 1287-1289 -- needs lizard -- the S_LIZARD refusal

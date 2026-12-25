@@ -846,10 +846,17 @@ def landing_spot(
             ):
                 viable += 1
                 distance = dist2(hero.pos, (x, y))
+                # C's tie-break (steed.c 543): `distance == min_distance
+                # && !rn2(viable)` -- C's rn2 is 1-BASED, so the draw
+                # fires when rn2(viable) == 1 (the 1-in-viable coin);
+                # the port's 0-based draw answers == 0 for the SAME
+                # event.  (Wave 276's Tracer caught the first draft's
+                # INVERSION: `== 0` read as a raw 0-based test drew
+                # when C did NOT and vice versa.)
                 if (
                     min_distance < 0
                     or ((distance < min_distance) if best_j == DIR_ERR else (j < 3))
-                    or (distance == min_distance and _rn2(rng, viable) == 0)
+                    or (distance == min_distance and _rn2(rng, viable) == 1)
                 ):
                     trap = t_at(world, (x, y))
                     kn_trap = (
