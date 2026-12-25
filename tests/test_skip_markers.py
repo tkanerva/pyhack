@@ -1122,7 +1122,13 @@ def test_the_ledger_size_is_pinned():
     # same commit.  Net: 1668 - 4 + 1 = 1665 rows; 414 - 1 = 413
     # tokens (`hero-weapon` and `per-instance-monster` keep their other
     # rows, no retirement).
-    assert len(skips) == 1665 and len(tokens) == 413 and bad == [], facts
+    # Wave 275 (the mhitm_ad_stun family): ONE row CLOSED --
+    # `mhitm.c 1396-1402 -- needs mon-stun` (the AD_STUN stagger arm of
+    # passivemm landed: the port's stunned counter IS the mstun
+    # stand-in, the stagger-verb ladder rides the line).  The
+    # `mon-stun` token does NOT retire (its dogmove / monmove / kick /
+    # uhitm rows stand): 1665 - 1 = 1664 rows / 413 tokens.
+    assert len(skips) == 1664 and len(tokens) == 413 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

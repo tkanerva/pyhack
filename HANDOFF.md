@@ -13,23 +13,26 @@ still bind.
 
 ## 2. Status
 
-**Wave 274 (the nohandglow / umconf melee-drain family) LANDED.**
-The §5 pick (a) item 4's nohandglow arm: C's `hmon_hitmon` umconf
-melee-drain arm (uhitm.c 1911-1918) + `nohandglow` (6314-6337) --
-`_nohandglow` (the drain message ladder + the `u.umconf--` write) +
-`_resists_spbook` (C's `resist(mon, SPBOOK_CLASS, 0, NOTELL)` mr
-lottery, the scrolls._resists_magic_blast shape) + the `_hmon_hitmon`
-arm (the silent confusion StatusEvent + C's "appears confused." line).
-This COMPLETES the confuse-monster scroll loop (read -> glowing hands
--> melee hit drains + confuses).  4 rows CLOSED (`1911-1918`,
-`6314-6337`, the two `umconf-drain` rows) -> 1 row OPENED (`1915 --
-needs mon-stun`); the `umconf-drain` token RETIRED to LANDED_SYSTEMS:
-ledger **1668 -> 1665 rows / 414 -> 413 tokens**; 13 `hero-weapon`
-rows stand.  12 new pins in
-`tests/test_uhitm274_umconf_pins.py`; FOUR mutations CAUGHT, restore
-read-back-verified.  ZERO draw-stream shift.  Suite **5213 passed, 64
-skipped**; mypy / flake8 / black clean.  (CHANGES.md's Wave-274 entry
-carries the detail.)
+**Wave 275 (the mhitm_ad_stun family) LANDED.**
+The §5 pick (a) item 6's stagger() call-site fold-in: C's
+`mhitm_ad_stun` (uhitm.c 4387-4422) -- the mhitu half (`hitmu`: the
+1-in-4 stun for the PRE-halving damage + the halving, C's order
+kept: dice -> adtyping -> AC adjustment) + the mhitm half's
+stagger-verb ladder (`adarms._ad_stun`: `makeplural(stagger(pd,
+"stagger"))`, draw-free) + the passivemm AD_STUN arm (mhitm.c
+1410-1418: the aggressor's passive stun LIVES -- the StatusEvent
+intent + the verb line; the purity gate caught the first draft's
+direct field write).  1 row CLOSED (`mhitm.c 1396-1402 -- needs
+mon-stun`); the token keeps its other rows: ledger **1665 -> 1664
+rows / 413 tokens**.  ONE new rn2(4) draw, AD_STUN-path only --
+ZERO pins re-grounded.  8 new pins in
+`tests/test_adarms275_stun_pins.py`; THREE mutations CAUGHT,
+restores read-back-verified.  Suite **5221 passed, 64 skipped**;
+mypy / flake8 / black clean.  (CHANGES.md's Wave-275 entry carries
+the detail, incl. the stunned-monster turn lesson: C's dochug does
+NOT skip a stunned monster's turn -- do NOT add a stunned-skip to
+`step._monster_turn`; and the types.py "mstun does not exist yet"
+comment is STALE.)
 
 **The Waves 268-273 status blocks are archived to
 `done/HANDOFF-status-268-273.md`** (those waves are DONE -- Wave 273:
@@ -670,14 +673,14 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 274 landed the nohandglow /
-   umconf melee-drain family (uhitm.c 1911-1918 + 6314-6337; 4 rows
-   closed, 1 mon-stun row opened; the `umconf-drain` token retired):
-   **5213 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1665 rows / 413 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 275 landed the mhitm_ad_stun
+   family (uhitm.c 4387-4422 + mhitm.c 1410-1418; 1 mon-stun row
+   closed): **5221 passed, 64 skipped**; mypy / flake8 / black
+   clean; the ledger pin is **1664 rows / 413 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 273's block is the latest), and the queue in §3.
+   lessons (CHANGES.md's Wave-275 entry is the latest), and the
+   queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -693,16 +696,15 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   **Wave 274 (the nohandglow / umconf melee-drain family) LANDED** --
-   uhitm.c 1911-1918 + 6314-6337 (`_nohandglow` + `_resists_spbook`
-   + the `_hmon_hitmon` arm); the confuse-monster scroll loop is
-   COMPLETE; 13 `hero-weapon` rows left; the `umconf-drain` token
-   RETIRED (ledger 1665 rows / 413 tokens; CHANGES.md's Wave-274
-   entry carries the detail).  The C survey had PARKED the rank-1
-   `theft_petrifies` (uhitm.c 2147-2165; its only caller `steal_it` +
-   the fatal tail `instapetrify` unported) and the rank-2 `damageum`
-   (4834-4884; its only caller `hmonas` unported) as DEAD CODE -- they
-   stay parked until their callers land.
+   **Wave 275 (the mhitm_ad_stun family) LANDED** -- uhitm.c
+   4387-4422 + mhitm.c 1410-1418 (the mhitu stun half in `hitmu`,
+   the mhitm verb ladder, the passivemm stagger arm); ledger 1664
+   rows / 413 tokens (CHANGES.md's Wave-275 entry carries the
+   detail).  The C survey had PARKED the rank-1 `theft_petrifies`
+   (uhitm.c 2147-2165; its only caller `steal_it` + the fatal tail
+   `instapetrify` unported) and the rank-2 `damageum` (4834-4884; its
+   only caller `hmonas` unported) as DEAD CODE -- they stay parked
+   until their callers land.
   
    Cheapest-first picks AFTER this wave:
   
@@ -726,9 +728,24 @@ in the signature).
           the 826-832 anger arm (needs priest / shk / guard), the
           955-958 gates (ART_CLEAVER needs artifacts), the cleave
           family (needs artifacts).
-       6. The `stagger()` verb's OTHER call sites are now cheap (the
-          function is live): mhitm.c 1415, mhitu.c 2580, uhitm.c
-          4398/4416 -- fold one into the next wave that touches them.
+       6. The `stagger()` verb's call sites: mhitm.c 1415 LANDED
+          (Wave 275, the passivemm arm), uhitm.c 4416 LANDED (Wave
+          275, the `_ad_stun` mhitm half), uhitm.c 4398 DEAD (the
+          uhitm half of `mhitm_ad_stun` -- `damageum` is a STUB).
+          The ONE site left: **mhitu.c 2580** (passiveum's stagger
+          arm -- fold it into the next wave that touches passiveum /
+          the polymorph passive arms).
+       7. **THE NEXT WAVE'S PICK**: the `hero-weapon` sub-arms are
+          ALL parked (the survey verified every one: theft_petrifies /
+          damageum / explum dead callers; EGG / CAMERA entangled; the
+          anger arm needs angry_guards; cleave / 955-958 need
+          artifacts; the potion arm needs a full `potionhit` port --
+          a separate wave).  The cheapest LIVE next pick is therefore
+          item 2(b)'s `steed` (22) / `martial` (21) follow-ups, or a
+          fresh survey of the `swallow`-token rows (the
+          swallowed-monster rows in mhitm.py).  Do NOT re-survey the
+          parked hero-weapon arms -- the Dec-2026 survey + Wave 275
+          verified every one (see CHANGES.md).
    (b) THE `steed` (22) / `martial` (21) follow-ups (the ledger
        histogram rows named in §5 item 3).
    (c) The swallow-adjacent rows (the `swallow` token retired at Wave
@@ -829,6 +846,18 @@ in the signature).
    applied hp / messages -- enough to re-ground a pin or find a
    double-apply without reading a single callee.  (The scratch file
    goes to `.trash` after: `test_zz_scratch_w263{,b}.py`.)
+
+**Wave 275 lessons (short).**  (1) The mhitm PURITY gate
+(`tests/test_mhitm_purity.py`, an AST scan) catches in-place Monster
+field writes in `core/mhitm.py` -- emit the StatusEvent intent
+instead (C's `mstun = 1` write has an intent counterpart).  (2)
+`conftest.SeqRng` returns presets VERBATIM (a `randint(1, 6)` fed
+preset 5 answers 5, NOT 6) and `_passivemm`'s gate is
+`if _rn2(rng, 3):` -- the arms run on a NONZERO roll.  (3) The C
+fact worth keeping: `Monster.stunned` IS live for monsters; C's
+dochug does NOT skip a stunned monster's turn (the 717 head is the
+mcanmove frozen check); the 1-in-10 wake roll (741-742) is the
+monmove temporary-trouble escape, already ported.
 
 **Wave 274 tooling notes.**  (1) A docstring that ENDS with a quoted
    C phrase (`..."lessens."""`) collides with the closing `"""` --

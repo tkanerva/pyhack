@@ -443,6 +443,18 @@ def hitmu(
     if world.midnight and is_undead(mdat):
         dmg += _dice(rng, mattk.damn, mattk.damd)
 
+    # C 1191: mhitm_adtyping(mtmp, mattk, &gy.youmonst, &mhm) -- the
+    # AD_STUN arm's mhitu half (uhitm.c 4403-4409): a 1-in-4 stun whose
+    # duration is the (pre-halving) damage, then the damage halves.
+    # C's order: the dice (1187), the adtyping (1191), the AC
+    # adjustment (1208) -- the port keeps that order below.
+    stunned = False
+    stun_dur = 0
+    if mattk.adtyp == AD_STUN and not mon.mcan and not _rn2(rng, 4):
+        stunned = True
+        stun_dur = dmg  # C 4407: the duration reads the PRE-halving damage
+        dmg //= 2  # C 4408
+
     # negative armor class reduces damage instead of fully protecting
     # (C: hitmu reads the computed u.uac, not the base body AC)
     hero_ac = uac(world, hero)
@@ -451,7 +463,12 @@ def hitmu(
         if dmg < 1:
             dmg = 1
 
-    events.append(hitmsg(mon, mattk))
+    events.append(hitmsg(mon, mattk))  # C 4405: the AD_STUN arm's hitmsg half
+    if stunned:
+        # C 4407: make_stunned((HStun & TIMEOUT) + damage) -- the port
+        # has no HStun read-back, so the duration is the pre-halving
+        # damage (apply_stun takes the max, matching a live C read)
+        events.append(StatusEvent(hero.id, "stun", stun_dur))
     if dmg > 0:
         events.append(
             DamageEvent(

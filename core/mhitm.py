@@ -899,7 +899,6 @@ def _passivemm(
     SKIP: mhitm.c 1366-1372 -- needs paralyze -- the floating-eye gaze-reflection sub-arm (mon_reflects; no reflection)
     SKIP: mhitm.c 1373-1382 -- needs paralyze -- the cube freeze arm's paralyze_monst (mhitm.c 1209-1219; the port deals plain damage; the tmp > 127 clamp too)
     SKIP: mhitm.c 1385-1394 -- needs golem -- the AD_COLD arm's golemeffects + healmon(tmp/2) + split_mon (potion.c 2872-2915)
-    SKIP: mhitm.c 1396-1402 -- needs mon-stun -- the AD_STUN stagger arm (mstun; the port's message-less stand-in zeroes tmp)
     SKIP: mhitm.c 1404-1410 -- needs golem -- the AD_FIRE arm's golemeffects
     SKIP: mhitm.c 1412-1418 -- needs golem -- the AD_ELEC arm's golemeffects
     SKIP: mhitm.c 1424-1428 -- needs mon-death -- C's assess_dmg monkilled hook (mon.c 3085-3182; the port's apply_damage DeathEvent)
@@ -980,8 +979,23 @@ def _passivemm(
             elif can_see(world, magr.pos):
                 events.append(MessageEvent(f"{_monnam(magr)} is suddenly very cold!"))
         elif adtyp == AD_STUN:
-            # C 1410-1418: the stagger -- the port has no mstun; the
-            # message is skipped (the state does not exist)
+            # C 1410-1418: the stagger -- the port's stunned counter IS
+            # the mstun stand-in (Wave 275): a stunned aggressor wobbles
+            # (the stagger-verb ladder) and loses no damage.  The stun
+            # write rides the StatusEvent intent (the mhitm purity
+            # gate: no in-place Monster field writes)
+            if not magr.stunned:
+                events.append(StatusEvent(magr.id, "stun", 1, message=False))
+                if can_see(world, magr.pos):
+                    from .hacklib_inflection import makeplural
+                    from .mondata import stagger
+
+                    verb = (
+                        "staggers"
+                        if madat is None
+                        else makeplural(stagger(madat, "stagger"))
+                    )
+                    events.append(MessageEvent(f"{_monnam(magr)} {verb}..."))
             tmp = 0
         elif adtyp == AD_FIRE:
             if resists(magr, DamageType.FIRE, world):

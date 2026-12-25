@@ -5,6 +5,71 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 275: the mhitm_ad_stun family (uhitm.c 4387-4422 + mhitm.c 1410-1418)
+
+**What landed** -- the §5 pick (a) item 6's stagger() call-site
+fold-in: C's `mhitm_ad_stun` (uhitm.c 4387-4422), whose two live
+halves are now ported:
+- **the mhitu half** (4403-4409) in `core/mhitu.py`'s `hitmu`: a
+  1-in-4 (`rn2(4)`) stun of the hero whose duration is the PRE-halving
+  damage (C's `make_stunned((HStun & TIMEOUT) + damage)` -- the port
+  has no HStun read-back, so the duration is the damage rolled; the
+  `apply_stun` max() matches a live C read), then the damage halves
+  (4408).  C's order kept: dice (1187) -> adtyping (1191) -> the AC
+  adjustment (1208) -- the halving lands BEFORE the AC subtraction,
+  as in C.  The `magr->mcan` gate short-circuits with NO draw
+  (C's `&&`).
+- **the mhitm half** (4410-4421) in `core/adarms.py`'s `_ad_stun`:
+  the plain "staggers for a moment." line upgraded to the stagger-
+  verb ladder (C 4415-4416: `makeplural(stagger(pd, "stagger"))` --
+  the Wave-270 `mondata.stagger`, draw-free) + the stun StatusEvent
+  (C 4417's bare `mdef->mstun = 1`; the port's apply_stun line is
+  the documented replacement) + the plain damage rides.
+- **the passivemm AD_STUN arm** (mhitm.c 1410-1418) in
+  `core/mhitm.py`'s `_passivemm`: the aggressor's own passive stun
+  now LIVES -- `StatusEvent(magr.id, "stun", 1, message=False)` (the
+  mhitm purity gate: no in-place Monster field writes -- the AST scan
+  caught the first draft's direct write) + the stagger-verb line
+  ("the goblin staggers..."), gated on `!magr.stunned` (C 1411's
+  latch) and `can_see`, then `tmp = 0` as before.
+- the uhitm half (4394-4402) is DEAD in the port (the hero-attack
+  side's `damageum` is a STUB -- the standing `hero-weapon` row);
+  documented in `_ad_stun`'s docstring, no code.
+
+**Draw-stream**: ONE new `rn2(4)` draw, on the AD_STUN live path ONLY
+(the disease-substitution stun of `getmattk` included).  The whole
+suite re-grounded ZERO pins -- no existing pin drives an AD_STUN
+attack through `hitmu` (the AD_STUN pins are the getmattk
+substitution and the mcastu spells' own arms).
+
+**Ledger**: 1 row CLOSED (`mhitm.c 1396-1402 -- needs mon-stun` --
+the passivemm AD_STUN stagger arm).  The `mon-stun` token does NOT
+retire (its dogmove / monmove / kick / uhitm rows stand).  **1665 ->
+1664 rows / 413 tokens** (the strict recount inside
+`tests/test_skip_markers.py` is the pin).
+
+**Tests** -- `tests/test_adarms275_stun_pins.py` (8 pins): the mhitm
+verb ladder (the floating eye wobbles, the goblin keeps the default;
+the stun write + the plain damage), the mhitu half through `hitmu`
+(stun + halving with the PRE-halving duration; the 3-in-4 no-stun;
+the AD_PHYS no-draw tripwire; the cancelled-attacker no-draw), and
+the passivemm arm (the yellow mold's "pulsate" + the stun write +
+the no-damage; the already-stunned latch silence).  THREE mutations
+CAUGHT (the always-stun gate, the flat verb, the neutered passivemm
+stun), restores read-back-verified.  Suite **5221 passed, 64
+skipped**; mypy / flake8 / black clean.
+
+**Lesson (for the next wave)**: the `Monster.stunned` field IS live
+for monsters (written by des.py, ticked by monmove.py / rules.py,
+read by hacklib.is_stunned / kick.py) -- the types.py comment "the
+monster side (mstun) does not exist yet" is STALE and should be
+re-worded when a future wave touches it.  C does NOT give a stunned
+monster a lost turn in `dochug` (the mstun head at monmove.c 717 is
+the `mcanmove` frozen check, which mstun does not set; the only
+turn-cost is the 1-in-10 wake roll at 741-742, already ported as the
+temporary-trouble escape) -- do NOT add a stunned-skip to
+`step._monster_turn`.
+
 # Wave 274: the nohandglow / umconf melee-drain family (uhitm.c 1911-1918 + 6314-6337)
 
 **What landed** -- the §5 pick (a) item 4's nohandglow arm: C's

@@ -595,17 +595,43 @@ def _ad_stun(
     rng,
     events: List[Event],
 ) -> None:
-    """C: mhitm_ad_stun (4387-4422), the mhitm half: a cancelled
-    attacker does nothing; else the "staggers for a moment" line + the
-    stun status, then the plain physical damage."""
+    """C: mhitm_ad_stun (4387-4422), all three halves.
+
+    - the mhitm half (4410-4421): a cancelled attacker does nothing; else
+      the "staggers for a moment" line (the stagger-verb ladder, C
+      4415-4416: ``makeplural(stagger(pd, "stagger"))``) + the stun
+      status, then the plain physical damage;
+    - the mhitu half (4403-4409): ``!magr->mcan && !rn2(4)`` stuns the
+      hero (C's ``make_stunned((HStun & TIMEOUT) + damage)``) and halves
+      the damage.  The LIVE hero path is ``core.mhitu.hitmu`` (it does
+      not route through this dispatch); this branch keeps the dispatch
+      C-faithful for direct calls.  ONE rn2(4) draw;
+    - the uhitm half (4394-4402) is DEAD in the port (the hero-attack
+      side's ``damageum`` is a STUB, uhitm.py -- the standing
+      ``hero-weapon`` row); C's line would read
+      ``makeplural(stagger(pd, "stagger"))`` too."""
+    if mdef.is_hero:
+        # C 4403-4409: the mhitu half (the hitmsg half already rode in
+        # hitmu's own line)
+        if not magr.mcan and not _rn2(rng, 4):
+            mhm.damage //= 2  # C 4408
+            events.append(
+                StatusEvent(target=mdef.id, effect="stun", duration=mhm.damage)
+            )
+        return
     if magr.mcan:
         return
+    from .hacklib_inflection import makeplural  # local import
+    from .mondata import stagger  # local import
     from .vision import can_see  # local import
 
+    pd = mdef.mdata
     if can_see(world, mdef.pos):
-        events.append(
-            MessageEvent(f"{_monnam(mdef)} staggers for a moment.")
-        )  # C 4414-4416
+        verb = makeplural(stagger(pd, "stagger")) if pd is not None else "staggers"
+        events.append(MessageEvent(f"{_monnam(mdef)} {verb} for a moment."))
+    # C 4417: mdef->mstun = 1 -- the bare write; the port's StatusEvent
+    # carries the apply_stun "staggers..." line (the documented
+    # replacement, apply_stun's docstring)
     events.append(StatusEvent(target=mdef.id, effect="stun", duration=1))
     _waitforu_clear(mdef)
     # C 4418: mhitm_ad_phys -- the plain damage rides (no weapon arm)
