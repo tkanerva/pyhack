@@ -13,6 +13,18 @@ still bind.
 
 ## 2. Status
 
+**THE WORK ORDER AS OF TODAY: PLAN-APPLY (the apply family, `apply.c`
++ `dig.c`).**  The plan lives at the repo root (`PLAN-APPLY.md`);
+phase 0 (the substrate gate: the `doapply` dispatcher skeleton, the
+`You.utool` state, `is_pick_axe`, the D/E ledger tokens) is written up
+as a branch checklist at `done/CHECKLIST-APPLY-PHASE-0.md` and has NOT
+started.  Phase 0 is the plan's ONLY serial phase; after it merges,
+lanes A and B run in parallel per PLAN-APPLY §7 (two work trees, the
+file-ownership map, no shared test files).  The steed / martial /
+swallow picks below (this file's §3/§5 lists) stay VALID but are
+PARKED behind PLAN-APPLY until the user says otherwise -- they are
+the fallback queue, not the work order.
+
 **Wave 276 (the mounted kick) LANDED.**  The §5 pick (b)'s steed
 follow-up: C's dokick `u.usteed` arm (dokick.c 1273-1280) -- the
 mounted hero's kick is C's "Kick your steed?" yn_function (default
@@ -89,6 +101,11 @@ interactions (Waves 251-256).
       water / air level's `setup_waterlevel` -- token `sanctum-endgame`),
       the makemaz protofile registry, makemaz's production caller,
       `mkinvokearea`, or the phase-10 leftovers.
+
+   **THE PICK IS MADE: PLAN-APPLY** (`PLAN-APPLY.md`; its phase-0
+   checklist is `done/CHECKLIST-APPLY-PHASE-0.md`).  The a)-d)
+   candidates below stay parked until the PLAN-APPLY queue (phases
+   0 → {A,B,D,E} → F) is empty or the user re-picks.
 
    Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
    `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
@@ -552,7 +569,10 @@ in the signature).
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
+2. **THE NEXT PLAN: PLAN-APPLY** (the apply family -- `PLAN-APPLY.md`,
+   phase-0 checklist `done/CHECKLIST-APPLY-PHASE-0.md`; run phase 0
+   first, it is the serial gate).  The (a)-(d) pick lists below are
+   PARKED behind it.
    **Wave 276 (the mounted kick) LANDED** -- dokick.c 1273-1280
    (the "Kick your steed?" yn + `kick_steed` wiring through
    `KickCommand.confirm` / the console / the web YN ladder); ledger
