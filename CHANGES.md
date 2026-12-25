@@ -5,6 +5,50 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 267: the hero-weapon stubs, family (a) (ARCHITECTURE item 9)
+
+**What landed** -- §5 pick (a) of the groups 3-8 queue: the
+`core/weapon.py` STUB half of the "one home per C function" item.
+The monster weapon-selection family -- `select_rwep` (weapon.c
+532-676), `select_hwep` (704-741), `possibly_unwield` (746-795),
+`mon_wield_item` (800-934), `mwepgone` (938-946), `setmnotwielded`
+(949-955) -- is REMOVED from `core/weapon.py` outright: its one home
+is `core/mthrowu.py`, where the real implementations have lived since
+Waves 65/248 (every caller already imports them from there; dogmove,
+mthrowu, the mhitm generator).  The names are GONE, not re-delegated
+(a delegator would re-create the two-homes problem item 9 exists to
+close, and no caller imports the old names -- verified by grep).
+`core/weapon.py` keeps the preference DATA the family reads (RWERP /
+PWERP / HWEP / ARWEP, `autoreturn_weapon`, `monmightthrowwep`) and the
+`weapon_check` constants; a pointer comment marks the old site.
+
+**Scope note (the scoping note §5 asked for):** the wave took family
+(a) = the weapon.py STUBS, NOT the 28 `hero-weapon` ledger rows --
+those are mostly the uhitm.py deferred arms (cleave, misc_obj,
+damageum / explum, passive') and need hero-weapon STATE work, not
+stub moves; they stay rows.  The 5 stubs that remain in weapon.py are
+the artifact pair `special_dmgval` / `silver_sears` (do_wear.c /
+worn.c) and the menu trio `add_skills_to_menu` / `show_skills` /
+`enhance_weapon_skill` (cmd.c) -- both families wait on machinery
+that does not exist yet.
+
+**Pins:** `tests/test_weapon.py::test_stubs_raise` re-grounded -- the
+negative half is that the six names no longer exist on `core.weapon`
+(`hasattr` is False) while all six ARE in `core.mthrowu.__all__` and
+callable; the positive half keeps the 5 remaining stubs raising
+`NotImplementedError`.
+
+**Docs synced in the same commit:** ARCHITECTURE.md item 9 (11 stubs
+-> 5), PLAN-SKELETON.md's §5 cleanup bullet, HANDOFF §3 item (a).
+
+**Gates:** mypy / flake8 / black clean; suite **5152 passed, 64
+skipped**; mutation check: restoring ANY one stub name fails
+`test_stubs_raise` (the `hasattr` half -- a pure name move, the pin
+is the negative half by construction; no rng / damage behaviour
+moved, no pin re-grounding needed).  NO ledger change (1656 / 414
+stands -- no SKIP row touched: the moved family never carried one in
+weapon.py; its deferred arms keep their rows in mthrowu.py).
+
 # Wave 266: the thrown-dagger pin (the groups 3-8 queue, §5 pick (a))
 
 **What landed** -- the non-ammo side of the Wave-264 poison wiring,

@@ -943,12 +943,17 @@ hunger pair `dogmove.dog_hunger` / `dog_starve` LANDED as Wave 88 --
    the only victory); `src/pray.c` (prayer / sacrifice / donation / altar
    wrath / the priest_talk service economy) -- `#pray` / `#offer`
    still refuse with C's misaligned-altar line.
-9. **One home per C function**: `core/weapon.py` still carries 11
-   `NotImplementedError` stubs (`select_rwep`, `select_hwep`,
-   `mon_wield_item`, `possibly_unwield`, `mwepgone`, ...) whose real
-   implementations live in `core/mthrowu.py`, and `core/worn.py`
-   still has the 16 `<Type>_on` / `<Type>_off` stubs.  A caller that
-   imports a moved name from the old home fails at run time.
+9. **One home per C function**: `core/worn.py` still has the 16
+   `<Type>_on` / `<Type>_off` stubs.  (`core/weapon.py`'s 11 stubs
+   are down to 5 -- Wave 267 moved the monster weapon-selection family
+   (`select_rwep` / `select_hwep` / `mon_wield_item` /
+   `possibly_unwield` / `mwepgone` / `setmnotwielded`) out entirely:
+   their real implementations already lived in `core/mthrowu.py`, and
+   the stub names are GONE from `core/weapon.py`, so a caller that
+   imports a moved name from the old home fails at import.  The
+   remaining 5 are the artifact pair `special_dmgval` / `silver_sears`
+   (do_wear.c / worn.c) and the menu trio `add_skills_to_menu` /
+   `show_skills` / `enhance_weapon_skill` (cmd.c).)
 10. **The remaining plan residue**: the ring active effects
    (PLAN-RING.md), `#adjust` (PLAN-INVENT phase H), the loot menus
    (`loot_classify` / `loot_xname` -- a monster-pack wave).

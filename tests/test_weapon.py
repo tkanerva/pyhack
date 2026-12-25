@@ -648,15 +648,31 @@ def test_monster_weapon_tables():
 
 
 def test_stubs_raise():
+    # Wave 267 (one home per C function): the monster weapon-selection
+    # family (select_rwep / select_hwep / possibly_unwield /
+    # mon_wield_item / mwepgone / setmnotwielded) LEFT core.weapon for
+    # its one home, core.mthrowu -- the negative half of the pin is
+    # that those names no longer exist HERE (a caller importing them
+    # from core.weapon fails at import, loudly).
+    import core.mthrowu as MT
+    import core.weapon as W
+
+    moved = (
+        "select_rwep",
+        "select_hwep",
+        "possibly_unwield",
+        "mon_wield_item",
+        "mwepgone",
+        "setmnotwielded",
+    )
+    for name in moved:
+        assert not hasattr(W, name), name
+        assert name in MT.__all__, name
+        assert callable(getattr(MT, name)), name
+
     from core.weapon import (
         add_skills_to_menu,
         enhance_weapon_skill,
-        mon_wield_item,
-        mwepgone,
-        possibly_unwield,
-        select_hwep,
-        select_rwep,
-        setmnotwielded,
         silver_sears,
         show_skills,
         special_dmgval,
@@ -666,12 +682,6 @@ def test_stubs_raise():
         (enhance_weapon_skill, ()),
         (show_skills, ()),
         (add_skills_to_menu, (None, True, False)),
-        (select_rwep, (None,)),
-        (select_hwep, (None,)),
-        (possibly_unwield, (None,)),
-        (mon_wield_item, (None,)),
-        (mwepgone, (None,)),
-        (setmnotwielded, (None, None)),
         (special_dmgval, (None, None, 0)),
         (silver_sears, (None, None, 0)),
     )

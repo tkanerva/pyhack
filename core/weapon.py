@@ -55,9 +55,12 @@ STUBs (raise NotImplementedError; filled by the named port):
 
 - the artifact-dependent parts of hitval/dmgval: spec_abon / spec_dbon /
   artifact_light / shade_glare (artifact.c);
-- select_rwep / select_hwep / possibly_unwield / mon_wield_item /
-  mwepgone / setmnotwielded: need the per-instance monster model
-  (minvent, mw, weapon_check, misc_worn_check, LOS) -- mon.c;
+- (Wave 267: the monster weapon-selection family -- select_rwep /
+  select_hwep / possibly_unwield / mon_wield_item / mwepgone /
+  setmnotwielded -- MOVED OUT of this module to its one home,
+  core.mthrowu; the names are gone here, not re-delegated: a caller
+  that imports them from core.weapon fails at import, which is the
+  loud failure ARCHITECTURE item 9 wants);
 - special_dmgval / silver_sears: need the hero equipment (which_armor,
   uleft/uright) -- do_wear.c / worn.c;
 - add_skills_to_menu / show_skills / enhance_weapon_skill: need the
@@ -1513,44 +1516,14 @@ def monmightthrowwep(otmp: ObjLike) -> bool:
     return int(otmp.otyp) in RWERP
 
 
-def select_rwep(mon: MonLike, rng: Optional[RngLike] = None) -> Optional[ObjLike]:
-    """STUB (mon.c port): select a ranged weapon for the monster (C:
-    select_rwep).  Needs the per-instance monster model: minvent,
-    mw/weapon_check, misc_worn_check, mux/muy, couldsee, the
-    propellor.  The preference order is the RWERP/PWERP/ARWEP tables
-    above; the C logic (polearms first within dist2 <= 13, then
-    throw-and-return, then RWERP in order with the gem-sling and
-    propellor rules) is transcribed there."""
-    raise NotImplementedError("select_rwep: stub until the mon.c port")
-
-
-def select_hwep(mon: MonLike) -> Optional[ObjLike]:
-    """STUB (mon.c port): select a hand-to-hand weapon for the monster
-    (C: select_hwep; the preference order is HWEP above)."""
-    raise NotImplementedError("select_hwep: stub until the mon.c port")
-
-
-def possibly_unwield(mon: MonLike, polyspot: bool = False) -> None:
-    """STUB (mon.c port) -- C: possibly_unwield (called after
-    polymorphing a monster, robbing it, etc.)."""
-    raise NotImplementedError("possibly_unwield: stub until the mon.c port")
-
-
-def mon_wield_item(mon: MonLike) -> int:
-    """STUB (mon.c port) -- C: mon_wield_item (returns 1 if the
-    monster took time to wield)."""
-    raise NotImplementedError("mon_wield_item: stub until the mon.c port")
-
-
-def mwepgone(mon: MonLike) -> None:
-    """STUB (mon.c port) -- C: mwepgone (force a monster to stop
-    wielding its current weapon)."""
-    raise NotImplementedError("mwepgone: stub until the mon.c port")
-
-
-def setmnotwielded(mon: MonLike, obj: ObjLike) -> None:
-    """STUB (mon.c port) -- C: setmnotwielded."""
-    raise NotImplementedError("setmnotwielded: stub until the mon.c port")
+# Wave 267 (ARCHITECTURE item 9, one home per C function): the monster
+# weapon-selection family -- select_rwep (weapon.c 532-676), select_hwep
+# (704-741), possibly_unwield (746-795), mon_wield_item (800-934),
+# mwepgone (938-946) and setmnotwielded (949-955) -- is NOT here any
+# more; its one home is core.mthrowu (the monster model they read lives
+# there).  This module keeps the preference DATA they read (RWERP /
+# PWERP / HWEP / ARWEP, autoreturn_weapon, monmightthrowwep) and the
+# weapon_check constants above.
 
 
 def special_dmgval(
@@ -1718,7 +1691,7 @@ __all__ = [
     "weapon_dam_bonus",
     "uwep_skill_type",
     "weapon_descr",
-    # monster weapon data + stubs
+    # monster weapon data (the selection functions live in mthrowu) + stubs
     "NEED_WEAPON",
     "NEED_HTH_WEAPON",
     "NEED_RANGED_WEAPON",
@@ -1735,12 +1708,6 @@ __all__ = [
     "ARWEP",
     "autoreturn_weapon",
     "monmightthrowwep",
-    "select_rwep",
-    "select_hwep",
-    "possibly_unwield",
-    "mon_wield_item",
-    "mwepgone",
-    "setmnotwielded",
     "special_dmgval",
     "silver_sears",
     "SKILL_RANGES",

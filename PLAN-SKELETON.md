@@ -682,9 +682,11 @@ the mapping).
   from 2026-10-28 and stale;
 - `CHANGES.md` wave entry; `HANDOFF.md` §2 the current wave only;
 - **optional cleanup** (ARCHITECTURE item 9): the `NotImplementedError`
-  stubs whose real implementation lives elsewhere (`core/weapon.py`'s 11
-  moved functions; `core/worn.py`'s 16 `<Type>_on`/`<Type>_off`);
-  one C function, one home.
+  stubs whose real implementation lives elsewhere — Wave 267 removed
+  `core/weapon.py`'s 6 monster weapon-selection stubs (their home is
+  `core/mthrowu.py`; the names are gone, not re-delegated), 5 stay
+  (the artifact pair + the menu trio); `core/worn.py`'s 16
+  `<Type>_on`/`<Type>_off` remain; one C function, one home.
 
 ---
 

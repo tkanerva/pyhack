@@ -13,33 +13,33 @@ still bind.
 
 ## 2. Status
 
-**Wave 266 (the thrown-dagger pin) LANDED.**  The groups 3-8 queue's
-§5 pick (a): the non-ammo side of the Wave-264 poison wiring, pinned
-in `tests/test_daggerthrow266_pins.py` (2 pins, NO code change).  A
-thrown poisoned dagger (the public `dothrow` chain) hits for its bare
-1d4 and the poison stays UNSPENT -- C's gate (uhitm.c 1048-1063)
-needs `thrown == HMON_THROWN` AND `is_ammo || is_missile`; a dagger
-is a positive-subtyp blade, so the disjunct is dark and the consume
-lottery never draws -- and the `throwing_weapon` +2 to-hit (dothrow.c
-2242-2243) rides the same pin (the dieroll 15 lands ON threshold 14
-+ 1; removing the +2 flips the line to a miss -- the mutation check:
-CAUGHT).  The melee-swing half proves the other side of C's
-`thrown == HMON_THROWN` conjunct (the wielded poisoned dagger swung
-through `uhitm` never poisons either; the melee verb shape "You hit
-the Goblin.").  A recorded MASKED mutation: dropping the
-`is_ammo || is_missile` conjunct from uhitm.py:696 is
-SEMANTICALLY EQUIVALENT (the `is_poisonable` shuriken..bow band
-already excludes every reachable non-ammo/missile object -- the
-Wave-260 precedent: record, do not chase).  Suite **5152 passed, 64
-skipped**; mypy / flake8 / black clean.  **No ledger change** (1656 /
-414 stands).
+**Wave 267 (the hero-weapon stubs, family (a)) LANDED.**  ARCHITECTURE
+item 9 (one home per C function), the §5 pick (a): the six monster
+weapon-selection stubs (`select_rwep` / `select_hwep` /
+`possibly_unwield` / `mon_wield_item` / `mwepgone` / `setmnotwielded`)
+are REMOVED from `core/weapon.py` -- their one home is
+`core/mthrowu.py` (the real implementations, every caller's import).
+The names are GONE, not re-delegated (no caller imports the old
+names -- grep-verified); weapon.py keeps the preference DATA
+(RWERP / PWERP / HWEP / ARWEP + `autoreturn_weapon` /
+`monmightthrowwep`) and the weapon_check constants.  `weapon.py`'s
+stub count 11 -> 5 (the artifact pair `special_dmgval` /
+`silver_sears` + the menu trio stay, waiting on do_wear.c / cmd.c).
+`test_stubs_raise` re-grounded (the negative half: the six names are
+absent from weapon, present + callable in mthrowu).  **SCOPE:** the
+28 `hero-weapon` ledger rows are NOT this wave -- they are the uhitm.py
+deferred arms (cleave / misc_obj / damageum / explum / passive'),
+which need hero-weapon STATE, not stub moves; they stay rows.
+Suite **5152 passed, 64 skipped**; mypy / flake8 / black clean;
+**no ledger change** (1656 / 414 stands -- no SKIP row touched).
 
-**The Wave 265 status block is summarized in CHANGES.md** (that wave
-is DONE -- the nine REVIEW findings fixed + the 20-pin
-`tests/test_swallow265_pins.py`; REVIEW.md is marked CLOSED).
-
-**The Wave 264 status block is summarized in CHANGES.md** (that wave
-is DONE -- the poisoned-throw pin, the 2-pin public-API proof).
+**The Wave 265-266 status blocks are summarized in CHANGES.md** (those
+waves are DONE -- Wave 265: the REVIEW fix wave (the swallow system's
+nine findings + the 20-pin `tests/test_swallow265_pins.py`, REVIEW.md
+CLOSED); Wave 266: the thrown-dagger pin -- the thrown poisoned dagger
+never poisons + the `throwing_weapon` +2 to-hit,
+`tests/test_daggerthrow266_pins.py`; the lesson blocks are archived to
+`done/HANDOFF-lessons-266.md`).
 
 **The Wave 263 status block is summarized in CHANGES.md** (that wave
 is DONE -- the throw-driver recovery, the step.py double-apply fix
@@ -139,8 +139,10 @@ swallowed-hero interactions part 1 (Wave 251).
    a) ARCHITECTURE.md's items 8-10: the endgame surface and the gods
       (item 8: the Amulet, the planes, `src/pray.c` -- `#pray` /
       `#offer` still answer the misaligned-shrine refusal); one home
-      per C function (item 9: `core/weapon.py`'s 11 stubs,
-      `core/worn.py`'s 16 `<Type>_on` / `<Type>_off` stubs); the ring /
+      per C function (item 9: `core/worn.py`'s 16 `<Type>_on` /
+      `<Type>_off` stubs; `core/weapon.py` is down to 5 stubs -- Wave
+      267 moved its 6 selection stubs out to `core/mthrowu.py`);
+      the ring /
       `#adjust` / loot-menu residue (item 10);
    b) a further Quest / Gehennom fidelity sweep (cheap -- the Wave-186
       dat-audit probe is the reusable shape);
@@ -209,31 +211,28 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 266 (the thrown-dagger pin) lessons**
+**Wave 267 (the hero-weapon stubs) lessons**
 
-- **The scratch-probe pattern paid again**: TWO throwaway runs
-  (`tests/test_zz_scratch_w266{,b}.py`, the Wave-264 assert-message
-  dump shape) measured both draw budgets (the throw: dieroll, weapon
-  die, exercise -- the mulch arm draws NOTHING for a dagger; the
-  melee swing: dieroll, weapon die, exercise, the maybe-flee rn2(25))
-  before a single pin was written.  Both scratch files went to
-  `.trash`.
-- **A negative pin needs its OWN mutation check**: the +2 to-hit arm's
-  removal (the `elif False and` neuter) is CAUGHT by the hit-line
-  flip -- but the poison-gate conjunct's removal is MASKED and
-  SEMANTICALLY EQUIVALENT (the `is_poisonable` band already
-  excludes the dagger).  The house rule (record, do not chase) applies
-  to MUTATIONS, not just gates.
-- **The dagger's mulch arm is draw-free**: `should_mulch_missile`'s
-  FALSE (a dagger is neither ammo nor missile, C 2038-2041) returns
-  BEFORE the `rn2(chance)` -- a pin budget that assumes the mulch draw
-  (as the arrow's did) is wrong for a dagger.  Read the callee's
-  guard order before budgeting a throw pin.
-- **A thrown non-ammo weapon routes to the MELEE damage arm** (the
-  `hmon_hitmon_weapon` dispatch's ranged disjuncts are all
-  ammo / weptool / polearm): dmgval reads the dagger's wsdam 1d4.
-  The arrow pin's wielded-launcher arm bypassed this; the dagger pin
-  proves it.
+- **The scratch-probe pattern is for RNG-BUDGET pins only**; a pure
+  NAME-MOVE wave needs no probe -- the recon was greps (who imports
+  the stub names?  nobody) plus reading the destination's `__all__`.
+- **The stub-move decision**: REMOVE the names from the old home, do
+  NOT leave delegators -- a delegator re-creates the two-homes problem
+  ARCHITECTURE item 9 exists to close, and the grep showed zero
+  callers of the old names.  The pin's shape follows: `hasattr`
+  negative on the old module + `__all__` positive on the new one.
+- **The §5 pick (a) premise was only half right**: the 28 `hero-weapon`
+  ledger rows are NOT the weapon.py stubs (they are the uhitm.py
+  deferred arms -- state work); the STUBS were never ledger rows at
+  all (STUB prose is not a `SKIP:` marker).  The wave did the stub
+  half and said so in CHANGES.md -- the scoping note §5 asked for.
+- **A stub count in prose (ARCHITECTURE / PLAN-SKELETON / HANDOFF) is
+  a doc-sync surface**: three files said "11 stubs"; the wave synced
+  all three in the same commit.
+
+**The Wave 266 lesson block is archived to
+`done/HANDOFF-lessons-266.md`** (Wave 267's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 265 lesson block is archived to
 `done/HANDOFF-lessons-265.md`** (Wave 266's compaction: that wave is
@@ -672,14 +671,14 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 266 landed the thrown-dagger pin
-   (the non-ammo side of the Wave-264 poison wiring + the +2 to-hit
-   proof; 2 pins, no code change, no ledger change): **5152 passed,
-   64 skipped**; mypy / flake8 / black clean; the ledger pin is
-   **1656 rows / 414 tokens**.  Call `mypy_check__run_pytest` (no
-   paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 267 landed the weapon.py stub move
+   (the six monster weapon-selection stubs are GONE from weapon.py,
+   one home = mthrowu.py; no code behaviour moved, no ledger change):
+   **5152 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1656 rows / 414 tokens**.  Call
+   `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 266's block is the latest), and the queue in §3.
+   lessons (Wave 267's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -695,34 +694,44 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   Wave 266 CLOSED the dagger pin (§5 pick (a): the thrown poisoned
-   dagger never poisons + the `throwing_weapon` +2 to-hit, both
-   pinned in `tests/test_daggerthrow266_pins.py`).  Cheapest-first
-   picks:
+   Wave 267 CLOSED pick (a)'s STUB half (the weapon.py selection
+   family moved out; ARCHITECTURE item 9 is 11 -> 5 stubs).
+   Cheapest-first picks:
 
-   (a) THE `hero-weapon` STUBS (the weapon.py stubs whose
-       implementations live in mthrowu.py; ARCHITECTURE.md item 9) --
-       THE CHEAPEST PICK NOW.  Read `core/weapon.py`'s stub-list
-       docstring + `core/mthrowu.py` first; the wave shape is the
-       ARCHITECTURE "one home per C function" item -- give each stub
-       its real home, keep the stub as a delegator where a caller
-       still reads it, and pin the moved behaviour.  NOTE: the
-       `hero-weapon` ledger rows are mostly the uhitm.py deferred
-       arms (uhitm.c 650-731 cleave, 1118-1383 misc_obj, 4834-4928
-       damageum/explum, 5864-6195 passive') -- those need the
-       hero-weapon STATE (which_armor / uleft / uright / twoweap /
-       uconduct), not the weapon.py stubs; scope the wave to ONE of
-       the two families and say so in CHANGES.md.
+   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS -- THE
+       CHEAPEST PICK NOW.  28 rows, all in `core/uhitm.py`'s module
+       docstring (the code sites carry `(ledger row)` comments).  The
+       §5 pick (a) scoping note said: ONE family per wave.  Ranked by
+       player visibility and self-containedness:
+       1. `first_weapon_hit` (uhitm.c 1962-1989, row at uhitm.py:102)
+          -- the first-hit bookkeeping: sets the skill-training flag
+          (`u.twoweapon`-adjacent state) on the first hit of a fight;
+          small, and the hero-melee training loop is visible to the
+          player.
+       2. `theft_petrifies` (2147-2165, row at uhitm.py:110) -- the
+          theft-petrifying weapon test; pairs with the Wave-244 stoning
+          arm already in adarms.
+       3. `damageum` (4834-4884) / `explum` (4890-4928) -- the
+          monster-hits-you application + the explosion-on-hit; the
+          mhitu side exists (core/mhitu.py), so this is a wiring wave.
+       4. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
+          LARGEST single functions (the hero's passive defences:
+          reflection, magic resistance, etc.); save for a dedicated
+          wave.
+       Read `core/uhitm.py`'s docstring rows + the C spans from
+       `nethack_index/symbols/uhitm.json` first; the producer pattern
+       (effect-yielding generator under `rules.run_effects`) is the
+       standing shape.
    (b) THE `steed` (24) / `martial` (21) follow-ups (the ledger
        histogram rows named in §5 item 3).
-   (c) The swallow system's remaining named skips (the `swallow` token's
-       43 rows -- the leash arms, the snuff_lit loops, the
-       swallowed(1) display; most need unported machinery).
+   (c) The swallow-adjacent rows (the `swallow` token retired at Wave
+       257; what stands are the `swallowed-monster` rows -- mhitm.py's
+       gulpmm shared-square death re-place and its twin).
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with
-   the strict recursive-walk recipe), then update HANDOFF §2/§4/§5 and
-   CHANGES.md, and commit.
+   the strict recursive-walk recipe IF a row moved), then update
+   HANDOFF §2/§4/§5 and CHANGES.md, and commit.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,
@@ -750,8 +759,8 @@ in the signature).
    queue landed (Wave 259 -- the seemimic arms across mthrowu / mhitm
    / kick / uhitm, so a disguised monster is now un-mimicked by every
    attack / kick / stumble) -- the next most visible pieces for the
-   player are the `hero-weapon` stubs and the `swallow` engulfer's
-   remaining arms.
+   player are the `hero-weapon` rows' first family (item 2(a)) and the
+   `steed` / `martial` follow-ups (item 2(b)).
 4. **The `roles` sweep is CLOSED** (Wave 228 closed its last 13
    rows and retired the token): the Cleric `bknown` block
    (`count_buc` / `tally_bucx` / `allow_category`), `get_cost`'s
