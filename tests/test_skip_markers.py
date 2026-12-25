@@ -1064,7 +1064,18 @@ def test_the_ledger_size_is_pinned():
     # tokens (the docstring's 1553-1563 / 1564-1565 rows landed twice --
     # once in the docstring list, once at the code site -- the tree's
     # count is the pin).
-    assert len(skips) == 1656 and len(tokens) == 414 and bad == [], facts
+    # Wave 270 (the wet-towel + stagger-verb wave): THREE rows CLOSED in
+    # core/uhitm.py -- `uhitm.c 1578-1580 -- needs hero-weapon` (the
+    # stagger() verb flavour: mondata.stagger landed and the line reads
+    # makeplural(stagger(...))), `uhitm.c 1825-1826 -- needs hero-weapon`
+    # (the STALE jousting tail row -- Wave 269's arithmetic closed it
+    # but the docstring row survived; the tail is live since then) and
+    # `uhitm.c 1872-1875 -- needs hero-weapon` (the dryit wet-towel
+    # tail: dry_a_towel after the hit message); the `hero-weapon` token
+    # does NOT retire (21 rows stand):
+    # 1656 - 3 = 1653 rows.  RECOUNTED STRICTLY (the recursive walk):
+    # 1653 rows / 414 tokens.
+    assert len(skips) == 1653 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

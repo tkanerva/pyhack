@@ -5,6 +5,63 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 270: the wet-towel damage bonus + the stagger verb
+
+**What landed** -- the §5 pick (a) family (the `hero-weapon` rows
+with LIVE callers), two rows in one wave:
+
+1. **The wet-towel damage bonus** (uhitm.c 1358-1373, the
+   `is_wet_towel` arm of `hmon_hitmon_misc_obj`) -- ported into
+   `_hmon_hitmon_misc_obj`'s default weight arm, in C's order (after
+   the weight / cap block, before the silver arm): `dmg += spe *
+   (iron golem ? 2 : 1)`, the UNcapped re-roll `dmg = rnd(dmg)` (the
+   weight cap of 6 does NOT apply), and the `dryit = rn2(spe + 1) >
+   0` lottery.  All machinery pre-existed (`HitmonData.dryit`,
+   `weapon.is_wet_towel`, `weapon.dry_a_towel`, `PM_IRON_GOLEM`);
+   the "lash" hit verb for a wet towel was already live.
+2. **The C 1872-1875 dryit tail** in `_hmon_hitmon`: after the hit
+   message, `if hmd.dryit and obj is not None:` the towel dries
+   (`dry_a_towel(obj, -1, True)`) and its returned message rides the
+   event stream as a MessageEvent (the no-I/O rule; the port's
+   wording is "Your towel dries." / "Your towel dries out." at
+   spe 1).
+3. **`stagger()` / `locomotion()`** (mondata.c 1366-1407) -- the
+   locoverbs tables + the shared ladder in `core/mondata.py` (the
+   C parameter `def` is a Python keyword, so the port reads it as
+   `dflt`).  The stagger line (uhitm.c 1578-1580) now reads
+   `makeplural(stagger(hmd.mdat, "stagger"))` -- a floater "wobbles",
+   a small flyer "flutters", a slithy monster "falters", an ooze
+   "trembles", an immobile monster "pulsates", a limbless one
+   "falters", everything else "staggers".  `locomotion` landed with
+   it (the same ladder; future call sites: mhitm.c 1415, mhitu.c
+   2580, uhitm.c 4398/4416).
+4. **The stale ledger row cleanup**: `uhitm.c 1825-1826` (the jousting
+   tail) was CLOSED in Wave 269's arithmetic but its docstring row
+   survived -- the Wave-269 lesson (re-ground the pin to the tree
+   count) masked it.  Row deleted this wave.
+
+**Pins:** 8 new pins in
+`tests/test_uhitm270_towel_stagger_pins.py` -- the wet-towel hit
+(the lash line, the uncapped re-roll, the dry tail, the spe
+decrement), the iron-golem doubling (the re-roll WIDTH `(1, 7)` is
+the observable -- a `TracingRng` records the draw widths because
+SeqRng returns the preset regardless of range), the dryit lottery
+miss, the dry-towel no-bonus gate, the stagger verbs for a floater /
+slithy / default monster (the ordinary hit line REPLACED), and the
+pure `stagger()` table (every category + the Capitalised column).
+FOUR mutations run and CAUGHT (the `rn2(spe+1)` dryit gate: 2 pins;
+the iron-golem doubling: 1 pin; the verb table: 2 pins; a re-cap of
+the re-roll: 1 pin), restore verified by re-run.
+
+**Ledger:** 3 rows closed (`uhitm.c 1578-1580` hero-weapon, the
+stagger verb; `uhitm.c 1825-1826` hero-weapon, the STALE jousting
+tail; `uhitm.c 1872-1875` hero-weapon, the dryit tail): **1656 ->
+1653 rows / 414 tokens** (recounted strictly; the `hero-weapon`
+token stays -- 21 rows stand).
+
+**Gates:** mypy / flake8 / black clean; suite **5171 passed, 64
+skipped**.
+
 # Wave 269: the steed joust family (the mounted lance)
 
 **What landed** -- the §5 pick (a) re-ranked after the C survey (the

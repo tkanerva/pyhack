@@ -795,6 +795,64 @@ def bigmonst(ptr: PerMonst) -> bool:
     return ptr.msize >= MZ_LARGE
 
 
+# C: mondata.c 1366-1407 -- the locomotion / stagger verb tables (the
+# wave-270 port).  Each row is (lower, Lower, -ing, -ING): the first
+# pair is locomotion's, the second stagger's.
+_LOCOVERBS = {
+    "levitate": ("float", "Float", "wobble", "Wobble"),
+    "flys": ("fly", "Fly", "flutter", "Flutter"),
+    "flyl": ("fly", "Fly", "stagger", "Stagger"),
+    "slither": ("slither", "Slither", "falter", "Falter"),
+    # C comments out "swim": "we lack sufficient information to know
+    # whether water is involved"
+    "ooze": ("ooze", "Ooze", "tremble", "Tremble"),
+    "immobile": ("wiggle", "Wiggle", "pulsate", "Pulsate"),
+    "crawl": ("crawl", "Crawl", "falter", "Falter"),
+}
+
+
+def _loco_verb(ptr: PerMonst, dflt: str, upper: bool) -> str:
+    """C: locomotion / stagger's shared ladder -- the first matching
+    category's verb (index 1/3 when the caller passed a Capitalised
+    default, 0/2 otherwise); the default itself when the monster matches
+    no category.  (C's parameter is ``def`` -- a Python keyword here,
+    so the port reads it as ``dflt``.)"""
+    i = 1 if upper else 0
+    if is_floater(ptr):
+        table = _LOCOVERBS["levitate"]
+    elif is_flyer(ptr) and ptr.msize <= MZ_SMALL:
+        table = _LOCOVERBS["flys"]
+    elif is_flyer(ptr) and ptr.msize > MZ_SMALL:
+        table = _LOCOVERBS["flyl"]
+    elif slithy(ptr):
+        table = _LOCOVERBS["slither"]
+    elif amorphous(ptr):
+        table = _LOCOVERBS["ooze"]
+    elif not ptr.mmove:
+        table = _LOCOVERBS["immobile"]
+    elif nolimbs(ptr):
+        table = _LOCOVERBS["crawl"]
+    else:
+        return dflt
+    return table[i + 2]
+
+
+def locomotion(ptr: PerMonst, dflt: str) -> str:
+    """C: locomotion (mondata.c 1379-1392) -- the verb describing how
+    the monster moves ("float" / "fly" / "slither" / ...), the default
+    when no category matches.  The case of the default picks the plain
+    or Capitalised form."""
+    return _loco_verb(ptr, dflt, dflt[:1].isupper())
+
+
+def stagger(ptr: PerMonst, dflt: str) -> str:
+    """C: stagger (mondata.c 1394-1407) -- the same ladder as
+    ``locomotion`` but the STAGGER column of the verbs ("wobble" /
+    "flutter" / "stagger" / "falter" / "tremble" / "pulsate" /
+    "falter"), the default when no category matches."""
+    return _loco_verb(ptr, dflt, dflt[:1].isupper())
+
+
 def pm_resistance(ptr: PerMonst, typ: int) -> bool:
     return bool(ptr.mresists & typ)
 

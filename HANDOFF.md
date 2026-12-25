@@ -13,46 +13,32 @@ still bind.
 
 ## 2. Status
 
-**Wave 269 (the steed joust family) LANDED.**  The §5 pick (a)
-re-ranked after the C survey: the `theft_petrifies` / `damageum`
-rank-1/2 picks are DEAD CODE (callers `steal_it` / `hmonas` are
-stubs) -- PARKED.  The wave ported `joust()` (uhitm.c 2097-2129:
-the Stunned head, the wielded-lance sanity check, the P_SKILL ladder
-with the two-weapon degradation and `P_ISRESTRICTED ->
-P_UNSKILLED`, the `rn2(5) < skill_rating` odds), wired the C
-1041-1047 joust gate into `_hmon_hitmon_weapon_melee`, ported
-`_hmon_hitmon_jousting` (1540-1567: the `d(2, obj == uwep ? 10 : 2)`
-bonus, the "You joust <mon>" line, the `weaphit <= 1` conduct record,
-`hittxt`) and the C 1825-1826 jousting tail.  4 rows closed / 5
-opened: ledger **1654 -> 1656 / 414 tokens** (the `steed` token
-stays -- start_engulf / end_engulf).  6 new pins in
-`tests/test_uhitm269_joust_pins.py`; BOTH mutations (the 2122 odds
-gate, the 1041 usteed gate) CAUGHT, restore verified.  Suite
-**5163 passed, 64 skipped**; mypy / flake8 / black clean.
+**Wave 270 (the wet-towel damage bonus + the stagger verb) LANDED.**
+The §5 pick (a) family, TWO rows in one wave: the wet-towel arm of
+`_hmon_hitmon_misc_obj` (C 1358-1373: `dmg += spe * (iron golem ? 2
+: 1)`, the UNcapped re-roll `rnd(dmg)`, the `dryit = rn2(spe + 1) >
+0` lottery) + the C 1872-1875 dryit tail (`dry_a_towel(obj, -1,
+True)` after the hit message, its message as a MessageEvent); and
+the NEW `core/mondata.stagger` / `locomotion` (mondata.c 1366-1407,
+the locoverbs tables; the C `def` parameter is a Python keyword ->
+`dflt`) wired into the C 1578-1580 stagger line
+(`makeplural(stagger(...))`).  Plus the STALE `1825-1826` jousting
+tail row deleted (Wave 269 closed it in arithmetic but the docstring
+row survived).  3 rows closed: ledger **1656 -> 1653 / 414 tokens**
+(the `hero-weapon` token stays -- 21 rows).  8 new pins in
+`tests/test_uhitm270_towel_stagger_pins.py`; FOUR mutations (the
+dryit gate, the iron-golem doubling, the verb table, a re-cap of the
+re-roll) CAUGHT, restore verified.  Suite **5171 passed, 64
+skipped**; mypy / flake8 / black clean.
 
-**Wave 268 (the first_weapon_hit family) LANDED.**  §5 pick (a)
-rank 1 of the groups 3-8 queue: the never-hit-with-wielded-weapon
-conduct.  `You.uconduct` (the C `struct u_conduct`, you.h 147-167 --
-the full `Conduct` dataclass, `weaphit` the only live counter);
-`_known_hitum` runs C 612-617 (the counter increments on a weapon /
-weptool hit, the Vorpal-Blade no-damage miss restores it, 638-639);
-`hmon_hitmon`'s C 1834-1844 first-hit gate is LIVE (the wielded
-weapon, melee / applied, not jousting, dmg > 0, `weaphit <= 1` --
-the counter rides `HitmonData.weaphit`); `first_weapon_hit` (1962-
-1989) is no longer a stub -- the cursed prefix + the NEW
-`core/objnam.simpleonames` (the minimal_xname stand-in) + the
-livelog line recorded in the NEW `World.conduct_log`.  5 new pins in
-tests/test_uhitm.py; the `weaphit <= 1` gate mutation CAUGHT (3 of
-5 fail), restore verified.  TWO `hero-weapon` rows closed
-(616-617, 1834-1844): ledger **1656 -> 1654 / 414 tokens** (the
-`conduct` token stays -- gulpum's eating_conducts is the food
-conduct).  Suite **5157 passed, 64 skipped**; mypy / flake8 / black
-clean.
+**Wave 269 (the steed joust family) LANDED** -- `joust()`, the
+1041-1047 gate, `_hmon_hitmon_jousting` and the 1825-1826 tail
+(CHANGES.md's Wave-269 entry carries the detail; ledger 1654 ->
+1656 before Wave 270's cleanup).
 
-**Wave 267 (the hero-weapon stubs, family (a)) is summarized in
-CHANGES.md** (that wave is DONE -- the six monster weapon-selection
-stubs left `core/weapon.py` for `core/mthrowu.py`; ARCHITECTURE item
-9 is 11 -> 5 stubs; no ledger change).
+**Wave 268 (the first_weapon_hit family) LANDED** -- the
+never-hit-with-wielded-weapon conduct (`You.uconduct`, the C
+1834-1844 gate, `World.conduct_log`; CHANGES.md carries the detail).
 
 **The Waves 251-267 status + lesson blocks are summarized in
 CHANGES.md** (those waves are DONE -- Wave 265: the REVIEW fix wave
@@ -170,6 +156,31 @@ interactions (Waves 251-256).
 
 ## 4. Key discoveries (lessons that still bind)
 
+**Wave 270 (the wet towel + stagger verb) lessons**
+
+- **SeqRng returns the preset VERBATIM -- a width-blind rng MASKS a
+  width mutation**: the iron-golem doubling changes the re-roll's
+  WIDTH (`rnd(7)` vs `rnd(4)`), not the preset; a pin that only reads
+  the returned value cannot see it.  The `TracingRng` (the Wave-263
+  pattern, now living in
+  `tests/test_uhitm270_towel_stagger_pins.py`) records every
+  `(a, b)` draw width -- assert the width `(1, 7)` is the doubling's
+  observable.  `randint(0, n-1)` is the 0-based house convention: C's
+  `rn2(spe+1)` reads as `(0, spe)`.
+- **A dry-a-towel message is a RETURN value, not a print**: C's
+  `dry_a_towel(obj, -1, TRUE)` prints; the port's `weapon.dry_a_towel`
+  returns the message (the no-I/O rule) -- the caller appends it as a
+  MessageEvent.  Same shape as `wet_a_towel`.
+- **The C `def` parameter is a Python keyword**: mondata.c's
+  `locomotion(ptr, def)` / `stagger(ptr, def)` read as `dflt` in the
+  port (the docstring says so).  `core/mondata.stagger` / `locomotion`
+  are LIVE; future call sites: mhitm.c 1415, mhitu.c 2580, uhitm.c
+  4398/4416.
+- **A stale docstring SKIP row survives a re-grounded pin** (the
+  Wave-269 `1825-1826` row): when a wave closes a row in its
+  arithmetic, grep the span again in the NEXT wave's cleanup -- the
+  pin re-grounded to the tree count masks the leftover.
+
 **Wave 269 (the steed joust family) lessons**
 
 - **A jousting hit logs the conduct ITSELF** (C 1550-1551): the
@@ -189,60 +200,12 @@ reason.
 `joust` never returns -1 yet (needs the weapon-destruction machinery)
 -- do NOT import `unsolid` speculatively (flake8 F401).
 
-**Wave 268 (the first_weapon_hit family) lessons**
-
-- **A C global read becomes a HitmonData VALUE** (the §5.12 rule):
-  C's `hmd.dmg > 0 && u.uconduct.weaphit <= 1` gate reads the global
-  `u.uconduct` at hmon_hitmon time; the port copies the counter into
-  `HitmonData.weaphit` when the generator starts, so the gate reads a
-  value.  The counter itself stays on `You.uconduct` (the writer is
-  known_hitum, the reader the gate).
-- **A new You field is a THREE-file tripwire**: `core/types.py` (the
-  dataclass), `conftest.YOU_FIELDS` and
-  `tests/test_monster_shape.py`'s frozen list -- the whole suite fails
-  (the shape test) until all three agree.  The tokenizer scan also
-  enforces that every `.FIELD` read goes through `you(...)` -- a test
-  that writes `hero.uconduct` fails it (the Wave-121 lesson).
-- **The conduct record rides `World.conduct_log`** (a plain
-  `List[str]`), not a MessageEvent: C's livelog is a side log the
-  player does NOT see in the message stream -- putting it in the
-  event stream would double-print.  The all-state-in-the-World rule
-  applies to the livelog file as much as to `u`.
-
-**The Wave 267 (the hero-weapon stubs) lessons are summarized in
-CHANGES.md** (that wave is DONE -- read CHANGES.md for the detail).
-
-**The Wave 266 lesson block is archived to
-`done/HANDOFF-lessons-266.md`** (Wave 267's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 265 lesson block is archived to
-`done/HANDOFF-lessons-265.md`** (Wave 266's compaction: that wave is
-DONE -- read CHANGES.md for the per-wave detail).
-
-**The Wave 264 lesson block is archived to
-`done/HANDOFF-lessons-264.md`** (Wave 265's compaction: that wave is
-DONE -- read CHANGES.md for the poisoned-throw pin's detail).
-
-**The Wave 263 lesson block is archived to
-`done/HANDOFF-lessons-263.md`** (Wave 266's compaction: that wave is
-DONE -- read CHANGES.md for the throw-driver recovery's detail).
-
-**The Wave 260 lesson block is archived to
-`done/HANDOFF-lessons-260.md`** (the Wave-266 compaction kept the
-one-line summary: the poison gate is inside the
-`thrown == HMON_THROWN` arm, uhitm.c 1048-1063 -- a MELEE weapon hit
-never sets ispoisoned; the full block is there).
-
-**The Wave 258 lesson block is archived to
-`done/HANDOFF-lessons-258.md`** (Wave 259's compaction).
-
-**The Wave 257 lesson block is archived below** (Wave 258's
-compaction).
-
-**The Wave 256 lesson block is archived to
-`done/HANDOFF-lessons-256.md`** (Wave 257's compaction: that wave is
-DONE -- read CHANGES.md).
+**The lesson blocks of Waves 255-268 are archived to
+`done/HANDOFF-lessons-25*.md` / `done/HANDOFF-lessons-26*.md`** (one
+file per compaction wave; those waves are DONE -- read CHANGES.md for
+the per-wave detail).  The one-line summary that survived: the poison
+gate is inside the `thrown == HMON_THROWN` arm, uhitm.c 1048-1063 --
+a MELEE weapon hit never sets ispoisoned (`done/HANDOFF-lessons-260.md`).
 
 **The Wave 255 lesson block is archived to
 `done/HANDOFF-lessons-255.md`** (Wave 256's compaction: that wave is
@@ -473,7 +436,30 @@ limits, the mutation-check traps).
   with `context_before` / `context_after` to avoid repeat calls.
 - **An identifier that does not exist is a fact after ONE empty
   grep; never re-issue with spelling variants** (the Wave-244
-  post-mortem's rule, re-confirmed by Wave 256's "Demonlord" loop).
+  post-mortem's rule, re-confirmed by Wave 256's "Demonlord" loop
+  and by the survey-only round of Dec 2026, which burned its whole
+  budget on ~40 repeat greps for `def resist` / `def
+  (locomotion|stagger)`).  The facts that round established (do NOT
+  re-query): `locomotion` / `stagger` did NOT exist in the port
+  until Wave 270 (now they do, `core/mondata.py`); C's `resist()`
+  exists in the port only as `rules.resists` (typed) and
+  `mondata.resists_*` (bit tests).
+- **Parallel tool calls with a file WRITE corrupt the write**: pairing
+  `append_file` / `write_file` with another tool call in the same
+  block leaked the second call's markup into the file as garbage.  Do
+  NOT parallelise file writes -- one write per block.
+- **`mypy_check__run_python`'s sandbox: `re` IS importable (the
+  Wave-270 ledger recount used it), but `os` / `pathlib` / `glob` /
+  `importlib` / `subprocess` are NOT** -- the file helpers are the
+  injected `read_text` / `write_text` / `list_files` (workspace-
+  relative; paths OUTSIDE the workspace are refused).  A scratch
+  probe that needs the project's own modules must be a real test
+  file (`tests/test_zz_scratch_*.py`, run with `paths=`, moved to
+  `/Users/topik/llm_workspace/.trash` after).  A `Tracer` rng that
+  logs every `(a, b, value)` draw is the cheapest draw-order / width
+  probe (the Wave-263 pattern; Wave 270's
+  `tests/test_uhitm270_towel_stagger_pins.py` keeps one as
+  `TracingRng`).
 
 - **Wave 203 note: never regex-rewrite a CALL's arguments** -- a
   pattern like `\(X\[0\], X\[1\]\)` also eats the parentheses of a
@@ -653,11 +639,11 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 269 landed the steed joust family
-   (`joust()`, the 1041-1047 gate, `_hmon_hitmon_jousting`, the
-   1825-1826 tail; 4 rows closed / 5 opened):
-   **5163 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1656 rows / 414 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 270 landed the wet-towel damage
+   bonus + the stagger verb (the C 1358-1373 arm, the 1872-1875
+   dryit tail, `mondata.stagger` / `locomotion`; 3 rows closed):
+   **5171 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1653 rows / 414 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 267's block is the latest), and the queue in §3.
@@ -676,26 +662,26 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   **Wave 269 (the steed joust family) LANDED** -- `joust()`, the
-   1041-1047 gate, `_hmon_hitmon_jousting` and the 1825-1826 tail are
-   live (CHANGES.md's Wave-269 entry carries the detail; the C spans
-   and the named skips are in `core/uhitm.py`'s docstring rows).
-   The C survey had PARKED the rank-1 `theft_petrifies` (uhitm.c
-   2147-2165; its only caller `steal_it` + the fatal tail
-   `instapetrify` unported) and the rank-2 `damageum` (4834-4884;
-   its only caller `hmonas` unported) as DEAD CODE -- they stay parked
-   until their callers land.
-
+   **Wave 270 (the wet towel + the stagger verb) LANDED** -- the
+   wet-towel arm of `_hmon_hitmon_misc_obj` (C 1358-1373) + the
+   1872-1875 dryit tail + `core/mondata.stagger` / `locomotion`
+   wired into the 1578-1580 stagger line; the STALE 1825-1826 row
+   cleaned up.  21 `hero-weapon` rows left (CHANGES.md's Wave-270
+   entry carries the detail; the C spans and the named skips are in
+   `core/uhitm.py`'s docstring rows).  The C survey had PARKED the
+   rank-1 `theft_petrifies` (uhitm.c 2147-2165; its only caller
+   `steal_it` + the fatal tail `instapetrify` unported) and the
+   rank-2 `damageum` (4834-4884; its only caller `hmonas` unported)
+   as DEAD CODE -- they stay parked until their callers land.
+ 
    Cheapest-first picks AFTER this wave:
-
-   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  24 rows left
-       (Wave 269 closed the jousting pair 1540-1567 / 1825-1826), all
-       in `core/uhitm.py`'s module docstring (the code sites carry
+ 
+   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  21 rows left
+       (Wave 270 closed 1578-1580 / 1825-1826 / 1872-1875), all in
+       `core/uhitm.py`'s module docstring (the code sites carry
        `(ledger row)` comments).  ONE family per wave.  Ranked by
        player visibility and self-containedness -- BUT verify each
-       pick's CALLER is live before committing (the Wave-269 lesson:
-       `theft_petrifies` / `damageum` are dead until `steal_it` /
-       `hmonas` land):
+       pick's CALLER is live before committing (the Wave-269 lesson):
        1. `theft_petrifies` (2147-2165) -- PARKED (dead: caller
           `steal_it` + tail `instapetrify` unported).
        2. `damageum` (4834-4884) / `explum` (4890-4928) -- PARKED
@@ -703,9 +689,17 @@ in the signature).
        3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
           LARGEST single functions (the hero's passive defences);
           save for a dedicated wave; verify the caller is live first.
-       4. The remaining sub-arms (cleave / misc_obj / dryit /
-          nohandglow / the Healer bonus) each need machinery that
-          lands with them.
+       4. The remaining sub-arms: the Healer anatomy bonus (949-952,
+          needs the `svm.mvitals[].died` counter -- C's writer is
+          mondead, mon.c 3139-3141; wire the monster-death arm's
+          `died++` first), the misc_obj per-object arms (1130-1340,
+          the biggest block), nohandglow (1911-1918, needs the
+          `nohandglow` machinery), the 826-832 anger arm (needs
+          priest / shk / guard), the 955-958 gates (ART_CLEAVER
+          needs artifacts), the cleave family (needs artifacts).
+       5. The `stagger()` verb's OTHER call sites are now cheap (the
+          function is live): mhitm.c 1415, mhitu.c 2580, uhitm.c
+          4398/4416 -- fold one into the next wave that touches them.
    (b) THE `steed` (22) / `martial` (21) follow-ups (the ledger
        histogram rows named in §5 item 3).
    (c) The swallow-adjacent rows (the `swallow` token retired at Wave

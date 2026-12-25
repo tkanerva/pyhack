@@ -290,6 +290,19 @@ opened).  The whole suite is **4808 passed, 64 skipped**.  Group 5's
 plus the misc_obj / potion / cleave / passive STUBs); the next
 group-5 lever is `mhitm-ad` (42 rows).
 
+**Update (Wave 270):** the wet-towel damage bonus + the stagger verb
+landed -- the C 1358-1373 `is_wet_towel` arm of `hmon_hitmon_misc_obj`
+(the `spe`-based bonus, the iron-golem doubling, the uncapped re-roll,
+the `dryit` lottery) + the C 1872-1875 dryit tail (`dry_a_towel` after
+the hit message, its message as a MessageEvent); and the NEW
+`core/mondata.stagger` / `locomotion` (mondata.c 1366-1407, the
+locoverbs tables) wired into the C 1578-1580 stagger line
+(`makeplural(stagger(...))`).  Plus the STALE 1825-1826 jousting-tail
+row deleted (Wave 269 closed it in arithmetic but the docstring row
+survived).  8 pins, FOUR mutations CAUGHT, suite 5171 green + 64
+skipped, ledger 1656 -> 1653 rows / 414 tokens (3 closed; the
+`hero-weapon` token stays, 21 rows).
+
 **Update (Wave 269):** the steed joust family landed -- `joust()`
 (uhitm.c 2097-2129: the Stunned head, the wielded-lance sanity check,
 the P_SKILL ladder with the two-weapon degradation, the `rn2(5) <

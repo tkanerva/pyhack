@@ -36,6 +36,11 @@ Included (implemented and tested):
   ``hmon_hitmon_weapon_melee`` / ``hmon_hitmon_weapon`` -- the per-form
   damage rolls (the backstab bonus, the silver / light / artifact
   gates, the ranged-weapon 1d2, the mounted lance joust gate);
+- the wet-towel damage bonus (Wave 270: C 1358-1373's ``is_wet_towel``
+  arm of hmon_hitmon_misc_obj -- the spe-based bonus, the iron-golem
+  doubling, the uncapped re-roll and the ``dryit`` flag) and the C
+  1872-1875 dryit tail (``dry_a_towel(obj, -1, TRUE)``'s message
+  after the hit line);
 - ``joust`` / ``hmon_hitmon_jousting`` -- the mounted lance joust
   (Wave 269: the skill ladder and the rn2(5) odds, the 2d(10|2) bonus
   damage and the "You joust ..." line);
@@ -93,14 +98,11 @@ SKIP: uhitm.c 1399-1407 -- needs hero-weapon -- hmon_hitmon_do_hit's stone-missi
 SKIP: uhitm.c 1450 -- needs udaminc -- hmon_hitmon_dmg_recalc's u.udaminc ring-of-increase-damage bonus
 SKIP: uhitm.c 1553-1563 -- needs item-destruction -- hmon_hitmon_jousting's broken-lance (jousting < 0) shatter tail
 SKIP: uhitm.c 1564-1565 -- needs per-instance-monster -- hmon_hitmon_jousting's mhurtle_to_doom tail
-SKIP: uhitm.c 1578-1580 -- needs hero-weapon -- hmon_hitmon_stagger's stagger(mon->data, "stagger") verb flavour
 SKIP: uhitm.c 1581-1582 -- needs hero-weapon -- hmon_hitmon_stagger's mhurtle_to_doom tail
 SKIP: uhitm.c 1587-1601 -- needs pet -- hmon_hitmon_pet's hitting-a-pet branch
 SKIP: uhitm.c 1603-1634 -- needs splitting -- hmon_hitmon_splitmon's hit-forks-the-monster branch
 SKIP: uhitm.c 1818-1822 -- needs shade -- hmon_hitmon's shade_miss feedback
-SKIP: uhitm.c 1825-1826 -- needs hero-weapon -- hmon_hitmon's jousting tail
 SKIP: uhitm.c 1829-1832 -- needs knockback -- hmon_hitmon's maybe_knockback gate
-SKIP: uhitm.c 1872-1875 -- needs hero-weapon -- hmon_hitmon's dryit (wet towel) tail
 SKIP: uhitm.c 1911-1918 -- needs hero-weapon -- hmon_hitmon's u.umconf nohandglow / confusion arm
 SKIP: uhitm.c 1923-1932 -- needs knockback -- hmon_hitmon's mhitm_knockback tail
 SKIP: uhitm.c 1941-1958 -- needs per-instance-monster -- mhurtle_to_doom's hurl-to-doom roll
@@ -202,6 +204,7 @@ from .mondata import (
     resists_elec,
     resists_fire,
     resists_poison,
+    stagger,
     sticks,
     thick_skinned,
     touch_petrifies,
@@ -227,6 +230,7 @@ from .monst import (
     MONS,
     NEUTRAL,
     PerMonst,
+    PM_IRON_GOLEM,
     PM_NAMES,
     PM_STONE_GOLEM,
     S_BLOB,
@@ -245,7 +249,7 @@ from .mhitu import (
 )
 from .mhitm import failed_grab
 from .hacklib import is_stoned, is_stunned, sgn
-from .hacklib_inflection import vtense
+from .hacklib_inflection import makeplural, vtense
 from .objects import OBJECTS, Material, ObjClass
 from .objnam import cxname, simpleonames, the
 from .rules import current_ability, run_effects
@@ -263,6 +267,7 @@ from .weapon import (
     ammo_and_launcher,
     bimanual,
     dbon,
+    dry_a_towel,
     dmgval,
     hitval,
     is_ammo,
@@ -812,6 +817,19 @@ def _hmon_hitmon_misc_obj(
     hmd.dmg = 1 if hmd.dmg <= 1 else _rnd(rng, hmd.dmg)
     if hmd.dmg > 6:
         hmd.dmg = 6
+    # C 1358-1373 (Wave 270): a wet towel has a modest damage bonus
+    # beyond its weight, based on its wetness
+    if is_wet_towel(obj):
+        # a wielded wet towel should probably use whip skill (but NOT by
+        # setting TOWEL's oc_skill to P_WHIP -- that would turn the
+        # towel into a weptool); due to the low weight and the 1..7
+        # wetness, obj.spe is 1..7 here
+        doubld = mdat.pmidx == PM_IRON_GOLEM
+        hmd.dmg += int(obj.spe) * (2 if doubld else 1)
+        # wet towel damage is NOT capped at 6
+        hmd.dmg = _rnd(rng, hmd.dmg)
+        # usually lose some wetness, deferred until after the hit message
+        hmd.dryit = _rn2(rng, int(obj.spe) + 1) > 0
     if hmd.material == int(Material.SILVER) and _mon_hates_silver(mon):
         hmd.dmg += _rnd(rng, 20)
         hmd.silvermsg = hmd.silverobj = True
@@ -992,8 +1010,9 @@ def _hmon_hitmon_stagger(
     """C: hmon_hitmon_stagger (1569-1585) -- the bare-hand stagger roll.
 
     ``rnd(100) < P_SKILL(P_BARE_HANDED_COMBAT)`` on a not-big,
-    not-thick-skinned target.  The stagger() verb flavour and the
-    mhurtle_to_doom tail are the ledger rows.
+    not-thick-skinned target; the line's verb is the monster's
+    stagger() flavour (Wave 270, mondata.c 1394-1407).  The
+    mhurtle_to_doom tail is the ledger row.
     """
     skills = you(hero).skills
     if skills is None:
@@ -1003,9 +1022,12 @@ def _hmon_hitmon_stagger(
         if thick_skinned(hmd.mdat):
             return
         if can_see(world, mon.pos):
-            # (ledger row) uhitm.c 1578-1580 -- needs hero-weapon -- the stagger() verb flavour
+            # C 1578-1580 (Wave 270): makeplural(stagger(mon->data,
+            # "stagger")) -- the verb follows the monster's locomotion
+            # category
+            verb = makeplural(stagger(hmd.mdat, "stagger"))
             events.append(
-                MessageEvent(f"{_Monnam(mon)} staggers from your powerful strike!")
+                MessageEvent(f"{_Monnam(mon)} {verb} from your powerful strike!")
             )
         # (ledger row) uhitm.c 1581-1582 -- needs hero-weapon -- the mhurtle_to_doom tail
         hmd.hittxt = True
@@ -1222,7 +1244,12 @@ def _hmon_hitmon(
     # killed()); the damage intent follows so the death line lands after
     # the hit line (the event stream is applied in order)
     _hmon_hitmon_msg_hit(world, hmd, mon, obj, events)
-    # (ledger row) uhitm.c 1872-1875 -- needs hero-weapon -- the dryit (wet towel) tail
+    # C 1872-1875 (Wave 270): dryit implies a wet towel, so obj is still
+    # intact -- the towel dries after the hit message
+    if hmd.dryit and obj is not None:
+        drymsg = dry_a_towel(obj, -1, True)
+        if drymsg:
+            events.append(MessageEvent(drymsg))
     if hmd.silvermsg:
         _hmon_hitmon_msg_silver(world, hmd, mon, events)
     if hmd.lightobj:
