@@ -351,6 +351,8 @@ from .mondata_data import (  # noqa: E402,F401 -- the PM_ anchor set
     PM_GARGOYLE,
     PM_WINGED_GARGOYLE,
     PM_KILLER_BEE,
+    PM_SCORPIUS,
+    PM_SCORPION,
     PM_LIZARD,
     PM_LICHEN,
     PM_PYROLISK,
@@ -666,6 +668,37 @@ def little_to_big(montype: int) -> int:
     """C: mondata.c#little_to_big (1302-1313) -- the next growth form of
     a species (identity when the species has none)."""
     return _GROWNUPS.get(montype, montype)
+
+
+def can_be_hatched(montype: int, rng) -> int:
+    """C: mon.c#can_be_hatched (5618-5638) -- the species of an egg
+    (or the hatchable form behind a mnum), or NON_PM when the species
+    cannot lay a hatchable egg.
+
+    C's BREEDER_EGG (`!rn2(77)`) is a DRAW at C's call site, so this
+    function draws exactly when the gate reaches it: the port's
+    duck-typed ``rng.randint(0, n - 1)`` is C's ``rn2(n)`` (the house
+    rule), and the 0-based preset 0 answers C's `!rn2(77)`."""
+    from .monst_defs import (
+        NON_PM,
+    )  # local import: mondata keeps monst_defs out of its header
+
+    # the ranger quest nemesis carries the oviparous bit, so its egg is
+    # an ordinary scorpion's
+    if montype == PM_SCORPIUS:
+        montype = PM_SCORPION
+    montype = little_to_big(montype)
+    # Queen bees lay killer bee eggs (usually), but killer bees never
+    # grow into queen bees; ditto the [winged-]gargoyles.
+    if montype == PM_KILLER_BEE or montype == PM_GARGOYLE:
+        return montype
+    row = MONS[montype]
+    if row is not None and lays_eggs(row):
+        if rng.randint(0, 76) == 0:  # C: BREEDER_EGG -- !rn2(77)
+            return montype
+        if montype != PM_QUEEN_BEE and montype != PM_WINGED_GARGOYLE:
+            return montype
+    return NON_PM
 
 
 def big_to_little(montype: int) -> int:

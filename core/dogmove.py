@@ -120,8 +120,11 @@ stand-ins):
     selection loop never calls them):
     SKIP: dogmove.c 1363-1371 — needs reachability — ``could_reach_item`` itself (the port reads ``could_reach_item`` through its own reachability; C's also walks the map)
     SKIP: dogmove.c 1419-1429 — needs vision — ``wantdoor`` (the do_clear_area callback of the 630-641 FARAWAY walk the port skips -- the memory writer)
-    SKIP: dogmove.c 1463-1471 — needs leash — ``mnum_leashable`` (the leash helper; no leashes)
-    SKIP: dogmove.c 1473-1543 — needs mimic — ``quickmimic`` itself (the mimic-disguise body; its call site is mon.c 1452, already a ``needs mimic`` row)
+    The mimic family LANDED with Wave 258: ``finish_meating`` (1449-1459,
+    the disguise reset), ``mnum_leashable`` (1463-1471 -- the helper is
+    live, but the ``was_leashed`` arm of ``quickmimic`` stays dead, no
+    leash state) and ``quickmimic`` (1473-1543, the pet's disguise pick;
+    its call site is mon.c 1452 / ``m_consume_obj``).
 """
 
 from __future__ import annotations
@@ -170,20 +173,24 @@ from .mondata_data import (
     PM_PYROLISK,
     PM_QUEEN_BEE,
 )
+from .glyph import Cmap
 from .monst import (
     M1_SEE_INVIS,
     MONS,
     MS_GUARDIAN,
     MS_LEADER,
     PM_NAMES,
+    S_DOG,
     S_FUNGUS,
     S_KOBOLD,
     S_OGRE,
     S_ORC,
     S_YETI,
+    monsndx,
 )
-from .monst_defs import A_NONE, AT_NONE, AT_WEAP
+from .monst_defs import A_NONE, AT_NONE, AT_WEAP, MapAppearance, S_MIMIC
 from .objects import O, Material, ObjClass, W_ARMS, W_WEP
+from .objects_enum import ObjType as OType
 from .place import could_reach_item
 from .types import (
     DamageType,
@@ -1984,3 +1991,199 @@ def dog_eat(
         return events, not mon.alive
     # C 346: the spit-out arm's re-read (the pet never died)
     return events, not mon.alive
+
+
+# ------------------------------------------------------------
+# The mimic family (C: dogmove.c 1431-1543) -- the pet's quick
+# disguise (Wave 258)
+# ------------------------------------------------------------
+
+
+# C: dogmove.c 1431-1447 -- the qm[] choice table (a pet-species pair
+# that thinks about another species, the sink furniture row and the
+# tripe-ration default at the end).  The PM anchors resolve through
+# PM_NAMES per the house idiom; S_DOG / S_sink / TRIPE_RATION are the
+# C constants the table's rows name.
+def _qm_table() -> List[Tuple[int, int, int, int]]:
+    """The qm[] rows: (mndx, mlet, mappearance, m_ap_type).  mndx 0 /
+    mlet 0 mean "any"; the last row is the default (the tripe ration)."""
+    return [
+        (PM_LITTLE_DOG, 0, PM_KITTEN, int(MapAppearance.M_AP_MONSTER)),
+        (PM_DOG, 0, PM_HOUSECAT, int(MapAppearance.M_AP_MONSTER)),
+        (PM_LARGE_DOG, 0, PM_LARGE_CAT, int(MapAppearance.M_AP_MONSTER)),
+        (PM_KITTEN, 0, PM_LITTLE_DOG, int(MapAppearance.M_AP_MONSTER)),
+        (PM_HOUSECAT, 0, PM_DOG, int(MapAppearance.M_AP_MONSTER)),
+        (PM_LARGE_CAT, 0, PM_LARGE_DOG, int(MapAppearance.M_AP_MONSTER)),
+        (PM_HOUSECAT, 0, PM_GIANT_RAT, int(MapAppearance.M_AP_MONSTER)),
+        # C 1445: the sink-furniture row (S_DOG is a monster class, the
+        # sink is a Cmap furniture symbol -- glyph.Cmap, not monst_defs).
+        (0, int(S_DOG), int(Cmap.S_sink), int(MapAppearance.M_AP_FURNITURE)),
+        (0, 0, int(OType.TRIPE_RATION), int(MapAppearance.M_AP_OBJECT)),
+    ]
+
+
+# C: dogmove.c 1438-1444's PM anchors (the house idiom: resolved from
+# the recorded C ordering, the PM_NAMES table).
+PM_LITTLE_DOG = PM_NAMES.index("little dog")
+PM_DOG = PM_NAMES.index("dog")
+PM_LARGE_DOG = PM_NAMES.index("large dog")
+PM_KITTEN = PM_NAMES.index("kitten")
+PM_HOUSECAT = PM_NAMES.index("housecat")
+PM_LARGE_CAT = PM_NAMES.index("large cat")
+PM_GIANT_RAT = PM_NAMES.index("giant rat")
+
+
+def finish_meating(world: World, mtmp: Monster) -> None:
+    """C: dogmove.c#finish_meating (1449-1459) -- the meal counter ends:
+    clear ``meating``, and when the monster was disguised (a mimic it
+    ate) and is NOT itself a mimic, reset the disguise and repaint the
+    square."""
+    from .display import newsym  # local import: display reads no cycle
+
+    mtmp.meating = 0
+    if mtmp.m_ap_type != int(MapAppearance.M_AP_NOTHING) and (
+        mtmp.mdata is None or mtmp.mdata.mlet != S_MIMIC
+    ):  # restored
+        # was eating a mimic and now the appearance needs resetting
+        mtmp.m_ap_type = int(MapAppearance.M_AP_NOTHING)
+        mtmp.mappearance = 0
+        newsym(world, mtmp.pos)
+
+
+def mnum_leashable(mnum: int) -> bool:
+    """C: dogmove.c#mnum_leashable (1463-1471) -- a variation of
+    leashable() that takes a PM_ index (the helper is live; the port has
+    no leash state, so only quickmimic's was_leashed arm would read it)."""
+    from .mondata import has_head, nolimbs, unsolid
+    from .monst_defs import HIGH_PM, LOW_PM, PM_LONG_WORM
+
+    if mnum < LOW_PM or mnum > HIGH_PM:
+        return False
+    if mnum == PM_LONG_WORM:
+        return False
+    row = MONS[mnum]
+    if row is None or unsolid(row):
+        return False
+    # C 1468: ``!nolimbs(&mons[mnum]) || has_head(&mons[mnum])``.
+    return not nolimbs(row) or has_head(row)
+
+
+def quickmimic(world: World, mtmp: Monster, rng) -> List[Event]:
+    """C: dogmove.c#quickmimic (1473-1543) -- a pet that just ate a
+    mimic corpse takes on a quick disguise: pick a qm[] row, set the
+    disguise state and (when the hero can spot it) say what it now
+    looks like.  Returns the ``You sense ...`` message(s) (the
+    producer->events pattern; the caller appends them).
+
+    Named divergences:
+
+    - the ``was_leashed`` arm (1477 / 1527-1532) is dead -- the port has
+      no ``mleashed`` field (the standing ``leash`` token);
+    - C's ``glyph_at`` change test (1533) always answers "no change"
+      (the port's glyph_at is a constant sentinel), so the message is
+      always the "feels rather ...-ish." arm (C's else arm);
+    - C's ``y_monnam`` / ``pmname`` / ``OBJ_DESCR`` / ``OBJ_NAME``
+      ``what`` ladder reduces to the port's name helpers (the standing
+      ``objname`` / ``mon-nam`` divergences).
+    """
+    from .display import newsym
+    from .props import Prop, has_property
+    from .steed import DISMOUNT_POLY, current_steed, dismount_steed
+    from .vision import can_see
+
+    events: List[Event] = []
+    if has_property(world, world.hero, Prop.PROT_FROM_SHAPE_CHANGERS) or (
+        not mtmp.meating
+    ):
+        return events
+
+    # C 1483-1490: the steed head -- a steed that mimics is dismounted
+    # (DISMOUNT_POLY) BEFORE the shape changes, so the dismount refers
+    # to the original shape.
+    steed = current_steed(world)
+    if steed is not None and steed.id == mtmp.id:
+        events += dismount_steed(world, DISMOUNT_POLY, rng)
+
+    # C 1492-1502: the qm[] pick -- a do/while that BREAKS on a match
+    # and falls through to the default row (SIZE(qm) - 1) when trycnt
+    # runs out.  C's ``while (--trycnt > 0)`` spends 5 rolls on a miss.
+    qm = _qm_table()
+    idx = 0
+    trycnt = 5
+    while True:
+        idx = _rn2(rng, len(qm))
+        row = qm[idx]
+        if row[0] != 0 and mtmp.mdata is not None and monsndx(mtmp.mdata) == row[0]:
+            break
+        if row[1] != 0 and mtmp.mdata is not None and mtmp.mdata.mlet == row[1]:
+            break
+        if row[0] == 0 and row[1] == 0:
+            break
+        trycnt -= 1
+        if trycnt == 0:
+            break
+    if trycnt == 0:
+        idx = len(qm) - 1
+
+    buf = _y_monnam(mtmp)  # C 1504: y_monnam(mtmp)
+    spotted = _canspotmon(world, mtmp)
+    seeloc = can_see(world, mtmp.pos)
+
+    mtmp.m_ap_type = qm[idx][3]
+    mtmp.mappearance = qm[idx][2]
+
+    if spotted or seeloc or _canspotmon(world, mtmp):
+        what = _mimic_what(world, mtmp)
+        newsym(world, mtmp.pos)
+        # C 1527-1532: the leash-slack arm -- dead (no mleashed field)
+        # C 1533-1539: the glyph-change test always answers "no change"
+        # (the port's glyph_at is a constant sentinel), so the message
+        # is always the "feels rather ...-ish." arm.
+        events.append(MessageEvent(f"You sense that {buf} feels rather {what}."))
+    return events
+
+
+def _y_monnam(mon: Monster) -> str:
+    """C: y_monnam(mtmp) -- "your <pet>" / "the <mon>" / "Fido" (the
+    steed._y_monnam precedent; the port has no per-monster name)."""
+    if mon.mtame:
+        return f"your {mon.name}"
+    return f"the {mon.name}"
+
+
+def _canspotmon(world: World, mon: Monster) -> bool:
+    """C: canspotmon(mon) -- the tame._canspotmon stand-in (the monster
+    is on the current level and the hero can see it)."""
+    from .vision import can_see
+
+    return mon.lev == world.lev and can_see(world, mon.pos)
+
+
+def _mimic_what(world: World, mon: Monster) -> str:
+    """C's ``what`` ladder (dogmove.c 1513-1524): the furniture
+    explanation, the object's description / name, the monster's name, or
+    "something".  The port reduces it to the name helpers (the standing
+    objname / mon-nam divergences); the furniture arm reads the sink
+    explanation (the sole furniture row in qm[])."""
+    from .monst import monname
+    from .objects import OBJECTS
+    from .uhitm import _mgender
+
+    if mon.m_ap_type == int(MapAppearance.M_AP_FURNITURE):
+        if mon.mappearance == int(Cmap.S_sink):
+            return "a sink"
+        return "something"
+    if mon.m_ap_type == int(MapAppearance.M_AP_OBJECT):
+        descr = world.obj_tables.descr_of(mon.mappearance)
+        if descr:
+            return descr
+        name = OBJECTS[mon.mappearance].name
+        if name:
+            return name
+        return "something"
+    if mon.m_ap_type == int(MapAppearance.M_AP_MONSTER):
+        row = MONS[mon.mappearance]
+        if row is not None:
+            return monname(row, _mgender(mon))
+        return "something"
+    return "something"

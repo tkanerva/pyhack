@@ -440,13 +440,18 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             mon.mspec_used -= 1
         # C: mon_regen's meal digest (monmove.c 313-318): the meating
         # counter runs down every monster turn.
-        # SKIP: monmove.c 317 — needs mimic — finish_meating at 0 (no mimic / dog meal readers)
         # The m_move head (1747-1752) reads the counter and stands still
         # while it is live (core.monmove.mmove).
         if mon.meating:
             mon.meating -= 1
             if mon.meating <= 0:
-                mon.meating = 0
+                # C 317: finish_meating(mtmp) at 0 (dogmove.c 1449-1459 --
+                # the mimic disguise reset; Wave 258).
+                from .dogmove import (
+                    finish_meating,
+                )  # local import: dogmove reads no cycle
+
+                finish_meating(world, mon)
         # C: the hider's restrap gate (mon.c 1291-1299, the is_hider
         # arm of movemon_singlemon): an unwatched hider that hides again
         # spends the turn standing still (restrap returns TRUE -> the

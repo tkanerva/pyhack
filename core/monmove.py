@@ -134,12 +134,12 @@ STUBs / named skips (each with the machinery it waits for):
   - the meat system (postmov 1662-1690's meatmetal / meatobj /
     meatcorpse arms) LANDED with Wave 70 (below); what is NOT ported of
     it: `finish_meating` (its live readers are the mimic disguise and
-    the dog meal, both named skips -- `Monster.meating` is stock and
-    ticked, nothing else reads it), `meatbox`'s ICE_BOX / floor-effects
+    the dog meal -- `Monster.meating` is stock and ticked, and the
+    `finish_meating` disguise reset LANDED with Wave 258), `meatbox`'s
+    ICE_BOX / floor-effects
     half (the contents spill to the floor through the port's
     `flooreffects` / `place_object`; C's icebox rot is the cold-future
-    wave), the `deadmimic` / `quickmimic` arms of
-    `m_consume_obj` (no mimic machinery -- the `polyfood` /
+    wave), the `polyfood` /
     `slimer` newcham arm LANDED with Wave 137, the `mlevelgain`
     grow_up arm LANDED with Wave 145 -- the growth_tables machinery,
     the `mstoning` and
@@ -149,8 +149,6 @@ STUBs / named skips (each with the machinery it waits for):
     `touch_artifact` (always True -- no artifacts; the standing skip),
     `is_mines_prize` / `is_soko_prize` (vacuous, the standing note).
   SKIP: mon.c 1378-1379 — needs cold — the ICE_BOX ``removed_from_icebox`` half of meatbox (the floor-effects half IS ported)
-  SKIP: mon.c 1417-1419 — needs mimic — the ``deadmimic`` corpse detection
-  SKIP: mon.c 1451-1452 — needs mimic — the ``quickmimic`` tail
   SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatobj
   SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatcorpse
   SKIP: mon.c 1455-1456 — needs gift — ``mon_givit``
@@ -159,10 +157,6 @@ STUBs / named skips (each with the machinery it waits for):
   SKIP: monmove.c 1417-1418 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion of m_search_items (vacuous: no mines, no sokoban)
   SKIP: mon.c 1874-1875 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion of mpickstuff
   SKIP: mon.c 1559-1560 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion of meatobj
-  SKIP: monmove.c 1386 — needs mimic — the ``mtoo->mappearance && !mtoo->iswiz`` under-object gate of m_search_items (no M_AP_TYPE disguise)
-  - C's `mappearance && !iswiz` arm of the under-object gate (the
-    disguised mimics): the port has no M_AP_TYPE disguise, so the arm
-    is dead.
   SKIP: monmove.c 1538-1547 — needs artifacts — the postmov MKoT disarm head (``has_magic_key``, artifact.c 2790)
   SKIP: monmove.c 1560-1562 — needs mb_trapped — the unlock arm's trapped-door explosion (no monster explosion / ``mstun`` / monster ``wake_nearto``)
   SKIP: monmove.c 1578-1580 — needs mb_trapped — the open arm's trapped-door explosion
@@ -339,7 +333,17 @@ from .monst import (
 
 # C: monmove.c 1843's PM_TENGU -- the anchor lives in core.mondata_data
 # (the standing PM-anchor lesson: not every PM_ is re-exported by core.monst)
-from .mondata_data import PM_FLESH_GOLEM, PM_IRON_GOLEM, PM_TENGU  # noqa: E402
+from .mondata_data import (  # noqa: E402
+    PM_FLESH_GOLEM,
+    PM_IRON_GOLEM,
+    PM_TENGU,
+)
+from .monst_defs import MapAppearance, NON_PM
+
+# C: monst.h 244-250 -- the mimic-disguise light-blocker test (the
+# disguise state rides the Monster, so the predicate takes the two
+# fields; core.glyph owns it).
+from .glyph import is_lightblocker_mappear  # noqa: E402
 
 from .objects import (
     O,
@@ -362,7 +366,15 @@ from .types import (
     is_door,
     you,
 )
-from .vision import can_see, could_see, m_can_see, m_can_see_u, recalc_block_point
+from .vision import (
+    can_see,
+    could_see,
+    does_block,
+    m_can_see,
+    m_can_see_u,
+    recalc_block_point,
+    unblock_point,
+)
 from .worn import is_metallic, is_rustprone  # C: worn imports nothing of ours
 
 # C: permonst.h 80 -- NORMAL_SPEED (the m_move_aggress return-attack
@@ -387,6 +399,12 @@ PM_XORN = PM_NAMES.index("xorn")
 # mhealup macro's PM_NURSE (obj.h 326) -- the same anchor-set gap (the
 # standing PM-names lesson).
 PM_RUST_MONSTER = PM_NAMES.index("rust monster")
+
+# C: mon.c 1417-1419's deadmimic corpse tests (the three mimics) -- the
+# same anchor-set gap (the standing PM-names lesson).
+PM_SMALL_MIMIC = PM_NAMES.index("small mimic")
+PM_LARGE_MIMIC = PM_NAMES.index("large mimic")
+PM_GIANT_MIMIC = PM_NAMES.index("giant mimic")
 PM_NURSE = PM_NAMES.index("nurse")
 
 # C: mon.c 2445-2447's mm_aggression pair (the purple worm eats
@@ -985,7 +1003,6 @@ def m_search_items(
     take-half (mon_would_take_item + can_carry) and the consume-half
     (mon_would_consume_item, whose dogfood arm -- Wave 93 -- spends
     the turn's rng through dogfood's obj_resists lottery).
-    SKIP: monmove.c 1386 — needs mimic — the ``mtoo->mappearance && !mtoo->iswiz`` disguised-monster arm (no M_AP_TYPE)
     SKIP: monmove.c 1390-1391 — needs elbereth — the ``onscary`` gate (``core.place.onscary`` is a STUB answering False)
     SKIP: monmove.c 1417-1418 — needs sokoban — the ``is_mines_prize`` / ``is_soko_prize`` exclusion (vacuous: no mines, no sokoban)
     """
@@ -1037,15 +1054,16 @@ def m_search_items(
             # C 1379: hiders avoid the hero's line of sight
             if mon.mdata is not None and hides_under(mon.mdata) and can_see(world, pos):
                 continue
-            # C 1384: don't circle an immobile / hidden monster
-            # (the `mappearance && !iswiz` disguised arm is dead --
-            # no M_AP_TYPE in the port; the paralysis arm reads the
-            # sleep stand-in, is_asleep)
-            # SKIP: monmove.c 1386 — needs mimic — the disguised-monster disjunct (no M_AP_TYPE)
+            # C 1384-1388: don't circle an immobile / hidden / disguised
+            # monster (the paralysis arm reads the sleep stand-in,
+            # is_asleep; C's `mappearance && !iswiz` disguised arm reads
+            # the mimic disguise -- the iswiz disjunct is dead, no
+            # wizard-of-Yendor fixture)
             mtoo = world.monster_at(pos)
             if mtoo is not None and (
                 is_asleep(mtoo)
                 or mtoo.mundetected
+                or mtoo.mappearance
                 or (mtoo.mdata is not None and mtoo.mdata.mmove == 0)
             ):
                 continue
@@ -1262,14 +1280,12 @@ def _m_consume_obj(
     ``m_lev < data->mlevel + 15`` included; the grower's events ride
     this list -- the Wave-144 producer lesson).
     The named skips (each with its C span): the uball / uchain arms
-    (1407-1411 -- no punishment ball), deadmimic / quickmimic
-    (1417-1419 / 1451-1452 -- no mimic machinery), the pyrolisk-egg
-    explode (1453-1454 -- typed eggs are later, a generic egg's
-    corpsenm is NON_PM) and mon_givit (1455-1456 -- no gift arm).
-    ``touch_artifact`` never fires (no artifacts).
+    (1407-1411 -- no punishment ball), the pyrolisk-egg explode
+    (1453-1454 -- typed eggs are later, a generic egg's corpsenm is
+    NON_PM) and mon_givit (1455-1456 -- no gift arm).  The deadmimic /
+    quickmimic arms (1417-1419 / 1451-1452) LANDED with Wave 258 (the
+    mimic disguise).  ``touch_artifact`` never fires (no artifacts).
     SKIP: mon.c 1407-1411 — needs punishment-ball — the uball / uchain arms
-    SKIP: mon.c 1417-1419 — needs mimic — the deadmimic corpse detection
-    SKIP: mon.c 1451-1452 — needs mimic — the quickmimic tail
     SKIP: mon.c 1453-1454 — needs typed-eggs — the pyrolisk-egg explode
     SKIP: mon.c 1455-1456 — needs gift — mon_givit"""
     from .invent import delobj  # local import
@@ -1296,6 +1312,10 @@ def _m_consume_obj(
     # consumes the item)
     slimer = item.otyp == int(O.GLOB_OF_GREEN_SLIME)
     poly = _polyfood(item)
+    # C 1413-1419: the deadmimic predicate -- a corpse whose corpsenm
+    # is one of the three mimics (read BEFORE delobj consumes the item).
+    corpsenm = item.corpsenm if item.otyp == int(O.CORPSE) else NON_PM
+    deadmimic = corpsenm in (PM_SMALL_MIMIC, PM_LARGE_MIMIC, PM_GIANT_MIMIC)
     delobj(world, item.id)  # C 1426: munch
     if poly or slimer:
         # C 1427-1431: the newcham arm -- the slimer passes
@@ -1356,7 +1376,35 @@ def _m_consume_obj(
         # C 1449-1450: mcureblindness's blind clear (the wake / message
         # halves are the display no-ops)
         mon.blind = 0
+    if ispet and deadmimic:
+        # C 1451-1452: a pet that just ate a mimic corpse takes on a
+        # quick disguise (dogmove.quickmimic).
+        from .dogmove import quickmimic  # local import: dogmove reads no cycle
+
+        events += quickmimic(world, mon, rng)
     return events, not mon.alive
+
+
+def seemimic(world: World, mon: Monster) -> None:
+    """C: mon.c#seemimic (4417-4436) -- a mimic's disguise is DISCOVERED
+    (the hero saw through it): clear the disguise state, free the named
+    shape and, when the disguise blocked light, unblock the square.
+
+    C's caller checks for mimicry BEFORE calling (the comment at 4416);
+    the port's callers do the same.
+    """
+    from .display import newsym  # local import: display reads no cycle here
+    from .makemon import freemcorpsenm, has_mcorpsenm  # local import
+
+    is_blocker_appear = is_lightblocker_mappear(mon.m_ap_type, mon.mappearance)
+    if has_mcorpsenm(mon):
+        freemcorpsenm(mon)
+    mon.m_ap_type = int(MapAppearance.M_AP_NOTHING)
+    mon.mappearance = 0
+    # C 4431-4433: a discovered mimic does not block light.
+    if is_blocker_appear and not does_block(world, mon.pos):
+        unblock_point(world, mon.pos)
+    newsym(world, mon.pos)
 
 
 def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
@@ -3372,7 +3420,9 @@ def mon_catchup_elapsed_time(world: World, mon: Monster, nmv: int, rng) -> None:
     # C 681-686: the meal
     if mon.meating:
         if imv > mon.meating:
-            mon.meating = 0  # C: finish_meating (the mimic half skipped)
+            from .dogmove import finish_meating  # local import
+
+            finish_meating(world, mon)
         else:
             mon.meating -= imv
     # C 687-690: the special-ability cooldown

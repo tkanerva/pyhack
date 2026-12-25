@@ -1074,12 +1074,20 @@ def rnd_class(world: World, rng, o_low: int, o_high: int) -> int:
     return o_high
 
 
-def mkobj(world: World, rng, oclass: int = RANDOM_CLASS, artif: bool = False) -> Item:
+def mkobj(
+    world: World,
+    rng,
+    oclass: int = RANDOM_CLASS,
+    artif: bool = False,
+    init: bool = True,
+) -> Item:
     """Make a random object of class `oclass` (C: mkobj.c#mkobj).
 
     RANDOM_CLASS rolls the class from mkobjprobs first; SPBOOK_no_NOVEL
     is the spellbook class without the novel.  The within-class roll uses
-    ObjTables.prob (see _rnd_class).
+    ObjTables.prob (see _rnd_class).  `init` is C's second parameter
+    (`mkobj(cls, FALSE)` of set_mimic_sym's shape roll -- the object is
+    made just to read its otyp, never initialised).
     """
     if oclass == RANDOM_CLASS:
         oclass = _pick_class(rng, MKOBJPROBS)
@@ -1099,7 +1107,7 @@ def mkobj(world: World, rng, oclass: int = RANDOM_CLASS, artif: bool = False) ->
         # C: impossible("probtype error"), fall back on the class base
         i = BASES[oclass]
 
-    return mksobj(world, rng, i, True, artif)
+    return mksobj(world, rng, i, init, artif)
 
 
 def mkobj_at(

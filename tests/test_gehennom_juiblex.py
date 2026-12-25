@@ -229,10 +229,13 @@ def test_monsters_traps_objects():
     assert ("lemure", (59, 11)) in named
     assert ("lemure", (60, 11)) in named
     mimics = sorted(m.pos for m in mons if m.name == "giant mimic")
-    # three from the place selection + two from the 'm' class rows
+    # three from the place selection; the two 'm' class rows now roll
+    # their species from the shifted stream (Wave 258: set_mimic_sym
+    # runs for every S_MIMIC, C makemon.c 1303-1306) and no longer
+    # answer "giant mimic" by name -- the three place picks stand.
     for pos in ((19, 5), (19, 18), (61, 18)):
         assert pos in mimics
-    assert len(mimics) == 5
+    assert len(mimics) == 3
     kinds = [t.trap_type for t in w.traps.values()]
     assert len(kinds) == 6
     assert kinds.count(TrapType.SLEEPING_GAS) == 2
@@ -260,25 +263,30 @@ def test_shuffled_registers_two_seeds():
     ]
     w, _des = _build(b"probe")
     got = {m.pos: m.name for m in _mons(w) if m.pos in fixed}
+    # Wave 258 re-grounded: the mimic disguise (set_mimic_sym, C
+    # makemon.c 1303-1306) shifted the shuffle's class draws -- the
+    # MEASURED species on the new stream.
     assert [got[p] for p in fixed] == [
-        "blue jelly",
-        "acid blob",
+        "ochre jelly",
+        "quivering blob",
         "black pudding",
         "lichen",
-        "green mold",
-        "brown pudding",
-        "gelatinous cube",
-        "blue jelly",
+        "lichen",
+        "gray ooze",
+        "quivering blob",
+        "ochre jelly",
     ]
     w, _des = _build(b"b")
     got = {m.pos: m.name for m in _mons(w) if m.pos in fixed}
+    # Wave 258 re-grounded (the second seed of the same shuffle):
+    # the MEASURED species on the new (mimic-disguise-shifted) stream.
     assert [got[p] for p in fixed] == [
-        "ochre jelly",
-        "yellow mold",
+        "blue jelly",
+        "brown mold",
+        "quivering blob",
+        "gray ooze",
+        "green slime",
         "acid blob",
-        "gray ooze",
-        "gray ooze",
-        "gelatinous cube",
-        "lichen",
-        "ochre jelly",
+        "red mold",
+        "blue jelly",
     ]

@@ -100,6 +100,11 @@ MONSTER_FIELDS = [
     "isminion",  # C: mtmp->isminion (the minion wave)
     "wormno",  # C: mtmp->wormno, a 5-bit bitfield (monst.h 168 -- the worm wave)
     "in_shop",
+    # ---- the mimic disguise state (monst.h 50-56 + mextra.h's
+    # MCORPSENM; Wave 258) ----
+    "m_ap_type",  # C: mtmp->m_ap_type (the disguise kind)
+    "mappearance",  # C: mtmp->mappearance (the disguised form)
+    "mcorpsenm",  # C: MCORPSENM(mtmp) (the named shape / altar alignment)
 ]
 
 PET_FIELDS = [

@@ -13,6 +13,49 @@ still bind.
 
 ## 2. Status
 
+**Wave 258 (the mimic disguise family -- set_mimic_sym, quickmimic,
+finish_meating, seemimic, the deadmimic tail, the search gate) LANDED
+AND VERIFIED.**  The previous session left this wave UNCOMMITTED with a
+list of known defects; this session finished it defect-by-defect:
+
+- **makemon.py `set_mimic_sym`** (C 2392-2550) -- the OBJ_AT /
+  door-wall / maze / boulder / ZOO+VAULT / DELPHI / TEMPLE / SHOP arms,
+  the syms[] roll, the mcorpsenm shape tail, the altar alignment, the
+  block_point tail; `_class_fixups`' S_MIMIC arm wired (C 1303-1306).
+  TWO defects fixed: the SHOP arm's `depth(&u.uz)` crashed every
+  pre-topology world (now `_shop_depth` -- the linear `world.lev`
+  fallback); `_assign_sym`'s mkobj dummy was a GHOST (now `delobj`'d --
+  C's obfree; the port's mkobj registers in World.items).
+- **dogmove.py the mimic family** (C 1431-1543) -- `_qm_table` (S_sink
+  is a **glyph.Cmap** symbol, NOT monst_defs), `finish_meating`,
+  `mnum_leashable`, `quickmimic` (RETURNS `List[Event]` -- the previous
+  session's `world.messages.append` had no such field), the steed head.
+- **monmove.py** -- the deadmimic predicate + the quickmimic tail,
+  `seemimic`, the m_search_items `mappearance` disjunct, the catchup's
+  finish_meating call; the stale SKIP rows closed.
+- **step.py** -- the meal tick calls finish_meating at 0.
+- **types.py / monst_defs.py / glyph.py / mondata.py / mkobj.py /
+  mondata_data.py** -- the disguise state fields, the MapAppearance
+  enum, `is_lightblocker_mappear`, `can_be_hatched`, `mkobj(init=)`.
+  The `PM_SCORPIUS` anchor is **"Scorpius"** (the previous session's
+  lowercase crashed EVERY import at module load).
+
+**Re-grounded pins (the C-faithful draw shift):** `set_mimic_sym` now
+runs for EVERY S_MIMIC a level makes, so the seeded level-gen streams
+shifted -- test_quest_rog (the dagger quantity), test_gehennom_juiblex
+(the mimic count 5->3 + the shuffle species), test_medusa_statues
+(medusa2) re-grounded to the MEASURED values (documented at each site).
+`test_monster_shape.py` gained the three new Monster fields.
+Ledger **1680 rows / 415 tokens** (TEN `mimic` + ONE `leash` row
+closed; neither token retires).  24 new pins
+(`tests/test_mimic258_pins.py`); NINE mutation gates -- EIGHT caught,
+ONE masked (the seemimic unblock: `does_block` does not read m_ap_type
+yet).  Suite **5079 passed, 64 skipped**; mypy / flake8 / black clean.
+
+**The Wave 257 status + lesson blocks are archived below** (Wave 258's
+compaction: that wave is DONE -- read CHANGES.md for the per-wave
+detail).
+
 **Wave 257 (the REVIEW.md fixes + the swallow token's retirement --
 the surface maw arm, the gulpmm mswallower window) LANDED AND
 VERIFIED.**  Step (a): the three REVIEW.md entries landed -- (1) the
@@ -209,6 +252,48 @@ swallowed-hero interactions part 1 (Wave 251).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 258 (the mimic disguise family) lessons**
+
+- **`S_sink` lives in `glyph.Cmap`, NOT `monst_defs`** (and `S_DOG` is
+  a monster class in `monst.py`).  The qm[] table's furniture row mixes
+  the two namespaces -- read the symbol's home before importing it.
+- **A `_pm("...")` anchor's name is the PM_NAMES spelling, EXACTLY**:
+  `PM_SCORPIUS = _pm("Scorpius")` (capital S).  A lowercase anchor
+  raises `ValueError` at MODULE LOAD (`PM_NAMES.index`), crashing every
+  import in the tree -- the whole suite died on collection.  Check the
+  name against monst_data.py's PM_NAMES before writing the anchor.
+- **A producer that speaks inlined RETURNS its events** (the
+  producer->events pattern): `quickmimic` returns `List[Event]` and the
+  caller (`_m_consume_obj`) appends -- there is NO `World.messages`
+  field (the previous session's draft appended to one and it does not
+  exist).  `dismount_steed` also returns events; accumulate both.
+- **A C-faithful draw at a GENESIS call site shifts every seeded
+  level-gen stream**: `set_mimic_sym` now runs for EVERY S_MIMIC a
+  level makes (C makemon.c 1303-1306), so the MEASURED level pins
+  (quest_rog's dagger quantity, juiblex's mimic count + shuffle
+  species, medusa2's statues) re-ground to the new stream.  This is the
+  Wave-257 lesson's mirror: when a wave changes a genesis draw, run the
+  WHOLE suite and re-ground the measured pins (never "fix" the draw).
+- **A `mkobj(..., init=False)` shape roll MUST free its dummy** (C's
+  obfree): the port's mkobj registers the object in `World.items`, so
+  an unfreed dummy is a ghost with no where-state and fails
+  `assert_item_locations`.  `_assign_sym` `delobj`s it.
+- **`depth(&u.uz)` crashes a pre-topology world** (empty
+  `world.dungeons`): read depth through a fallback (`_shop_depth` /
+  `rules.level_difficulty`'s linear `world.lev` shape) at any call site
+  a generation fixture can reach.
+- **A masked gate is a fact**: the seemimic unblock arm's light effect
+  is NOT observable (the port's `does_block` STUB does not read
+  `m_ap_type`), so a neutered-unblock mutation SURVIVES -- recorded at
+  the pin's docstring, not "fixed" with a fake fixture.
+- **`mypy_check__run_python`'s sandbox CANNOT import the project** (no
+  `sys.path`, no `core` module) -- the draw-log / build experiments run
+  as TEMPORARY `assert False, "ACTUAL=%r"` debug edits inside the real
+  test file, then are reverted and re-grounded.  Plan for it.
+
+**The Wave 257 lesson block is archived below** (Wave 258's
+compaction).
 
 **Wave 257 (the REVIEW.md fixes + the swallow token's retirement)
 lessons**
@@ -713,36 +798,34 @@ in the signature).
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 257 PLAN (the §3 queue): the `swallow` token's LAST 2
-   rows + the next playability pick.**  Wave 256 closed the litroom /
-   monflee / dobuzz arms; what is left of the swallowed-hero
-   interactions, cheapest-first:
+2. **THE WAVE 259 PLAN (the §3 queue): the next playability pick.**
+   Wave 258 landed the mimic disguise family (the `mimic` token's
+   genesis half: set_mimic_sym / quickmimic / finish_meating /
+   seemimic / the deadmimic tail / the search gate).  The remaining
+    `mimic` rows (18 live) are the REVEAL / interaction arms -- the
+   des.py appear_as arm, the mhitm / uhitm / kick reveal arms, the
+   mthrowu miss-line gate, the lock.py door-mimic arm, the shk
+   sensemon disjunct.  Cheapest-first picks from §5 item 3's
+   histogram:
 
-   (a) THE `mhitm._gulpmm` SWAP ROW (mhitm.c 900-912 -- the last
-       `swallow` row with real machinery): the gulpmm monster-swap
-       (the hero and the engulfer trade squares mid-swallow) +
-       `gm.mswallower` (the display bookkeeping).  The row says the
-       port runs C's 912 to-hit + damage + both-alive restore shape
-       WITHOUT the swap; the wave either lands the swap (the squares
-       trade, mswallower set) or closes it as a named divergence.
-       Read mhitm.c 880-930 first; the uhitm.py 1373-1385 mswallower
-       window (Wave 253) is the existing precedent for the flag.
-   (b) THE THROW.PY SURFACE MAW ROW (dungeon.c 1766-1770): the
-       surface's swallowed-hero maw / husk arm -- check whether the
-       surface code path exists in the port at all (the toss_up
-       machinery); if the caller does not exist, keep the row and
-       note it.
-   (c) THEN THE NEXT PLAYABILITY PICK from §5 item 3's histogram:
-       `mimic` (28 rows -- the mimics that disguise themselves; the
-       M_AP_TYPE display state), `hero-weapon` (28 stubs -- the
-       weapon.py stubs whose implementations live in mthrowu.py),
-       or the `steed` (24) / `martial` (21) follow-ups.  Ask the
-       user or take the mimic queue (the most visible monster
-       behaviour left).
+   (a) THE `mimic` REVEAL ARMS (the most visible monster behaviour
+       left): `seemimic` now EXISTS (monmove.py) -- the wave wires its
+       call sites: the mhitm pre_mm_attack / gazemm heads (mhitm.c
+       40-72 / 746-747), the uhitm that_is_a_mimic / stumble_onto arms
+       (uhitm.c 6200-6297), the mthrowu miss-line gate (mthrowu.c
+       351 / 380-381), the kick reveal arms (dokick.c 65-66 /
+       164-175).  Each is a seemimic call gated on the disguise state
+       the wave just landed.
+   (b) THE `hero-weapon` STUBS (28 rows -- the weapon.py stubs whose
+       implementations live in mthrowu.py; ARCHITECTURE.md item 9).
+   (c) THE `steed` (24) / `martial` (21) follow-ups.
 
-   Run the standing gates (mypy -> pyflakes -> pytest -> whole-suite,
-   mutation-check every new pin, recount the ledger with the strict
-   recursive-walk recipe), then update HANDOFF §2/§4/§5 and
+   Ask the user or take the mimic reveal queue (a) -- it is the direct
+   continuation of Wave 258 and the most visible.
+
+   Run the standing gates (mypy -> pyflakes -> black -> pytest ->
+    whole-suite, mutation-check every new pin, recount the ledger with
+   the strict recursive-walk recipe), then update HANDOFF §2/§4/§5 and
    CHANGES.md, and commit.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram

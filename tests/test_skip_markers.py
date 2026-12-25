@@ -972,7 +972,22 @@ def test_the_ledger_size_is_pinned():
     # DIFFERENT token and keeps its 2 rows).
     # RECOUNTED STRICTLY (the recursive walk, 231 files): 1691 rows /
     # 415 tokens.
-    assert len(skips) == 1691 and len(tokens) == 415 and bad == [], facts
+    # Wave 258 (the mimic disguise -- set_mimic_sym, quickmimic,
+    # finish_meating, seemimic, the deadmimic tail and the search gate):
+    # ELEVEN rows CLOSED -- TEN `mimic` rows (the types.py 1985
+    # finish_meating row; the monmove module-ledger 152/153 pair + the
+    # _m_consume_obj 1271/1272 pair; the monmove search-gate 1386 row --
+    # module-ledger + docstring + code-site; the step.py 443 meal-tick
+    # row; the dogmove quickmimic 1473-1543 row) and ONE `leash` row
+    # (the dogmove mnum_leashable 1463-1471 row -- the helper is now
+    # live) -- and NO rows opened (the wave left the standing `mimic`
+    # token's OTHER rows -- the des.py appear_as arm, the mhitm gazemm
+    # head, the kick / uhitm reveal arms -- live): 1691 - 11 = 1680
+    # rows.  TOKENS 415 stand (`mimic` keeps 18 live rows and `leash`
+    # keeps its own, so neither retires).
+    # RECOUNTED STRICTLY (the recursive walk, 231 files): 1680 rows /
+    # 415 tokens.
+    assert len(skips) == 1680 and len(tokens) == 415 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

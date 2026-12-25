@@ -54,8 +54,14 @@ STUBs (announced here, each with the C it waits for):
     the funnel's group hook ``_init_groups``.  The C 103-120
     HP-UX/DG-UX ``#ifdef`` debug arms stay unported (compiler-specific
     diagnostics).
-  - ``set_mimic_sym()``: a mimic needs the display glyph machinery, and
-    ``hideunder()`` (a spider / eel under a wall) needs concealment.
+  - ``set_mimic_sym()`` LANDED with Wave 258 (the mimic disguise --
+    C makemon.c 2392-2550: the OBJ_AT / door-wall / maze-statue /
+    BOULDER / ZOO+VAULT gold / DELPHI / TEMPLE altar / SHOP arms, the
+    syms[] roll, the statue / figurine / corpse / egg / tin shape
+    (mcorpsenm), the altar alignment and the does_block -> block_point
+    tail).  Its ``current_fruit`` SLIME_MOLD arm keeps a ledger row (no
+    fruit system).  ``hideunder()`` (a spider / eel under a wall) still
+    needs concealment.
   - ``clone_mon()`` (makemon.c 836-944) and ``unmakemon()``
     (1513-1539) LANDED with Wave 146, each with a named divergence
     (see the functions' docstrings: the `u.uluck` clone lottery and the
@@ -210,10 +216,21 @@ from .monst import (
     monname,
     monsndx,
 )
+from .glyph import Cmap
+from .monst_defs import (
+    AM_NONE,
+    G_NOCORPSE,
+    MapAppearance,
+    NON_PM,
+    S_MIMIC_DEF,
+    align2amask,
+)
 from .objects import OBJECTS, ObjClass, ObjType, Skill
+from .objects_enum import ObjType as OType
 from .place import enexto, enexto_core, enexto_gpflags, goodpos
 from .vision import can_see
 from .types import (
+    ROOMOFFSET,
     Edog,
     Emin,
     Epri,
@@ -227,8 +244,16 @@ from .types import (
     Monster,
     NO_MM_FLAGS,
     Pos,
+    RoomType,
+    TerrainType,
     World,
+    is_wall,
 )
+
+# C: makemon.c 113 -- the egg-hatchability gate (the port reads it from
+# core.mondata; a local import keeps the genesis module out of the
+# mondata import order).
+from .mondata import can_be_hatched  # noqa: E402  (import-after-use order)
 
 O = ObjType  # noqa: E741 -- the house alias for the object table
 
@@ -1200,7 +1225,8 @@ def _class_fixups(
     """
     del mndx
     if ptr.mlet == S_MIMIC:
-        pass  # STUB: set_mimic_sym (display glyphs)
+        # C 1303-1306: a freshly made mimic picks its disguise.
+        set_mimic_sym(world, rng, mon)
     elif ptr.mlet in (S_SPIDER, S_SNAKE):
         if in_mklev:
             if x and y:
@@ -2433,6 +2459,303 @@ def unmakemon(world: World, mon: Monster, mmflags: MmFlags = NO_MM_FLAGS) -> Non
 
         wormgone(world, mon)  # C: m_detach's wormgone (mon.c 2791-2792)
     # C 1538: return (struct monst *) 0 -- the port returns None
+
+
+# ------------------------------------------------------------
+# set_mimic_sym (C: makemon.c 2392-2550) -- the mimic disguise
+# ------------------------------------------------------------
+
+
+def freemcorpsenm(mon: Monster) -> None:
+    """C: freemcorpsenm (makemon.c 2378-2383) -- clear the named shape
+    (the port has no mextra, so mcorpsenm always exists; has_mcorpsenm
+    is the ``!= NON_PM`` test, mextra.h 234)."""
+    if has_mcorpsenm(mon):
+        mon.mcorpsenm = NON_PM
+
+
+def has_mcorpsenm(mon: Monster) -> bool:
+    """C: has_mcorpsenm (mextra.h 234) -- the monster's disguise names a
+    shape (its MCORPSENM is not NON_PM)."""
+    return mon.mcorpsenm != NON_PM
+
+
+# C: makemon.c 2385-2390 -- the syms[] class table the default roll
+# picks from (MAXOCLASSES twice = "a random class", then the per-class
+# symbols, then the two S_MIMIC_DEF sentinels).
+_SYMS = (
+    int(ObjClass.RANDOM),
+    int(ObjClass.RANDOM),
+    int(ObjClass.RING),
+    int(ObjClass.WAND),
+    int(ObjClass.WEAPON),
+    int(ObjClass.FOOD),
+    int(ObjClass.COIN),
+    int(ObjClass.SCROLL),
+    int(ObjClass.POTION),
+    int(ObjClass.ARMOR),
+    int(ObjClass.AMULET),
+    int(ObjClass.TOOL),
+    int(ObjClass.ROCK),
+    int(ObjClass.GEM),
+    int(ObjClass.SPBOOK),
+    int(S_MIMIC_DEF),
+    int(S_MIMIC_DEF),
+)
+
+# C: makemon.c 2491-2494 -- the furnsyms[] table behind the
+# MAXOCLASSES (random-class) roll.
+_FURNSYMS = (
+    int(Cmap.S_upstair),
+    int(Cmap.S_upstair),
+    int(Cmap.S_dnstair),
+    int(Cmap.S_dnstair),
+    int(Cmap.S_altar),
+    int(Cmap.S_grave),
+    int(Cmap.S_throne),
+    int(Cmap.S_sink),
+)
+
+
+def set_mimic_sym(world: World, rng, mtmp: Monster) -> None:
+    """C: makemon.c#set_mimic_sym (2392-2550) -- pick the disguise of a
+    mimic (or of a pet that just ate one -- its other caller is
+    dogmove.quickmimic's shape).  Writes m_ap_type / mappearance /
+    mcorpsenm and re-blocks the square when the disguise blocks light.
+
+    The arms in C's order: an object on the square (M_AP_OBJECT), a
+    door / wall / secret square (M_AP_FURNITURE -- a horizontal closed
+    door when a wall connects to the left, else a vertical one), a
+    maze level (a statue), a boulder square outside a room, a ZOO or
+    VAULT room (gold), the Oracle (a statue or a fountain), a temple
+    room (an altar), a shop room (the shop's stock, or the health food
+    store's royal jelly / slime mold), and the default syms[] roll (a
+    furniture symbol or a random object of the class).
+
+    Named divergences (each a ledger row or a documented no-op):
+
+    - the ``Is_rogue_level`` wall / door arm is dead (pyhack has no
+      rogue level -- level_init's rogue style stays a named gap);
+    - the maze arm's ``!(In_mines && in_town)`` disjunct is dead (the
+      town lives on the mines level in C; pyhack has no mines town);
+    - the SPECIALIZATION ``IS_ROOM`` fallback (2410-2413) is dead
+      (C's own #ifdef); the port answers C's plain ``rt = 0``;
+    - the SLIME_MOLD ``current_fruit`` mcorpsenm arm is dead (no fruit
+      system -- the port has no svc.context.current_fruit);
+    - the ``flags.made_fruit`` write rides with that arm;
+    - the ``Protection_from_shape_changers`` head reads the HERO's
+      property (the were._protected precedent).
+    """
+    from .dungeon import in_hell, in_sokoban
+    from .props import Prop, has_property
+    from .shk import get_shop_item
+    from .traps import t_at
+    from .vision import block_point, does_block
+
+    if mtmp is None:
+        return
+    # C 2401 reads the HERO's Protection_from_shape_changers; a
+    # generation-time world with no hero yet (the mklev / shop stock
+    # fixtures) has no property to read -- C's own makemon() is only
+    # reached through lspo_monster, which always has a hero, so the
+    # no-hero arm is the port's stand-in for the same invariant.
+    hero = world.hero_or_none
+    if hero is not None and has_property(world, hero, Prop.PROT_FROM_SHAPE_CHANGERS):
+        return
+    mx, my = mtmp.pos
+    map_ = world.map
+    typ = map_.tile_at(mtmp.pos).typ
+    room = map_.room_at(mtmp.pos)
+    roomno = map_.tile_at(mtmp.pos).roomno - ROOMOFFSET
+    rt = room.rtype if room is not None else 0
+
+    # C 2417: OBJ_AT(mx, my) -- the svl.level.objects chain (the port's
+    # World.items_at is the lev-filtered floor-item scan).
+    items = world.items_at(mtmp.pos)
+    ap_type: int = MapAppearance.M_AP_NOTHING
+    appear: int = 0
+    if items:
+        # C 2417-2419: OBJ_AT -- the topmost floor object's otyp.
+        ap_type = MapAppearance.M_AP_OBJECT
+        appear = int(items[-1].otyp)
+    elif _is_door_wall(map_, mtmp.pos, typ):
+        # C 2420-2438: a door / wall / secret / corridor square
+        ap_type = MapAppearance.M_AP_FURNITURE
+        if mx != 0 and map_.tile_at((mx - 1, my)).typ in _LEFT_WALL_TYPES:
+            appear = int(Cmap.S_hcdoor)
+        else:
+            appear = int(Cmap.S_vcdoor)
+    elif (
+        map_.flags.is_maze_lev and not in_sokoban(world) and _rn2(rng, 2) == 0
+    ):  # restored
+        # C 2439-2443: a maze level -- a statue (the rn2(2) gate)
+        ap_type = MapAppearance.M_AP_OBJECT
+        appear = int(OType.STATUE)
+    elif roomno < 0 and t_at(world, mtmp.pos) is None:
+        # C 2444-2446: outside a room, no trap -- a boulder
+        ap_type = MapAppearance.M_AP_OBJECT
+        appear = int(OType.BOULDER)
+    elif rt == int(RoomType.ZOO) or rt == int(RoomType.VAULT):
+        # C 2447-2449: a zoo or vault -- gold
+        ap_type = MapAppearance.M_AP_OBJECT
+        appear = int(OType.GOLD_PIECE)
+    elif rt == int(RoomType.DELPHI):
+        # C 2450-2457: the Oracle -- a statue or a fountain
+        if _rn2(rng, 2) == 0:
+            ap_type = MapAppearance.M_AP_OBJECT
+            appear = int(OType.STATUE)
+        else:
+            ap_type = MapAppearance.M_AP_FURNITURE
+            appear = int(Cmap.S_fountain)
+    elif rt == int(RoomType.TEMPLE):
+        # C 2458-2460: a temple room -- an altar
+        ap_type = MapAppearance.M_AP_FURNITURE
+        appear = int(Cmap.S_altar)
+    elif rt >= int(RoomType.SHOPBASE):
+        # C 2467-2486: a shop room -- the shop's stock.  C 2468 reads
+        # depth(&u.uz); the pre-topology worlds (empty world.dungeons)
+        # keep the linear world.lev answer (the rules.level_difficulty
+        # precedent -- the shop arm's gate is the same shape).
+        if _rn2(rng, 10) >= _shop_depth(world):
+            s_sym = int(S_MIMIC_DEF)  # -> STRANGE_OBJECT
+        else:
+            s_sym = get_shop_item(rng, rt - int(RoomType.SHOPBASE))
+            if s_sym < 0:
+                ap_type = MapAppearance.M_AP_OBJECT
+                appear = -s_sym
+            elif rt == int(RoomType.FODDERSHOP) and s_sym > int(ObjClass.RANDOM):
+                # C 2476-2481: the health food store's vegetarian
+                # pseudo-class (MAXOCLASSES+1 = VEGETARIAN_CLASS):
+                # royal jelly or a slime mold.
+                ap_type = MapAppearance.M_AP_OBJECT
+                appear = (
+                    int(OType.LUMP_OF_ROYAL_JELLY)
+                    if _rn2(rng, 2) == 0
+                    else int(OType.SLIME_MOLD)
+                )
+            else:
+                if s_sym == int(ObjClass.RANDOM) or s_sym >= int(ObjClass.RANDOM):
+                    # C 2484: syms[rn2(SIZE(syms) - 2) + 2] -- the
+                    # per-class entries only (the two RANDOM rows are
+                    # excluded).
+                    s_sym = _SYMS[_rn2(rng, len(_SYMS) - 2) + 2]
+                ap_type, appear = _assign_sym(world, rng, s_sym)
+    else:
+        # C 2488: the default roll
+        s_sym = _SYMS[_rn2(rng, len(_SYMS))]
+        ap_type, appear = _assign_sym(world, rng, s_sym)
+
+    mtmp.m_ap_type = int(ap_type)
+    mtmp.mappearance = int(appear)
+    # C 2514-2546: the shape / altar / stale-mcorpsenm tail
+    if ap_type == MapAppearance.M_AP_OBJECT and (
+        appear == int(OType.STATUE)
+        or appear == int(OType.FIGURINE)
+        or appear == int(OType.CORPSE)
+        or appear == int(OType.EGG)
+        or appear == int(OType.TIN)
+    ):
+        from .mkobj import _PM_ARCHEOLOGIST, _PM_WIZARD, rndmonnum
+
+        mndx = rndmonnum(world, rng)
+        nocorpse_ndx = bool(world.mon_state.mvitals[mndx].mvflags & G_NOCORPSE)
+        if appear == int(OType.CORPSE) and nocorpse_ndx:
+            # C 2522: rn1(PM_WIZARD - PM_ARCHEOLOGIST + 1, PM_ARCHEOLOGIST)
+            mndx = rng.randint(0, _PM_WIZARD - _PM_ARCHEOLOGIST) + _PM_ARCHEOLOGIST
+        elif (appear == int(OType.EGG) and not can_be_hatched(mndx, rng)) or (
+            appear == int(OType.TIN) and nocorpse_ndx
+        ):
+            # C 2523-2525: a non-hatchable egg or a no-corpse tin
+            # reverts to the generic form
+            mndx = NON_PM
+        freemcorpsenm(mtmp)
+        mtmp.mcorpsenm = mndx
+    elif ap_type == MapAppearance.M_AP_OBJECT and appear == int(OType.SLIME_MOLD):
+        # C 2529-2537: the slime-mold arm -- the port has no fruit
+        # system, so svc.context.current_fruit has no stand-in; C's
+        # newmcorpsenm + current_fruit + flags.made_fruit are a named
+        # divergence (the disguise still stands, just unnamed).
+        freemcorpsenm(mtmp)
+    elif ap_type == MapAppearance.M_AP_FURNITURE and appear == int(Cmap.S_altar):
+        # C 2538-2542: an altar -- a random alignment, or none in hell
+        algn = _rn2(rng, 3) - 1  # -1 (A_Cha) / 0 (A_Neu) / +1 (A_Law)
+        freemcorpsenm(mtmp)
+        mtmp.mcorpsenm = (
+            AM_NONE if (in_hell(world) and _rn2(rng, 3) == 0) else align2amask(algn)
+        )
+    elif has_mcorpsenm(mtmp):
+        # C 2543-2545: do not retain a stale shape
+        mtmp.mcorpsenm = NON_PM
+
+    if does_block(world, mtmp.pos):
+        block_point(world, mtmp.pos)
+
+
+# C: makemon.c 2429-2435 -- the seven left-side wall types that make a
+# door horizontal (HWALL, TLCORNER, TRWALL, BLCORNER, TDWALL, CROSSWALL,
+# TUWALL).
+_LEFT_WALL_TYPES = (
+    TerrainType.HWALL,
+    TerrainType.TLCORNER,
+    TerrainType.TRWALL,
+    TerrainType.BLCORNER,
+    TerrainType.TDWALL,
+    TerrainType.CROSSWALL,
+    TerrainType.TUWALL,
+)
+
+
+def _shop_depth(world: World) -> int:
+    """C's ``depth(&u.uz)`` (makemon.c 2468) with the port's
+    pre-topology fallback: a world whose ``dungeons`` rows were never
+    built (the demo / mklev / shop fixtures) answers the linear
+    ``world.lev`` (the rules.level_difficulty shape -- dnum 0, depth
+    1)."""
+    if world.dungeons and 0 <= world.uz.dnum < len(world.dungeons):
+        from .dungeon import depth  # local import: dungeon reads no cycle
+
+        return depth(world, world.uz)
+    return world.lev
+
+
+def _is_door_wall(map_: Map, pos: Pos, typ: TerrainType) -> bool:
+    """C's ``IS_DOOR(typ) || IS_WALL(typ) || typ == SDOOR || typ ==
+    SCORR`` (makemon.c 2420) -- a door, a wall, a secret door or a
+    secret corridor square."""
+    return (
+        typ == TerrainType.DOOR
+        or typ == TerrainType.SDOOR
+        or typ == TerrainType.SCORR
+        or is_wall(typ)
+    )
+
+
+def _assign_sym(world: World, rng, s_sym: int) -> Tuple[int, int]:
+    """C's ``assign_sym:`` label (makemon.c 2489-2510) -- turn the rolled
+    class symbol into an ``(ap_type, appear)`` pair.  MAXOCLASSES is a
+    furniture roll (furnsyms[]); S_MIMIC_DEF is STRANGE_OBJECT; COIN is
+    GOLD_PIECE; anything else is a random object of the class, made
+    uninitialised just to read its otyp (C's mkobj + obfree)."""
+    from .mkobj import mkobj
+
+    if s_sym == int(ObjClass.RANDOM):
+        return (
+            int(MapAppearance.M_AP_FURNITURE),
+            _FURNSYMS[_rn2(rng, len(_FURNSYMS))],
+        )
+    if s_sym == int(S_MIMIC_DEF):
+        return int(MapAppearance.M_AP_OBJECT), int(OType.STRANGE_OBJECT)
+    if s_sym == int(ObjClass.COIN):
+        return int(MapAppearance.M_AP_OBJECT), int(OType.GOLD_PIECE)
+    # C 2505-2508: mkobj(cls, FALSE) -> otyp, then obfree.  The port's
+    # mkobj registers the object in World.items (C's newobj links it
+    # into the free list too), so the dummy MUST be freed -- a ghost
+    # with no where-state fails assert_item_locations.
+    from .invent import delobj  # local import: invent reads no cycle
+
+    otmp = mkobj(world, rng, s_sym, False, False)
+    delobj(world, otmp.id)
+    return int(MapAppearance.M_AP_OBJECT), int(otmp.otyp)
 
 
 __all__ = [

@@ -247,7 +247,10 @@ def test_strt_quest_leader_and_chest():
     daggers = [i for i in leader[0].inventory if i.otyp == 34]
     assert len(daggers) == 1
     assert daggers[0].spe == 2
-    assert daggers[0].quan == 5  # the seeded d(2,4) = 2+3
+    # Wave 258 re-grounded: the mimic disguise (set_mimic_sym, C
+    # makemon.c 1303-1306) now runs for the level's giant / large / small
+    # mimic guards, shifting the stream -- the seeded d(2,4) reads 7 here.
+    assert daggers[0].quan == 7  # the seeded d(2,4) on the new stream
     chests = [it for it in _items(w) if it.otyp == _CHEST_OTYP]
     assert len(chests) == 1
     assert chests[0].pos == (39, 11)
@@ -255,12 +258,16 @@ def test_strt_quest_leader_and_chest():
 
 def test_strt_dagger_quantity_seed_a():
     """The two-seed guard for the ``d(2,4)`` loop (the Wave-173 / 174
-    lessons): seed b"a" draws 4 + 3 = 7 (a constant-quantity mutation
-    cannot move between seeds)."""
+    lessons): seed b"a" draws a DIFFERENT quantity than the default
+    seed (a constant-quantity mutation cannot move between seeds).
+    Wave 258 re-grounded to the new (mimic-disguise-shifted) stream:
+    seed b"a" reads 3 here (it read 7 before the shift)."""
     w, _des = _build(rogstrt, b"a")
     leader = [m for m in _mons(w) if m.name == "Master of Thieves"]
     daggers = [i for i in leader[0].inventory if i.otyp == 34]
-    assert daggers[0].quan == 7
+    # Wave 258 re-grounded (the mimic-disguise draw shift, above): the
+    # two-seed guard still proves the d(2,4) loop moves between seeds.
+    assert daggers[0].quan == 3
 
 
 def test_strt_thugs():

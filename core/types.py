@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple
 from .glyph import GLYPH_UNEXPLORED
 from .o_init import ObjTables
 from .mondata import MonState
-from .monst_defs import A_NEUTRAL
+from .monst_defs import A_NEUTRAL, MapAppearance, NON_PM
 from .role import RACE_HUMAN, ROLE_WIZARD, RoleState
 from .rnd import Rng
 
@@ -1982,8 +1982,26 @@ class Monster:
     # monmove.c 313-318: `--meating`, finish_meating at 0) and by m_move's
     # own head (1747-1752 -- the eating monster stands still), and read by
     # m_move's head so a feeding monster skips its walk.
-    # SKIP: dogmove.c 1453-1458 -- needs mimic -- finish_meating's mimic disguise reset (its live readers are the mimic disguise and the dog meal, neither ported; the counter is stock and ticked here)
     meating: int = 0
+    # C: mtmp->m_ap_type / mappearance / mcorpsenm -- the mimic disguise
+    # state (monst.h 50-56 + mextra.h's MCORPSENM, which lives in the
+    # mon extra; the port carries all three on the Monster).  Written by
+    # core.makemon.set_mimic_sym (a freshly made S_MIMIC picks its
+    # disguise), core.dogmove.quickmimic (a pet that ate a mimic corpse)
+    # and cleared by finish_meating / core.monmove.seemimic; read by the
+    # display / search code (is_lightblocker_mappear, m_search_items).
+    # C: mtmp->m_ap_type -- what kind of thing the monster appears as
+    # (M_AP_NOTHING = it appears as itself).
+    m_ap_type: int = MapAppearance.M_AP_NOTHING
+    # C: mtmp->mappearance -- the disguised form: a Cmap symbol
+    # (M_AP_FURNITURE), an otyp (M_AP_OBJECT) or a PM index
+    # (M_AP_MONSTER).
+    mappearance: int = 0
+    # C: MCORPSENM(mtmp) -- the monster type a disguise names (the
+    # statue / figurine / corpse / egg / tin shape, the altar's
+    # alignment); NON_PM means "no named shape" (mextra.h 234's
+    # has_mcorpsenm tests this).
+    mcorpsenm: int = NON_PM
     # C: mtmp->mlstmv -- the monster's move clock (C's svm.moves, the
     # port reads world.turn).  Stamped by core.monmove.set_mon_lastmove
     # on every monster move and by update_mlstmv when the hero leaves a

@@ -366,14 +366,20 @@ def test_medusa_arm_measured_medusa2_goodpos_skips_the_loop():
 
     Wave 201 re-grounded: the long-worm tail draws (makemon.c
     1405-1409) shifted the level's draw stream, so the measured count
-    is no longer the zero-loop case."""
+    is no longer the zero-loop case.
+
+    Wave 258 re-grounded: the mimic disguise (set_mimic_sym, C
+    makemon.c 1303-1306) now runs for EVERY S_MIMIC the level makes --
+    medusa2's random monster picks include mimic-class rolls whose
+    disguise draws shifted the stream again; the five statues below
+    are the MEASURED values on the new stream."""
     _w, new = _run_medusa(medusa2)
     assert [_shape(i) for i in new] == [
-        ((64, 4), "valkyrie", CORPSTAT_MALE),
-        ((74, 10), "healer", CORPSTAT_FEMALE),
-        ((71, 16), "cleric", CORPSTAT_FEMALE),
-        ((74, 12), "cleric", 3),
-        ((69, 6), "samurai", CORPSTAT_MALE),
+        ((71, 16), "cave dweller", 1),
+        ((75, 15), "cleric", 1),
+        ((69, 7), "rogue", 1),
+        ((64, 11), "archeologist", 2),
+        ((66, 16), "valkyrie", 1),
     ]
 
 

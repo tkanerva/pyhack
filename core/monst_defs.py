@@ -923,6 +923,19 @@ G_EXTINCT = MvitalsFlag.EXTINCT
 G_GONE = MvitalsFlag.GONE
 MV_KNOWS_EGG = MvitalsFlag.KNOWS_EGG
 
+
+# C: monst.h 50-56 -- the monster appearance types (the mimic disguise
+# state, Monster.m_ap_type).  M_AP_NOTHING: the monster appears as
+# itself (mappearance unused); M_AP_FURNITURE: mappearance is a cmap
+# symbol (stairs, a door, an altar); M_AP_OBJECT: an otyp; M_AP_MONSTER:
+# a PM index (mostly the cloned Wizard of Yendor).
+class MapAppearance(IntEnum):
+    M_AP_NOTHING = 0
+    M_AP_FURNITURE = 1
+    M_AP_OBJECT = 2
+    M_AP_MONSTER = 3
+
+
 # ------------------------------------------------------------
 # Monster numbering (permonst.h enum monnums)
 # ------------------------------------------------------------

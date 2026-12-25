@@ -5,6 +5,81 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 258: the mimic disguise family (set_mimic_sym, quickmimic, finish_meating, seemimic, the deadmimic tail, the search gate)
+
+**What landed** -- the previous session's uncommitted Wave-258 tree,
+finished defect-by-defect and verified:
+
+1. **`core/makemon.py` -- `set_mimic_sym` (C makemon.c 2392-2550)**:
+   the OBJ_AT / door-wall (hc/vc by the left-wall test) / maze-statue /
+   boulder / ZOO+VAULT gold / DELPHI statue-or-fountain / TEMPLE altar /
+   SHOP stock arms, the syms[] default roll, the statue / figurine /
+   corpse / egg / tin shape tail (mcorpsenm via rndmonnum +
+   `can_be_hatched`), the altar alignment tail and the does_block ->
+   block_point tail.  `_class_fixups`' S_MIMIC arm wires it (C 1303-1306).
+   `freemcorpsenm` / `has_mcorpsenm` (C mextra.h 234).  TWO fixes this
+   session: the SHOP arm's `depth(&u.uz)` reads through `_shop_depth`
+   (the pre-topology worlds answer the linear `world.lev` -- the
+   rules.level_difficulty precedent; the raw `depth()` crashed every
+   shop / quest-tou fixture) and `_assign_sym` FREES its mkobj dummy
+   (`delobj` -- C's obfree; the port's mkobj registers in World.items,
+   so the dummy was a ghost failing assert_item_locations).  The
+   no-hero head reads `hero_or_none` (the generation-time fixtures).
+2. **`core/dogmove.py` -- the mimic family (C dogmove.c 1431-1543)**:
+   `_qm_table` (the qm[] rows; S_DOG is a monst class, S_sink is a
+   **glyph.Cmap** symbol -- the previous session's `monst_defs.S_sink`
+   import did not exist), `finish_meating` (the meal-end disguise
+   reset, the S_MIMIC gate), `mnum_leashable` (the C 1468 ladder,
+   simplified to `not nolimbs or has_head`), `quickmimic` (the pet's
+   disguise pick; RETURNS `List[Event]` -- the previous session's
+   `world.messages.append` had no such field; the producer->events
+   pattern), the steed head (DISMOUNT_POLY before the shape change),
+   `_y_monnam` / `_canspotmon` / `_mimic_what`.  `monsndx` imported
+   from `.monst`; the qm[] pick guards `mtmp.mdata is not None`.
+3. **`core/monmove.py`** -- the deadmimic predicate (mon.c 1417-1419,
+   read BEFORE delobj) + the pet's quickmimic tail (1451-1452, the
+   events ride the producer's list); `seemimic` (mon.c 4417-4436: the
+   state clear, freemcorpsenm, the light-blocker unblock through
+   `is_lightblocker_mappear`); the m_search_items `mappearance` disjunct
+   (monmove.c 1386, the iswiz disjunct dead); the catchup's
+   `finish_meating` call; the stale SKIP rows closed (the module
+   ledger, the search-gate docstring + code site).
+4. **`core/step.py`** -- the meal tick (monmove.c 313-318) calls
+   `finish_meating` at 0 (the SKIP row closed).
+5. **`core/types.py`** -- `Monster.m_ap_type` / `mappearance` /
+   `mcorpsenm` (the disguise state; the `meating` SKIP row deleted);
+   **`core/monst_defs.py`** -- the `MapAppearance` IntEnum (C monst.h
+   50-56); **`core/glyph.py`** -- `is_lightblocker_mappear` (C monst.h
+   244-250); **`core/mondata.py`** -- `can_be_hatched` (C mon.c
+   5618-5638, the BREEDER_EGG draw at C's call site); **`core/mkobj.py`**
+   -- `mkobj(..., init: bool = True)` (C's `mkobj(cls, FALSE)`); **`core/
+   mondata_data.py`** -- the PM_SCORPIUS anchor (the name is
+   **"Scorpius"** -- the previous session's lowercase `_pm("scorpius")`
+   crashed EVERY import: `PM_NAMES.index` raised at module load).
+
+**Re-grounded pins (the C-faithful draw shift)** -- `set_mimic_sym`
+now runs for EVERY S_MIMIC a level makes (C makemon.c 1303-1306), so
+the seeded level-gen streams shifted and the MEASURED pins were
+re-grounded to the new values (the house rule: C wins, the test is
+re-grounded, documented at the site): test_quest_rog (the dagger
+quantity 5->7 / 7->3), test_gehennom_juiblex (the mimic count 5->3 --
+the two 'm' class rows now roll from the shifted stream -- and the
+shuffle's two-seed species lists), test_medusa_statues (the medusa2
+statue list).  `test_monster_shape.py`'s MONSTER_FIELDS gained the
+three new fields.
+
+**Ledger**: 1691 -> **1680 rows** (TEN `mimic` rows closed -- the
+types.py finish_meating row, the monmove module-ledger +
+_m_consume_obj pairs, the search-gate trio, the step.py meal-tick
+row, the dogmove quickmimic row -- plus ONE `leash` row (the
+mnum_leashable helper is live)); **415 tokens stand** (`mimic` keeps
+18 live rows, `leash` keeps its own; neither retires).  24 new pins
+(`tests/test_mimic258_pins.py`); NINE mutation gates run -- EIGHT
+caught, ONE masked (the seemimic unblock: the port's `does_block`
+STUB does not read m_ap_type, so the arm's light effect is not
+observable yet -- recorded at the pin's docstring).  Suite **5079
+passed, 64 skipped**; mypy / flake8 / black clean.
+
 ## Wave 257: the REVIEW.md fixes + the swallow token's retirement (the surface maw arm, the gulpmm mswallower window)
 
 **What landed** -- the REVIEW.md queue (all three entries) + the

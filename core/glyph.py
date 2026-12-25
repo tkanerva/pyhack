@@ -276,6 +276,31 @@ GLYPH_MONSTER = -1
 # ============================================================
 
 
+def is_lightblocker_mappear(m_ap_type: int, mappearance: int) -> bool:
+    """C: monst.h 244-250 -- is_lightblocker_mappear: a mimic disguise
+    that blocks vision / light.  A BOULDER object, or a furniture
+    disguise of a closed door (S_hcdoor / S_vcdoor), a wall
+    (`mappearance < S_ndoor` covers every wall symbol) or a tree.
+
+    C takes the whole monster; the port's disguise state rides the
+    Monster, so the caller passes its two fields (the function stays a
+    pure predicate)."""
+    from .monst_defs import MapAppearance  # local import: monst_defs stays glyph-free
+    from .objects_enum import ObjType  # local import: the object enum
+
+    if m_ap_type == MapAppearance.M_AP_OBJECT:
+        if mappearance == int(ObjType.BOULDER):
+            return True
+    elif m_ap_type == MapAppearance.M_AP_FURNITURE:
+        if mappearance == int(Cmap.S_hcdoor) or mappearance == int(Cmap.S_vcdoor):
+            return True
+        if mappearance < int(Cmap.S_ndoor):  # a wall symbol
+            return True
+        if mappearance == int(Cmap.S_tree):
+            return True
+    return False
+
+
 def cmap_to_glyph(cmap: "int | Cmap") -> int:
     """C: cmap_to_glyph(cmap_idx) (display.h)."""
     return int(cmap) + GLYPH_CMAP_OFF
