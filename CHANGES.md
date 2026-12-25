@@ -5,6 +5,69 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 261: the throwing wave -- the opoisoned cluster goes LIVE
+
+**What landed** -- every `opoisoned` row closed; the token RETIRED to
+LANDED_SYSTEMS:
+
+1. **`core/dogmove.py`**: dogfood's C 1006-1007 head LIVE -- a
+   poisoned item a non-resister tastes is POISON, BEFORE the
+   obj_resists lottery (a poisoned item never spends the lottery draw).
+2. **`core/monmove.py`**: meatmetal's C 1485 skip-gate disjunct LIVE
+   (a poisoned metal is never eaten) + meatobj's C 1597 engulf
+   disjunct LIVE (before the 1591 lottery -- C's `||` short-circuit
+   holds).
+3. **`core/mthrowu.py`**: ohitmon's C 403-417 poison arm LIVE (the
+   `opoisoned && is_poisonable` gate, the resists_poison shrug line,
+   the `rn2(30)` fork -- 9-in-10 the `rnd(6)` bonus, the rare 1-in-10
+   "The poison was deadly..." with the damage topped up to the
+   target's CURRENT hp); the m_throw C 745-754 hero-hit arm LIVE
+   (`hitu && opoisoned && is_poisonable` -> `poisoned(xname, A_STR,
+   ..., 10, TRUE)`; the port has no umortality counter, so the
+   life-saving cap stays 10 -- the named divergence).  The stale
+   mthrowu.c 143-146 thitu row RETIRED: the verified C read shows
+   thitu (74-155) has NO poison arm (the previous session's note was
+   based on a stale span).
+4. **`core/attrib.py`**: `poisoned()` (attrib.c 317-408) LIVE -- the
+   announce head (the "poison"/blast suppression), the
+   Poison_resistance shrug, the `rn2(fatal + thrown*20)` reaction
+   lottery, the `i == 0` `6 + d(4,6)` instant-kill-or-severe arm
+   (setuhpmax / adjuhploss / losehp + the CON / typ adjattrib tails),
+   the `i > 5` HP-loss arm (`thrown ? rnd(6) : rn1(10, 6)`) and the
+   attribute-loss arm; the death tail rides the apply_damage death
+   hook.  Two named skips opened: `score-log` (the killer-name prefix
+   classification) and `gas-clouds` (the Half_gas_damage towel
+   halving).
+5. **`core/mkobj.py`**: the C 886-887 genesis roll LIVE
+   (`is_poisonable && !rn2(100)` -> opoisoned) -- the Wave-260
+   deferral re-grounded; the deferral pin re-grounded with it (10
+   draws, the coat ON).
+6. **The suite re-grounded** (the genesis roll re-shuffles every
+   seeded world): 28 pins across test_castle / test_fill_levels /
+   test_medusa_statues / test_gehennom_wizard /
+   test_gehennom_orcus_asmodeus / test_minetn / test_quest_{bar,cav,
+   kni,ran,sam,tou,val,wiz} -- the MEASURED values at each site (the
+   flip_level_rnd coin rides the same stream, so several levels come
+   out flipped; the orcus two-seed guard's lamp seed moved to b"s1").
+7. **`tests/test_poison261_pins.py`**: 18 new pins (the ohitmon
+   bonus / deadly / resist / unpoisoned arms, the poisoned() resistance
+   / hp / attribute / severe / instant-kill / announce arms, the
+   m_throw hero-hit wiring both ways, the dogfood head both ways, the
+   meatmetal skip both ways, the meatobj engulf).  Mutation checks:
+   FIVE caught (the ohitmon fork, the ohitmon gate, the m_throw
+   wiring, the announce head, the dogfood head, the meatmetal gate);
+   ONE MASKED FACT: the meatobj 1597 disjunct's engulf-vs-devour
+   observable is masked by the port's `addinv` (it appends to the
+   pack WITHOUT removing the floor record -- the engulfed item stays
+   in `World.items`), so a poisoned organic ration reads as devoured
+   in this fixture; the gate itself is C's and stays.
+
+Ledger **1656 rows / 414 tokens** (SIX `opoisoned` rows closed + the
+stale thitu row retired + the genesis-roll comment; TWO rows opened:
+`score-log` + `gas-clouds`; `opoisoned` retired to LANDED_SYSTEMS in
+the same commit, `score-log` entered KNOWN_NEED_TOKENS).  Suite
+**5128 passed, 64 skipped**; mypy / flake8 / black clean.
+
 # Wave 260: the opoisoned state + the hero poison cluster (uhitm.c 1048-1066 / 1509-1538 / 1897-1921)
 
 **What landed** -- the hero's poisoned-weapon cluster, C's gates and

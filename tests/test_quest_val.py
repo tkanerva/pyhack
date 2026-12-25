@@ -542,12 +542,14 @@ def test_goal_crowd():
     (-> absolute 33 / 47, the y 6..10 rows -> 9..13) + the two random
     ones and the closing ``{class="H"}`` row (the SEEDED stone giant).
     The Wave-185 fix restored the dat's four fire-ant rows (the port
-    had five).
+    had five).  Wave 261 re-grounded: the mkobj genesis roll (C
+    886-887) shifted the seeded draws -- the MEASURED ant squares are
+    the new ones.
     """
     w, _des = _build(valgoal)
     assert len(_mons(w)) == 20
     ants = sorted(m.pos for m in _mons(w) if m.name == "fire ant")
-    assert ants == [(35, 19), (44, 3), (49, 16), (56, 7)]
+    assert ants == [(40, 10), (43, 12), (53, 8), (55, 9)]
     giants = sorted(m.pos for m in _mons(w) if m.name == "fire giant")
     assert giants == [
         (33, 9),
@@ -569,13 +571,15 @@ def test_goal_crowd():
     assert len(giantclass) == 14
     assert "stone giant" in [m.name for m in giantclass]
     antclass = _class_mons(w, MonsterClass.ANT)
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws:
+    # the 'a' rows now land on two giant ants)
     assert sorted(m.name for m in antclass) == [
         "fire ant",
         "fire ant",
         "fire ant",
         "fire ant",
         "giant ant",
-        "soldier ant",
+        "giant ant",
     ]
 
 

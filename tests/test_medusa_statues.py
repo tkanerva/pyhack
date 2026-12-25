@@ -371,16 +371,14 @@ def test_medusa_arm_measured_medusa2_goodpos_skips_the_loop():
     Wave 258 re-grounded: the mimic disguise (set_mimic_sym, C
     makemon.c 1303-1306) now runs for EVERY S_MIMIC the level makes --
     medusa2's random monster picks include mimic-class rolls whose
-    disguise draws shifted the stream again; the five statues below
-    are the MEASURED values on the new stream."""
+    disguise draws shifted the stream again.
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the stream a third time -- the rnd(4) statue count is 1 here and
+    the trailing rn2(2) pair is the mkcorpstat arm (spe 0); the one
+    statue below is the MEASURED value on the new stream."""
     _w, new = _run_medusa(medusa2)
-    assert [_shape(i) for i in new] == [
-        ((71, 16), "cave dweller", 1),
-        ((75, 15), "cleric", 1),
-        ((69, 7), "rogue", 1),
-        ((64, 11), "archeologist", 2),
-        ((66, 16), "valkyrie", 1),
-    ]
+    assert [_shape(i) for i in new] == [((75, 17), "rothe", 0)]
 
 
 def test_medusa_arm_is_the_medusa_levels_only():

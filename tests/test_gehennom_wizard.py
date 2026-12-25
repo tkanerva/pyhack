@@ -329,14 +329,18 @@ def test_wizard2_walls_are_non_diggable_and_non_passable():
 def test_wizard3_terrain_lregions_rooms():
     """wizard3's five lregions (adds the portal named fakewiz1 at
     fragment (25,11) -> (50,16)), the morgue / beehive / arrival room
-    rects and the up ladder at fragment (11,7) -> (36,12)."""
+    rects and the up ladder at fragment (11,7) -> (36,12).
+
+    Wave 261 re-grounded the counts: the mkobj genesis roll (C
+    886-887) shifted the stream past ``flip_level_rnd``'s coin -- the
+    level comes out vertical-flipped (the lava pool counts move)."""
     w, des = _build(wizard3)
     assert _counts(w) == {
-        "HWALL": 682,
+        "HWALL": 651,
         "LADDER": 1,
-        "LAVAPOOL": 21,
+        "LAVAPOOL": 77,
         "MOAT": 28,
-        "ROOM": 672,
+        "ROOM": 647,
         "SDOOR": 6,
         "STONE": 217,
         "VWALL": 53,

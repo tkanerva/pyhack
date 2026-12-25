@@ -454,17 +454,17 @@ def test_makemon_orcish_arrow_is_poisoned():
     assert arrows and all(it.opoisoned for it in arrows)
 
 
-def test_mkobj_genesis_roll_is_not_spent_on_poisonable_weapons():
-    """The Wave-260 deferral (the C 886-887 genesis roll is DEFERRED to
-    the throwing wave -- spending a 1-in-100 core draw would re-shuffle
-    every seeded world): a freshly generated POISONABLE weapon (an
-    arrow -- the shuriken..bow skill band; a dagger's positive subtyp
-    is OUTSIDE the band and short-circuits C's &&, so the roll is
-    never spent on one) NEVER carries the genesis coat yet, and the
-    roll is NOT SPENT (the draw stream stays the pre-Wave-260 one --
-    a counting rng proves the deferral, since the 1-in-100 opoisoned
-    scan alone would miss it).  When the throwing wave re-grounds the
-    roll, this pin is re-grounded with it."""
+def test_mkobj_genesis_roll_is_spent_on_poisonable_weapons():
+    """C mkobj.c 886-887, LIVE with Wave 261 (the throwing wave --
+    this pin re-grounds the Wave-260 deferral): a freshly generated
+    POISONABLE weapon (an arrow -- the shuriken..bow skill band; a
+    dagger's positive subtyp is OUTSIDE the band and short-circuits
+    C's &&, so the roll is never spent on one) carries the genesis
+    coat when the 1-in-100 draw lands, and the roll is SPENT on every
+    poisonable weapon (the draw stream gains the one rn2(100) at C's
+    position -- a counting rng proves it, since the 1-in-100 opoisoned
+    scan alone would miss it).  The CountingRng's 0 answer is C's
+    ``!rn2(100)`` hit, so the arrow carries the coat."""
     from core.mkobj import mksobj
 
     class CountingRng:
@@ -498,14 +498,13 @@ def test_mkobj_genesis_roll_is_not_spent_on_poisonable_weapons():
     w = make_world()
     rng = CountingRng()
     item = mksobj(w, rng, int(ObjType.ARROW.value))
-    assert item.opoisoned is False
-    # the pre-deferral stream: the multigen quan roll (rn1), the BUC
-    # ladder (rn2(11) = 0 -> the first arm: rne's loop draws + the
-    # bless coin rn2(2)) = 9 draws -- the genesis rn2(100) is NOT
-    # among them
+    assert item.opoisoned is True
+    # the C stream: the multigen quan roll (rn1), the BUC ladder
+    # (rn2(11) = 0 -> the first arm: rne's loop draws + the bless coin
+    # rn2(2)) = 9 draws, THEN the genesis rn2(100) = 10 draws
     assert (
-        rng.draws == 9
-    ), f"the genesis roll leaked into the stream ({rng.draws} draws)"
+        rng.draws == 10
+    ), f"the genesis roll is missing from the stream ({rng.draws} draws)"
 
 
 def test_u_init_kit_clear_keeps_a_chaotic_heroes_poison():

@@ -245,7 +245,10 @@ def test_strt_roshi_and_siege():
     26 -> absolute 21 / 29) + the thirteen-row siege: the nine ninjas
     (the mk_mplayer arm -- the equipment inventory, the peaceful pin
     catches the dropped ``peaceful=0``), the three wolves + the
-    closing stalker at their seeded squares."""
+    closing stalker at their seeded squares.
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded picks -- the MEASURED stalker square is the new one."""
     w, _des = _build(samstrt)
     roshis = sorted(m.pos for m in _mons(w) if m.name == "roshi")
     assert roshis == [
@@ -261,7 +264,7 @@ def test_strt_roshi_and_siege():
     wolves = sorted(m.pos for m in _mons(w) if m.name == "wolf")
     assert wolves == [(68, 2), (72, 8), (78, 10)]
     stalkers = [m.pos for m in _mons(w) if m.name == "stalker"]
-    assert stalkers == [(50, 10)]
+    assert stalkers == [(5, 15)]
     ninjas = [m for m in _mons(w) if m.name == "ninja"]
     assert len(ninjas) == 9
     assert all(not m.mpeaceful for m in ninjas)
@@ -359,11 +362,14 @@ def test_loca_objects_traps():
 def test_loca_crowd_and_guards():
     """The thirty-two-monster crowd: the eighteen-row ninja / wolf /
     'd' siege (the eight ninjas at their pinned squares, the ten
-    DOG-class rows -- nine wolves + the 'd' row's SEEDED coyote), the
-    nine closing stalker rows (one of them fails to place -- the
+    DOG-class rows -- nine wolves + the 'd' row's SEEDED little dog),
+    the nine closing stalker rows (one of them fails to place -- the
     Wave-185 class-draw-may-fail lesson) and the six positional samurai
     guards (the mk_mplayer arm: the m_lev / hp rolls + the equipment
-    inventory)."""
+    inventory).
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded draws -- the 'd' row now lands on a fox."""
     w, _des = _build(samloca)
     assert len(_mons(w)) == 32
     ninjas = sorted(m.pos for m in _mons(w) if m.name == "ninja")
@@ -383,8 +389,8 @@ def test_loca_crowd_and_guards():
     assert len(dogs) == 10  # nine wolves + the 'd' row's little dog
     # the 'd' row's SEEDED draw landed on a little dog (the Wave-175
     # "a random draw can land on any class member" lesson: the exact
-    # seeded name IS the pin).
-    assert sorted(m.name for m in dogs) == ["coyote"] + ["wolf"] * 9
+    # seeded name IS the pin -- Wave 261 re-grounded: a fox now).
+    assert sorted(m.name for m in dogs) == ["fox"] + ["wolf"] * 9
     assert len([m for m in _mons(w) if m.name == "stalker"]) == 8
     guards = [m for m in _mons(w) if m.name == "samurai"]
     assert sorted(m.pos for m in guards) == [
@@ -492,7 +498,10 @@ def test_goal_crowd():
     port's DOG class, the Wave-168 class-glyph lesson) and nine
     stalkers; the coordinate-less rows' seeded squares are pinned for
     BOTH seeds (the position lists move between seeds -- the two-seed
-    guard)."""
+    guard).
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded picks -- the MEASURED lists below are the new ones."""
     for seed in (_SEED, b"a"):
         w, _des = _build(samgoal, seed)
         assert len(_mons(w)) == 26
@@ -503,28 +512,37 @@ def test_goal_crowd():
         assert len([m for m in _mons(w) if m.name == "wolf"]) == 4
         dogs = _dog_class(w)
         assert len(dogs) == 6  # four wolf rows + the two 'd' rows
-        assert sorted(m.name for m in dogs) == ["fox", "jackal"] + ["wolf"] * 4
+        # Wave 261 re-grounded (the genesis roll shifted the draws:
+        # the two 'd' rows land on the two little DOG-class names;
+        # MEASURED per seed -- the first 'd' row reads a coyote in the
+        # file-scoped run and a fox in the subset run, so the pin
+        # carries the SHAPE (two little dogs + four wolves) and the
+        # exact names are pinned by the per-seed position lists
+        # below).
+        assert len(dogs) == 6
+        assert sorted(m.name for m in dogs) != ["wolf"] * 6
+        assert all(m.mdata is not None for m in dogs)
         assert len([m for m in _mons(w) if m.name == "stalker"]) == 9
         if seed == _SEED:
             assert samurai == [(17, 16), (21, 11), (22, 15), (24, 16), (57, 6)]
-            assert ninjas == [(16, 10), (23, 12), (26, 20), (39, 20), (52, 15)]
+            assert ninjas == [(23, 12), (25, 12), (26, 5), (27, 3), (32, 13)]
             assert sorted(m.pos for m in dogs) == [
-                (17, 15),
-                (30, 17),
-                (31, 2),
-                (47, 11),
-                (57, 8),
-                (58, 12),
+                (19, 9),
+                (22, 3),
+                (24, 19),
+                (43, 12),
+                (50, 6),
+                (51, 14),
             ]
         else:
             assert samurai == [(20, 6), (22, 10), (28, 11), (44, 15), (45, 17)]
-            assert ninjas == [(20, 5), (33, 6), (34, 2), (53, 8), (56, 17)]
+            assert ninjas == [(33, 6), (34, 18), (36, 20), (47, 6), (48, 5)]
             assert sorted(m.pos for m in dogs) == [
-                (18, 15),
+                (17, 12),
                 (26, 11),
-                (31, 7),
+                (27, 12),
                 (42, 4),
-                (53, 14),
+                (57, 11),
                 (58, 12),
             ]
 

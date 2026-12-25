@@ -13,59 +13,36 @@ still bind.
 
 ## 2. Status
 
-**Wave 260 (the opoisoned state + the hero poison cluster -- uhitm.c
-1048-1066 / 1509-1538 / 1897-1921) LANDED AND VERIFIED.**
+**Wave 261 (the throwing wave -- the opoisoned cluster goes LIVE: the
+dogfood 1006 head, the meatmetal 1485 skip + meatobj 1597 engulf,
+ohitmon's 403-417 poison arm, the m_throw 745-754 hero-hit
+`poisoned()` arm over the new `core/attrib.poisoned` (attrib.c
+317-408) and the mkobj 886-887 genesis roll) LANDED AND VERIFIED.**
 
-- **`Item.opoisoned`** (core/types.py) + `weapon.permapoisoned()` (the
-  Grimtooth artifact read, dead -- always False) + `is_poisonable`
-  re-grounded.
-- **uhitm.py**: the C 1048-1063 thrown poison + racial bonus gates (the
-  samurai YA/YUMI +1, the elf elven-arrow/bow +1, the
-  `obj.opoisoned && is_poisonable` -> ispoisoned gate) + the C
-  1064-1066 permapoisoned gate; `_hmon_hitmon_poison` LIVE (C
-  1509-1538: the consume lottery `nopoison = max(10 - owt//10, 2)`,
-  the samurai / lawful-coward alignment arms, the consume roll clearing
-  `opoisoned` + the deferred "no longer poisoned" line,
-  `resists_poison` -> needpoismsg, else the `rn2(10)` -> 1d6 / poiskilled
-  fork); the C 1887-1921 message tails (saved_oname reformat, the
-  needpoismsg / poiskilled lines, the poison-kill top-up `amount =
-  mon.hp`, the vtense tail, `destroyed = poiskilled or not mon.alive`);
-  `_align_type` (the `World.hero_align` reader).
-- **makemon.py**: `initthrow`'s orcish arrow carries the poison (C
-  makemon.c 155-156).  **u_init.py**: the kit clear LIVE (C u_init.c
-  1224-1225); the `opoisoned` row CLOSED.
-- **mkobj.py**: the C 886-887 genesis roll is **DEFERRED** to the
-  throwing wave (a DOCUMENTED DIVERGENCE -- C spends the 1-in-100
-  `rn2(100)` on every poisonable weapon; the port does not yet, because
-  the roll's only consumer rides the unported throwing / ammo machinery
-  and spending a 1-in-100 core draw would re-shuffle every seeded
-  world's stream and break the crowd-and-trap pins).  The `opoisoned`
-  token stays for that wave.
+- The `opoisoned` token RETIRED (LANDED_SYSTEMS, same commit); `score-log`
+  entered KNOWN_NEED_TOKENS (the `poisoned()` killer-prefix skip);
+  `gas-clouds` keeps its 5 standing rows (the `poisoned()` towel skip).
+- The stale mthrowu.c 143-146 thitu row was retired with the verified
+  C read: **thitu (mthrowu.c 74-155) has NO poison arm** -- the
+  previous session's "row 5" note was based on a stale span.
+- The genesis roll re-shuffled every seeded world: 28 pins re-grounded
+  across test_castle / test_fill_levels / test_medusa_statues /
+  test_gehennom_wizard / test_gehennom_orcus_asmodeus / test_minetn /
+  test_quest_{bar,cav,kni,ran,sam,tou,val,wiz} -- the MEASURED values
+  (the flip_level_rnd coin rides the same stream, so several levels
+  come out FLIPPED; the orcus two-seed guard's lamp seed moved to
+  b"s1").
+- 18 new pins (tests/test_poison261_pins.py); mutation checks: the
+  ohitmon fork / gate, the m_throw wiring, the announce head, the
+  dogfood head and the meatmetal gate all CAUGHT.  ONE MASKED FACT:
+  the meatobj 1597 engulf-vs-devour observable is masked by the port's
+  `addinv` (it appends to the pack WITHOUT removing the floor record).
+- Ledger **1656 rows / 414 tokens**; suite **5128 passed, 64 skipped**;
+  mypy / flake8 / black clean.
 
-**The C fact that shapes the pins**: C's poison gate lives INSIDE the
-`hmd->thrown == HMON_THROWN && (is_ammo || is_missile)` arm -- a MELEE
-weapon hit never sets ispoisoned (a hero swinging a poisoned dagger in
-melee does NOT poison in NetHack).  No PUBLIC entry reaches the gate
-yet (`uhitm()` always passes HMON_MELEE; `throw.py`'s thitmonst emits
-its own events) -- the THROWING-WAVE integration.  The pins drive the
-real `_hmon_hitmon` generator through `run_effects` with
-`thrown=HMON_THROWN`.
-
-**A REAL BUG the wave fixed**: the first draft of `_hmon_hitmon_poison`
-had the `rn2(10)` fork INVERTED (`elif not _rn2(...)` -- poiskilled
-9-in-10); C is `else if (rn2(10)) dmg += rnd(6); else poiskilled` (the
-9-in-10 bonus, the rare 1-in-10 deadly).  The pins caught it.
-
-Ledger **1660 rows / 414 tokens** (FIVE rows closed: the four
-`hero-weapon` rows 1048-1063 / 1064-1066 / 1509-1538 / 1899-1910 and
-the one `opoisoned` row u_init.c 1224-1225; `opoisoned` does NOT retire
--- its six mthrowu + dogmove + monmove rows stand).  15 new pins
-(`tests/test_poison260_pins.py`); TEN mutation gates -- NINE caught,
-ONE masked (the thrown-gate conjunct removal is SEMANTICALLY
-EQUIVALENT -- `_hmon_hitmon_weapon` only routes ammo / missile to the
-melee path when `thrown == HMON_THROWN`, so removing the conjunct
-changes nothing -- recorded as a fact).  Suite **5110 passed, 64
-skipped**; mypy / flake8 / black clean.
+**The Wave 260 status + lesson blocks are archived to
+`done/HANDOFF-lessons-260.md`** (Wave 261's compaction: that wave is
+DONE -- read CHANGES.md for the per-wave detail).
 
 **The Wave 259 status + lesson blocks are archived to
 `done/HANDOFF-lessons-259.md`** (Wave 260's compaction: that wave is
@@ -738,14 +715,15 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-0. **THE SUITE IS GREEN** -- Wave 260 landed the opoisoned state +
-   the hero poison cluster (the uhitm.c 1048-1066 / 1509-1538 /
-   1897-1921 arms) and ran the whole suite: **5110 passed, 64
-   skipped**; mypy / flake8 / black clean; the ledger pin is **1660
+0. **THE SUITE IS GREEN** -- Wave 261 landed the throwing wave's
+   opoisoned cluster (the dogfood / meatmetal / meatobj gates, the
+   ohitmon poison arm, the m_throw hero-hit `poisoned()` arm, the
+   mkobj genesis roll) and ran the whole suite: **5128 passed, 64
+   skipped**; mypy / flake8 / black clean; the ledger pin is **1656
    rows / 414 tokens**.  Call `mypy_check__run_pytest` (no paths)
    first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 260's block is the latest), and the queue in §3.
+   lessons (Wave 261's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -760,27 +738,25 @@ in the signature).
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 261 PLAN (the §3 queue): the next playability pick.**
-   Wave 260 landed the opoisoned state + the hero poison cluster
-   (uhitm.c 1048-1066 / 1509-1538 / 1897-1921) -- a thrown poisoned
-   arrow now poisons (the consume lottery, the alignment arms, the
-   poiskilled fork, the message tails).  The cluster is LANDED but
-   NOT REACHABLE through the public API (no caller passes
-   HMON_THROWN).  Cheapest-first picks from §5 item 3's histogram:
+2. **THE WAVE 262 PLAN (the §3 queue): the next playability pick.**
+   Wave 261 landed the throwing wave's poison cluster: the dogfood /
+   meatmetal / meatobj gates, ohitmon's poison arm, the m_throw
+   hero-hit `poisoned()` arm (over the new `core/attrib.poisoned`)
+   and the mkobj genesis roll -- the `opoisoned` token RETIRED.
+   The hero's OWN thrown-weapon poison path (throw.py's thitmonst ->
+   hmon with HMON_THROWN) is STILL not wired (the uhitm cluster stays
+   private-generator-reachable only).  Cheapest-first picks:
 
-   (a) THE THROWING WAVE (the most visible): rewire `throw.py`'s
-       `thitmonst` to call `hmon` (the HMON_THROWN path) so the poison
-       cluster + the mthrowu thitu/ohitmon arms become reachable;
-       re-ground the mkobj genesis roll (C 886-887) WITH it (the
-       deferral pin is re-grounded in the same commit); close the six
-       `opoisoned` rows (mthrowu 143-146 / 403-417 / 706-710, dogmove
-       629, monmove 1430 / 1528) -- the token then RETIRES.
+   (a) THE HERO-THROW WIRING: rewire `throw.py`'s `thitmonst` to the
+       `hmon` HMON_THROWN path so the Wave-260 uhitm poison cluster
+       becomes reachable through the public API (the message
+       re-grounding + the ~40 "hits the ..." pins in test_throw.py /
+       test_swallow255_pins.py are the cost); the hmon generator
+       conversion (thitmonst / throwit_mon_hit / the throwit chain)
+       is the real work.
    (b) THE `hero-weapon` STUBS (the weapon.py stubs whose
        implementations live in mthrowu.py; ARCHITECTURE.md item 9).
    (c) THE `steed` (24) / `martial` (21) follow-ups.
-
-   Ask the user or take the throwing wave (a) -- it is the direct
-   continuation of Wave 260 and makes the poison cluster playable.
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with

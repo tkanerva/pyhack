@@ -773,8 +773,13 @@ def test_filb_shape():
     """Wiz-filb: the Arc-fila no-init shape, the coordinate-less
     stairs, the nine random objects, the four traps and the crowd:
     the three ``X`` rows -> the SEEDED xorns (the XORN class) + the
-    three ``i`` rows -> the SEEDED imps (homunculus + tengu) + the
-    vampire bats -- ALL hostile."""
+    three ``i`` rows -> the SEEDED imps + the vampire bats -- ALL
+    hostile.
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded draws -- the ``i`` rows now land on a homunculus, an
+    imp and a lemure (all IMP class); the MEASURED bat squares are
+    the new ones."""
     w, _des = _build(wizfilb)
     assert len(w.stairs) == 2
     assert len(w.traps) == 4
@@ -785,11 +790,13 @@ def test_filb_shape():
     xorn_class = [m for m in mons if m.mdata is not None and m.mdata.mlet == int(XORN)]
     assert sorted(m.name for m in xorn_class) == ["xorn", "xorn"]
     imp_class = [m for m in mons if m.mdata is not None and m.mdata.mlet == int(IMP)]
-    assert sorted(m.name for m in imp_class) == ["homunculus", "homunculus", "tengu"]
+    assert sorted(m.name for m in imp_class) == ["homunculus", "imp", "lemure"]
     vamps = sorted(m.pos for m in mons if m.name == "vampire bat")
-    assert vamps == [(58, 15), (74, 13)]
+    assert vamps == [(48, 18), (74, 14)]
     assert all(not m.mpeaceful for m in mons)
-    assert _lit(w) == 294
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws:
+    # the solidfill's lit roll moved)
+    assert _lit(w) == 289
     assert _nd(w) == 0
 
 

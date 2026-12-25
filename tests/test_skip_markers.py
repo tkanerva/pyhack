@@ -1021,7 +1021,22 @@ def test_the_ledger_size_is_pinned():
     # monmove (1430 / 1528) rows stand -- those arms need the
     # poisoned() / thitu machinery, a LATER wave.
     # 1665 - 5 = 1660 rows, tokens 414 stand.
-    assert len(skips) == 1660 and len(tokens) == 414 and bad == [], facts
+    # Wave 261 (the throwing wave -- the opoisoned cluster goes LIVE):
+    # SIX rows CLOSED -- dogmove.dogfood's dog.c 1006 head, monmove
+    # meatmetal's mon.c 1485 skip gate, meatobj's mon.c 1597 engulf
+    # disjunct, mthrowu.ohitmon's mthrowu.c 403-417 poison arm, the
+    # m_throw 745-754 hero-hit `poisoned()` arm (core/attrib.poisoned
+    # landed; the stale mthrowu.c 143-146 thitu row was retired with
+    # the verified C read -- thitu has NO poison arm) and the mkobj
+    # 886-887 genesis roll; TWO rows OPENED -- attrib.c 345-355
+    # (`score-log`, the killer-name prefix classification) and attrib.c
+    # 389-390 (`gas-clouds`, the Half_gas_damage towel halving).
+    # `opoisoned` RETIRES (entered LANDED_SYSTEMS, left
+    # KNOWN_NEED_TOKENS in the same commit); `score-log` enters.
+    # 1660 - 6 + 2 = 1656 rows, tokens 414 - 1 + 1 = 414.
+    # RECOUNTED STRICTLY (the recursive walk, 231 files): 1656 rows /
+    # 414 tokens.
+    assert len(skips) == 1656 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

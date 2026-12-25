@@ -327,13 +327,15 @@ def test_crowd():
     # positions -- the port's monster() adds the frame back.  The
     # mazewalk's fill_empty_maze (stocked=1) now also drops random
     # monsters / minotaurs into the level (C's own tail), so the count
-    # is the court PLUS the stock (MEASURED 29 on this seed).
+    # is the court PLUS the stock (MEASURED 27 on this seed -- Wave
+    # 261's genesis roll re-shuffled the seeded stock; the shape pins
+    # above carry the invariant).
     court = [
         m
         for m in _mons(w)
         if m.mdata is not None and 36 <= m.pos[0] <= 46 and 8 <= m.pos[1] <= 14
     ]
-    assert len(court) == 29
+    assert len(court) == 27
 
 
 def test_traps_and_fountain():

@@ -265,6 +265,14 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # the same commit; the meal machinery itself landed in Wave 258:
     # core/dogmove.py's finish_meating + core/step.py's meal tick)
     "meateating": "core/dogmove.py (finish_meating) + core/step.py (the meal tick) + core/mhitm.py (mdisplacem's finish_meating call)",
+    # the poison coat (Wave 261: the throwing wave -- the LAST
+    # `opoisoned` rows closed: dogmove.dogfood's 1006 head, monmove
+    # meatmetal's 1485 skip gate + meatobj's 1597 engulf disjunct,
+    # mthrowu.ohitmon's 403-417 poison arm, the m_throw 745-754
+    # hero-hit `poisoned()` arm (core/attrib.poisoned) and the mkobj
+    # 886-887 genesis roll -- so the token left KNOWN_NEED_TOKENS and
+    # entered LANDED_SYSTEMS in the same commit)
+    "opoisoned": "core/weapon.py (is_poisonable) + the mkobj.mksobj_init genesis roll + the readers (dogmove.dogfood, monmove.meatmetal / meatobj, mthrowu.ohitmon / m_throw, uhitm's poison cluster, attrib.poisoned)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -320,7 +328,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mpickobj mseenres msg-pacing
     muse mute new-epri-allocation newgame newsym noise noteleport
     mineralize
-    obj-migrating objname occupation occupation-interrupt offmap oid-pricing opoisoned
+    obj-migrating objname occupation occupation-interrupt offmap oid-pricing
+    score-log
     option-system options orcus-level paralysis paralyze passive
     passive-dmg passive-objects per-instance-monster pet pet-sadness pet-trap-sense
     petrification pets pick-axe plname poison poison-gas

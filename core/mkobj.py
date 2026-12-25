@@ -113,7 +113,7 @@ from .monst import (
 from .objects import BASES, OBJECTS, ObjClass, ObjType
 from .place import goodpos  # noqa: F401  (the random-placement check)
 from .types import Item, ObjectType, Pos, World
-from .weapon import permapoisoned
+from .weapon import is_poisonable, permapoisoned
 from .worn import (
     erosion_matters,
     is_crackable,
@@ -492,13 +492,14 @@ def mksobj_init(world: World, rng, item: Item, artif: bool) -> None:
         else:
             blessorcurse(rng, item, 10)
         # C 886-887: is_poisonable(otmp) && !rn2(100) -> opoisoned.
-        # (The roll is spent ONLY on a poisonable weapon -- C's &&
-        # short-circuits.  The roll itself is DEFERRED to the throwing
-        # wave: C's genesis coat is only ever read by the throwing /
-        # ammo machinery (mthrowu thitu/ohitmon), which is not ported
-        # yet, and spending a 1-in-100 core draw here would re-shuffle
-        # every seeded world.  The `opoisoned` token stays for that
-        # wave; the field and its readers landed in Wave 260.)
+        # The roll is spent ONLY on a poisonable weapon (C's &&
+        # short-circuits).  LIVE with Wave 261 (the throwing wave): the
+        # genesis coat is now read by the throwing / ammo machinery
+        # (mthrowu's ohitmon / m_throw poison arms), so the 1-in-100
+        # draw joins the stream at C's position -- the seeded world's
+        # pins re-grounded with it.
+        if is_poisonable(item, permapoisoned(item)) and not rng.rn2(100):
+            item.opoisoned = True
     elif oclass == int(ObjClass.FOOD):
         item.oeaten = 0
         if otyp == int(O.CORPSE):

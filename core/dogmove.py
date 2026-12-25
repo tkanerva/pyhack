@@ -598,8 +598,8 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     (UNDEF = not food, APPORT = carry-worthy, TABU / POISON = refuse).
 
     The FULL switch (the typed-food-rows wave), in C's order: the
-    ``opoisoned`` head (1006 -- dead, the port's Item has no
-    opoisoned, the standing note), the ``obj_resists(obj, 0, 95)``
+    ``opoisoned`` head (1006 -- LIVE, Wave 261), the
+    ``obj_resists(obj, 0, 95)``
     lottery (1008-1009; the is_quest_artifact disjunct is dead, no
     artifacts), the FOOD_CLASS head (the fx / fptr resolution -- the
     port's MONS table is a list with real rows and ``fptr is None``
@@ -626,7 +626,6 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
 
     Named skips (each with its marker line below; spans verified
     against the clone):
-    SKIP: dog.c 1006 — needs poison — the ``opoisoned`` head (no Item.opoisoned field)
     SKIP: dog.c 1008 — needs quest-artifacts — the is_quest_artifact disjunct (the obj_resists half IS C's and is live)
     The royal-jelly arm (1027-1033): the queen-bee TEST is live and the
     ``grow_up`` half LANDED with Wave 145 (the growth_tables machinery
@@ -647,7 +646,11 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     """
     ptr = mon.mdata
     assert ptr is not None
-    # C 1006: the opoisoned head -- dead (no Item.opoisoned)
+    # C 1006-1007: the opoisoned head -- a poisoned item a non-resister
+    # tastes is POISON (Wave 261; C's head runs BEFORE the obj_resists
+    # lottery, so a poisoned item never spends the lottery draw)
+    if item.opoisoned and not resists_poison(ptr):
+        return POISON
     # C 1008-1009: the artifact / obj_resists head -- no artifacts; the
     # obj_resists(0, 95) lottery is C's
     from .mkobj import obj_resists  # local import: mkobj reads no cycle

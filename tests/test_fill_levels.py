@@ -216,12 +216,14 @@ def test_minefill_seeded_counts():
     """The seeded stock (seed b"minefill"): 14 monsters (the gnome
     crowd 6..8, the gnome lord, two dwarves, two 'G' rows + the
     percent(50) row), 8 FLOOR items (the gem / tool / random /
-    boulder rows -- the rest of the world's 21 items are the
-    monsters' own gear) and the six random traps."""
+    boulder rows -- the rest of the world's 26 items are the
+    monsters' own gear; MEASURED 26 on this seed -- Wave 261's
+    genesis roll re-shuffled the seeded gear) and the six random
+    traps."""
     w, _des = _build(minefill, b"minefill", world=_stone_world())
     assert len(_mons(w)) == 14
     assert len(_items(w)) == 8
-    assert len(w.items) == 21
+    assert len(w.items) == 26
     assert len(_traps(w)) == 6
     # the six traps are the bare des.trap() rows -> typed by rndtrap
     # (never a hole / vibrating square / portal: C's rndtrap 1163-1166)

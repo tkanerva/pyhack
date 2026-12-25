@@ -297,6 +297,7 @@ from .mondata import (
     notake,
     passes_walls,
     perceives,
+    resists_poison,
     resists_ston,
     slimeproof,
     humanoid,
@@ -1418,7 +1419,7 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     Wave 82), the floor walk with the skip
     gates (1482-1486: the rust-monster is_rustprone test, the
     strangulation amulet / slow-digestion ring skips, the poisoned
-    skip -- ``Item`` has no ``opoisoned``, that disjunct is dead), the
+    skip (1485, LIVE Wave 261), the
     metallic / !obj_resists(5, 95) / touch_artifact gate (1487 --
     touch_artifact always True), the rust-monster spit-out arm
     (1489-1507: the "eats" line, ``oerodeproof = 0``, the "spits out in
@@ -1427,7 +1428,6 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     line, the crunching hear line, ``meating = owt / 2 + 1``,
     ``m_consume_obj``, the DEADMONSTER -> 2 re-read, the ``rnd(25) <
     3`` rock-pile tail) and the return 1.
-    SKIP: mon.c 1485 — needs opoisoned — the ``opoisoned && !resists_poison`` disjunct of the skip gate (no Item.opoisoned)
     SKIP: mon.c 1488 — needs artifacts — the ``touch_artifact`` gate (always True)
     SKIP: mon.c 1500 — needs mon-stun — the ``mstun = 1`` write of the spit-out arm (no monster-stun field)
     """
@@ -1441,10 +1441,16 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
         return [], 0
     for item in list(world.items_at(mon.pos)):
         # C 1482-1486: the indigestible / choking / inappropriate skips
-        # (the opoisoned disjunct is dead -- no Item.opoisoned)
-        if (ptr.pmidx == PM_RUST_MONSTER and not is_rustprone(item)) or item.otyp in (
-            int(O.AMULET_OF_STRANGULATION),
-            int(O.RIN_SLOW_DIGESTION),
+        # (the opoisoned disjunct is LIVE -- Wave 261)
+        if (
+            (ptr.pmidx == PM_RUST_MONSTER and not is_rustprone(item))
+            or item.otyp
+            in (
+                int(O.AMULET_OF_STRANGULATION),
+                int(O.RIN_SLOW_DIGESTION),
+            )
+            # C 1485: a poisoned item is never eaten
+            or (item.opoisoned and not resists_poison(ptr))
         ):
             continue
         if not (is_metallic(item) and not obj_resists(world, item, 5, 95, rng)):
@@ -1504,8 +1510,9 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     scroll -- the uball / uchain disjuncts are dead), the engulf arm
     (1591-1613: ``!is_organic || obj_resists(5, 95) || ...`` -- the
     draw is spent ONLY on an organic candidate (C's ``||``
-    short-circuit); the amulet / ring / mstoning / slime-glob disjuncts
-    are live, ``touch_artifact`` and ``opoisoned`` dead), the slurp
+    short-circuit); the amulet / ring / mstoning / slime-glob /
+    ``opoisoned`` (1597, LIVE Wave 261) disjuncts are live,
+    ``touch_artifact`` dead), the slurp
     (``mpickobj`` -> addinv) and the ecount buffer lines (1608-1611),
     the devour arm (1616-1638: the cansee-gated "eats" line or the
     slurping hear line, ``m_consume_obj``) and the ecount tail
@@ -1525,7 +1532,6 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse revive arm (no revive_corpse: a Rider corpse is skipped, C's ``!revived_it`` continue)
     SKIP: mon.c 1581 — needs punishment-ball — the uball / uchain disjuncts
     SKIP: mon.c 1592 — needs artifacts — the ``touch_artifact`` disjunct of the engulf arm
-    SKIP: mon.c 1597 — needs opoisoned — the ``opoisoned`` disjunct of the engulf arm
     SKIP: mon.c 1626-1628 — needs scroll-discovery — the YUM YUM scroll arm
     SKIP: mon.c 1642-1643 — needs display — the minvis newsym tail"""
     from .invent import addinv  # local import
@@ -1580,11 +1586,19 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
             # C 1600: the mstoning glob (the cockatrice egg)
             or (_mstoning(item) and not resists_ston(mon.mdata))
             # C 1601-1602: the green slime glob against a non-slimeproof
-            # eater (touch_artifact / opoisoned disjuncts dead)
+            # eater (touch_artifact disjunct dead)
             or (
                 item.otyp == int(O.GLOB_OF_GREEN_SLIME)
                 and mon.mdata is not None
                 and not slimeproof(mon.mdata)
+            )
+            # C 1597: a poisoned item is engulfed (the pure read stays
+            # BEFORE the lottery -- C's `||` short-circuit holds and the
+            # draw is spent ONLY on a candidate that reaches it)
+            or (
+                item.opoisoned
+                and mon.mdata is not None
+                and not resists_poison(mon.mdata)
             )
             # C 1591: the obj_resists(5, 95) lottery -- LAST disjunct so
             # C's `||` short-circuit holds (an organic, unresisting

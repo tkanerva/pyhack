@@ -561,6 +561,120 @@ def poisontell(world: World, typ: int, exclaim: bool) -> List[Event]:
 
 
 # ------------------------------------------------------------
+# poisoned (attrib.c 317-408) -- the hero poison reaction
+# ------------------------------------------------------------
+
+
+def poisoned(
+    world: World,
+    reason: str,
+    typ: int,
+    pkiller: str,
+    fatal: int,
+    thrown_weapon: bool,
+    rng,
+) -> List[Event]:
+    """C: poisoned (attrib.c 317-408) -- the hero has been poisoned by
+    an attack or trap; the reaction ladder, returns the events.
+
+    The C order is the port's: the "...was poisoned!" announce (330-337,
+    suppressed when the reason already says "poison" or is "blast"), the
+    ``Poison_resistance`` shrug (338-343 -- the hero reads
+    ``Prop.POISON_RES`` through ``rules.resists``), then the reaction
+    fork (362-399): ``i = rn2(fatal + (thrown ? 20 : 0))`` (the
+    life-fatal draw), ``i == 0`` the ``6 + d(4,6)`` instant-kill-or-
+    severe-reaction arm (``setuhpmax`` / ``adjuhploss`` / losehp +
+    the CON / typ ``adjattrib`` tails), ``i > 5`` the HP-loss arm
+    (``thrown ? rnd(6) : rn1(10, 6)``), else the attribute-loss arm
+    (``(thrown || !fatal) ? 1 : d(2, 2)``).  The ``u.uhp < 1`` tail
+    (401-406: ``done(DIED / POISONING)``) rides the port's death hook
+    (the DamageEvent's ``apply_damage`` kill path -- the source string
+    is C's pkiller).
+
+    Named skips (the module docstring carries the markers):
+    SKIP: attrib.c 345-355 — needs score-log — the killer-name prefix classification (the port's DeathEvent carries the source string only)
+    SKIP: attrib.c 389-390 — needs gas-clouds — the ``Half_gas_damage`` towel halving of the blast / gas-cloud arms (no gas clouds, no towel intrinsic read here)
+
+    ``encumber_msg`` (C 407) rides ``adjattrib``'s own STR / CON tail.
+    """
+    from .pickup import encumber_msg
+    from .rules import apply_damage, resists
+
+    hero = world.hero
+    events: List[Event] = []
+    # C 330-337: the announce -- suppressed when the reason already
+    # carries "poison" or IS "blast" (the caller has spoken already)
+    blast = reason == "blast"
+    if not blast and "poison" not in reason.lower():
+        plural = reason.endswith("s")
+        head = "" if reason[:1].isupper() else "The "
+        events.append(
+            MessageEvent(f"{head}{reason} {'were' if plural else 'was'} poisoned!")
+        )
+    # C 338-343: the Poison_resistance shrug (the port's blast arm's
+    # shieldeff is the display no-op -- the named skip above)
+    if hero.mdata is not None and resists(hero, DamageType.POISON, world):
+        events.append(MessageEvent("The poison doesn't seem to affect you."))
+        return events
+    # C 362: the reaction lottery -- fatal 0 caps the draw at 1 (the
+    # life-saving limit: attribute loss only)
+    i = 1 if not fatal else _rn2(rng, fatal + (20 if thrown_weapon else 0))
+    if i == 0 and typ != A_CHA:
+        # C 363-383: the sometimes-survivable instant kill
+        loss = 6 + _dice(rng, 4, 6)  # 6 + 4d6 => 10..34
+        if hero.hp <= loss:
+            # C 366-369: the instant kill -- the port rides the
+            # DamageEvent's death hook (the source is C's pkiller; the
+            # loss tops up by 1 so the hp write lands the kill exactly
+            # at 0 -- apply_damage guards amount <= 0)
+            events.append(MessageEvent("The poison was deadly..."))
+            events += apply_damage(
+                world, hero.id, loss + 1, DamageType.POISON, pkiller, message=False
+            )
+        else:
+            # C 370-383: survived, but with a severe reaction
+            olduhp = hero.hp
+            newuhpmax = hero.max_hp - (loss // 2)
+            setuhpmax(world, hero, max(newuhpmax, minuhpmax(hero, 3)), True)
+            loss = adjuhploss(world, hero, loss, olduhp)
+            events += apply_damage(
+                world, hero.id, loss, DamageType.POISON, pkiller, message=False
+            )
+            changed, adj_events = adjattrib(
+                world, A_CON, -1 if typ != A_CON else -3, 1, rng
+            )
+            events += adj_events
+            if changed:
+                events += poisontell(world, A_CON, True)
+            if typ != A_CON:
+                changed, adj_events = adjattrib(world, typ, -3, 1, rng)
+                events += adj_events
+                if changed:
+                    events += poisontell(world, typ, True)
+    elif i > 5:
+        # C 384-391: the HP damage; more likely -- but less severe --
+        # with missiles (the Half_gas_damage halving is the named skip)
+        loss = _rnd(rng, 6) if thrown_weapon else _rn1(rng, 10, 6)
+        events += apply_damage(
+            world, hero.id, loss, DamageType.POISON, pkiller, message=False
+        )
+    else:
+        # C 392-398: the attribute loss (thrown / non-fatal caps at 1)
+        loss = 1 if (thrown_weapon or not fatal) else _dice(rng, 2, 2)
+        changed, adj_events = adjattrib(world, typ, -loss, 1, rng)
+        events += adj_events
+        if changed:
+            events += poisontell(world, typ, True)
+    # C 401-406: the death tail -- the port's death hook rides the
+    # DamageEvent's apply_damage above (the instant-kill arm marks it
+    # with the DeathEvent); nothing else to do here.
+    # C 407: encumber_msg -- rides adjattrib's STR / CON tail (and the
+    # HP arms' setuhpmax clamps never free a burden, C's own no-op)
+    events += encumber_msg(world)
+    return events
+
+
+# ------------------------------------------------------------
 # Luck (410-451)
 # ------------------------------------------------------------
 
@@ -1280,6 +1394,15 @@ def _rnd(rng, n: int) -> int:
 def _rn1(rng, n: int, off: int) -> int:
     """C ``rn1(n, off)``: rn2(n) + off."""
     return _rn2(rng, n) + off
+
+
+def _dice(rng, n: int, x: int) -> int:
+    """C ``d(n, x)``: the sum of ``n`` dice of ``x`` sides (1..x each).
+    ``d(0, x)`` / ``d(n, 0)`` are 0, matching C (the poisoned / mhitu
+    convention)."""
+    if n <= 0 or x <= 0:
+        return 0
+    return sum(rng.randint(1, x) for _ in range(n))
 
 
 __all__ = [

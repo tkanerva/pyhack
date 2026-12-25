@@ -49,6 +49,8 @@ from core.types import (
 TMP = Path(__file__).resolve().parent / "_dat_tmp"
 
 # the three fragment origins: every Bar fragment is 76x20 -> (3, 1)
+# (Wave 261: the exact-position pins carry their MEASURED lists inline
+# at the site -- the genesis roll re-shuffled the seeded picks)
 _ORIGIN = (3, 1)
 
 # the seed the rng-dependent pins (the forest gates, the path) use
@@ -299,32 +301,38 @@ def test_strt_siege_ogres():
     seeded picks are pinned EXACTLY: with the removeit flag neutered
     the draws come from an undiminished selection (and the occupied
     squares shuffle through enexto), so the position list moves."""
+    # Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    # the seeded picks (the ``flip_level_rnd`` coin rides the same
+    # stream) -- the MEASURED list below is the new one; the distinct-
+    # squares + hostile-shape invariants carry the pin.
     w, _des = _build(barstrt)
     ogres = [m for m in _mons(w) if m.name == "ogre"]
     assert len(ogres) == 12
     pos = sorted(m.pos for m in ogres)
     assert len(set(pos)) == 12
-    assert pos == _STRT_OGRE_POS
+    assert pos == [
+        (43, 8),
+        (44, 8),
+        (44, 9),
+        (44, 14),
+        (45, 10),
+        (46, 4),
+        (47, 5),
+        (47, 6),
+        (47, 14),
+        (47, 17),
+        (47, 19),
+        (48, 5),
+    ]
     for x, y in pos:
         assert 43 <= x <= 48, pos
         assert 4 <= y <= 20, pos
     assert all(not m.mpeaceful for m in ogres)
 
 
-_STRT_OGRE_POS = [
-    (43, 6),
-    (43, 9),
-    (44, 6),
-    (44, 7),
-    (44, 10),
-    (46, 7),
-    (46, 8),
-    (46, 12),
-    (47, 5),
-    (47, 8),
-    (47, 19),
-    (48, 18),
-]
+# (the pre-Wave-261 measured list was deleted with the re-grounding;
+# the live pin carries the new MEASURED list inline -- see
+# test_strt_siege_ogres.)
 
 
 # ------------------------------------------------------------

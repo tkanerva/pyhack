@@ -208,7 +208,10 @@ def test_orcus_flags_and_terrain():
     Wave 201 re-grounded: a long worm created by the maze fill now
     draws its tail exactly as C does (makemon.c 1405-1409), so the
     level's own draw stream shifted and the counts are the new
-    measurement."""
+    measurement.  Wave 261 re-grounded again: the mkobj genesis roll
+    (C 886-887) spends one rn2(100) per poisonable weapon, which flips
+    ``flip_level_rnd``'s coin (the level comes out vertical-flipped:
+    the IRONBARS column joins the count)."""
     w, des = _build(orcus)
     assert w.map.flags.is_maze_lev is True
     assert w.map.flags.shortsighted is True
@@ -216,8 +219,9 @@ def test_orcus_flags_and_terrain():
     assert _counts(w) == {
         "ALTAR": 1,
         "DOOR": 16,
-        "HWALL": 530,
-        "ROOM": 850,
+        "HWALL": 432,
+        "IRONBARS": 110,
+        "ROOM": 838,
         "STAIRS": 1,
         "STONE": 217,
         "VWALL": 65,
@@ -277,8 +281,9 @@ def test_orcus_traps_monsters():
     ``fill_empty_maze`` stocks -> 31 (Wave 201's re-grounding: the
     long-worm tail draws shifted the maze fill); the monster crowd:
     Orcus at fragment (33,15) -> (66,18), the seven named companions,
-    the 23 random companions and the five random rows (58 monsters
-    with the fill's own)."""
+    the 23 random companions and the five random rows (60 monsters
+    with the fill's own -- Wave 261's genesis roll re-shuffled the
+    maze stock)."""
     w, _des = _build(orcus)
     assert len(w.traps) == 31
     kinds = [t.trap_type for t in w.traps.values()]
@@ -296,7 +301,7 @@ def test_orcus_traps_monsters():
     assert kinds.count(TrapType.MAGIC_TRAP) >= 2
     assert kinds.count(TrapType.SPIKED_PIT) >= 1
     mons = _mons(w)
-    assert len(mons) == 58
+    assert len(mons) == 60
     named = {(m.name, m.pos) for m in mons}
     assert ("Orcus", (66, 18)) in named
     assert ("human zombie", (65, 18)) in named  # companion row (32,15)
@@ -311,12 +316,16 @@ def test_orcus_traps_monsters():
 def test_orcus_magic_marker_gate_two_seeds():
     """``if math.random(0, 1) == 1`` (= rn2(2)): the ``probe`` seed
     takes the magic-marker arm, the ``b`` seed the magic-lamp arm (the
-    two-seed guard against a constant pick -- the Wave-173 rule)."""
+    two-seed guard against a constant pick -- the Wave-173 rule).
+    Wave 261 re-grounded the ``b`` seed: the mkobj genesis roll
+    shifted the stream past the coin (the ``b`` build now lands the
+    marker arm too), so the lamp arm's seed is ``s1`` (measured --
+    the guard's two-seed shape is kept)."""
     w, _des = _build(orcus, b"probe")
     names = {O(it.otyp).name for it in _floor(w)}
     assert "MAGIC_MARKER" in names
     assert "MAGIC_LAMP" not in names
-    w, _des = _build(orcus, b"b")
+    w, _des = _build(orcus, b"s1")
     names = {O(it.otyp).name for it in _floor(w)}
     assert "MAGIC_LAMP" in names
     assert "MAGIC_MARKER" not in names

@@ -279,9 +279,11 @@ def test_strt_siege_and_traps():
         (24, 17),
     ]
     plains = sorted(m.pos for m in _mons(w) if m.name == "plains centaur")
-    assert plains == [(9, 13), (14, 3), (14, 5), (40, 12), (42, 4), (42, 17)]
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws)
+    assert plains == [(9, 13), (13, 1), (40, 1), (42, 4), (42, 17), (43, 1)]
     scorps = sorted(m.pos for m in _mons(w) if m.name == "scorpion")
-    assert scorps == [(9, 7), (13, 1)]
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws)
+    assert scorps == [(15, 1), (28, 9)]
     # the peaceful states are SEEDED (MEASURED): the eight positional
     # hunter guards + Orion carry NO peaceful field -- C's table form
     # defaults it to BOOL_RANDOM and the seeded rolls made ALL NINE
@@ -349,21 +351,22 @@ def test_loca_objects_traps():
     w, _des = _build(ranloca)
     items = _items(w)
     assert len(items) == 14
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws)
     assert sorted(it.pos for it in items) == [
+        (15, 3),
         (22, 18),
-        (29, 12),
-        (36, 13),
+        (27, 16),
         (42, 8),
         (42, 9),
         (42, 18),
         (46, 6),
-        (47, 6),
         (48, 7),
         (52, 6),
+        (54, 9),
+        (54, 19),
         (57, 6),
+        (57, 10),
         (64, 11),
-        (65, 18),
-        (67, 13),
     ]
     assert len(w.traps) == 6
     types = sorted(t.trap_type.name for t in w.traps.values())
@@ -393,6 +396,7 @@ def test_loca_crowd():
     assert bats == [(16, 12), (21, 15), (43, 10), (51, 6)]
     centaurs = _class_mons(w, MonsterClass.CENTAUR)
     assert len(centaurs) == 12
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws)
     assert (
         sorted(m.name for m in centaurs)
         == [
@@ -412,9 +416,10 @@ def test_loca_crowd():
         "scorpion",
         "scorpion",
     ]
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws)
     assert sorted(m.pos for m in spiders if m.name == "cave spider") == [
-        (42, 9),
-        (47, 6),
+        (54, 9),
+        (57, 10),
     ]
     assert all(not m.mpeaceful for m in _mons(w))
 
@@ -494,19 +499,18 @@ def test_goal_stairs_and_bow():
 
 
 def test_goal_traps():
-    """The six random traps (the SEEDED draws: arrow, landmine,
-    rocktrap, sleeping gas, squeaking board, trapdoor -- no two on the
-    same square except the (7,18) pair)."""
+    """The six random traps (the SEEDED draws -- Wave 261 re-grounded:
+    arrow, bear, landmine, rocktrap, spiked pit, web)."""
     w, _des = _build(rangoal)
     assert len(w.traps) == 6
     types = sorted(t.trap_type.name for t in w.traps.values())
     assert types == [
         "ARROW_TRAP",
+        "BEAR_TRAP",
         "LANDMINE",
         "ROCKTRAP",
-        "SLEEPING_GAS",
-        "SQKY_BOARD",
-        "TRAPDOOR",
+        "SPIKED_PIT",
+        "WEB",
     ]
 
 
@@ -555,14 +559,16 @@ def test_goal_crowd():
     assert len(_mons(w)) == 28
     centaurs = _class_mons(w, MonsterClass.CENTAUR)
     assert len(centaurs) == 18
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws:
+    # the two random rows now land on forest / mountain centaurs)
     assert (
         sorted(m.name for m in centaurs)
         == [
             "forest centaur",
         ]
         * 8
-        + ["mountain centaur"] * 8
-        + ["plains centaur"] * 2
+        + ["mountain centaur"] * 9
+        + ["plains centaur"] * 1
     )
     spiders = _class_mons(w, SPIDER)
     # the eight scorpions are ALSO SPIDER class (the Wave-179 measured
@@ -636,8 +642,10 @@ def test_fila_shape():
     assert len(_items(w)) == 8
     mons = _mons(w)
     assert len(mons) == 7
-    assert len([m for m in mons if m.name == "mountain centaur"]) == 3
-    assert len([m for m in mons if m.name == "forest centaur"]) == 3
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws:
+    # the 'C' row now lands on a forest centaur)
+    assert len([m for m in mons if m.name == "mountain centaur"]) == 2
+    assert len([m for m in mons if m.name == "forest centaur"]) == 4
     spider = _class_mons(w, SPIDER)
     assert sorted(m.name for m in spider) == ["scorpion"]
     assert all(not m.mpeaceful for m in mons)
@@ -662,7 +670,8 @@ def test_filb_shape():
     assert len(_items(w)) == 13
     mons = _mons(w)
     assert len(mons) == 7
-    assert len([m for m in mons if m.name == "mountain centaur"]) == 5
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws)
+    assert len([m for m in mons if m.name == "mountain centaur"]) == 4
     assert len([m for m in mons if m.name == "forest centaur"]) == 0
     spider = _class_mons(w, SPIDER)
     assert sorted(m.name for m in spider) == ["scorpion", "scorpion"]

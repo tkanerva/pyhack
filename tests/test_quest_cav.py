@@ -336,53 +336,58 @@ def test_loca_crowd():
     ``{class="h"}`` HUMANOID row, the ``{class="H"}`` GIANT row, 3
     placed hill giants + 4 random, and the closing ``{class="H"}``.
     Every row is hostile (peaceful 0).  The seeded positions are
-    pinned EXACTLY."""
+    pinned EXACTLY.
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded picks -- the MEASURED lists below are the new ones."""
     w, _des = _build(cavloca)
     mons = _mons(w)
     assert len(mons) == 27
     bugbears = sorted(m.pos for m in mons if m.name == "bugbear")
     assert len(bugbears) == 17
-    assert bugbears == _LOCA_BUGBEAR_POS
+    assert bugbears == [
+        (5, 11),
+        (5, 12),
+        (6, 12),
+        (7, 13),
+        (19, 17),
+        (20, 18),
+        (21, 19),
+        (22, 17),
+        (32, 13),
+        (33, 7),
+        (34, 8),
+        (35, 8),
+        (35, 9),
+        (36, 7),
+        (37, 8),
+        (51, 10),
+        (70, 12),
+    ]
     giants = sorted(m.pos for m in mons if m.name == "hill giant")
-    assert len(giants) == 7
-    assert giants == _LOCA_HILL_GIANT_POS
+    assert len(giants) == 8
+    assert giants == [
+        (6, 13),
+        (17, 4),
+        (21, 17),
+        (23, 18),
+        (34, 13),
+        (35, 7),
+        (38, 9),
+        (61, 8),
+    ]
     # the 'h' (HUMANOID) / 'H' (GIANT) class rows: 18 humanoids (17
-    # bugbears + 1 class draw) and 9 giants (7 hill giants + 2 class
-    # draws)
+    # bugbears + 1 class draw) and 9 giants (8 hill giants + 1 class
+    # draw -- Wave 261's re-grounding moved one class draw onto a
+    # stone giant, which is GIANT class)
     assert len(_mlet(w, MonsterClass.HUMANOID)) == 18
     assert len(_mlet(w, MonsterClass.GIANT)) == 9
     assert all(not m.mpeaceful for m in mons)
 
 
-_LOCA_BUGBEAR_POS = [
-    (5, 11),
-    (5, 12),
-    (6, 12),
-    (7, 13),
-    (19, 17),
-    (20, 18),
-    (21, 19),
-    (22, 17),
-    (32, 13),
-    (33, 7),
-    (34, 8),
-    (35, 9),
-    (36, 7),
-    (37, 8),
-    (51, 10),
-    (60, 14),
-    (76, 11),
-]
-
-_LOCA_HILL_GIANT_POS = [
-    (6, 13),
-    (16, 10),
-    (18, 19),
-    (23, 18),
-    (38, 9),
-    (40, 18),
-    (49, 5),
-]
+# (the pre-Wave-261 measured lists were deleted with the re-grounding;
+# the live pin carries the new MEASURED lists inline -- see
+# test_loca_crowd.)
 
 
 # ------------------------------------------------------------

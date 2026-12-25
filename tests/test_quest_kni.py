@@ -319,29 +319,26 @@ def test_strt_traps_and_non_diggable():
 
 
 def test_strt_warhorses_and_saddle_callback():
-    """The ``for i = 1, 2 + nh.rn2(3)`` loop: the seeded rn2(3) is 2, so
-    four warhorses; ``peaceful=1``; the ``percent(50)`` inventory
-    callback gave each of them a saddle (the saddle is a carried item,
-    not a floor item)."""
+    """The ``for i = 1, 2 + nh.rn2(3)`` loop: the seeded rn2(3) is 0
+    now (Wave 261's genesis roll shifted the stream), so two
+    warhorses; ``peaceful=1``; the ``percent(50)`` inventory callback
+    gave each of them a saddle on the coin's hit (the saddle is a
+    carried item, not a floor item)."""
     w, _des = _build(knistrt)
     horses = sorted((m for m in _mons(w) if m.name == "warhorse"), key=lambda m: m.pos)
-    assert len(horses) == 4
-    assert [m.pos for m in horses] == [(32, 14), (36, 9), (46, 14), (53, 3)]
+    assert len(horses) == 2
+    assert [m.pos for m in horses] == [(17, 3), (20, 7)]
     assert all(m.mpeaceful for m in horses)
     saddles = [(m.pos, [O(i.otyp).name for i in m.inventory]) for m in horses]
-    assert saddles == [
-        ((32, 14), ["SADDLE"]),
-        ((36, 9), ["SADDLE"]),
-        ((46, 14), ["SADDLE"]),
-        ((53, 3), ["SADDLE"]),
-    ]
+    assert saddles == [((17, 3), ["SADDLE"]), ((20, 7), [])]
 
 
-@pytest.mark.parametrize("seed,n", [(b"probe", 4), (b"c", 3), (b"b", 2)])
+@pytest.mark.parametrize("seed,n", [(b"probe", 2), (b"c", 3), (b"b", 2)])
 def test_strt_warhorse_loop_draws_rn2(seed, n):
     """The ``2 + nh.rn2(3)`` count really draws: the seed fixes it
-    (b"probe" -> 2 -> 4 horses, b"c" -> 1 -> 3, b"b" -> 0 -> 2).  A
-    constant count would survive the single-seed pin above."""
+    (Wave 261 re-grounded: b"probe" -> 0 -> 2 horses, b"c" -> 1 -> 3,
+    b"b" -> 0 -> 2).  A constant count would survive the single-seed
+    pin above."""
     w, _des = _build(knistrt, seed=seed)
     assert len([m for m in _mons(w) if m.name == "warhorse"]) == n
 

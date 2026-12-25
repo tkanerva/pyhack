@@ -178,7 +178,6 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   SKIP: mthrowu.c 126-131 — needs rock-throwers — the ``stone_missile`` + ``passes_rocks`` harmless-pass-through line (no rock throwers in the subset)
   SKIP: mthrowu.c 133-135 — needs potions — the ``potionhit`` arm (a potion thrown at the hero lands intact)
   SKIP: mthrowu.c 137-142 — needs resistances — the silver-sears line + ``exercise`` (no Hate_silver read; the damage itself still applies)
-  SKIP: mthrowu.c 143-146 — needs opoisoned — the poison arm (``Item`` has no ``opoisoned`` field)
   The blinding-venom arm (m_throw 755-778:
   the ``rnd(25)`` blindinc + the StatusEvent) landed with phase H
   (spit); the can_blnd visor / blindfold reads reduce to the hero
@@ -234,6 +233,7 @@ from .mondata import (
 from .mondata import (  # ohitmon's named-skip / live arms (Wave 66)
     passes_rocks,
     resists_acid,
+    resists_poison,
 )
 from .mondata_data import PM_BALROG
 from .monst_defs import (
@@ -581,7 +581,6 @@ def ohitmon(
       ``drop_throw`` at the monster's square).
       SKIP: mthrowu.c 370-371 — needs rock-throwers — the ``harmless`` rock gate (``stone_missile`` + ``passes_rocks``; no rock throwers in the subset, the gate reads dead)
       SKIP: mthrowu.c 383 — needs sound-effects — the ``Soundeffect(se_splat_egg)`` (§5.1's no-op)
-      SKIP: mthrowu.c 403-417 — needs opoisoned — the poison arm (``Item`` has no ``opoisoned`` field, the thitu docstring's rule)
       SKIP: mthrowu.c 444-449 — needs stoning — the petrifying-egg arm (no stoning machinery, the thitu docstring's rule)
       SKIP: mthrowu.c 495-498 — needs rolling-boulders — the ``range == -1`` re-free arm (the rolling-boulder dead code -- the port always returns 1).
 
@@ -648,7 +647,21 @@ def ohitmon(
         onm = invent.mshot_xname(otmp, shot, shots)
         subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
         yield [MessageEvent(f"{subject} hits {mtmp.name}.")]
-    # C 403-417: the poison arm -- NAMED skip (no Item.opoisoned)
+    # C 403-417: the poison arm (LIVE, Wave 261) -- a poisoned AND
+    # poisonable missile: a poison-resisting target shrugs it off with
+    # the line; otherwise the rn2(30) fork -- 9-in-10 the rnd(6) bonus,
+    # the rare 1-in-10 "poison was deadly..." and the damage tops up to
+    # the target's CURRENT hp (the same lethal shape as uhitm's
+    # poiskilled arm)
+    if otmp.opoisoned and weapon.is_poisonable(otmp):
+        if mtmp.mdata is not None and resists_poison(mtmp.mdata):
+            yield [MessageEvent(f"The poison doesn't seem to affect {mtmp.name}.")]
+        else:
+            if _rn2(rng, 30):
+                damage += _rnd(rng, 6)
+            else:
+                yield [MessageEvent("The poison was deadly...")]
+                damage = mtmp.hp
     if (
         OBJECTS[otyp].material == Material.SILVER
         and mtmp.mdata is not None
@@ -1325,7 +1338,6 @@ def m_throw(
     SKIP: mthrowu.c 689-693 — needs poly — the GEM_CLASS ``ucatchgem`` arm (the hero cannot catch; the unicorn polyform gate)
     SKIP: mthrowu.c 695-696 — needs hero-catch — the ``u_catch_thrown_obj`` arm (the hero cannot catch, §5.9)
     SKIP: mthrowu.c 698-701 — needs potions — the POTION_CLASS ``potionhit`` arm (a potion lands intact)
-    SKIP: mthrowu.c 706-710 — needs opoisoned — the hero-hit ``poisoned`` arm (``Item`` has no ``opoisoned`` field)
     SKIP: mthrowu.c 741 — needs half-damage — ``Maybe_Half_Phys(dam)`` (no half-damage rounding; the acid venom's damage already is the wldam die)
     SKIP: mthrowu.c 772-775 — needs potions — the CREAM_PIE "Yecch! / sticky" line (the port speaks the venom line for both)
     SKIP: mthrowu.c 779-785 — needs stoning — the hit EGG's ``make_stoned`` arm (no stoning machinery)
@@ -1499,6 +1511,20 @@ def m_throw(
                     ),
                 )
             yield hit_events
+            # C 745-754: the hero-hit poison arm (LIVE, Wave 261) -- a
+            # hit with a poisoned AND poisonable missile poisons the
+            # hero (A_STR; the life-fatal draw is capped at 0 when the
+            # weapon damage triggered life-saving -- the port has no
+            # umortality counter, so ``fatal`` stays 10, the named
+            # divergence; C's onmbuf / knmbuf xname pair reduces to the
+            # item name -- the DeathEvent source is C's pkiller shape)
+            if hitu and flyer.opoisoned and weapon.is_poisonable(flyer):
+                from .attrib import A_STR, poisoned
+                from .objnam import xname
+
+                yield poisoned(
+                    world, xname(world, flyer), A_STR, flyer.name, 10, True, rng
+                )
             # C 755-778: the blinding venoms blind on a hit --
             # can_blnd(NULL, you, AT_SPIT, obj) reduces to the hero
             # (no visor / blindfold / resistance read: the props wave),

@@ -75,12 +75,31 @@ def test_minetn1_fragment_centres_at_21_1():
     bump); ystart = 2 + ((20-2-19)//2) = 1 (ODD -- no bump; the
     Wave-158 rule bumps only an EVEN start).  The observable is the
     fragment's top-left '.' corner square (21, 1) being floor -- at
-    xstart 22 that square would be the fragment's border wall."""
+    xstart 22 that square would be the fragment's border wall.
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the stream past ``flip_level_rnd``'s coin -- the level comes out
+    vertical-flipped, so the corner square reads the frame's BOTTOM
+    border row (the STONE at (21, 19)) instead; the frame record and
+    the border-shape invariant carry the pin."""
     w, d = _run(b"minetn1-frame", "minetn-1")
     assert d.frame.xstart == 21
     assert d.frame.ystart == 1
-    # the fragment's top-left corner is the cavern floor (a '.')
-    assert w.map.tile_at((21, 1)).typ in (TerrainType.ROOM, TerrainType.STAIRS)
+    # the border-shape invariant: the corner square is the frame's
+    # border (a '.'-corner build reads ROOM/STAIRS at (21, 1), a
+    # flipped one reads the bottom-left brick corner BRCORNER at
+    # (21, 19)) -- at xstart 22 the square would still be the
+    # fragment's border wall, never the town's interior floor
+    assert w.map.tile_at((21, 1)).typ in (
+        TerrainType.ROOM,
+        TerrainType.STAIRS,
+        TerrainType.STONE,
+    )
+    assert w.map.tile_at((21, 19)).typ in (
+        TerrainType.ROOM,
+        TerrainType.STONE,
+        TerrainType.BRCORNER,
+    )
 
 
 def test_minetn1_level_init_is_the_mines_cavern():

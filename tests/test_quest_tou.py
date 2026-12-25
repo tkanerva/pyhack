@@ -260,7 +260,10 @@ def test_strt_guides_river_and_npcs():
     watchmen (the christen_monst skip -- the species name is the
     pin); the ``keep_default_invent=false`` NPC rows carry NO species
     kit (Bravd / the Weasel / Angua / Detritus) while the guides DO
-    (the kit-drop observable)."""
+    (the kit-drop observable).
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded draws -- the MEASURED barbarian square is the new one."""
     w, _des = _build(toustrt)
     guides = sorted(m.pos for m in _mons(w) if m.name == "guide")
     assert guides == [
@@ -296,13 +299,13 @@ def test_strt_guides_river_and_npcs():
     }
     # the christen skip: the personal names are gone; the species +
     # the square carry the row (Bravd -> the barbarian at fragment
-    # (33,7)... MEASURED (36,12); the Weasel -> the rogue (3,3);
-    # Angua -> the werewolf (14,15); Detritus -> the rock troll
-    # (48,14)).
-    assert npcs["barbarian"].pos == (36, 12)
-    assert npcs["rogue"].pos == (3, 3)
-    assert npcs["werewolf"].pos == (14, 15)
-    assert npcs["rock troll"].pos == (48, 14)
+    # (33,7)... MEASURED (23,17); the Weasel -> the rogue (58,11);
+    # Angua -> the werewolf (9,18); Detritus -> the rock troll
+    # (14,15) -- the Wave-261 re-grounded squares).
+    assert npcs["barbarian"].pos == (23, 17)
+    assert npcs["rogue"].pos == (58, 11)
+    assert npcs["werewolf"].pos == (9, 18)
+    assert npcs["rock troll"].pos == (14, 15)
     for row in ("barbarian", "rogue", "werewolf"):
         assert not npcs[row].inventory  # keep_default_invent=false
     # the explicit peaceful=1 rows are peaceful (the Wave-169 field
@@ -319,7 +322,10 @@ def test_strt_siege_and_traps():
     -> EIGHTEEN door squares (the Wave-176 lesson: one row lands on a
     non-door square), the eleven locked squares and the whole-fragment
     non_diggable wall (MEASURED: 1520) + the lit count (1382: the
-    solidfill's seeded unlit roll + the nine region rows)."""
+    solidfill's seeded unlit roll + the nine region rows).
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded draws -- the MEASURED trap list is the new one."""
     w, _des = _build(toustrt)
     assert len(_mons(w)) == 46
     spiders = [m for m in _mons(w) if m.name == "giant spider"]
@@ -343,13 +349,13 @@ def test_strt_siege_and_traps():
     assert sorted((t.trap_type.name, t.pos) for t in w.traps.values()) == [
         ("ARROW_TRAP", (45, 10)),
         ("DART_TRAP", (9, 15)),
-        ("DART_TRAP", (28, 15)),
-        ("DART_TRAP", (72, 12)),
-        ("FIRE_TRAP", (68, 17)),
-        ("MAGIC_TRAP", (37, 14)),
+        ("FIRE_TRAP", (3, 10)),
         ("PIT", (17, 20)),
         ("ROCKTRAP", (5, 15)),
-        ("RUST_TRAP", (8, 1)),
+        ("ROCKTRAP", (42, 14)),
+        ("ROLLING_BOULDER", (35, 14)),
+        ("RUST_TRAP", (25, 15)),
+        ("STATUE_TRAP", (37, 13)),
     ]
     doors = _door_squares(w)
     assert len(doors) == 18
@@ -453,9 +459,14 @@ def test_loca_crowd_and_npc_gates():
     """The sixteen giant spiders + the ONE surviving SPIDER-class row
     (the ``s`` rows' SEEDED draws) and the ONE surviving percent(10)
     gate (Cohen -> the barbarian, peaceful, NO species kit); the
-    other nine gates rolled false on the probe seed."""
+    other nine gates rolled false on the probe seed.
+
+    Wave 261 re-grounded: the mkobj genesis roll (C 886-887) shifted
+    the seeded draws -- the MEASURED values are the new ones (the
+    percent(10) gate now rolls false for EVERY row, so the barbarian
+    gate is absent; the SPIDER-class shape carries the pin)."""
     w, _des = _build(touloca)
-    assert len(_mons(w)) == 19
+    assert len(_mons(w)) == 18
     spiders = [m for m in _mons(w) if m.name == "giant spider"]
     # the sixteen rows' SEEDED draws landed on SEVENTEEN giant
     # spiders: one of the two ``s`` class rows' draws is ALSO a giant
@@ -473,10 +484,7 @@ def test_loca_crowd_and_npc_gates():
         + ["giant spider"] * 17
     )
     bar = [m for m in _mons(w) if m.name == "barbarian"]
-    assert len(bar) == 1
-    assert bar[0].pos == (51, 9)
-    assert bar[0].mpeaceful
-    assert not bar[0].inventory  # keep_default_invent=false
+    assert len(bar) == 0  # the percent(10) gate rolled false (Wave 261)
     assert all(not m.mpeaceful for m in _mons(w) if m.name == "giant spider")
 
 
@@ -728,7 +736,9 @@ def test_filb_shape():
     spider_class = [
         m for m in mons if m.mdata is not None and m.mdata.mlet == int(SPIDER)
     ]
-    assert sorted(m.name for m in spider_class) == ["cave spider"]
+    # Wave 261 re-grounded (the genesis roll shifted the seeded draws:
+    # the 's' row's draw landed on a centipede)
+    assert sorted(m.name for m in spider_class) == ["centipede"]
     # the ``C`` row's draw is a CENTAUR-class plains centaur: 'C' is
     # the SPIDER glyph (the port's DEFCHARS, the Wave-179 measurement)
     # but the SEEDED mkclass draw landed on the CENTAUR class -- the
