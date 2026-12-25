@@ -90,6 +90,7 @@ YOU_FIELDS = (
     "ualign_abuse",  # C: u.ualign.abuse -- the abuse counter
     "umoney0",  # C: u.umoney0 -- the starting-gold accumulator (u_init.c, Wave 209)
     "uroleplay",  # C: u.uroleplay -- the pauper / nudist / blind conducts (u_init.c, Wave 209)
+    "uconduct",  # C: u.uconduct -- the conduct counters (uhitm.c, Wave 268)
     # ---- the swallow state (Wave 250) ----
     "ustuck",  # C: u.ustuck -- the monster holding / swallowing the hero
     "ustuck_mid",  # C: u.ustuck_mid -- the gulpmm mid-swap marker

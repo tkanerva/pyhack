@@ -489,6 +489,96 @@ def test_uhitm_badly_hurt_monster_may_flee():
 
 
 # ------------------------------------------------------------
+# the never-hit-with-wielded-weapon conduct (Wave 268)
+# ------------------------------------------------------------
+
+
+def test_first_weapon_hit_logs_the_first_wielded_hit():
+    """C: known_hitum 616-617 increments ``u.uconduct.weaphit`` on a
+    weapon hit; hmon_hitmon 1834-1844 calls ``first_weapon_hit`` when
+    the counter is <= 1 and the hit lands (obj is the wielded weapon,
+    melee, dmg > 0); first_weapon_hit 1962-1989 writes the livelog
+    line.  The port records it in ``World.conduct_log``."""
+    hero, sword = _hero_with_sword()
+    w = make_world(hero=hero)
+    w.items[sword.id] = sword
+    g = _typed(PM_GOBLIN)
+    w.actors[g.id] = g
+    _sight(w)
+    assert you(hero).uconduct.weaphit == 0
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    assert g.hp == 4
+    # C 616-617: the counter incremented on the hit
+    assert you(hero).uconduct.weaphit == 1
+    # C 1987-1988: the livelog line (the weapon's simpleonames name)
+    assert w.conduct_log == [
+        "hit with a wielded weapon (short sword) for the first time"
+    ]
+    # C 641-642's cutworm arm is unaffected; the stream is unchanged
+    assert any(
+        isinstance(e, MessageEvent) and e.text == "⚔️ You hit the goblin." for e in ev
+    )
+
+
+def test_first_weapon_hit_logs_only_once():
+    """The counter keeps growing; C 1843's ``weaphit <= 1`` test keeps
+    the log to ONE line for the wielded-weapon conduct."""
+    hero, sword = _hero_with_sword()
+    w = make_world(hero=hero)
+    w.items[sword.id] = sword
+    g = _typed(PM_GOBLIN, hp=40)
+    w.actors[g.id] = g
+    _sight(w)
+    uhitm(w, g.id, SeqRng(5, 0, 3, 1))  # first hit: weaphit 1
+    uhitm(w, g.id, SeqRng(5, 0, 3, 1))  # second: weaphit 2 (> 1)
+    assert you(hero).uconduct.weaphit == 2
+    assert len(w.conduct_log) == 1
+
+
+def test_first_weapon_hit_skips_the_bare_hand():
+    """C 616's ``weapon &&`` gate: a bare-hand hit never increments the
+    counter and never logs."""
+    w = make_world()  # plain hero, no weapon
+    g = _typed(PM_GOBLIN)
+    w.actors[g.id] = g
+    _sight(w)
+    uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1))
+    assert you(w.hero).uconduct.weaphit == 0
+    assert w.conduct_log == []
+
+
+def test_first_weapon_hit_skips_the_miss():
+    """C 609-610: a miss never reaches the counter (616-617) nor the
+    log; the Vorpal-Blade restore (638-639) is the no-damage arm."""
+    hero, sword = _hero_with_sword()
+    w = make_world(hero=hero)
+    w.items[sword.id] = sword
+    g = _typed(PM_GOBLIN)
+    w.actors[g.id] = g
+    _sight(w)
+    uhitm(w, g.id, SeqRng(20))  # miss
+    assert you(hero).uconduct.weaphit == 0
+    assert w.conduct_log == []
+
+
+def test_first_weapon_hit_logs_a_cursed_weapon():
+    """C 1970-1972: the "cursed " prefix when the curse is known
+    (bknown); C 2461's plural when quan > 1."""
+    hero, sword = _hero_with_sword()
+    sword.cursed = True
+    sword.bknown = True
+    w = make_world(hero=hero)
+    w.items[sword.id] = sword
+    g = _typed(PM_GOBLIN)
+    w.actors[g.id] = g
+    _sight(w)
+    uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    assert w.conduct_log == [
+        "hit with a wielded weapon (cursed short sword) for the first time"
+    ]
+
+
+# ------------------------------------------------------------
 # step() integration: the hero bumps a typed monster
 # ------------------------------------------------------------
 

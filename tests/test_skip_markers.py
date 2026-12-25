@@ -1036,7 +1036,18 @@ def test_the_ledger_size_is_pinned():
     # 1660 - 6 + 2 = 1656 rows, tokens 414 - 1 + 1 = 414.
     # RECOUNTED STRICTLY (the recursive walk, 231 files): 1656 rows /
     # 414 tokens.
-    assert len(skips) == 1656 and len(tokens) == 414 and bad == [], facts
+    # Wave 268 (the first_weapon_hit family -- the never-hit-with-
+    # wielded-weapon conduct): TWO rows CLOSED in core/uhitm.py --
+    # `uhitm.c 616-617 -- needs hero-weapon` (the u.uconduct.weaphit
+    # counter: known_hitum now increments it and restores it on the
+    # Vorpal-Blade no-damage arm) and `uhitm.c 1834-1844 -- needs
+    # hero-weapon` (the first_weapon_hit call: the live gate reads
+    # HitmonData.weaphit and the port records the livelog line in
+    # World.conduct_log; first_weapon_hit itself is no longer a stub).
+    # The `conduct` token (uhitm.c 5016-5017, gulpum's eating_conducts)
+    # stays -- its machinery (the food conduct) is not this wave:
+    # 1656 - 2 = 1654 rows, tokens 414 stand.
+    assert len(skips) == 1654 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

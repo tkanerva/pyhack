@@ -5,6 +5,49 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 268: the first_weapon_hit family (the never-hit-with-wielded-weapon conduct)
+
+**What landed** -- §5 pick (a)'s rank 1 of the groups 3-8 queue:
+the `first_weapon_hit` family, the smallest of the 28 `hero-weapon`
+ledger rows and the first hero-melee bookkeeping the player can see.
+
+1. **The conduct state** -- `You.uconduct` (C: `struct u_conduct`,
+   you.h 147-167 / 447): the full `Conduct` dataclass (all 17 C
+   counters), `weaphit` the only live one.  `conftest.YOU_FIELDS` and
+   `tests/test_monster_shape.py`'s frozen list gained `uconduct`.
+2. **The counter** -- `_known_hitum` now runs C 612-617: it saves the
+   old `weaphit`, increments it on a WEAPON_CLASS / weptool hit, and
+   restores it on the Vorpal-Blade no-damage miss (C 638-639).  Closes
+   the `uhitm.c 616-617 -- needs hero-weapon` row.
+3. **The first-hit call** -- `hmon_hitmon`'s C 1834-1844 gate is LIVE:
+   the wielded (or two-weapon) weapon, the melee / applied thrown
+   filter, the not-jousting filter, `dmg > 0` and `weaphit <= 1`
+   (the caller incremented it, so the FIRST hit reads 1) call
+   `first_weapon_hit`.  The counter rides `HitmonData.weaphit` (C
+   reads the global `u.uconduct`; §5.12 makes it a value).  Closes
+   the `uhitm.c 1834-1844 -- needs hero-weapon` row.
+4. **The record** -- `first_weapon_hit` (uhitm.c 1962-1989) is no
+   longer a stub: the "cursed " prefix (1970-1972, known curse only),
+   `simpleonames` (NEW in `core/objnam.py`, C 2456-2471 -- the
+   `minimal_xname` stand-in: `cxname` pluralised when quan > 1; the
+   `obj_is_pname` / artifact arms stay dead in the no-artifact port),
+   and the livelog line `hit with a wielded weapon (<name>) for the
+   first time` recorded in the NEW `World.conduct_log` (C's livelog
+   file is a World field -- the all-state-in-the-World rule).
+
+**Pins:** 5 new pins in `tests/test_uhitm.py` -- the first hit logs
+once + the counter hits 1; the second hit does not re-log; the
+bare-hand hit neither counts nor logs; the miss does not count;
+the cursed-bknown weapon logs "cursed short sword".
+
+**Mutation check (run, CAUGHT):** `weaphit <= 1` -> `<= 0` (the C
+1843 gate) failed 3 of the 5 pins; restore verified by re-run.
+
+**Gates:** mypy / flake8 / black clean; suite **5157 passed, 64
+skipped**; ledger **1656 -> 1654 rows / 414 tokens** (the two
+`hero-weapon` rows closed; the `conduct` token stays -- gulpum's
+5016-5017 `eating_conducts` row is the food conduct, not this wave).
+
 # Wave 267: the hero-weapon stubs, family (a) (ARCHITECTURE item 9)
 
 **What landed** -- §5 pick (a) of the groups 3-8 queue: the

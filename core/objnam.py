@@ -29,7 +29,8 @@ plumbing is not ported: no obufs (fresh strings), no PREFIX /
 strprepend (Python slicing), no bounds panics.
 
 Not ported (named, per decision 9): minimal_xname / safe_typename /
-distant_name (the end-of-game disclosure), the fruit machinery
+distant_name (the end-of-game disclosure; ``simpleonames`` is the one
+caller-side stand-in, uhitm.c 1976), the fruit machinery
 (SLIME_MOLD), obj_is_pname / has_oname / the artifact name paths (no
 artifact system), the price / unpaid columns (PLAN-SPECIAL-ROOMS),
 the leash / candelabrum / candle / tin / glob special cases (those
@@ -756,6 +757,16 @@ def cxname(item: Item) -> str:
 
 def _demo_xname_stored(item: Item) -> str:
     return _pluralize(item.name, item.quan != 1)
+
+
+def simpleonames(item: Item) -> str:
+    """C: simpleonames (objnam.c 2456-2471): ``minimal_xname`` plural
+    when quan > 1 -- "scroll" / "scrolls".  The port's minimal stand-in
+    is ``cxname`` (no user-supplied names exist to suppress, and the
+    dknown / known state rides the item, so the short-class-word arm
+    collapses); the plural is C's makeplural."""
+    name = cxname(item)
+    return makeplural(name) if item.quan != 1 else name
 
 
 # ------------------------------------------------------------

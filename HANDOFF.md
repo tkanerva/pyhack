@@ -13,25 +13,29 @@ still bind.
 
 ## 2. Status
 
-**Wave 267 (the hero-weapon stubs, family (a)) LANDED.**  ARCHITECTURE
-item 9 (one home per C function), the §5 pick (a): the six monster
-weapon-selection stubs (`select_rwep` / `select_hwep` /
-`possibly_unwield` / `mon_wield_item` / `mwepgone` / `setmnotwielded`)
-are REMOVED from `core/weapon.py` -- their one home is
-`core/mthrowu.py` (the real implementations, every caller's import).
-The names are GONE, not re-delegated (no caller imports the old
-names -- grep-verified); weapon.py keeps the preference DATA
-(RWERP / PWERP / HWEP / ARWEP + `autoreturn_weapon` /
-`monmightthrowwep`) and the weapon_check constants.  `weapon.py`'s
-stub count 11 -> 5 (the artifact pair `special_dmgval` /
-`silver_sears` + the menu trio stay, waiting on do_wear.c / cmd.c).
-`test_stubs_raise` re-grounded (the negative half: the six names are
-absent from weapon, present + callable in mthrowu).  **SCOPE:** the
-28 `hero-weapon` ledger rows are NOT this wave -- they are the uhitm.py
-deferred arms (cleave / misc_obj / damageum / explum / passive'),
-which need hero-weapon STATE, not stub moves; they stay rows.
-Suite **5152 passed, 64 skipped**; mypy / flake8 / black clean;
-**no ledger change** (1656 / 414 stands -- no SKIP row touched).
+**Wave 268 (the first_weapon_hit family) LANDED.**  §5 pick (a)
+rank 1 of the groups 3-8 queue: the never-hit-with-wielded-weapon
+conduct.  `You.uconduct` (the C `struct u_conduct`, you.h 147-167 --
+the full `Conduct` dataclass, `weaphit` the only live counter);
+`_known_hitum` runs C 612-617 (the counter increments on a weapon /
+weptool hit, the Vorpal-Blade no-damage miss restores it, 638-639);
+`hmon_hitmon`'s C 1834-1844 first-hit gate is LIVE (the wielded
+weapon, melee / applied, not jousting, dmg > 0, `weaphit <= 1` --
+the counter rides `HitmonData.weaphit`); `first_weapon_hit` (1962-
+1989) is no longer a stub -- the cursed prefix + the NEW
+`core/objnam.simpleonames` (the minimal_xname stand-in) + the
+livelog line recorded in the NEW `World.conduct_log`.  5 new pins in
+tests/test_uhitm.py; the `weaphit <= 1` gate mutation CAUGHT (3 of
+5 fail), restore verified.  TWO `hero-weapon` rows closed
+(616-617, 1834-1844): ledger **1656 -> 1654 / 414 tokens** (the
+`conduct` token stays -- gulpum's eating_conducts is the food
+conduct).  Suite **5157 passed, 64 skipped**; mypy / flake8 / black
+clean.
+
+**Wave 267 (the hero-weapon stubs, family (a)) is summarized in
+CHANGES.md** (that wave is DONE -- the six monster weapon-selection
+stubs left `core/weapon.py` for `core/mthrowu.py`; ARCHITECTURE item
+9 is 11 -> 5 stubs; no ledger change).
 
 **The Wave 265-266 status blocks are summarized in CHANGES.md** (those
 waves are DONE -- Wave 265: the REVIEW fix wave (the swallow system's
@@ -211,24 +215,28 @@ swallowed-hero interactions part 1 (Wave 251).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 267 (the hero-weapon stubs) lessons**
+**Wave 268 (the first_weapon_hit family) lessons**
 
-- **The scratch-probe pattern is for RNG-BUDGET pins only**; a pure
-  NAME-MOVE wave needs no probe -- the recon was greps (who imports
-  the stub names?  nobody) plus reading the destination's `__all__`.
-- **The stub-move decision**: REMOVE the names from the old home, do
-  NOT leave delegators -- a delegator re-creates the two-homes problem
-  ARCHITECTURE item 9 exists to close, and the grep showed zero
-  callers of the old names.  The pin's shape follows: `hasattr`
-  negative on the old module + `__all__` positive on the new one.
-- **The §5 pick (a) premise was only half right**: the 28 `hero-weapon`
-  ledger rows are NOT the weapon.py stubs (they are the uhitm.py
-  deferred arms -- state work); the STUBS were never ledger rows at
-  all (STUB prose is not a `SKIP:` marker).  The wave did the stub
-  half and said so in CHANGES.md -- the scoping note §5 asked for.
-- **A stub count in prose (ARCHITECTURE / PLAN-SKELETON / HANDOFF) is
-  a doc-sync surface**: three files said "11 stubs"; the wave synced
-  all three in the same commit.
+- **A C global read becomes a HitmonData VALUE** (the §5.12 rule):
+  C's `hmd.dmg > 0 && u.uconduct.weaphit <= 1` gate reads the global
+  `u.uconduct` at hmon_hitmon time; the port copies the counter into
+  `HitmonData.weaphit` when the generator starts, so the gate reads a
+  value.  The counter itself stays on `You.uconduct` (the writer is
+  known_hitum, the reader the gate).
+- **A new You field is a THREE-file tripwire**: `core/types.py` (the
+  dataclass), `conftest.YOU_FIELDS` and
+  `tests/test_monster_shape.py`'s frozen list -- the whole suite fails
+  (the shape test) until all three agree.  The tokenizer scan also
+  enforces that every `.FIELD` read goes through `you(...)` -- a test
+  that writes `hero.uconduct` fails it (the Wave-121 lesson).
+- **The conduct record rides `World.conduct_log`** (a plain
+  `List[str]`), not a MessageEvent: C's livelog is a side log the
+  player does NOT see in the message stream -- putting it in the
+  event stream would double-print.  The all-state-in-the-World rule
+  applies to the livelog file as much as to `u`.
+
+**The Wave 267 (the hero-weapon stubs) lessons are summarized in
+CHANGES.md** (that wave is DONE -- read CHANGES.md for the detail).
 
 **The Wave 266 lesson block is archived to
 `done/HANDOFF-lessons-266.md`** (Wave 267's compaction: that wave is
@@ -671,11 +679,12 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 267 landed the weapon.py stub move
-   (the six monster weapon-selection stubs are GONE from weapon.py,
-   one home = mthrowu.py; no code behaviour moved, no ledger change):
-   **5152 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1656 rows / 414 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 268 landed the first_weapon_hit
+   family (the never-hit-with-wielded-weapon conduct: `You.uconduct`,
+   the known_hitum counter, the hmon_hitmon gate, the
+   `World.conduct_log` record; two `hero-weapon` rows closed):
+   **5157 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1654 rows / 414 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 267's block is the latest), and the queue in §3.
@@ -694,30 +703,30 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   Wave 267 CLOSED pick (a)'s STUB half (the weapon.py selection
-   family moved out; ARCHITECTURE item 9 is 11 -> 5 stubs).
-   Cheapest-first picks:
+   Wave 268 CLOSED pick (a)'s rank 1 (the first_weapon_hit family:
+   the conduct counter + the first-hit record; two `hero-weapon`
+   rows closed, 26 stay).  Cheapest-first picks:
 
    (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS -- THE
-       CHEAPEST PICK NOW.  28 rows, all in `core/uhitm.py`'s module
-       docstring (the code sites carry `(ledger row)` comments).  The
-       §5 pick (a) scoping note said: ONE family per wave.  Ranked by
-       player visibility and self-containedness:
-       1. `first_weapon_hit` (uhitm.c 1962-1989, row at uhitm.py:102)
-          -- the first-hit bookkeeping: sets the skill-training flag
-          (`u.twoweapon`-adjacent state) on the first hit of a fight;
-          small, and the hero-melee training loop is visible to the
-          player.
-       2. `theft_petrifies` (2147-2165, row at uhitm.py:110) -- the
-          theft-petrifying weapon test; pairs with the Wave-244 stoning
-          arm already in adarms.
-       3. `damageum` (4834-4884) / `explum` (4890-4928) -- the
+       CHEAPEST PICK NOW.  26 rows left, all in `core/uhitm.py`'s
+       module docstring (the code sites carry `(ledger row)`
+       comments).  ONE family per wave.  Ranked by player visibility
+       and self-containedness:
+       1. `theft_petrifies` (uhitm.c 2147-2165, the STUB at
+          uhitm.py's stub section) -- the theft-petrifying weapon
+          test; pairs with the Wave-244 stoning arm already in
+          adarms; small and pure.
+       2. `damageum` (4834-4884) / `explum` (4890-4928) -- the
           monster-hits-you application + the explosion-on-hit; the
-          mhitu side exists (core/mhitu.py), so this is a wiring wave.
-       4. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
+          mhitu side exists (core/mhitu.py), so this is a wiring
+          wave.
+       3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
           LARGEST single functions (the hero's passive defences:
           reflection, magic resistance, etc.); save for a dedicated
           wave.
+       4. The remaining sub-arms (cleave / misc_obj / jousting tail /
+          dryit / nohandglow / the Healer bonus) each need machinery
+          that lands with them.
        Read `core/uhitm.py`'s docstring rows + the C spans from
        `nethack_index/symbols/uhitm.json` first; the producer pattern
        (effect-yielding generator under `rules.run_effects`) is the

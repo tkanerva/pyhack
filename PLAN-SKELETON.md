@@ -290,6 +290,14 @@ opened).  The whole suite is **4808 passed, 64 skipped**.  Group 5's
 plus the misc_obj / potion / cleave / passive STUBs); the next
 group-5 lever is `mhitm-ad` (42 rows).
 
+**Update (Wave 268):** the first `hero-weapon` row family landed --
+the never-hit-with-wielded-weapon conduct: `You.uconduct` (the C
+`struct u_conduct`), known_hitum's weaphit counter (616-617 + the
+Vorpal restore 638-639), hmon_hitmon's first-hit gate (1834-1844) and
+the `first_weapon_hit` livelog record (1962-1989, over the new
+`core/objnam.simpleonames`); 5 pins, the gate mutation CAUGHT,
+suite 5157 green + 64 skipped, ledger 1656 -> 1654 rows / 414 tokens.
+
 **Update (Wave 237):** the monster-vs-monster attack-type family LANDED
 -- `core/adarms.py` (the uhitm.c 2280-4832 `mhitm_ad_*` arms: 25 arms +
 `HitmonData` + `mhitm_adtyping` + `mgc_atk_negated` + the new

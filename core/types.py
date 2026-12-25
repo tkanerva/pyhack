@@ -1798,6 +1798,12 @@ class You:
     # conducts core.u_init tests: pauper gets no items, nudist gets no
     # armor, blind starts permanently blind.
     uroleplay: "RolePlay" = field(default_factory=lambda: RolePlay())
+    # C: u.uconduct (struct u_conduct, you.h 447) -- the conduct
+    # counters (the Conduct dataclass below).  ``weaphit`` is the live
+    # one (the never-hit-with-wielded-weapon conduct: known_hitum
+    # increments it on every weapon hit, hmon_hitmon's first_weapon_hit
+    # test reads it, uhitm.c 613-617 / 1841-1844).
+    uconduct: "Conduct" = field(default_factory=lambda: Conduct())
     # C: u.ux0 / u.uy0 (you.h) -- the hero's PREVIOUS square, i.e. the
     # one the last move started from (hack.c 2780's `u.ux0 = u.ux`,
     # written by domove before the move).  Readers today: core.mthrowu's
@@ -1836,6 +1842,42 @@ class RolePlay:
     pauper: bool = False
     nudist: bool = False
     blind: bool = False
+
+
+@dataclass
+class Conduct:
+    """C: struct u_conduct (include/you.h 147-167) -- the conduct
+    counters, one ``long`` each (C's ``struct u_conduct uconduct`` at
+    you.h 447).
+
+    The port keeps the WHOLE struct here (the all-state-in-the-World
+    rule: C's global ``u`` becomes ``Monster.you``), but only ``weaphit``
+    is LIVE today -- the never-hit-with-wielded-weapon conduct
+    (uhitm.c 613-617: known_hitum increments it on a weapon hit; 1841-
+    1844: hmon_hitmon's first_weapon_hit test reads it; 638-639: the
+    Vorpal-Blade no-damage miss restores the old value).  The other
+    counters stay 0 until their systems land (the food / gnostic /
+    literate / polypiles / polyselfs / wishes / pets conducts).
+    """
+
+    unvegetarian: int = 0
+    unvegan: int = 0
+    food: int = 0
+    gnostic: int = 0
+    weaphit: int = 0
+    killer: int = 0
+    literate: int = 0
+    polypiles: int = 0
+    polyselfs: int = 0
+    wishes: int = 0
+    wisharti: int = 0
+    hf_reserved1: int = 0
+    sokocheat: int = 0
+    pets: int = 0
+    reserved1: int = 0
+    reserved2: int = 0
+    reserved3: int = 0
+    reserved4: int = 0
 
 
 @dataclass
@@ -2300,6 +2342,11 @@ class TopTenEntry:
 @dataclass
 class World:
     map: Map
+    # C: the livelog (livelog.c's livelog_printf) -- the port records
+    # the conduct lines here as plain strings (the
+    # ``hit with a wielded weapon (%s) for the first time`` line of
+    # first_weapon_hit, uhitm.c 1987-1988 is the first writer).
+    conduct_log: List[str] = field(default_factory=list)
     # non-CURRENT levels, keyed by level number (the getlev()
     # equivalent: a visited level's full state is kept in memory until
     # game over -- PLAN-STAIRS.md decision 3 / §4).  On a level change

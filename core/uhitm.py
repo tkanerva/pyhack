@@ -56,8 +56,8 @@ call site -- the C API surface stays visible):
 - ``gulpum`` -- the monster swallows the hero (paired with ``mhitu.gulpmu``);
 - ``joust`` / ``start_engulf`` / ``end_engulf`` -- riding / engulfment;
 - ``demonpet`` -- a demon pet is summoned;
-- ``nohandglow`` / ``mhurtle_to_doom`` / ``first_weapon_hit`` -- the
-  per-instance monster / artifact hooks;
+- ``nohandglow`` / ``mhurtle_to_doom`` -- the per-instance monster
+  hooks;
 - ``dynamic_multi_reason`` -- the multi-strike reason string;
 - ``damageum`` / ``explum`` / ``passive`` / ``passive_obj`` -- the
   monster-hits-you side and the hero's passive defences.
@@ -98,12 +98,10 @@ SKIP: uhitm.c 1603-1634 -- needs splitting -- hmon_hitmon_splitmon's hit-forks-t
 SKIP: uhitm.c 1818-1822 -- needs shade -- hmon_hitmon's shade_miss feedback
 SKIP: uhitm.c 1825-1826 -- needs hero-weapon -- hmon_hitmon's jousting tail
 SKIP: uhitm.c 1829-1832 -- needs knockback -- hmon_hitmon's maybe_knockback gate
-SKIP: uhitm.c 1834-1844 -- needs hero-weapon -- hmon_hitmon's first_weapon_hit call (the conduct counter)
 SKIP: uhitm.c 1872-1875 -- needs hero-weapon -- hmon_hitmon's dryit (wet towel) tail
 SKIP: uhitm.c 1911-1918 -- needs hero-weapon -- hmon_hitmon's u.umconf nohandglow / confusion arm
 SKIP: uhitm.c 1923-1932 -- needs knockback -- hmon_hitmon's mhitm_knockback tail
 SKIP: uhitm.c 1941-1958 -- needs per-instance-monster -- mhurtle_to_doom's hurl-to-doom roll
-SKIP: uhitm.c 1962-1989 -- needs hero-weapon -- first_weapon_hit's first-hit bookkeeping (the skill-training flags)
 SKIP: uhitm.c 2055-2093 -- needs mdefend -- m_slips_free's slip-free roll (the monster defensive reactions)
 SKIP: uhitm.c 2097-2129 -- needs steed -- joust's mounted attack bonus and lance drop
 SKIP: uhitm.c 2132-2145 -- needs pet -- demonpet's demon-pet summoning
@@ -245,7 +243,7 @@ from .mhitm import failed_grab
 from .hacklib import is_stoned, sgn
 from .hacklib_inflection import vtense
 from .objects import OBJECTS, Material, ObjClass
-from .objnam import cxname, the
+from .objnam import cxname, simpleonames, the
 from .rules import current_ability, run_effects
 from .types import DamageType, Monster, World, you
 from .vision import can_see
@@ -591,6 +589,9 @@ class HitmonData:
     already_killed: bool = False
     offmap: bool = False
     destroyed: bool = False
+    # C: the caller's incremented u.uconduct.weaphit -- the
+    # first_weapon_hit test reads it (uhitm.c 1841-1844)
+    weaphit: int = 0
     dryit: bool = False
     doreturn: bool = False
     retval: bool = False
@@ -1092,6 +1093,7 @@ def _hmon_hitmon(
     hmd.shot = shot
     hmd.shots = shots
     hmd.mdat = mon.mdata
+    hmd.weaphit = you(hero).uconduct.weaphit
     hmd.material = (
         int(OBJECTS[int(obj.otyp)].material)
         if obj is not None
@@ -1139,7 +1141,25 @@ def _hmon_hitmon(
         # (ledger row) uhitm.c 1829-1832 -- needs knockback -- the maybe_knockback gate
         pass
 
-    # (ledger row) uhitm.c 1834-1844 -- needs hero-weapon -- the first_weapon_hit call (the conduct counter)
+    # C 1834-1844: the never-hit-with-wielded-weapon conduct's first
+    # hit -- the livelog line (the port records it on the World);
+    # logged BEFORE the hp subtraction so a kill lands after it
+    uswapwep = which_armor(world, hero, W_SWAPWEP) if you(hero).twoweap else None
+    if (
+        not hmd.already_killed
+        and obj is not None
+        and (obj == uwep or (obj == uswapwep and you(hero).twoweap))
+        # known_hitum's 'what counts as a weapon' criteria (616-617)
+        and (int(obj.oclass) == int(ObjClass.WEAPON) or is_weptool(obj))
+        and thrown in (HMON_MELEE, HMON_APPLIED)
+        # if jousting, the hit was already logged
+        and not hmd.jousting
+        # the caller already incremented u.uconduct.weaphit, so C
+        # tests for <= 1 (0 cannot happen here)
+        and hmd.dmg > 0
+        and hmd.weaphit <= 1
+    ):
+        first_weapon_hit(world, hero, obj)
 
     # the hit message (C prints it after the hp subtraction but before
     # killed()); the damage intent follows so the death line lands after
@@ -1285,7 +1305,15 @@ def _known_hitum(
         return mon.alive
 
     old_hp = mon.hp
-    # (ledger row) uhitm.c 616-617 -- needs hero-weapon -- the u.uconduct.weaphit conduct counter
+    # C 612-613: the old conduct value -- the Vorpal-Blade restore
+    oldweaphit = you(hero).uconduct.weaphit
+    # C 616-617: the never-hit-with-wielded-weapon conduct counter --
+    # every weapon (or weptool) hit increments it (hmon_hitmon's
+    # first_weapon_hit test at 1841-1844 reads the new value)
+    if weapon is not None and (
+        int(weapon.oclass) == int(ObjClass.WEAPON) or is_weptool(weapon)
+    ):
+        you(hero).uconduct.weaphit += 1
     slice_or_chop = weapon is not None and (is_blade(weapon) or is_axe(weapon))
     malive = yield from _hmon(
         world, hero, mon, weapon, HMON_MELEE, dieroll, twohits, rng, events
@@ -1321,9 +1349,11 @@ def _known_hitum(
                 and not sticks(world.hero.mdata)
             ):
                 set_ustuck(world, None)
-        # C: 636-640 -- a hit that left the monster's hp unchanged is a miss
+        # C: 636-640 -- a hit that left the monster's hp unchanged is a
+        # miss (the Vorpal-Blade arm) and does NOT break the conduct
         if mon.hp == old_hp:
             mhit = False
+            you(hero).uconduct.weaphit = oldweaphit
         if mon.wormno and mhit:
             events += _cutworm(world, mon, slice_or_chop, rng)
             yield from _apply_now(events)
@@ -2098,11 +2128,34 @@ def mhurtle_to_doom(mon: Monster, n, pdat) -> bool:
     raise NotImplementedError("mhurtle_to_doom: not ported yet")
 
 
-def first_weapon_hit(obj) -> None:
-    """STUB (C: first_weapon_hit, uhitm.c 1962-1989): bookkeeping for the hero's first hit
-    with a weapon this turn.  Needs the hero weapon -- the hero weapon
-    port."""
-    raise NotImplementedError("first_weapon_hit: the hero weapon is not ported yet")
+def first_weapon_hit(world: World, hero: Monster, weapon) -> None:
+    """C: first_weapon_hit (uhitm.c 1962-1989) -- the gamelog record for
+    the hero's FIRST hit with a wielded weapon (the never-hit-with-
+    wielded-weapon conduct; the counter is ``u.uconduct.weaphit``,
+    incremented by known_hitum 616-617 and tested by the caller at
+    1841-1844).
+
+    C builds the weapon's short name (the "cursed " prefix when known,
+    ``simpleonames`` otherwise, the " named <artifact>" tail when
+    known-and-identified) and writes it to the livelog (LL_CONDUCT).
+    The port keeps the counter in ``You.uconduct`` and the record in
+    ``World.conduct_log`` (the all-state-in-the-World rule: C's global
+    ``u`` and the livelog file become fields).
+
+    The name is C's buf assembly, minimised for the port's no-artifact
+    state: ``obj_is_pname`` / ``ONAME`` / ``bare_artifactname`` stay
+    dead (no personal names / artifacts exist), so the live arms are
+    the cursed prefix and ``simpleonames`` (the port's minimal_xname
+    stand-in; the " named <artifact>" tail needs oartifact, always 0)."""
+    buf = ""
+    # C 1970-1972: "cursed " when the curse is known (blessed never is)
+    if weapon.cursed and weapon.bknown:
+        buf += "cursed "
+    # C 1973-1979: the pname / artifact arms are dead in the
+    # no-artifact port; the simpleonames arm is live
+    buf += simpleonames(weapon)
+    # C 1987-1988: the livelog line
+    world.conduct_log.append(f"hit with a wielded weapon ({buf}) for the first time")
 
 
 def dynamic_multi_reason(mon: Monster, verb: str, by_gaze: bool) -> str:
