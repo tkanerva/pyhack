@@ -5,6 +5,76 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+## Wave 259: the mimic-reveal queue (the seemimic arms across mthrowu / mhitm / kick / uhitm)
+
+**What landed** -- the continuation of Wave 258's disguise family: a
+monster that is disguised (or hidden) is now UN-MIMICED / un-hidden by
+every attack, kick and stumble that touches it, C's order and C's
+call sites:
+
+1. **`core/mthrowu.py` -- `ohitmon` (C mthrowu.c 335 / 351 /
+   380-381)**: the `ismimic` head (`m_ap_type && != M_AP_MONSTER`);
+   the miss line is gated on `not ismimic` (C 351 -- a disguised
+   target gets no "misses" feedback); the damage arm runs `seemimic`
+   before the wake (C 380-381).  The potion arm's C 362-363 head stays
+   under the deferred potionhit row.
+2. **`core/mhitm.py`**: the new `_pre_mm_attack` (C 40-72 -- per-actor
+   `m_ap_type -> seemimic`, elif `mundetected` -> the `reveal`
+   StatusEvent; C's newsym / map_invisible display tail is the
+   standing no-op; seemimic carries its own newsym), wired into
+   `_hitmm` (C 657) and `_missmm` (C 81) -- the module's purity gate
+   forbids the in-place mundetected write, so the clear rides the
+   intent; `_gazemm`'s own C 746-748 head (the S_MIMIC +
+   `!= M_AP_NOTHING` gate, kept verbatim per C's comment); `mdisplacem`
+   's seemimic arm (C 210-211) + `finish_meating` (C 215 -- the STALE
+   `meateating` row closed; the call is LIVE).  The mattackm head's
+   C 327-351 mundetected clear STAYS (C keeps it; pre_mm_attack
+   re-clears at the hitmm / missmm sites -- idempotent).
+3. **`core/kick.py`**: `kickdmg`'s C 65-66 seemimic; `kick_monster`'s
+   C 162-175 reveal head after setmangry (seemimic + mundetected
+   clear + "There is an <name> here." / "There is something hidden
+   here." -- C's `a_monnam` reduces to `an(mon.name)`, the `canspotmon`
+   gate to the port's `can_see`).  The reveal's map_invisible / newsym
+   pair stays deferred (the rows re-tokenised at 170-172), so
+   `hidden-monster` does NOT retire (its glyph-bookkeeping rows
+   1415-1428 / 1445 stay open).
+4. **`core/uhitm.py`**: `that_is_a_mimic` (C 6200-6276 -- the
+   documented name-arm reductions: Blind / minvis -> generic "a
+   monster"; M_AP_MONSTER -> `an(mon.name)`; a sleeping / stuck
+   OBJECT- or FURNITURE-shaped S_MIMIC -> `an("sleeping <name>")` (the
+   port's mfrozen stand-in is the stuck field); else `an(mon.name)`;
+   the `omit_wait` prefix drop; seemimic on reveal) +
+   `stumble_onto_mimic` (C 6281-6297 -- the stuck arm
+   `ustuck is None and not mflee and dmgtype(mdata, AD_STCK) and
+   distmin <= 1` as the `m_next2u` stand-in -> `steed.set_ustuck`; the
+   wake rides the `wake` StatusEvent; the trailing map_invisible is
+   the display no-op); the `_hitum` pre-roll stumble head (C
+   254-266's shape -- a disguised, un-sensed target is stumbled onto
+   and the attack is CONSUMED; the sensemon / glyph_is_warning /
+   glyph_is_invisible / Protection_from_shape_changers terms are named
+   skips; the gate reduces to `not can_see`).
+
+**Token bookkeeping** -- `meateating` RETIRED (mdisplacem's C 215
+finish_meating call closed its last row; entered LANDED_SYSTEMS, left
+KNOWN_NEED_TOKENS in the same commit).  `hidden-monster` and `mimic`
+stay alive (their display / glyph rows remain).  Ledger **1665 rows /
+414 tokens** (the measured tree count; the wave's row arithmetic ran
+one short -- a docstring row's removal landed with a reflow -- the
+TREE's count is the pin, the Wave-255 lesson).
+
+**Pins** -- `tests/test_mimic259_pins.py` (16 pins: the ohitmon
+miss-gate + the hit un-mimic; the mattackm hit / miss un-mimic; the
+mdisplacem un-mimic + the meal end (over a plain AND a MIMIC defender
+-- the mimic one is the anti-mask pin); the kick reveal (disguised +
+hidden) + the kickdmg un-mimic; that_is_a_mimic's reveal /
+omit_wait / sleeping-object / monster-shape arms; the stumble
+reveal+wake; the _hitum stumble head consuming the attack + the
+seen-target negative).  EIGHT mutation gates -- SEVEN caught, ONE
+masked (the mdisplacem seemimic over a NON-mimic defender: `finish_meating`'s
+reset clears the same field -- STRENGTHENED with the mimic-defender
+pin, which catches it).  Suite **5095 passed, 64 skipped**; mypy /
+flake8 / black clean.  REVIEW.md was already empty (Wave 257).
+
 ## Wave 258: the mimic disguise family (set_mimic_sym, quickmimic, finish_meating, seemimic, the deadmimic tail, the search gate)
 
 **What landed** -- the previous session's uncommitted Wave-258 tree,

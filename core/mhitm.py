@@ -18,7 +18,6 @@ GENERATORS:
     def mattackm(world, magr, mdef, rng) -> Generator[List[Event], List[Event], int]
 
 SKIP: mhitm.c 26-38 -- needs move-counter -- the noises() far/near dedup (gf.far_noise / gn.noisetime; the Deaf gate too)
-SKIP: mhitm.c 40-72 -- needs mimic -- the pre_mm_attack seemimic / map_invisible / newsym display
 SKIP: mhitm.c 105-172 -- needs bhitpos -- fightm (the confused-monster brawl caller) unported
 
 - the generator yields a batch of INTENT events (messages + the
@@ -87,7 +86,6 @@ SKIP: mon.c 3291-3378 -- needs lifesaving -- monstone's vamp_stone / lifesaved h
 SKIP: mhitm.c 486-487 -- needs grab-unsolid -- the AT_HUGS arms' failed_grab gate;
 SKIP: mhitm.c 768-790 -- needs reflection -- gazemm's medusa mon_reflects ladder (no mon_reflects in the port)
 SKIP: mhitm.c 791-797 -- needs archon -- gazemm's archon blinding-radiance arm (no archon row in the demo)
-SKIP: mhitm.c 746-747 -- needs mimic -- gazemm's seemimic head (no M_AP_TYPE disguise)
   NAMED DIVERGENCE (Wave 257): the gulpmm position swap (900-907) is display bookkeeping only (C's own comment: "needed to keep the display correct") and the port has no display grid; C 909-911's gm.mswallower window IS live (the _gulpmm site below).
 SKIP: mhitm.c 513-519 -- needs shade -- the AT_ENGL Shade-futility arm (no shades)
 SKIP: mhitm.c 520-523 -- needs steed -- the AT_ENGL u.usteed arm (no steeds)
@@ -104,7 +102,6 @@ SKIP: mhitm.c 1104-1105 -- needs lifesaving -- mdamagem's defender-lifesaved re-
   mcanmove/mfrozen; the port's is is_asleep, the monmove
   docstring's rule -- not a deferred arm);
 SKIP: mhitm.c 366 -- needs move-counter -- the magr->mlstmv = svm.moves line (a monster that attacks out of sequence may act twice)
-SKIP: mhitm.c 41-72 -- needs mimic -- the pre_mm_attack mimic/unhide display (no M_AP_TYPE disguise)
 SKIP: mhitm.c 663-664 -- needs shade -- the shade_miss gate of hitmm (uhitm.c 2015-2051; no shade state)
 SKIP: mhitm.c 666-676 -- needs seduce -- the could_seduce compat arms of hitmm's message (doseduce is a STUB; the seducer rows are not in the demo subset);
   (noises' far/near bookkeeping is the first SKIP row of this list --
@@ -167,6 +164,7 @@ from .mondata import (
     touch_petrifies,
     unsolid,
 )
+from .monst_defs import MapAppearance, S_MIMIC
 from .mondata_data import PM_MEDUSA
 from .monst import (
     AD_ACID,
@@ -540,6 +538,39 @@ def _mdamagem(
 
 
 # ------------------------------------------------------------
+# pre_mm_attack (C: mhitm.c 40-72) -- the per-attack un-hide head
+# ------------------------------------------------------------
+
+
+def _pre_mm_attack(
+    world: World, magr: Monster, mdef: Monster, events: List[Event]
+) -> None:
+    """C: pre_mm_attack (40-72) -- the un-hide / un-mimic head every
+    monster-vs-monster attack runs (hitmm 657, missmm 81): a disguised
+    combatant (either side) is un-mimicked, a merely-hidden one has its
+    ``mundetected`` cleared -- EVEN when the hero cannot see it happen
+    (C 45-46's comment: the formerly concealed monster is now in
+    action).
+
+    C's display tail (62-71: the map_invisible / newsym pair per
+    combatant under gv.vis) is the port's standing display no-op --
+    seemimic carries its own newsym.  The mundetected clear rides the
+    ``reveal`` StatusEvent (the rules choke point; it clears only
+    ``mundetected``, never calls seemimic -- C's separate writes stay
+    separate)."""
+    from .monmove import seemimic  # local import: monmove imports mhitm lazily
+
+    for actor in (mdef, magr):
+        if actor.m_ap_type and actor.m_ap_type != int(MapAppearance.M_AP_MONSTER):
+            seemimic(world, actor)
+        elif actor.mundetected:
+            # the mundetected clear rides the ``reveal`` intent (the
+            # rules choke point applies it; the module's purity gate
+            # forbids the in-place write -- tests/test_mhitm_purity.py)
+            events.append(StatusEvent(target=actor.id, effect="reveal"))
+
+
+# ------------------------------------------------------------
 # hitmm (C: mhitm.c 644-732) -- the message + mdamagem
 # ------------------------------------------------------------
 
@@ -561,14 +592,15 @@ def _hitmm(
     touches / tentacles suck / squeezes / hits), the silver-sear
     line (707-727), the ``noises`` arm when the action is unseen,
     then mdamagem.  Returns ``(result, skipdrin)`` -- C's
-    ``gs.skipdrin`` rides back to the mattackm loop (Wave 245).
-    SKIP: mhitm.c 655 -- needs mimic -- the pre_mm_attack call (the port clears mundetected in mattackm's head instead)
+    ``gs.skipdrin`` rides back to the mattackm loop (Wave 245).  C 657:
+    the ``pre_mm_attack`` un-hide head runs FIRST (Wave 259).
     SKIP: mhitm.c 663-664 -- needs shade -- the shade_miss gate (uhitm.c 2015-2051)
     SKIP: mhitm.c 666-676 -- needs seduce -- the could_seduce compat arms (doseduce is a STUB)
     SKIP: mhitm.c 683-686 -- needs grab-hold -- C's AT_HUGS ``magr == u.ustuck`` squeeze fall-through (the port's squeeze verb is unconditional)
     SKIP: mhitm.c 693-695 -- needs artifact -- the weapon-hit arms' oartifact special-case (the port always says "hits")
     SKIP: mhitm.c 708-727 -- needs pronoun -- the silver line's s_suffix("its own flesh") same-monster arm (the port's "it" reduction; the noncorporeal / amorphous arms are dead -- no such rows in the subset)
     """
+    _pre_mm_attack(world, magr, mdef, events)
     vis = _gv_vis(world, magr, mdef)
     aatyp = mattk.aatyp
     if vis:
@@ -627,10 +659,11 @@ def _is_silver(item: "Item") -> bool:
 def _missmm(
     world: World, magr: Monster, mdef: Monster, mattk: Attack, events: List[Event]
 ) -> None:
-    """C: missmm (75-91) -- the miss feedback.
+    """C: missmm (75-91) -- the miss feedback.  C 81: the
+    ``pre_mm_attack`` un-hide head runs FIRST (Wave 259).
     SKIP: mhitm.c 85-88 -- needs seduce -- the "pretends to be friendly to" arm (doseduce is a STUB)
-    SKIP: mhitm.c 79 -- needs mimic -- the pre_mm_attack call (the port clears mundetected in mattackm's head)
     The noise arm rides when unseen."""
+    _pre_mm_attack(world, magr, mdef, events)
     if _gv_vis(world, magr, mdef):
         events.append(
             MessageEvent(f"{_monnam(magr)} misses {_mon_nam_too(mdef, magr)}.")
@@ -714,15 +747,14 @@ def mdisplacem(
 
     The live subset: the sanity heads (187-195), the 1-in-7 failure
     (199), the grid-bug angle gate (203-205), the ``mundetected``
-    clear + the wake writes (206-214 -- ``StatusEvent`` intents), the
+    clear + the seemimic arm (208-211, Wave 259) + the wake writes
+    (206-214 -- ``StatusEvent`` intents) + ``finish_meating`` (215), the
     stoning head (222-243 -- Wave 67: ``touch_petrifies(pd) &&
     !resists_ston(magr)`` + the bare-hands ``which_armor(W_ARMG)``
     gate; the "tries to move ..." line + "turns to stone!" +
     ``MonsterStoneEvent``, the poly arm named skip), the swap (246-259:
     a ``DisplaceEvent``) and the line (261-263, reading the POST-swap
     positions).
-    SKIP: mhitm.c 210-211 -- needs mimic -- the seemimic un-disguise arm (no M_AP_TYPE)
-    SKIP: mhitm.c 214 -- needs meateating -- the finish_meating call (no meal counter)
     SKIP: mhitm.c 246-251 -- needs worm-tail -- the worm remove / random tail re-place (no worms)
     SKIP: mhitm.c 258-259 -- needs region -- the update_monster_region pair (no region machinery)
     SKIP: mhitm.c 264-266 -- needs newsym -- the newsym pair + flush_screen (the port has no display flush)
@@ -753,6 +785,15 @@ def mdisplacem(
     events.append(StatusEvent(target=mdef.id, effect="wake"))
     events.append(StatusEvent(target=mdef.id, effect="unstick"))
     yield from _apply_now(events)
+    # C 210-211: a disguised defender is un-mimicked when displaced
+    # (Wave 259); C 215: the meal counter ends with the displacement
+    if mdef.m_ap_type and mdef.m_ap_type != int(MapAppearance.M_AP_MONSTER):
+        from .monmove import seemimic  # local import: monmove imports mhitm lazily
+
+        seemimic(world, mdef)
+    from .dogmove import finish_meating  # local import: dogmove reads no cycle
+
+    finish_meating(world, mdef)
     # C 222-243: the stoning head -- a petrifying defender turns the
     # displacer to stone unless it wears gloves (C's
     # ``!which_armor(magr, W_ARMG)``; the poly_when_stoned arm is the
@@ -1029,8 +1070,8 @@ def _gazemm(
     """C: gazemm (736-803) -- the gaze (the pyrolisk's fire gaze,
     Baalzebub's stun gaze; Wave 64's live subset).
 
-    C's order: the ``mundetected`` clear (750 -- C's seemimic head at
-    746-747 is dead, no M_AP_TYPE disguise), the gv.vis "X gazes at
+    C's order: the seemimic head (746-747, Wave 259) + the
+    ``mundetected`` clear (750), the gv.vis "X gazes at
     <defender>..." line (752-758; C's canspotmon(mdef) arm reduces
     to the mon_nam -- the "something" arm is the un-spotted shape
     the port's can_see stand-in does not model), the gate (760-766:
@@ -1044,7 +1085,17 @@ def _gazemm(
     The port's ``is_blind`` reads each monster's own blind counter
     (the port's per-actor blindness; C's ``mcansee`` is the same
     state per monster)."""
-    # C 746-747: the seemimic head -- named skip (no M_AP_TYPE)
+    # C 746-747: a disguised defender is un-mimicked by the gaze
+    # (C's own comment: already done in pre_mm_attack and shouldn't be
+    # needed here -- kept verbatim, Wave 259)
+    if (
+        mdef.mdata is not None
+        and mdef.mdata.mlet == S_MIMIC
+        and mdef.m_ap_type != int(MapAppearance.M_AP_NOTHING)
+    ):
+        from .monmove import seemimic  # local import: monmove imports mhitm lazily
+
+        seemimic(world, mdef)
     # C 750: the mundetected clear -- a StatusEvent intent, flushed now
     # so the early M_ATTK_MISS gate below cannot drop it
     events.append(StatusEvent(target=mdef.id, effect="reveal"))

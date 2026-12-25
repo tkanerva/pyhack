@@ -259,6 +259,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # `swallow` token's LAST TWO rows, so the token left
     # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit)
     "swallow": "core/mhitu.py (gulpmu / gulpum / expels) + core/monst.py (set_ustuck / unstuck) + the swallowed-hero arms (throw.py's surface maw arm, mhitm.py's gulpmm mswallower window, uhitm.py's engulf arms)",
+    # the meal-counter end (Wave 259: mdisplacem's C 215
+    # finish_meating call closed the `meateating` token's LAST row --
+    # the token left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in
+    # the same commit; the meal machinery itself landed in Wave 258:
+    # core/dogmove.py's finish_meating + core/step.py's meal tick)
+    "meateating": "core/dogmove.py (finish_meating) + core/step.py (the meal tick) + core/mhitm.py (mdisplacem's finish_meating call)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -305,7 +311,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     marcher martial mb_trapped mdefend
     proto-registry
     orc-vs-elf role
-    meateating menu message-gating mfrozen migration
+    menu message-gating mfrozen migration
     mimic minions mintrap mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mondata-big-little

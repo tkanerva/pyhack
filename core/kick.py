@@ -113,7 +113,7 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 665 -- needs martial -- the lid-slam bonus roll (inside the container-impact skip branch)
   - kick_monster's remaining arms (mimicry, polymorph, clumsy state, passive; the anger of C 152 landed in Wave 144):
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
-    SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal (seemimic, map_invisible)
+    SKIP: dokick.c 170-172 -- needs hidden-monster -- the reveal's map_invisible / newsym display pair
     SKIP: dokick.c 183-223 -- needs polymorph -- the Upolyd && attacktype(AT_KICK) loop
     SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
     SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky + ACURR(A_DEX) < rnd(25) clumsy check
@@ -124,7 +124,6 @@ branch; every C span read against the clone, Wave 104):
   - kickdmg's remaining arms (the boots' spe bonus IS kept -- the boots row exists):
     SKIP: dokick.c 53-63 -- needs shade -- the PM_SHADE immunity and its "kick passes harmlessly through" line
     SKIP: dokick.c 56 -- needs artifact-dmgval -- special_dmgval(&gy.youmonst, mon, W_ARMF, 0)
-    SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic on a M_AP_TYPE monster
     SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch (monflee, mflee = 0)
     SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
@@ -244,6 +243,7 @@ from .mondata import (
 )
 from .monst_defs import (
     AT_KICK,
+    MapAppearance,
     NATTK,
     PM_CAPTAIN,
     PM_LIEUTENANT,
@@ -505,7 +505,6 @@ def kickdmg(
 
     SKIP: dokick.c 53-63 -- needs shade -- the PM_SHADE immunity and its "kick passes harmlessly through" line
     SKIP: dokick.c 56 -- needs artifact-dmgval -- special_dmgval
-    SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic
     SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog and the pet-flee branch
     SKIP: dokick.c 90 -- needs artifact-dmgval -- dmg += specialdmg
@@ -519,11 +518,14 @@ def kickdmg(
     `rules.apply_damage`'s hook.
     """
     from .mhitm import _apply_now
-    from .monmove import set_apparxy
+    from .monmove import set_apparxy, seemimic
     from .place import goodpos
     from .rules import run_effects
     from .traps import mintrap
 
+    # C 65-66: kicking a disguised monster un-mimics it (Wave 259)
+    if mon.m_ap_type:
+        seemimic(world, mon)
     hero = world.hero
     dmg = (you(hero).ustr + you(hero).udex + you(hero).ucon) // 15
     boots = _kicking_boots(hero)
@@ -535,7 +537,6 @@ def kickdmg(
     if mon.mdata is not None and thick_skinned(mon.mdata):
         dmg = 0
     # SKIP: dokick.c 53-63 -- needs shade -- the PM_SHADE immunity
-    # SKIP: dokick.c 65-66 -- needs hidden-monster -- seemimic
     # SKIP: dokick.c 68 -- needs caitiff -- check_caitiff
     # SKIP: dokick.c 71-77 -- needs abuse-dog -- abuse_dog / monflee
     events: List[Event] = []
@@ -852,7 +853,7 @@ def kick_monster(
     as an mmove absence, which is not true).
 
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
-    SKIP: dokick.c 164-175 -- needs hidden-monster -- the mundetected / M_AP_TYPE reveal
+    SKIP: dokick.c 170-172 -- needs hidden-monster -- the reveal's map_invisible / newsym display pair
     SKIP: dokick.c 241 -- needs passive -- the no-damage return's passive()
     SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
     SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky clumsy check
@@ -868,6 +869,26 @@ def kick_monster(
     # hero-action site, so setmangry's peacefuls_respond tail runs
     anger_events = setmangry(world, mon, via_attack=True, rng=rng)
     yield from _apply_now(anger_events)
+    # C 162-175: the reveal head -- a hidden / disguised target is
+    # un-hidden even if the kick ends up missing (Wave 259).  C's
+    # canspotmon gate reduces to the port's can_see ("something
+    # hidden" when unseen); C's map_invisible / newsym pair is the
+    # standing display no-op; C's a_monnam has no port home -- the
+    # documented reduction is an(mon.name).
+    from .hacklib_inflection import an
+    from .monmove import seemimic
+
+    if mon.mundetected or (
+        mon.m_ap_type and mon.m_ap_type != int(MapAppearance.M_AP_MONSTER)
+    ):
+        if mon.m_ap_type:
+            seemimic(world, mon)
+        mon.mundetected = False
+        # C's There("is %s here.", canspotmon ? a_monnam : "something
+        # hidden") -- the port's a_monnam reduces to an(mon.name)
+        what = f"an {mon.name}" if not can_see(world, mon.pos) else an(mon.name)
+        anger_events.append(MessageEvent(f"There is {what} here."))
+        yield from _apply_now(anger_events)
     hero = world.hero
     fdat = hero.mdata
     # C 183: Upolyd && attacktype(gy.youmonst.data, AT_KICK)
@@ -889,7 +910,7 @@ def kick_monster(
     else:
         events += clumsy_events
     # SKIP: dokick.c 154-160 -- needs levitation -- the wild miss
-    # SKIP: dokick.c 164-175 -- needs hidden-monster -- the reveal
+    # C 162-175: the reveal head (Wave 259)
     # SKIP: dokick.c 250-251 -- needs fumbling -- the Fumbling clumsy term
     # SKIP: dokick.c 253-254 -- needs bulky-armor -- the oc_bulky check
     events.append(MessageEvent(f"You kick the {mon.name}."))

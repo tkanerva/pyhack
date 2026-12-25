@@ -151,8 +151,6 @@ SKIP: uhitm.c 5246-5420 -- needs knockback -- mhitm_knockback's hero knockback f
 SKIP: uhitm.c 5423-5860 -- needs polymorph -- hmonas' full per-type hero-as-monster table (the port returns the pmidx equality only)
 SKIP: uhitm.c 5864-6120 -- needs hero-weapon -- passive' the hero's passive defence (the largest single function in uhitm.c)
 SKIP: uhitm.c 6126-6195 -- needs hero-weapon -- passive_obj' the object-side passive defences
-SKIP: uhitm.c 6200-6276 -- needs mimic -- that_is_a_mimic' the mimic reveal on a hit
-SKIP: uhitm.c 6281-6297 -- needs mimic -- stumble_onto_mimic' the mimic stumble
 SKIP: uhitm.c 6314-6337 -- needs per-instance-monster -- nohandglow' the no-hand glow clear
 SKIP: uhitm.c 6340-6422 -- needs per-instance-monster -- flash_hits_mon' the flash-hits-the-monster effect
 SKIP: uhitm.c 6424-6445 -- needs per-instance-monster -- light_hits_gremlin' the gremlin light-drain effect
@@ -187,6 +185,7 @@ from .mondata import (
     bigmonst,
     breathless,
     digests,
+    dmgtype,
     enfolds,
     flaming,
     haseyes,
@@ -218,6 +217,7 @@ from .monst import (
     AD_ELEC,
     AD_FIRE,
     AD_PHYS,
+    AD_STCK,
     AT_ENGL,
     Attack,
     FEMALE,
@@ -230,6 +230,7 @@ from .monst import (
     S_BLOB,
     S_EYE,
     S_FUNGUS,
+    S_MIMIC,
     S_MUMMY,
     S_ZOMBIE,
     monname,
@@ -247,6 +248,7 @@ from .objnam import cxname, the
 from .rules import current_ability, run_effects
 from .types import DamageType, Monster, World, you
 from .vision import can_see
+from .monst_defs import MapAppearance
 from .weapon import (
     P_BASIC,
     Skill,
@@ -1568,6 +1570,112 @@ def gulpum(
 
 
 # ------------------------------------------------------------
+# the mimic reveal helpers (C: uhitm.c 6200-6297, Wave 259)
+# ------------------------------------------------------------
+
+
+def that_is_a_mimic(
+    world: World,
+    mon: Monster,
+    events: List[Event],
+    reveal: bool = True,
+    omit_wait: bool = False,
+) -> None:
+    """C: that_is_a_mimic (6200-6276) -- the "Wait!  That's %s!"
+    reveal line for a disguised monster, then the optional ``seemimic``.
+
+    The port's NAME-ARM reductions (C's glyph / defsyms / object-from-map
+    machinery has no port home -- the named display skips):
+
+    - Blind: C reads the generic "a monster" (the Blind_telepat arms
+      are dead -- no blind-telepathy state);
+    - the glyph-shape formats (the furniture / object / monster glyph
+      lines) all reduce to the ``a_monnam`` tail below -- the port has
+      no glyph_at / defsyms.explanation;
+    - ``minvis && !See_invisible``: the generic "a monster";
+    - ``M_AP_MONSTER``: ``an(mon.name)`` (C's x_monnam EXACT_NAME);
+    - a sleeping (or stuck -- the port's mfrozen stand-in) OBJECT- or
+      FURNITURE-shaped mimic: ``an("sleeping " + mon.name)`` (C's
+      x_monnam "sleeping" arm -- C's own BUG comment about a paralyzed
+      mimic rides along);
+    - otherwise: ``an(mon.name)`` (C's ``a_monnam(mtmp)``).
+
+    ``omit_wait`` drops the "Wait!  " prefix (C's MIM_OMIT_WAIT)."""
+    from .hacklib import is_blind
+    from .hacklib_inflection import an
+
+    if is_blind(world.hero):
+        what = "a monster"
+        fmt = "Wait!  That's %s!"
+    elif mon.minvis and not _see_invisible(world, mon):
+        what = "a monster"
+        fmt = "Wait!  That's %s!"
+    elif mon.m_ap_type == int(MapAppearance.M_AP_MONSTER):
+        what = an(mon.name)
+        fmt = "Wait!  That's %s!"
+    elif (
+        mon.mdata is not None
+        and mon.mdata.mlet == S_MIMIC
+        and mon.m_ap_type
+        in (int(MapAppearance.M_AP_OBJECT), int(MapAppearance.M_AP_FURNITURE))
+        # C's mfrozen has no port field -- the stuck stand-in (the
+        # types.py mcanmove/mfrozen note; C's own BUG comment about a
+        # paralyzed mimic riding the sleeping arm is the same reduction)
+        and (mon.sleeping or mon.stuck)
+    ):
+        what = an(f"sleeping {mon.name}")
+        fmt = "Wait!  That's %s!"
+    else:
+        what = an(mon.name)
+        fmt = "Wait!  That's %s!"
+    text = fmt.replace("%s", what)
+    if omit_wait:
+        text = text.removeprefix("Wait!  ")
+    events.append(MessageEvent(text))
+    if reveal:
+        from .monmove import seemimic  # local import: monmove imports uhitm lazily
+
+        seemimic(world, mon)
+
+
+def _see_invisible(world: World, mon: Monster) -> bool:
+    """C: See_invisible -- the hero's see-invisible state.  The port
+    has no per-hero intrinsic table yet; the stand-in is the hero's own
+    ``minvis``-shaped query (always False for a normal hero -- the
+    generic arm then reads, which is C's Blind-equivalent answer).
+    Documented reduction; the ledger row is the module docstring's
+    ``that_is_a_mimic`` note."""
+    return False
+
+
+def stumble_onto_mimic(world: World, mon: Monster, events: List[Event]) -> None:
+    """C: stumble_onto_mimic (6281-6297) -- the hero blunders onto a
+    disguised monster: the reveal line (MIM_REVEAL), the stuck arm and
+    the wake.
+
+    C's ``m_next2u(mtmp)`` (the adjacent-square test) reduces to the
+    port's ``distmin <= 1`` (the hero-adjacency stand-in, the house
+    idiom); C's ``wakeup(mtmp, FALSE)`` rides the ``wake`` StatusEvent
+    (the rules choke point); C's trailing ``map_invisible`` is the
+    standing display no-op."""
+    from .hacklib import distmin
+
+    that_is_a_mimic(world, mon, events, reveal=True)
+    hero = world.hero
+    if (
+        you(hero).ustuck is None
+        and not mon.mflee
+        and mon.mdata is not None
+        and dmgtype(mon.mdata, AD_STCK)
+        and distmin(hero.pos, mon.pos) <= 1
+    ):
+        from .steed import set_ustuck  # local import: steed reads no cycle
+
+        set_ustuck(world, mon)
+    events.append(StatusEvent(target=mon.id, effect="wake"))
+
+
+# ------------------------------------------------------------
 # hitum (C: uhitm.c 757-815) -- the hero's attack on one monster
 # ------------------------------------------------------------
 
@@ -1584,8 +1692,23 @@ def _hitum(
     The to-hit is the port's ``known_hitum`` threshold model (see the
     module docstring); the hit then resolves through ``_known_hitum``.
     The two-weapon / double-punch second attack rides C's ``twohits``
-    flag.
+    flag.  C's attack_checks stumble head (254-266) runs FIRST
+    (Wave 259): a disguised, un-sensed target is stumbled onto --
+    the reveal consumes the attack and the weapon pipeline does not
+    run.  C's ``sensemon`` / ``glyph_is_warning`` / ``glyph_is_invisible``
+    / ``Protection_from_shape_changers`` terms are named skips (no
+    monster-sense / warning-glyph / shape-change-protection state).
     """
+    # C 254-266: the stumble head -- a disguised target is revealed
+    # and the attack is consumed (no to-hit roll)
+    if (
+        mon.m_ap_type
+        and mon.m_ap_type != int(MapAppearance.M_AP_NOTHING)
+        and not can_see(world, mon.pos)
+    ):
+        stumble_onto_mimic(world, mon, events)
+        yield from _apply_now(events)
+        return mon.alive
     mdat = mon.mdata
     assert mdat is not None
     weapon = wielded_of(world, hero.id)

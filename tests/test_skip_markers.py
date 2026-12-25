@@ -987,7 +987,29 @@ def test_the_ledger_size_is_pinned():
     # keeps its own, so neither retires).
     # RECOUNTED STRICTLY (the recursive walk, 231 files): 1680 rows /
     # 415 tokens.
-    assert len(skips) == 1680 and len(tokens) == 415 and bad == [], facts
+    # Wave 259 (the mimic-reveal queue -- the seemimic arms across
+    # mthrowu / mhitm / kick / uhitm): FOURTEEN rows CLOSED -- FIVE
+    # `mimic` rows (the mthrowu ohitmon 351 miss-gate + 380-381
+    # seemimic pair; the mhitm module-ledger 21 40-72 row + the
+    # _hitmm 655 row + the _missmm 79 row; the gazemm 746-747 row)
+    # and EIGHT `hidden-monster` rows (the kickdmg 65-66 trio --
+    # module-ledger + kickdmg-docstring + code site; the kick_monster
+    # 164-175 trio -- module-ledger + kick_monster-docstring + code
+    # site) -- PLUS ONE row RE-TOKENISED (the kick module-ledger
+    # 170-172 display row: the reveal's map_invisible / newsym pair
+    # stays deferred under the SAME token, so `hidden-monster` does
+    # NOT retire -- its glyph-bookkeeping rows 1415-1428 / 1445 stay
+    # open).  ONE `meateating` row closed (the mdisplacem 214
+    # finish_meating row -- the call is LIVE) so `meateating` RETIRES
+    # (entered LANDED_SYSTEMS, left KNOWN_NEED_TOKENS in the same
+    # commit).  1680 - 15 = 1665 rows (the measured tree count; the
+    # wave's row arithmetic is one row short -- a docstring row's
+    # removal landed with a reflow -- the TREE's count is the pin).
+    # TOKENS 415 -> 414 (`mimic` keeps its remaining rows -- step.py /
+    # throw.py / lock.py / shk.py / des.py / monmove.py).
+    # RECOUNTED STRICTLY (the recursive walk, 231 files): 1665 rows /
+    # 414 tokens.
+    assert len(skips) == 1665 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

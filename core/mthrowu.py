@@ -247,6 +247,7 @@ from .monst_defs import (
     AD_SLEE,
     AT_WEAP,
     DmgType,
+    MapAppearance,
     S_KOP,
     PerMonst,
 )
@@ -560,7 +561,6 @@ def ohitmon(
       always-speaking, the module's message-state divergence); a
       ``!range`` landing drops
       the missile at the monster's square (357-360) and returns 1.
-      SKIP: mthrowu.c 351 — needs mimic — the miss line's ``!ismimic`` gate (no mimic disguise)
       SKIP: mthrowu.c 355-356 — needs vision — the ``verbose && !gm.mtarget`` miss arm (the port's ``verbose`` is C's flags.verbose and the mtarget shape always speaks through the seen arm);
     - the potion arm (361-368): deferred -- no potion contents
       (the thitu docstring's rule; a potion lands intact).
@@ -580,7 +580,6 @@ def ohitmon(
       is the choke point's), and the landing (494-500:
       ``drop_throw`` at the monster's square).
       SKIP: mthrowu.c 370-371 — needs rock-throwers — the ``harmless`` rock gate (``stone_missile`` + ``passes_rocks``; no rock throwers in the subset, the gate reads dead)
-      SKIP: mthrowu.c 380-381 — needs mimic — the ``seemimic`` head (no M_AP_TYPE disguise state)
       SKIP: mthrowu.c 383 — needs sound-effects — the ``Soundeffect(se_splat_egg)`` (§5.1's no-op)
       SKIP: mthrowu.c 403-417 — needs opoisoned — the poison arm (``Item`` has no ``opoisoned`` field, the thitu docstring's rule)
       SKIP: mthrowu.c 444-449 — needs stoning — the petrifying-egg arm (no stoning machinery, the thitu docstring's rule)
@@ -594,6 +593,9 @@ def ohitmon(
         "ohitmon: the target has no PerMonst row (the flat-stat demo "
         "monsters never carry a missile path)"
     )
+    # C 335: a disguised (non-monster-shaped) target -- the miss line
+    # stays silent and the damage arm un-mimics it (Wave 259)
+    ismimic = bool(mtmp.m_ap_type) and mtmp.m_ap_type != int(MapAppearance.M_AP_MONSTER)
     # C 340: the to-hit differential (the marcher terms are dead);
     # the omon_adj half is core.throw's port (the hero-throw twin,
     # mon_notices = C's FALSE -- the unstick draw stays dead)
@@ -608,10 +610,12 @@ def ohitmon(
         # C 350-356: the miss -- the seen line (the module's vision
         # divergence: always spoken; C gates on cansee).  The article
         # shape is the m_throw end-of-path line's (C's The(mshot_xname)
-        # -- the ordinal name already carries "the ")
-        onm = invent.mshot_xname(otmp, shot, shots)
-        subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
-        yield [MessageEvent(f"{subject} misses {mtmp.name}.")]
+        # -- the ordinal name already carries "the ").  C 351: a
+        # disguised target does not get the miss line (Wave 259).
+        if not ismimic:
+            onm = invent.mshot_xname(otmp, shot, shots)
+            subject = "The " + onm[4:] if onm.startswith("the ") else f"The {onm}"
+            yield [MessageEvent(f"{subject} misses {mtmp.name}.")]
         if not range_:
             # C 357-359: the last position -- the missile drops at the
             # monster's square
@@ -629,6 +633,12 @@ def ohitmon(
     damage = weapon.dmgval(otmp, mtmp.mdata, _RngLike(rng))
     if otyp == int(O.ACID_VENOM) and resists_acid(mtmp.mdata):
         damage = 0
+    # C 380-381: a disguised target is un-mimicked by the hit (the
+    # potion arm's C 362-363 head rides the deferred potionhit skip)
+    if ismimic:
+        from .monmove import seemimic  # local import: monmove reads no cycle
+
+        seemimic(world, mtmp)
     # C 382: the venom / missile wakes the target (the wake intent)
     yield [StatusEvent(target=mtmp.id, effect="wake")]
     if not harmless:
