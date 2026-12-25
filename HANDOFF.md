@@ -13,32 +13,36 @@ still bind.
 
 ## 2. Status
 
-**Wave 261 (the throwing wave -- the opoisoned cluster goes LIVE: the
-dogfood 1006 head, the meatmetal 1485 skip + meatobj 1597 engulf,
-ohitmon's 403-417 poison arm, the m_throw 745-754 hero-hit
-`poisoned()` arm over the new `core/attrib.poisoned` (attrib.c
-317-408) and the mkobj 886-887 genesis roll) LANDED AND VERIFIED.**
+**Wave 263 (the Wave-262 hero-throw wiring, RECOVERED AND VERIFIED)
+LANDED.**  The previous session died mid-flight with the throw driver
+conversion uncommitted and the suite red; this session finished it:
 
-- The `opoisoned` token RETIRED (LANDED_SYSTEMS, same commit); `score-log`
-  entered KNOWN_NEED_TOKENS (the `poisoned()` killer-prefix skip);
-  `gas-clouds` keeps its 5 standing rows (the `poisoned()` towel skip).
-- The stale mthrowu.c 143-146 thitu row was retired with the verified
-  C read: **thitu (mthrowu.c 74-155) has NO poison arm** -- the
-  previous session's "row 5" note was based on a stale span.
-- The genesis roll re-shuffled every seeded world: 28 pins re-grounded
-  across test_castle / test_fill_levels / test_medusa_statues /
-  test_gehennom_wizard / test_gehennom_orcus_asmodeus / test_minetn /
-  test_quest_{bar,cav,kni,ran,sam,tou,val,wiz} -- the MEASURED values
-  (the flip_level_rnd coin rides the same stream, so several levels
-  come out FLIPPED; the orcus two-seed guard's lamp seed moved to
-  b"s1").
-- 18 new pins (tests/test_poison261_pins.py); mutation checks: the
-  ohitmon fork / gate, the m_throw wiring, the announce head, the
-  dogfood head and the meatmetal gate all CAUGHT.  ONE MASKED FACT:
-  the meatobj 1597 engulf-vs-devour observable is masked by the port's
-  `addinv` (it appends to the pack WITHOUT removing the floor record).
-- Ledger **1656 rows / 414 tokens**; suite **5128 passed, 64 skipped**;
-  mypy / flake8 / black clean.
+- **THE DOUBLE-APPLY DEFECT FOUND AND FIXED (`core/step.py`)**: step
+  wrapped `dothrow` / `dofire` in `process_events`, but the Wave-262
+  drivers already apply their stream through `run_effects` -- every
+  DamageEvent landed TWICE.  The wrappers are gone (the use_wand
+  precedent: a driver's output is appended directly).
+- **`_thitmonst` driver**: the generator's RETURNED events (the
+  swallow vanish arm's wake + line) rode the producer's return value
+  and vanished from the driver output; they now ride the tail of the
+  applied stream (`applied + list(_gen_ret[0])`).  The two swallow255
+  pins + the kick hand-off restored with it.
+- The two test_throw.py pins re-grounded to the MEASURED tracer
+  streams (the choke-point pin: the woken goblin is ADJACENT and
+  claws back for 3; the volley pin: final amounts 6 / 7 -- the +2
+  dbon/dam bonus -- the goblin dies to shot 2, the abort fires).
+- The kick pin strengthened (the applied-state assertion).
+- Suite **5128 passed, 64 skipped**; mypy / flake8 / black clean;
+  ledger **1656 rows / 414 tokens** (unchanged -- no SKIP rows).
+- Mutation checks: the `_thitmonst` merge, the step double-apply,
+  the volley abort (both removals) and the yield-vs-return refusal
+  all CAUGHT; the `alive_before` snapshot removal alone is MASKED
+  (recorded as a fact).
+
+**The Wave 261 status block is summarized in CHANGES.md** (that wave
+is DONE -- read CHANGES.md for the per-wave detail; the opoisoned
+cluster, the genesis roll and the 28 re-grounded pins are all
+landed).
 
 **The Wave 260 status + lesson blocks are archived to
 `done/HANDOFF-lessons-260.md`** (Wave 261's compaction: that wave is
@@ -227,6 +231,40 @@ swallowed-hero interactions part 1 (Wave 251).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 263 (the throw-driver recovery) lessons**
+
+- **A DRIVER's output is ALREADY APPLIED -- never wrap it in
+  `process_events` again.**  The Wave-262 conversion made `dothrow` /
+  `dofire` drivers that pump through `run_effects` themselves; step
+  still wrapped them and every DamageEvent landed twice.  The rule:
+  when a function becomes a driver, EVERY caller that used to feed it
+  through a choke point must drop the choke point (the use_wand /
+  uhitm precedent).  The tracer (a `Tracer` rng that logs every
+  `(a, b, value)` draw) is the cheap way to find these: the log shows
+  the exact draw order AND the applied hp.
+- **A generator's RETURN value is invisible to the driver unless the
+  driver merges it.**  `_thitmonst`'s vanish arm appends the wake +
+  line to its scratch and RETURNS the pair; the pump replaced the
+  yielded wake with `[]` and the returned half was dropped.  The fix:
+  `return applied + list(_gen_ret[0]), _gen_ret[1]` -- the returned
+  events ride the tail.  (The standing Wave-262 rule -- "yield every
+  intent batch" -- is the better shape; the merge is the recovery for
+  the arms that return instead.)
+- **The woken-adjacent-monster pin shape**: when a thrown hit WAKES a
+  target that is ALREADY adjacent (the hero threw from the next
+  square), the monster phase runs mattacku (to-hit rnd(20+i) + the
+  damage die) BEFORE the end-of-turn refill ration -- the presets are
+  dieroll, damage die, exercise die, mattacku to-hit, mattacku damage,
+  refill ration (SIX draws for the choke-point pin).
+- **The volley's final damage amounts carry the hero's combat
+  bonuses** (dbon(STR 12) + weapon_dam_bonus): a preset damage die of
+  4 lands as 6.  Read the APPLIED amount, not the die.
+- **The `alive_before` snapshot removal is MASKED in the single-monster
+  fixture** (the goblin dies THIS shot, so the snapshot and the
+  whole-world scan agree) -- a masked mutation needs a SECOND monster
+  that was already dead before the volley; recorded as a fact, not
+  chased (the abort's own removal IS caught).
 
 **Wave 260 (the opoisoned cluster) lessons**
 
@@ -715,15 +753,14 @@ in the signature).
   `done/HANDOFF-lessons-237-238.md` and the Wave 236/237 status blocks
   to `done/HANDOFF-status-236-237.md`.
 
-0. **THE SUITE IS GREEN** -- Wave 261 landed the throwing wave's
-   opoisoned cluster (the dogfood / meatmetal / meatobj gates, the
-   ohitmon poison arm, the m_throw hero-hit `poisoned()` arm, the
-   mkobj genesis roll) and ran the whole suite: **5128 passed, 64
-   skipped**; mypy / flake8 / black clean; the ledger pin is **1656
-   rows / 414 tokens**.  Call `mypy_check__run_pytest` (no paths)
-   first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 263 recovered the Wave-262
+   hero-throw wiring (the driver conversion + the step.py double-apply
+   fix + the `_thitmonst` event merge) and ran the whole suite: **5128
+   passed, 64 skipped**; mypy / flake8 / black clean; the ledger pin
+   is **1656 rows / 414 tokens**.  Call `mypy_check__run_pytest`
+   (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 261's block is the latest), and the queue in §3.
+   lessons (Wave 263's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -738,22 +775,19 @@ in the signature).
    (Wave 249), the swallow system (Wave 250), the swallowed-hero
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE WAVE 262 PLAN (the §3 queue): the next playability pick.**
-   Wave 261 landed the throwing wave's poison cluster: the dogfood /
-   meatmetal / meatobj gates, ohitmon's poison arm, the m_throw
-   hero-hit `poisoned()` arm (over the new `core/attrib.poisoned`)
-   and the mkobj genesis roll -- the `opoisoned` token RETIRED.
-   The hero's OWN thrown-weapon poison path (throw.py's thitmonst ->
-   hmon with HMON_THROWN) is STILL not wired (the uhitm cluster stays
-   private-generator-reachable only).  Cheapest-first picks:
+2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
+   Wave 263 CLOSED the hero-throw wiring: the poison cluster is
+   reachable through the public throw API (a thrown poisoned dagger /
+   arrow now runs the real uhitm pipeline).  Cheapest-first picks:
 
-   (a) THE HERO-THROW WIRING: rewire `throw.py`'s `thitmonst` to the
-       `hmon` HMON_THROWN path so the Wave-260 uhitm poison cluster
-       becomes reachable through the public API (the message
-       re-grounding + the ~40 "hits the ..." pins in test_throw.py /
-       test_swallow255_pins.py are the cost); the hmon generator
-       conversion (thitmonst / throwit_mon_hit / the throwit chain)
-       is the real work.
+   (a) A POISONED-THROW PIN: the public-API proof of the wiring --
+       a poisoned arrow / dagger thrown at a goblin through `dothrow`
+       lands the uhitm poison cluster (the ispoisoned gate, the
+       consume lottery, the rn2(10) fork).  The fixture shape is the
+       test_throw.py choke-point pin with `opoisoned=True` on the
+       item (the draw budget: the consume lottery's rn2(nopoison) +
+       the rn2(10) fork + the rnd(6) bonus -- the Wave-260 lesson's
+       owt note applies: a hand-built Item MUST set owt).
    (b) THE `hero-weapon` STUBS (the weapon.py stubs whose
        implementations live in mthrowu.py; ARCHITECTURE.md item 9).
    (c) THE `steed` (24) / `martial` (21) follow-ups.
@@ -1008,3 +1042,12 @@ at the workspace root).  Always prefix project files with `pyhack/`.
 **The pytest runner lag** recurred once (a just-edited test file
    ran as the old version): the standing rule held -- re-run once
    before debugging.
+
+**Wave 263 tooling note -- the reusable TRACER rng.**  The cheapest
+   draw-order / double-apply probe is a `Tracer` class injected as the
+   rng: it logs every `(a, b, value)` (and `("rn2", n, value)`) draw
+   into a list, and the test ends `assert False, f"log={rng.log}
+   hp={...} msgs={...}"`.  One run shows the EXACT draw order AND the
+   applied hp / messages -- enough to re-ground a pin or find a
+   double-apply without reading a single callee.  (The scratch file
+   goes to `.trash` after: `test_zz_scratch_w263{,b}.py`.)

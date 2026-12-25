@@ -201,7 +201,12 @@ def test_the_non_lover_forced_wake_growl_and_miss():
     C's miss() line (zap.c 3585-3590, draw-free).  The gold keeps
     flying and lands; the whole path is still DRAW-FREE (an empty
     SeqRng is the tripwire).  The goblin row carries no M2_GREEDY, so
-    it is C's not-a-lover arm."""
+    it is C's not-a-lover arm.
+
+    RE-GROUNDED by Wave 262: the wake intent rides the producer's
+    stream and the driver's pump APPLIES it (the sleep counter clears,
+    the intent is replaced by the empty applied list), so the
+    observable is the CLEARED sleep counter, not the raw intent."""
     w = make_world(map=make_map(walls=((9, 4),)))
     goblin = _named_monster(w, "Goblin", mdata=MONS[PM_GOBLIN], sleeping=5)
     gold = _hero_gold(w, quan=10)
@@ -209,8 +214,7 @@ def test_the_non_lover_forced_wake_growl_and_miss():
     # the flight stops ON the monster (the walker's rule); ghitm
     # declined the catch, so the gold lands on the monster's square
     assert gold.pos == (7, 4) and gold.carrier is None
-    wakes = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "wake"]
-    assert len(wakes) == 1 and wakes[0].target == goblin.id
+    assert goblin.sleeping == 0  # the wake was applied (C 4344-4371)
     # C 4362-4363: the was_sleeping growl (the port's no-sound
     # stand-in carries the line)
     assert "the Goblin growls!" in _texts(ev)

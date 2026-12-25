@@ -581,11 +581,19 @@ def test_a_kicked_item_can_hit_a_monster():
     dagger = _item()
     w = _world(monsters=[goblin], items=[dagger])
     events = _kick(w, 1, 0, SeqRng(1, 3, 0))
+    # RE-GROUNDED by Wave 262: the thitmonst hit line is C's now (the
+    # hmon wiring): "The dagger hits the Goblin." (the missile is the
+    # subject; C's exclam() says "." for dmg <= 4)
     assert _messages(events) == [
         "You kick the dagger.",
-        "The dagger hits the Goblin for 3 damage.",
+        "The dagger hits the Goblin.",
     ]
     assert _damages(events)[0].target == goblin.id
+    # Wave 263 strengthening: the driver's applied state rides the
+    # hand-off (the hmon pipeline's DamageEvent was applied through the
+    # pump -- the goblin's hp moved), and the missile landed on the
+    # monster's square (C's bhitpos)
+    assert goblin.hp < 8, "the hit's damage was applied through the pump"
     assert dagger.pos == (9, 4)  # C: the landing is the bhitpos
 
 

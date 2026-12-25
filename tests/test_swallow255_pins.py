@@ -135,6 +135,8 @@ def test_thitmonst_swallowed_engulfer_cannot_miss():
     # is 4) and the should_mulch die (rn2(3), nonzero -> broken)
     events, gone = thitmonst(w, w.hero, mon, dagger, SeqRng(20, 0, 1, 1))
     assert gone is False
+    # RE-GROUNDED by Wave 262: the hit line is C's now (the hmon
+    # wiring, uhitm.c 1646-1647): "The dagger hits the Ochre jelly."
     assert any("hits the Ochre jelly" in m for m in _msgs(events))
 
 
@@ -168,6 +170,7 @@ def test_thitmonst_swallowed_egg_needs_no_dex_roll():
     # the guaranteed_hit disjunct)
     events, gone = thitmonst(w, w.hero, mon, egg, SeqRng(20))
     assert gone is True
+    # RE-GROUNDED by Wave 262: C's thrown hit line (the hmon wiring)
     assert any("hits the Ochre jelly" in m for m in _msgs(events))
 
 
@@ -202,6 +205,7 @@ def test_thitmonst_swallowed_flint_hit_is_not_mulched():
     gem = _mkobj(w, "player", int(ObjType.FLINT), "flint_0")
     events, gone = thitmonst(w, w.hero, mon, gem, SeqRng(20, 0, 1, 0, 0))
     assert gone is False
+    # RE-GROUNDED by Wave 262: C's thrown hit line (the hmon wiring)
     assert any("hits the Ochre jelly" in m for m in _msgs(events))
 
 

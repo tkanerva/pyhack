@@ -425,7 +425,12 @@ def test_a_forced_hit_emits_the_tables_wsdam():
         damage_type=DamageType.MELEE,
         source="player",
     )
-    assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
+    # RE-GROUNDED by Wave 262: the hit line is C's now (the hmon
+    # wiring -- _hmon_hitmon_msg_hit's thrown arm, uhitm.c 1646-1647 +
+    # zap.c 3570-3582): "The dagger hits the Goblin." -- the missile
+    # is the subject and C's exclam() says "." for dmg <= 4; the
+    # DamageEvent carries the 3
+    assert "The dagger hits the Goblin." in _texts(ev)
     assert dagger.pos == (7, 4)  # the missile stops on the target
     assert_item_locations(w)
 
@@ -461,7 +466,7 @@ def test_the_to_hit_die_boundary_pins_the_arithmetic():
     throwing weapon, the P_BASIC skill's 0."""
     w, dagger = _sleeping_goblin_fixture()
     hit = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(17, 3, 0))
-    assert "The dagger hits the Goblin for 3 damage." in _texts(hit)
+    assert "The dagger hits the Goblin." in _texts(hit)
 
     w2, dagger2 = _sleeping_goblin_fixture()
     miss = dothrow(w2, "player", dagger2.id, 1, 0, 0, SeqRng(18, 0))
@@ -488,16 +493,19 @@ def test_the_targets_armour_moves_the_to_hit_boundary():
     armour2.owornmask = W_ARM
     equip(w2, goblin2, armour2)
     hit = dothrow(w2, "player", dagger2.id, 1, 0, 0, SeqRng(15, 3, 0))
-    assert "The dagger hits the Goblin for 3 damage." in _texts(hit)
+    assert "The dagger hits the Goblin." in _texts(hit)
 
 
 def test_the_hit_applies_through_the_choke_point():
     """The step wiring: the producer emits, rules.process_events applies
     (the uhitm / mhitu pattern) -- the goblin's hp is what the table
     said, and the final list carries the applied DamageEvent (the
-    choke point re-emits it; one, not two).  The sleeping target takes
-    the hit and stays asleep, so the monster phase draws nothing (the
-    empty tail of the SeqRng is the tripwire)."""
+    choke point re-emits it; one, not two).
+
+    RE-GROUNDED by Wave 262: the hit WAKES the target now (C's hmon
+    wakeup tail, uhitm.c 1923-1932 -- the port's wake StatusEvent), so
+    the goblin acts in the monster phase and spends the movement ration
+    (the trailing presets)."""
     w = make_world(
         map=make_map(walls=((10, 4),)),
         monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
@@ -505,13 +513,19 @@ def test_the_hit_applies_through_the_choke_point():
     goblin = w.actors["goblin_0"]
     _basic_skill(w.hero, Skill.P_DAGGER)
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
-    # the trailing 0 is the goblin's end-of-turn movement ration (the
-    # goblin row's speed 6 rounds on one rn2(12) draw, Wave 63)
-    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3, 0, 0))
+    # RE-GROUNDED by Wave 263 (the MEASURED tracer): the preset order
+    # is the dieroll rnd(20) (1), the damage die rnd(4) (3), the
+    # exercise(A_DEX) gain die rn2(19) (0), then the MONSTER PHASE: the
+    # woken goblin is ADJACENT (the hero threw from the next square), so
+    # mattacku's to-hit die rnd(20+i) (0 -> tmp 15 > 0, a HIT) and its
+    # 1d4 claw damage (3) land; the end-of-turn refill_movement ration
+    # for the woken goblin (one rn2(12) draw, speed 6) is the last
+    ev = step(w, ThrowCommand(dagger.id, 1, 0, 0), SeqRng(1, 3, 0, 0, 3, 0))
     assert goblin.hp == 8 - 3
-    assert "The dagger hits the Goblin for 3 damage." in _texts(ev)
-    applied = [e for e in ev if isinstance(e, DamageEvent)]
+    assert "The dagger hits the Goblin." in _texts(ev)
+    applied = [e for e in ev if isinstance(e, DamageEvent) and e.target == "goblin_0"]
     assert len(applied) == 1 and applied[0].amount == 3
+    assert w.hero.hp == 25 - 3  # the woken goblin's claw (the tracer)
     assert_item_locations(w)
 
 
@@ -527,7 +541,16 @@ def test_a_miss_lands_on_the_target_and_wakes_it():
     misses either way.
 
     C's miss line is `miss(missile, mon)` -> "The dagger misses the
-    goblin." (zap.c 3584-3590)."""
+    goblin." (zap.c 3584-3590).
+
+    RE-GROUNDED by Wave 262 (the hmon wiring): the wake intent rides
+    the producer's stream and the driver's pump APPLIES it (the
+    "wake" StatusEvent clears the sleep counter and is replaced by the
+    empty applied list -- rules._apply_status_event), so the observable
+    is the CLEARED sleep counter, not the raw intent.  The raw-intent
+    form is pinned by test_the_wake_clears_the_sleep (the choke-point
+    half) and the throwit_mon_hit / kick callers keep the (events,
+    gone) contract."""
     w = make_world(
         map=make_map(walls=((10, 4),)),
         monsters=(make_monster(mdata=MONS[PM_GOBLIN], sleeping=5),),
@@ -536,8 +559,7 @@ def test_a_miss_lands_on_the_target_and_wakes_it():
     dagger = equip(w, w.hero, _item(ObjType.DAGGER))
     ev = dothrow(w, "player", dagger.id, 1, 0, 0, SeqRng(20, 0))
     assert "The dagger misses the Goblin." in _texts(ev)
-    wake = [e for e in ev if isinstance(e, StatusEvent) and e.effect == "wake"]
-    assert wake == [StatusEvent(target="goblin_0", effect="wake", duration=0)]
+    assert w.actors["goblin_0"].sleeping == 0  # the wake was applied
     assert dagger.pos == (8, 4)  # the missile stops on the target
     assert_item_locations(w)
 
@@ -1286,15 +1308,15 @@ def test_the_volley_miss_line_carries_the_ordinal():
 
 def test_the_projected_hp_abort_stops_the_volley():
     """Decision 13, the port's abort: C's loop keeps throwing past a
-    dead target; the port tracks projected hp and stops the moment the
-    target is provably dead, through endmultishot's line (C 589-601:
-    "You stop throwing after the 1st toss.").  A P_EXPERT ladder-3
-    volley at a sleeping goblin (hp 8, the fixture's): shot 1 hits for
-    3 (projected 5), shot 2 hits for 5 (projected 0 -- dead), and the
-    THIRD shot never flies: the stop line names the 2nd toss, two
-    DamageEvents went out (the producer never applies them --
-    goblin.hp is still 8 until process_events runs), and quan is
-    conserved (2 flew, 3 stayed)."""
+    dead target; the port stops the moment the target is ACTUALLY dead
+    (Wave 262 re-grounding: the hit pipeline now applies its damage
+    through the driver's pump, so the real hp IS the projection),
+    through endmultishot's line (C 589-601: "You stop throwing after
+    the 1st toss.").  A P_EXPERT ladder-3 volley at a sleeping goblin
+    (hp 8, the fixture's): shot 1 hits for 3, shot 2 hits for 5 (dead),
+    and the THIRD shot never flies: the stop line names the 2nd toss,
+    two DamageEvents went out and goblin.hp is 0 (the pump applied
+    them), and quan is conserved (2 flew, 3 stayed)."""
     w = make_world(
         map=make_map(walls=((10, 4),)),
         monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
@@ -1302,17 +1324,30 @@ def test_the_projected_hp_abort_stops_the_volley():
     goblin = w.actors["goblin_0"]
     _skilled(w, Skill.P_DAGGER, P_EXPERT)
     stack = equip(w, w.hero, _item(ObjType.DAGGER, quan=5))
-    # the draw order per shot: the to-hit die (1, far below the 17),
-    # then the damage die (3, then 5 -- the presets are verbatim),
-    # then the miss wake roll (never drawn: both shots hit)
-    ev = dothrow(w, "player", stack.id, 1, 0, 0, SeqRng(3, 1, 3, 0, 1, 5, 0))
+    # RE-GROUNDED by Wave 263 (the MEASURED tracer): the multishot
+    # rnd(3) FIRST (C 233), then per shot the to-hit die rnd(20) (1),
+    # the damage die rnd(4) (4, then 5) and the exercise(A_DEX) gain
+    # die rn2(19) (0).  The FINAL amounts carry the hero's +2
+    # (dbon(STR 12) + the expert weapon_dam_bonus): 6 and 7 -- the
+    # goblin (8 hp) dies to shot 2, so the volley stops after the 2nd
+    # toss and shot 3 never flies (the kill-XP level-up's newpw draw
+    # never fires: the goblin's XP stays under the L1 -> L2 threshold)
+    ev = dothrow(
+        w,
+        "player",
+        stack.id,
+        1,
+        0,
+        0,
+        SeqRng(3, 1, 4, 0, 0, 5, 0),
+    )
     texts = _texts(ev)
     assert "You throw 3 daggers." in texts
     assert "You stop throwing after the 2nd toss." in texts
-    assert goblin.hp == 8  # the producer emits; process_events applies
+    assert goblin.hp == 0 and not goblin.alive  # the pump applied it
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 2
-    assert [d.amount for d in dmg] == [3, 5]
+    assert [d.amount for d in dmg] == [6, 7]
     assert all(d.target == "goblin_0" for d in dmg)
     # two flew, three stayed: quan conserved
     assert stack.quan == 3
@@ -1705,11 +1740,17 @@ def test_fire_is_one_command_one_turn_over_the_choke_point():
     # the missile SURVIVES and lands (this test pins the hit and the
     # choke-point damage, not the consume -- the consume-on-the-hit
     # arm has its own test below).
-    # the trailing 0: the goblin's end-of-turn movement ration (the
-    # speed-6 row's rounding die, Wave 63, allmain.c 235)
-    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0, 0, 0))
+    # RE-GROUNDED by Wave 262: the hit WAKES the target now (C's hmon
+    # wakeup tail, uhitm.c 1923-1932), so the goblin acts in the monster
+    # phase: two more movement-ration presets ride the stream (the
+    # speed-6 row's rounding die, Wave 63, allmain.c 235, plus the
+    # refill_movement ration)
+    ev = step(w, FireCommand(dx=1, dy=0, dz=0), SeqRng(13, 3, 0, 0, 0, 0, 0, 0))
     assert w.turn == turn0 + 1
-    assert "The arrow hits the Goblin for 3 damage." in _texts(ev)
+    # RE-GROUNDED by Wave 262: the thrown hit line is C's now (the
+    # hmon wiring): "The arrow hits the Goblin." (the missile is the
+    # subject; the DamageEvent carries the 3)
+    assert "The arrow hits the Goblin." in _texts(ev)
     dmg = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(dmg) == 1
     assert dmg[0].target == "goblin_0" and dmg[0].amount == 3
@@ -2112,7 +2153,10 @@ def test_an_egg_thrown_at_a_monster_is_used_up_by_hmon():
     egg = equip(w, w.hero, _item(ObjType.EGG))
     ev = dothrow(w, "player", egg.id, 1, 0, 0, SeqRng(13, 1))
     texts = _texts(ev)
-    assert "The egg hits the Goblin for 0 damage." in texts
+    # RE-GROUNDED by Wave 262: the thrown hit line is C's now (the
+    # hmon wiring): "The egg hits the Goblin." (the missile is the
+    # subject; C's exclam() says "." for dmg <= 4 -- the egg's 0)
+    assert "The egg hits the Goblin." in texts
     assert egg.id not in w.items
     assert_item_locations(w)
 

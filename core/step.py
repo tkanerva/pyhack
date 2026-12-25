@@ -357,41 +357,37 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # phase B; the move is the keymap commit of §3.8)
             events += talk(world, rng)
         elif isinstance(cmd, ThrowCommand):
-            # C: 't' -> dothrow (src/dothrow.c; PLAN-THROW.md phase B)
-            # -- the producer emits its DamageEvents / StatusEvents,
-            # the choke point applies them (the uhitm / mhitu pattern)
-            events += process_events(
+            # C: 't' -> dothrow (src/dothrow.c; PLAN-THROW.md phase B).
+            # Wave 262: dothrow is a DRIVER now (run_effects pumps the
+            # hit pipeline through the choke points itself), so the
+            # returned stream is ALREADY applied -- wrapping it in
+            # process_events here would double-apply every DamageEvent
+            # (the Wave-263 tracer caught it: the goblin took its damage
+            # twice)
+            events += dothrow(
                 world,
-                dothrow(
-                    world,
-                    "player",
-                    cmd.item_id,
-                    cmd.dx,
-                    cmd.dy,
-                    cmd.dz,
-                    rng,
-                    cmd.shotlimit,
-                ),
+                "player",
+                cmd.item_id,
+                cmd.dx,
+                cmd.dy,
+                cmd.dz,
                 rng,
+                cmd.shotlimit,
             )
         elif isinstance(cmd, FireCommand):
             # C: 'f' -> dofire (src/dothrow.c 468-586; PLAN-THROW.md
             # phase D) -- the quiver, the autoquiver refill, then the
-            # same throw_obj the `t` path runs; the producer emits its
-            # DamageEvents, the choke point applies them
-            events += process_events(
+            # same throw_obj the `t` path runs.  Wave 262: dofire is a
+            # DRIVER now (the same double-apply note as ThrowCommand)
+            events += dofire(
                 world,
-                dofire(
-                    world,
-                    "player",
-                    cmd.item_id,
-                    cmd.dx,
-                    cmd.dy,
-                    cmd.dz,
-                    rng,
-                    cmd.shotlimit,
-                ),
+                "player",
+                cmd.item_id,
+                cmd.dx,
+                cmd.dy,
+                cmd.dz,
                 rng,
+                cmd.shotlimit,
             )
         # WaitCommand: a deliberate pass (no trap re-roll, unlike the old demo)
 

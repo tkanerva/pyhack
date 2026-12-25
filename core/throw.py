@@ -324,7 +324,14 @@ docstrings point at them):
 from __future__ import annotations
 
 from math import isqrt
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import (
+    Callable,
+    Dict,
+    Generator,
+    List,
+    Optional,
+    Tuple,
+)
 
 from . import drop, invent, mkobj, weapon, wield
 from .attrib import A_DEX, A_STR, exercise
@@ -376,8 +383,9 @@ from .role import (
     role_if,
     your_race,
 )
-from .rules import current_ability, is_polymorphed
+from .rules import current_ability, is_polymorphed, run_effects
 from .traps import minstapetrify
+from .uhitm import HMON_THROWN, _apply_now, _hmon_hitmon  # C: hmon (Wave 262 wiring)
 from .types import (
     DamageType,
     Item,
@@ -553,7 +561,7 @@ def autoquiver(world: World, mon: Monster) -> None:
         wield.setuqwep(world, mon, choice)
 
 
-def dofire(
+def _dofire_gen(
     world: World,
     mon_id: str,
     item_id: Optional[str],
@@ -562,9 +570,11 @@ def dofire(
     dz: int,
     rng,
     shotlimit: int = 0,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], List[Event]]:
     """C: dofire (dothrow.c 468-586): the `f` command -- fire the
-    quiver, not the pack.  The shape is C's:
+    quiver, not the pack.  The generator form (Wave 262): the throw
+    ``yield from``s ``_throw_obj_gen`` so the hit pipeline lands through
+    the driver's pump.  The shape is C's:
 
     - ``ok_to_throw`` first (498; the port's shotlimit / multi reset
       is the command value, phase C's rule);
@@ -606,7 +616,9 @@ def dofire(
         return []
     refusal = ok_to_throw(mon)
     if refusal is not None:
-        return [MessageEvent(refusal)]
+        yield [MessageEvent(refusal)]
+        return []
+    events: List[Event] = []
     obj = which_armor(world, mon, W_QUIVER)
     if obj is None:
         # C 529-540: the autoquiver fills the quiver
@@ -621,25 +633,38 @@ def dofire(
             wield.setuqwep(world, mon, None)
             name = invent.doname(mon, obj)
             wield.setuqwep(world, mon, obj)
-            return [MessageEvent(f"You ready the {name}.")] + throw_obj(
+            # Wave 262: the ready line rides its OWN batch, yielded
+            # BEFORE the throw (run_effects folds only YIELDED
+            # batches into its applied stream -- a bare `return`
+            # list would vanish from the driver's output, and the
+            # accumulated scratch must not be re-yielded: the
+            # DamageEvents would apply twice)
+            yield [MessageEvent(f"You ready the {name}.")]
+            events += yield from _throw_obj_gen(
                 world, mon, obj, shotlimit, dx, dy, dz, rng
             )
+            return events
         # C 538: "You have nothing appropriate for your quiver." --
         # C prints it and falls through to the doquiver_core prompt
         # (543-555); the port's bare `f` stops at the refusal, and the
         # `f<letter>` spelling IS the prompt's answer, asked below
         if item_id is None:
-            return [MessageEvent("You have nothing appropriate for your quiver.")]
-        return _dofire_prompt(world, mon, item_id, dx, dy, dz, rng, shotlimit)
+            yield [MessageEvent("You have nothing appropriate for your quiver.")]
+            return []
+        events += yield from _dofire_prompt_gen(
+            world, mon, item_id, dx, dy, dz, rng, shotlimit
+        )
+        return events
     if item_id is not None:
         # C's doquiver_core fallback never runs with a quiver filled
         # (544's `if (!obj)`); the console's letter is then C's
         # already-readied item -- the throw goes from the quiver
         pass
-    return throw_obj(world, mon, obj, shotlimit, dx, dy, dz, rng)
+    events += yield from _throw_obj_gen(world, mon, obj, shotlimit, dx, dy, dz, rng)
+    return events
 
 
-def _dofire_prompt(
+def _dofire_prompt_gen(
     world: World,
     mon: Monster,
     item_id: str,
@@ -648,7 +673,7 @@ def _dofire_prompt(
     dz: int,
     rng,
     shotlimit: int,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], List[Event]]:
     """C 543-555, the dofire half of the console's ``f<letter>``:
     ``doquiver_core("fire")`` -- the console already ran the getobj
     half and carries the letter's item, so this is C's ready-the-
@@ -660,13 +685,16 @@ def _dofire_prompt(
 
     item = world.items.get(item_id)
     if item is None or item.carrier != mon.id:
-        return [MessageEvent("You don't have that.")]
+        yield [MessageEvent("You don't have that.")]
+        return []
     events = doquiver_core(world, mon.id, item_id, rng)
     quiver = which_armor(world, mon, W_QUIVER)
     if quiver is None:
         # C: res != ECMD_OK && res != ECMD_TIME -- the ready failed
-        return events
-    return events + throw_obj(world, mon, quiver, shotlimit, dx, dy, dz, rng)
+        yield events
+        return []
+    events += yield from _throw_obj_gen(world, mon, quiver, shotlimit, dx, dy, dz, rng)
+    return events
 
 
 # ------------------------------------------------------------
@@ -755,7 +783,7 @@ def throw_ok(world: World, mon: Monster, item: Item) -> str:
 # ------------------------------------------------------------
 
 
-def dothrow(
+def _dothrow_gen(
     world: World,
     mon_id: str,
     item_id: Optional[str],
@@ -764,14 +792,16 @@ def dothrow(
     dz: int,
     rng,
     shotlimit: int = 0,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], List[Event]]:
     """C: dothrow (dothrow.c 351-376): the `t` command -- ok_to_throw,
     the item (C's getobj("throw", throw_ok): the console resolved it,
     ``item_id`` carries it -- the console's bare-`t` prompt is the
     getobj half, PLAN-THROW.md §3.7) and then throw_obj with the
     direction the command carries (C's getdir half; the prompt order
     item -> direction completes BEFORE the core runs, which is what
-    makes C's unsplit_stack restore unreachable).
+    makes C's unsplit_stack restore unreachable).  The generator form
+    (Wave 262): the throw ``yield from``s ``_throw_obj_gen`` so the hit
+    pipeline lands through the driver's pump.
 
     ``shotlimit`` is C's gc.command_count (the ``3t`` prefix): C reads
     it out of the command global in ok_to_throw, the port receives the
@@ -786,11 +816,24 @@ def dothrow(
         return []
     item = world.items.get(item_id) if item_id is not None else None
     if item is None or item.carrier != mon_id:
-        return [MessageEvent("You don't have that.")]
+        yield [MessageEvent("You don't have that.")]
+        return []
     refusal = ok_to_throw(mon)
     if refusal is not None:
-        return [MessageEvent(refusal)]
-    return throw_obj(world, mon, item, shotlimit, dx, dy, dz, rng)
+        yield [MessageEvent(refusal)]
+        return []
+    events: List[Event] = []
+    events += yield from _throw_obj_gen(world, mon, item, shotlimit, dx, dy, dz, rng)
+    # Wave 262: the generator's own accumulated stream is C's order --
+    # YIELD it through the pump (run_effects folds only YIELDED batches
+    # into its applied stream; a bare `return` list would vanish from
+    # the driver's output).  The batches the callee already yielded are
+    # skipped: the pump is idempotent for MessageEvents, but the
+    # DamageEvents must not apply twice, so the tail yields only what
+    # the callee did NOT yield -- the events list carries them all, and
+    # the callee flushed its own scratch through _apply_now, so the
+    # TAIL is empty by construction: yield nothing extra.
+    return events
 
 
 # ------------------------------------------------------------
@@ -798,7 +841,7 @@ def dothrow(
 # ------------------------------------------------------------
 
 
-def throw_obj(
+def _throw_obj_gen(
     world: World,
     mon: Monster,
     item: Item,
@@ -807,10 +850,13 @@ def throw_obj(
     dy: int,
     dz: int,
     rng,
-) -> List[Event]:
+) -> Generator[List[Event], List[Event], List[Event]]:
     """C: throw_obj (dothrow.c 86-293): the refusals in C's order, the
     multishot block (C 171-260, in ``_multishot``), the volley / count
-    line (C 263-268) and the volley loop (C 271-284).
+    line (C 263-268) and the volley loop (C 271-284) -- the generator
+    form (Wave 262): each shot ``yield from``s ``_throwit_gen``, so the
+    hit pipeline's damage lands (through the driver's pump) BEFORE the
+    next shot's split / projection reads the world.
 
     C's unsplit_stack restore (288-292) is unreachable: every refusal
     above the split leaves the stack whole, and the direction is
@@ -843,21 +889,32 @@ def throw_obj(
         item.oclass == int(ObjClass.COIN)
         and which_armor(world, mon, W_QUIVER) is not item
     ):
-        return throw_gold(world, mon, item, dx, dy, dz, rng)
+        # Wave 262: the gold events ride the generator's OWN stream --
+        # yielded (the driver's pump applies them) and returned with
+        # them (the accumulated-stream convention the hand-off
+        # documents).  throw_gold is draw-free and emits no
+        # DamageEvents -- its state writes are C's own direct writes,
+        # the same reduction throwit makes
+        gold_events = throw_gold(world, mon, item, dx, dy, dz, rng)
+        yield from _apply_now(gold_events)
+        return gold_events
     refusal = canletgo(world, mon, item, "throw")
     if refusal is not None:
-        return [MessageEvent(refusal)]
+        yield [MessageEvent(refusal)]
+        return []
     # C 117-127: the MJOLLNIR arms (no artifacts: Item.oartifact is
     # accepted and always 0 -- named, not ported); the boulder half of
     # "It's too heavy." is the hero's type question (throws_rocks)
     if item.otyp == int(O.BOULDER) and (
         mon.mdata is None or not throws_rocks(mon.mdata)
     ):
-        return [MessageEvent("It's too heavy.")]
+        yield [MessageEvent("It's too heavy.")]
+        return []
     # C 133-136: the direction is the command's; a zero triple is the
     # "at yourself" refusal
     if not dx and not dy and not dz:
-        return [MessageEvent("You cannot throw an object at yourself.")]
+        yield [MessageEvent("You cannot throw an object at yourself.")]
+        return []
     # C 170: the wet towel dries (silent -- C's verbose is FALSE)
     if weapon.is_wet_towel(item):
         weapon.dry_a_towel(item, -1, False)
@@ -879,10 +936,12 @@ def throw_obj(
     # on the whole-object arm, freeinv, throwit; the projected-hp
     # abort is the PORT's (decision 13)
     events: List[Event] = []
-    projected: Dict[str, int] = {}
     obj: Optional[Item] = item
     flyer: Item
     announced = False
+    # decision 13's baseline (Wave 262): who was ALIVE before the volley
+    # -- the abort fires only on a monster that died THIS shot
+    alive_before = {m.id: m.alive for m in world.actors.values()}
     # C 250: wep_mask is the object's worn mask BEFORE the loop (the
     # return-to-hand path reads it to re-equip); C 255: twoweap is
     # re-read per shot.  oldslot (C's `otmp->nobj`, the whole-object
@@ -915,7 +974,7 @@ def throw_obj(
             events.append(MessageEvent(line))
             announced = True
         invent.freeinv(world, mon.id, flyer)
-        shot_events = throwit(
+        shot_events = yield from _throwit_gen(
             world,
             mon,
             flyer,
@@ -929,18 +988,22 @@ def throw_obj(
             twoweap=twoweap,
         )
         events += shot_events
-        # decision 13: the projected hp -- C's loop would keep
-        # throwing past the corpse; the port stops when the target is
-        # provably dead, through endmultishot
-        for e in shot_events:
-            if isinstance(e, DamageEvent):
-                projected[e.target] = (
-                    projected.get(e.target, world.actors[e.target].hp) - e.amount
-                )
-        if any(hp <= 0 for hp in projected.values()):
+        # decision 13 (Wave 262 re-grounded): the hit pipeline now
+        # applies its damage through the driver's pump, so the ACTUAL
+        # hp is the projection -- C's loop would keep throwing past the
+        # corpse; the port stops when a NON-HERO monster died THIS SHOT
+        # (the pre-shot alive snapshot below is the baseline -- a
+        # monster already dead BEFORE the volley, or killed by a later
+        # tail, must NOT halt the loop), through endmultishot (the
+        # hero's own death is the game-over path, not a volley stop)
+        if any(
+            not m.alive and not m.is_hero and alive_before.get(m.id, True)
+            for m in world.actors.values()
+        ):
             events += endmultishot(shot, multishot, shooting)
             break
     # C 285: encumber_msg -- PLAN-INVENT D (§5.14), named
+    yield from _apply_now(events)
     return events
 
 
@@ -1110,7 +1173,7 @@ def throw_gold(
 # ------------------------------------------------------------
 
 
-def throwit(
+def _throwit_gen(
     world: World,
     mon: Monster,
     item: Item,
@@ -1122,8 +1185,13 @@ def throwit(
     shots: int = 0,
     wep_mask: int = 0,
     twoweap: bool = False,
-) -> List[Event]:
-    """C: throwit (dothrow.c 1510-1905): the flight.  Phase B is the
+) -> Generator[List[Event], List[Event], List[Event]]:
+    """C: throwit (dothrow.c 1510-1905): the flight -- the generator
+    form (Wave 262).  The monster hand-off ``yield from``s
+    ``throwit_mon_hit`` (the thitmonst generator), so the hit pipeline's
+    damage lands (through the driver's pump) BEFORE the landing / return
+    branches read the world -- C's own order (the hero acts, the world
+    moves, the missile lands).  Phase B is the
     ``dz == 0`` half (the range from strength and weight, bhit, the
     monster hand-off, the landing); phase E replaced the minimal dz
     landings with C's dispatch (1581-1601: ``toss_up`` / ``hitfloor``);
@@ -1220,7 +1288,9 @@ def throwit(
         # C 1581-1601: the dz dispatch (phase E; no bhit on this axis).
         # The slip's own lines precede it (a slipped (0,0) pair just
         # set dz = 1, so the dispatch sees the new value, as C's does)
-        return slip_events + _throwit_dz(
+        dz_events: List[Event] = list(slip_events)
+        yield from _apply_now(dz_events)
+        return dz_events + _throwit_dz(
             world,
             mon,
             item,
@@ -1275,8 +1345,15 @@ def throwit(
     # C 1676-1679: the walk (the shared walker, phase A)
     flight = bhit(world, mon.pos, (dx, dy), range_, BhitType.THROWN_WEAPON)
     if flight.target is not None:
-        # C 1703-1706: the monster hand-off
-        hit_events, gone = throwit_mon_hit(
+        # C 1703-1706: the monster hand-off -- the thitmonst GENERATOR
+        # (Wave 262): its hit pipeline lands through the driver's pump
+        # before the landing / return branches read the world.  The
+        # generator's RETURN value is its own ``(events, gone)`` pair;
+        # the events it accumulated are already applied (it flushed its
+        # scratch through _apply_now before every return), so the port
+        # keeps the stream for the caller's order and reads `gone` from
+        # the pair.
+        hit_events, gone = yield from _throwit_mon_hit_gen(
             world, mon, item, flight.target, rng, shot, shots
         )
         events += hit_events
@@ -1300,6 +1377,7 @@ def throwit(
     # gate); swallowit consumed it, the journey ends
     if you(mon).uswallow and not returning:
         swallowit(world, mon, item)
+        yield from _apply_now(events)
         return events
     # C 1721-1834 (phase H item 3): the throw-and-return branch.
     # C's `u.uswallow` arms (1793-1796, 1828-1831) are LIVE (Wave 255):
@@ -1394,6 +1472,7 @@ def throwit(
                         # C 1793-1796 (Wave 255): swallowed -- the
                         # missile goes down the gullet
                         swallowit(world, mon, item)
+                        yield from _apply_now(events)
                         return events
                     events += drop.dropy(world, mon, item, rng)
                 elif not tether_released:
@@ -1403,6 +1482,7 @@ def throwit(
                     )
                     tether_released = True
             # C 1807: throwit_return(TRUE) -- the journey ends here
+            yield from _apply_now(events)
             return events
         # C 1809-1833: the fail arm -- the rn2(100) rolled 0
         if tethered:
@@ -1420,6 +1500,7 @@ def throwit(
             # C 1828-1831 (Wave 255): the swallowed hero's failed
             # aklys goes down the gullet instead of landing
             swallowit(world, mon, item)
+            yield from _apply_now(events)
             return events
         # C 1832: fall through to the landing below
     # C 1836-1849: the landing breakage -- a hard square (!IS_SOFT)
@@ -1434,18 +1515,21 @@ def throwit(
     typ = world.map.tile_at((x, y)).typ
     soft = typ == TerrainType.AIR or typ == TerrainType.CLOUD or is_pool(typ)
     if (not soft and breaktest(item)) or item.oclass == int(ObjClass.VENOM):
-        breakmsg(mon, item, True)
+        events += breakmsg(mon, item, True)
         if breakobj(world, mon, item, True, True, rng):
+            yield from _apply_now(events)
             return events  # C: throwit_return(TRUE)
     # C 1850-1859: the water / lava splash lines
     events += _splash_lines(world, item, x, y)
     # C 1860-1901: the landing (the drop chain's shape)
     if flooreffects(world, item, x, y, "fall"):
+        yield from _apply_now(events)
         return events  # the item is gone (C: throwit_return(TRUE))
     # SKIP: dothrow.c 1865-1873 — needs shop-billing — the shopkeeper-snatch arm
     # SKIP: dothrow.c 1875-1878 — needs shop-shipobj — the ship_object arm
     mkobj.place_object(world, item, (x, y), mon.lev, rng)
     invent.stackobj(world, item)  # the floor pile may eat it (the id may go)
+    yield from _apply_now(events)
     return events
 
 
@@ -2319,6 +2403,34 @@ def surface(world: World, pos: Pos) -> str:
 # ------------------------------------------------------------
 
 
+def _throwit_mon_hit_gen(
+    world: World,
+    mon: Monster,
+    item: Item,
+    target: Monster,
+    rng,
+    shot: int = 0,
+    shots: int = 0,
+) -> Generator[List[Event], List[Event], Tuple[List[Event], bool]]:
+    """C: throwit_mon_hit (dothrow.c 1482-1507): the hand-off from the
+    walk to the hit resolution -- the generator form (Wave 262).  C's
+    two branches the port skips: the shopkeeper-catch (the ``isshk &&
+    OBJ_MINVENT`` half -- the hero's throw never arrives from a
+    monster's pack) and the ``hot_pursuit`` call site (``hot_pursuit``
+    itself IS ported in core.shk; the arm's ``in_rooms`` / ``u.ushops``
+    gate is not wired -- it is in the ledger below); the snuff_candle
+    line (1491) is named (no candle snuffing).
+
+    The generator ``yield from``s ``_thitmonst_gen`` and returns its
+    ``(events, gone)`` pair unchanged -- the hand-off adds nothing of
+    its own (C's arms are all named skips).
+
+    The port's argument order is ``(mon, item, target)`` -- C's is
+    ``thitmonst(target, obj)`` (done/HANDOFF-lessons-213-216.md).
+    """
+    return (yield from _thitmonst_gen(world, mon, target, item, rng, shot, shots))
+
+
 def throwit_mon_hit(
     world: World,
     mon: Monster,
@@ -2329,13 +2441,10 @@ def throwit_mon_hit(
     shots: int = 0,
 ) -> Tuple[List[Event], bool]:
     """C: throwit_mon_hit (dothrow.c 1482-1507): the hand-off from the
-    walk to the hit resolution.  C's two branches the port skips: the
-    shopkeeper-catch (the ``isshk && OBJ_MINVENT`` half -- the hero's
-    throw never arrives from a monster's pack) and the ``hot_pursuit``
-    call site (``hot_pursuit`` itself IS ported in core.shk; the arm's
-    ``in_rooms`` / ``u.ushops`` gate is not wired -- it is in the
-    ledger below); the snuff_candle line (1491) is named (no candle
-    snuffing).
+    walk to the hit resolution -- the DRIVER form (Wave 262): pumps
+    ``_throwit_mon_hit_gen`` through ``rules.run_effects`` and returns
+    the applied stream + C's ``gone`` flag (the ``(events, gone)``
+    contract every pre-Wave-262 caller reads).
 
     Returns (events, gone): gone is True when thitmonst consumed the
     missile -- phase F's should_mulch_missile (C 2278-2283: obfree, no
@@ -2350,8 +2459,46 @@ def throwit_mon_hit(
     own deletion point, invent.c 1429-1462): it pops ``world.items``
     AND clears the carrier's pack half in one step -- C's obfree needs
     no pack removal because freeinv already ran before the flight.
+
+    The port's argument order is ``(mon, item, target)`` -- C's is
+    ``thitmonst(target, obj)`` (done/HANDOFF-lessons-213-216.md).
     """
-    return thitmonst(world, mon, target, item, rng, shot, shots)
+    return _thitmonst(world, mon, target, item, rng, shot, shots)
+
+
+def _thitmonst(
+    world: World,
+    mon: Monster,
+    target: Monster,
+    item: Item,
+    rng,
+    shot: int = 0,
+    shots: int = 0,
+) -> Tuple[List[Event], bool]:
+    """The DRIVER (Wave 262): pumps ``_thitmonst_gen`` through
+    ``rules.run_effects`` (the uhitm() driver shape) and returns the
+    applied event stream + C's ``gone`` flag -- the ``(events, gone)``
+    contract every pre-Wave-262 caller reads.
+
+    Every intent the pipeline emits (the hit line, the damage, the
+    poison tails, the wake) is applied through the choke points BEFORE
+    the generator resumes, so the returned list is C's stream in C's
+    order with the world already moved (the uhitm() precedent).
+    """
+    # run_effects returns (producer_return_value, applied_stream); the
+    # generator's return value is C's (events, gone) pair -- the
+    # `gone` flag is its SECOND element (the events half is the
+    # generator's own scratch, already flushed through the pump).
+    # Wave 263: the generator's RETURNED events ride the tail of the
+    # applied stream -- the pump replaced the vanish arm's wake
+    # StatusEvent with the applied state ([]), so the returned half
+    # carries the generator's OWN intent list (the wake + the vanish
+    # line); without it the callers (kick's hand-off, the swallow pins)
+    # lose the arm's observable lines.
+    _gen_ret, applied = run_effects(
+        world, _thitmonst_gen(world, mon, target, item, rng, shot, shots), rng
+    )
+    return applied + list(_gen_ret[0]), _gen_ret[1]
 
 
 def thitmonst(
@@ -2364,19 +2511,48 @@ def thitmonst(
     shots: int = 0,
 ) -> Tuple[List[Event], bool]:
     """C: thitmonst (dothrow.c 2066-2362): the projectile hit -- the
+    DRIVER form (Wave 262).  The generator half is ``_thitmonst_gen``
+    (its docstring carries the C provenance); this wrapper pumps it
+    through ``rules.run_effects`` and returns the applied stream +
+    C's ``gone`` flag -- the ``(events, gone)`` contract every
+    pre-Wave-262 caller (kick.py's hand-off, the test suite) reads.
+
+    The hit arms delegate to the REAL uhitm pipeline (C's ``hmon``),
+    so the Wave-260/261 poison cluster is reachable through this public
+    entry.
+
+    The port's argument order is ``(mon, item, target)`` -- C's is
+    ``thitmonst(target, obj)`` (done/HANDOFF-lessons-213-216.md).
+    """
+    return _thitmonst(world, mon, target, item, rng, shot, shots)
+
+
+def _thitmonst_gen(
+    world: World,
+    mon: Monster,
+    target: Monster,
+    item: Item,
+    rng,
+    shot: int = 0,
+    shots: int = 0,
+) -> Generator[List[Event], List[Event], Tuple[List[Event], bool]]:
+    """C: thitmonst (dothrow.c 2066-2362): the projectile hit -- the
     to-hit, the damage, the miss line.  Phase B is the weapon / ammo /
     HEAVY_IRON_BALL / BOULDER branches; the egg / cream pie / venom /
-    potion arms (2314-2323) are LIVE with C's dex gate (their hmon
-    contents are the uhitm wave's); the befriend / guaranteed_hit
-    arms (2325-2356) stay skipped and take C's final else -- the miss
-    line (2357-2359).
+    potion arms (2314-2323) are LIVE with C's dex gate; the befriend /
+    guaranteed_hit arms (2325-2356) stay skipped and take C's final
+    else -- the miss line (2357-2359).
 
-    There is no hmon to call (PLAN-THROW.md §4 phase B item 1):
-    core.uhitm has the C-port producer and ``hmon_hitmon`` only as a
-    raising stub, so this function EMITS its DamageEvent /
-    MessageEvent intents (the uhitm / mhitu producer pattern) and step
-    runs them through rules.process_events -- the damage goes through
-    the apply_damage choke point, never a direct hp write.
+    **Wave 262 (the hero-throw wiring):** the hit arms now call the
+    REAL ``uhitm._hmon`` pipeline (C's ``hmon(mon, obj, hmode,
+    dieroll)``, dothrow.c 2263 / 2297 / 2309 / 2317) through
+    ``_hmon_thrown`` -- the Wave-260/261 poison cluster (uhitm.c
+    1048-1063 / 1509-1538) is reachable through the public throw API.
+    The generator yields the pipeline's pending intents into the
+    CALLER's batch (the ``events`` scratch) and resumes with the
+    applied world, so the kill reads below see C's post-damage state.
+    The driver (``thitmonst``) pumps it through
+    ``rules.run_effects`` (the uhitm() driver shape).
 
     The to-hit, in C's order, with the named skips:
 
@@ -2403,10 +2579,10 @@ def thitmonst(
       record) arms are out.
 
     The die: C's ``dieroll = rnd(20)`` (2208), the hit is
-    ``tmp >= dieroll``.  The damage is ``dmgval(item, target.mdata)``
-    -- the table's wsdam with the ±spe of the enchantment, C's hmon
-    half reduced to its value (the per-attack specials are named; the
-    should_mulch_missile consume landed with phase F, C 2278-2283).
+    ``tmp >= dieroll``.  The damage is the uhitm pipeline's (the
+    weapon's dmgval / the ranged 1d2, the skill bonus, the poison
+    arm); the should_mulch_missile consume landed with phase F, C
+    2278-2283.
     """
     assert target.mdata is not None, (
         "thitmonst: the target has no PerMonst row (production monsters "
@@ -2448,6 +2624,9 @@ def thitmonst(
         # two break arms)
     adj, events = omon_adj(world, target, item, True, rng)
     tmp += adj
+    # the omon_adj intents (the 1/10 un-freeze) ride the driver's pump
+    # (the producer pattern: the scratch flushes through _apply_now)
+    yield from _apply_now(events)
     # C 2131-2133: elves hate orcs -- the TARGET is an orc and the hero
     # is an elf: maybe_polyd(is_elf(youmonst.data), Race_if(PM_ELF)) --
     # a polymorphed hero reads the form's row
@@ -2511,22 +2690,24 @@ def thitmonst(
                 skills, item, twoweap=you(mon).twoweap, in_hands=False
             )
         if tmp >= dieroll:
-            events += _hit_line(mon, target, item, rng)
+            # C 2263: hmon(mon, obj, hmode, dieroll) -- the REAL uhitm
+            # pipeline (Wave 262).  The generator yields the pipeline's
+            # intents into the caller's batch and resumes with the
+            # applied world, so the kill reads below see C's state.
+            survives = yield from _hmon_thrown(
+                world, mon, target, item, dieroll, rng, events, shot, shots
+            )
             events += exercise(world, A_DEX, True, rng)  # C: 2267
             # C 2268-2273 (Wave 255): if the hero was swallowed and the
             # projectile killed the engulfer, the missile was already
             # given to the engulfer (and dropped with it) -- C's
-            # `wasthrown && !gt.thrownobj`; the port's _hit_line never
+            # `wasthrown && !gt.thrownobj`; the port's hmon never
             # routes the missile, so a KILLED engulfer target consumes
             # the missile (the swallowed-hero reduction, documented).
-            # The port's damage rides the DamageEvent (applied by the
-            # driver), so the kill is read off the EVENT, not the state
-            if guaranteed_hit and any(
-                isinstance(e, DamageEvent)
-                and e.target == target.id
-                and e.amount >= target.hp
-                for e in events
-            ):
+            # C's `!hmon(...)` IS the port's `not survives` (the
+            # generator returns C's boolean, Wave 262)
+            if guaranteed_hit and not survives:
+                yield from _apply_now(events)
                 return events, True
             # C 2275-2283: the projectile sometimes disappears on a
             # hit (should_mulch_missile); obfree, then return 1 so the
@@ -2534,9 +2715,11 @@ def thitmonst(
             # §5.3's)
             if should_mulch_missile(world, item, rng):
                 invent.delobj(world, item.id)
+                yield from _apply_now(events)
                 return events, True
         else:
             events += tmiss(item, target, True, rng, shot, shots, item.otyp)
+        yield from _apply_now(events)
         return events, False
     if item.otyp == int(O.HEAVY_IRON_BALL) or item.otyp == int(O.BOULDER):
         # C 2291-2312: the ball and the boulder -- the strength exercise
@@ -2544,9 +2727,16 @@ def thitmonst(
         events += exercise(world, A_STR, True, rng)  # C: 2292 / 2306
         if tmp >= dieroll:
             events += exercise(world, A_DEX, True, rng)  # C: 2296 / 2308
-            events += _hit_line(mon, target, item, rng)
+            # C 2297 / 2309: hmon(mon, obj, hmode, dieroll) -- the REAL
+            # uhitm pipeline (Wave 262); C's ball arm reads the return
+            # (the placebc swallowed arm) -- no ball in the port, so the
+            # value is unused, as C's (void) boulder arm's is
+            yield from _hmon_thrown(
+                world, mon, target, item, dieroll, rng, events, shot, shots
+            )
         else:
             events += tmiss(item, target, True, rng, shot, shots, item.otyp)
+        yield from _apply_now(events)
         return events, False
     # C 2314-2318: the egg / cream pie / venom arms -- the dex gate
     # (C's guaranteed_hit is the swallow's, §5.4 named) then hmon and
@@ -2566,9 +2756,13 @@ def thitmonst(
     ):
         if guaranteed_hit or current_ability(mon, "dex") > _rnd(rng, 25):
             # C 2316 (Wave 255): the swallowed hero's egg / pie / venom
-            # always lands (no dex roll)
-            events += _hit_line(mon, target, item, rng)
+            # always lands (no dex roll).  C 2317: hmon(mon, obj, hmode,
+            # dieroll) -- the REAL uhitm pipeline (Wave 262)
+            yield from _hmon_thrown(
+                world, mon, target, item, dieroll, rng, events, shot, shots
+            )
             invent.delobj(world, item.id)
+            yield from _apply_now(events)
             return events, True
     elif item.oclass == int(ObjClass.POTION):
         # C 2320-2323: potionhit(&mon, obj, POTHIT_HERO_THROW) -- the
@@ -2587,6 +2781,7 @@ def thitmonst(
                 )
             )
             invent.delobj(world, item.id)
+            yield from _apply_now(events)
             return events, True
     # C 2325-2359: the befriend / guaranteed_hit arms -- no tame dog
     # (§5.4); the guaranteed_hit arm IS the swallow's (Wave 255)
@@ -2661,30 +2856,35 @@ def _engulfer(world: World) -> Optional[Monster]:
     return None
 
 
-def _hit_line(mon: Monster, target: Monster, item: Item, rng) -> List[Event]:
-    """The hit: C's hmon (mon.c) reduced to its value -- the damage
-    and the line.  ``dmgval`` is the table's wsdam with the ±spe of
-    the enchantment (the hero is the PerMonst it is asked against, the
-    phase-0 ``hero.mdata`` row).  C's per-attack specials (the silver
-    sears, the erosion line, the worm cut) are named in thitmonst's
-    docstring; the should_mulch_missile consume is C 2278-2283 (ported
-    in thitmonst).
+def _hmon_thrown(
+    world: World,
+    mon: Monster,
+    target: Monster,
+    item: Item,
+    dieroll: int,
+    rng,
+    events: List[Event],
+    shot: int = 0,
+    shots: int = 0,
+) -> Generator[List[Event], List[Event], bool]:
+    """C: the ``hmon(mon, obj, hmode, dieroll)`` call of the hit arms
+    (dothrow.c 2263 / 2297 / 2309 / 2317): the REAL uhitm pipeline.
+    Yields the pipeline's pending intents into the CALLER's batch (the
+    ``events`` scratch the caller flushes through the driver's
+    ``run_effects`` pump) and resumes with the applied world, so the
+    read after the ``yield from`` sees C's post-damage state.  Returns
+    C's boolean (does the monster survive?).
+
+    ``hmode`` is HMON_THROWN for every port arm (C's ``hmode`` is
+    HMON_MELEE for the kick, which the port routes through the same
+    hand-off -- the kick's own hmode term is a named skip; the
+    poison gate reads thrown == HMON_THROWN, uhitm.c 1048-1063).
     """
-    assert target.mdata is not None  # thitmonst asserted it
-    dmg = weapon.dmgval(item, target.mdata, _RngLike(rng))
-    events: List[Event] = [
-        MessageEvent(f"The {item.name} hits the {target.name} for {dmg} damage.")
-    ]
-    if dmg > 0:
-        events.append(
-            DamageEvent(
-                target=target.id,
-                amount=dmg,
-                damage_type=DamageType.MELEE,
-                source=mon.id,
-            )
+    return (
+        yield from _hmon_hitmon(
+            world, mon, target, item, HMON_THROWN, dieroll, 0, rng, events, shot, shots
         )
-    return events
+    )
 
 
 def tmiss(
@@ -2776,6 +2976,96 @@ def omon_adj(
             item, mdata, in_pool=is_pool(world.map.tile_at(target.pos).typ)
         )
     return tmp, events
+
+
+def dothrow(
+    world: World,
+    mon_id: str,
+    item_id: Optional[str],
+    dx: int,
+    dy: int,
+    dz: int,
+    rng,
+    shotlimit: int = 0,
+) -> List[Event]:
+    """C: dothrow (dothrow.c 351-376): the `t` command -- the DRIVER
+    form (Wave 262).  The generator half is ``_dothrow_gen`` (its
+    docstring carries the C provenance); this wrapper pumps it through
+    ``rules.run_effects`` and returns the applied stream (the step.py /
+    test contract: a plain event list).
+    """
+    _events, applied = run_effects(
+        world, _dothrow_gen(world, mon_id, item_id, dx, dy, dz, rng, shotlimit), rng
+    )
+    return applied
+
+
+def dofire(
+    world: World,
+    mon_id: str,
+    item_id: Optional[str],
+    dx: int,
+    dy: int,
+    dz: int,
+    rng,
+    shotlimit: int = 0,
+) -> List[Event]:
+    """C: dofire (dothrow.c 468-586): the `f` command -- the DRIVER
+    form (Wave 262).  The generator half is ``_dofire_gen`` (its
+    docstring carries the C provenance); this wrapper pumps it through
+    ``rules.run_effects`` and returns the applied stream.
+    """
+    _events, applied = run_effects(
+        world, _dofire_gen(world, mon_id, item_id, dx, dy, dz, rng, shotlimit), rng
+    )
+    return applied
+
+
+def throwit(
+    world: World,
+    mon: Monster,
+    item: Item,
+    dx: int,
+    dy: int,
+    dz: int,
+    rng,
+    shot: int = 0,
+    shots: int = 0,
+    wep_mask: int = 0,
+    twoweap: bool = False,
+) -> List[Event]:
+    """C: throwit (dothrow.c 1510-1905): the flight -- the DRIVER form
+    (Wave 262).  The generator half is ``_throwit_gen`` (its docstring
+    carries the C provenance); this wrapper pumps it through
+    ``rules.run_effects`` and returns the applied stream.
+    """
+    _events, applied = run_effects(
+        world,
+        _throwit_gen(world, mon, item, dx, dy, dz, rng, shot, shots, wep_mask, twoweap),
+        rng,
+    )
+    return applied
+
+
+def throw_obj(
+    world: World,
+    mon: Monster,
+    item: Item,
+    shotlimit: int,
+    dx: int,
+    dy: int,
+    dz: int,
+    rng,
+) -> List[Event]:
+    """C: throw_obj (dothrow.c 86-293): the throw -- the DRIVER form
+    (Wave 262).  The generator half is ``_throw_obj_gen`` (its
+    docstring carries the C provenance); this wrapper pumps it through
+    ``rules.run_effects`` and returns the applied stream.
+    """
+    _events, applied = run_effects(
+        world, _throw_obj_gen(world, mon, item, shotlimit, dx, dy, dz, rng), rng
+    )
+    return applied
 
 
 __all__ = [

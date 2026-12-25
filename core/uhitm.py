@@ -174,6 +174,7 @@ from typing import Generator, List, Optional
 from .attrib import A_DEX, exercise
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib_inflection import s_suffix
+from .invent import mshot_xname
 from .items import wielded_of
 from .mondata import (
     amphibious,
@@ -594,6 +595,11 @@ class HitmonData:
     doreturn: bool = False
     retval: bool = False
     saved_oname: str = ""
+    # C: gm.m_shot.i / .n -- the volley ordinal the thrown hit line's
+    # mshot_xname reads (the port passes the pair as values, §5.12's
+    # value rule; 0 / <=1 means "no volley": the plain name)
+    shot: int = 0
+    shots: int = 0
 
 
 # ------------------------------------------------------------
@@ -963,16 +969,25 @@ def _hmon_hitmon_msg_hit(
 ) -> None:
     """C: hmon_hitmon_msg_hit (1636-1660) -- the hit line.
 
-    The verb switch is C's (bash for a shield or heavy iron ball, lash
-    for a whip or wet towel, smite for a Barbarian, else hit); the
-    sentence is C's ``You <verb> <mon_nam><exclam>`` under the port's
-    emoji prefix.
+    The thrown arm is C's ``hit(mshot_xname(obj), mon, exclam(dmg))``
+    (1646-1647, zap.c 3570-3582): ``The(<name>) hits
+    <mon_nam><exclam>`` -- the missile is the subject, NOT the hero
+    (the volley ordinal rides ``mshot_xname`` through ``hmd.shot`` /
+    ``hmd.shots``).  The melee verb switch is C's (bash for a shield or
+    heavy iron ball, lash for a whip or wet towel, smite for a
+    Barbarian, else hit); the sentence is C's ``You <verb>
+    <mon_nam><exclam>`` under the port's emoji prefix.
     """
     if hmd.hittxt:
         return
     if hmd.thrown:
-        verb = "hit"
-    elif obj is not None and (
+        # C's hit() shape: The(mshot_xname(obj)) hits mon_nam(mon)
+        name = mshot_xname(obj, hmd.shot, hmd.shots)
+        subject = "The " + name[4:] if name.startswith("the ") else f"The {name}"
+        tail = _exclam(hmd.dmg) if can_see(world, mon.pos) else "."
+        events.append(MessageEvent(f"{subject} hits {_mon_nam(mon)}{tail}"))
+        return
+    if obj is not None and (
         is_shield(obj) or int(obj.otyp) == _otyp("HEAVY_IRON_BALL")
     ):
         verb = "bash"
@@ -1055,6 +1070,8 @@ def _hmon_hitmon(
     twohits: int,
     rng,
     events: List[Event],
+    shot: int = 0,
+    shots: int = 0,
 ) -> Generator[List[Event], List[Event], bool]:
     """C: hmon_hitmon (1753-1935) -- the hero's damage pipeline.
 
@@ -1062,11 +1079,18 @@ def _hmon_hitmon(
     the DamageEvent intent) and resumes with the applied world: the
     target's ``alive`` is the ``DEADMONSTER(mon)`` the C body reads.
     Returns C's boolean (does the monster survive?).
+
+    ``shot`` / ``shots`` are C's ``gm.m_shot.i`` / ``.n`` -- the volley
+    ordinal the thrown hit line's ``mshot_xname`` reads (C reads the
+    global; §5.12 makes it a value).  The melee path (``_hmon``) passes
+    the defaults (no volley).
     """
     hmd = HitmonData()
     hmd.thrown = thrown
     hmd.twohits = 0 if thrown else twohits
     hmd.dieroll = dieroll
+    hmd.shot = shot
+    hmd.shots = shots
     hmd.mdat = mon.mdata
     hmd.material = (
         int(OBJECTS[int(obj.otyp)].material)

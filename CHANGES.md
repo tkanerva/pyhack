@@ -5,6 +5,60 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 262+263: the hero-throw wiring (the driver conversion) + its recovery
+
+**What landed** -- the hero's thrown-weapon hits now run the REAL
+uhitm pipeline (C's `hmon(mon, obj, HMON_THROWN, dieroll)`), so the
+Wave-260/261 poison cluster is reachable through the public throw API
+(the previous session's Wave 262 work, completed and fixed here):
+
+1. **`core/throw.py`**: `dothrow` / `dofire` / `throw_obj` / `throwit`
+   / `throwit_mon_hit` / `thitmonst` are now DRIVER wrappers that pump
+   their `_gen` counterparts through `rules.run_effects`; the hit arms
+   call the real `uhitm._hmon_hitmon` pipeline with `HMON_THROWN`.
+   Every refusal arm yields its message batch (`yield [...]; return []`
+   -- run_effects folds only YIELDED batches into the applied stream).
+   The volley abort (decision 13) compares against an `alive_before`
+   snapshot taken before the loop (a monster that died THIS shot
+   halts the volley, not a whole-world dead scan).  The gold branch
+   yields its events through `_apply_now`.
+2. **`core/uhitm.py`**: the thrown hit line
+   (`_hmon_hitmon_msg_hit`'s thrown arm: "The <missile> hits
+   <mon_nam><exclam>", uhitm.c 1646-1647), `HitmonData.shot` / `.shots`,
+   and the `_hmon_hitmon` signature carry the volley ordinal.
+3. **Wave 263 (this session) -- the recovery fixes**:
+   - **`core/step.py`: the double-apply DEFECT** -- `step` wrapped
+     `dothrow` / `dofire` in `process_events`, but the Wave-262 drivers
+     already apply their stream through the pump, so every DamageEvent
+     landed TWICE (the goblin took 3+3).  The wrappers are gone: step
+     appends the drivers' applied stream directly (the use_wand
+     precedent).  The tracer caught it; the mutation check confirms the
+     pin catches a restore.
+   - **`core/throw.py` `_thitmonst`**: the generator's RETURNED events
+     (the vanish arm's wake StatusEvent + "vanishes into" line) rode
+     the producer's return value and were invisible to the driver's
+     output -- they now ride the TAIL of the applied stream
+     (`applied + list(_gen_ret[0])`), restoring the swallow pins and
+     the kick hand-off's stream.
+   - **`tests/test_throw.py`**: the choke-point pin and the
+     projected-hp abort pin re-grounded to the MEASURED draw streams
+     (the tracer's log is the ground: dieroll, damage die, exercise
+     die, then the monster phase's mattacku to-hit + damage + the
+     refill ration; the volley's final amounts carry the hero's +2
+     dbon/dam bonus: 6 and 7).
+   - **`tests/test_kick.py`**: the kicked-hit pin strengthened (the
+     applied-state assertion -- the goblin's hp moves through the
+     pump).
+4. **The suite**: 5128 passed, 64 skipped; mypy / flake8 / black
+   clean; the ledger pin unchanged (1656 rows / 414 tokens -- no SKIP
+   rows added or closed this wave).  Mutation checks: the
+   `_thitmonst` event merge CAUGHT (the vanish pin), the step.py
+   double-apply CAUGHT, the volley abort CAUGHT (both the snapshot
+   removal and the whole-abort removal), the yield-vs-return refusal
+   CAUGHT.  The `alive_before` snapshot removal alone is MASKED by
+   this fixture (the goblin is the only monster and dies THIS shot --
+   recorded as a fact, not chased).
+
 # Wave 261: the throwing wave -- the opoisoned cluster goes LIVE
 
 **What landed** -- every `opoisoned` row closed; the token RETIRED to

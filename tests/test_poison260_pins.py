@@ -157,7 +157,10 @@ def test_thrown_poisoned_arrow_deals_poison_damage():
     rng = SeqRng(1, 5, 5, 4)
     ev = _drive(w, hero, g, arrow, HMON_THROWN, rng)
     texts = _texts(ev)
-    assert any("hit the goblin" in t for t in texts)
+    # RE-GROUNDED by Wave 262: the thrown hit line is C's now
+    # (_hmon_hitmon_msg_hit's thrown arm): "The arrow hits the goblin!"
+    # (the missile is the subject; the exclam is C's -- "!" above 4)
+    assert any("hits the goblin" in t for t in texts)
     de = _damage(ev)
     assert len(de) == 1
     # the arrow 1d6 -> 1 + the P_SKILLED weapon_dam_bonus +1 + the
@@ -366,6 +369,9 @@ def test_melee_hit_never_poisons():
     rng = SeqRng(3)
     ev = _drive(w, hero, g, dagger, 0, rng)
     texts = _texts(ev)
+    # RE-GROUNDED by Wave 262: this arm drives thrown=0 (HMON_MELEE),
+    # so the hit line is the MELEE arm's (uhitm.c 1649-1660): "You hit
+    # the goblin." -- the melee gate still refuses the poison
     assert any("hit the goblin" in t for t in texts)
     assert dagger.opoisoned is True
     de = _damage(ev)
@@ -430,7 +436,9 @@ def test_permapoisoned_gate_shape_is_live():
     rng = SeqRng(3)
     ev = _drive(w, hero, g, dagger, HMON_THROWN, rng)
     texts = _texts(ev)
-    assert any("hit the goblin" in t for t in texts)
+    # RE-GROUNDED by Wave 262: C's thrown hit line (the missile is the
+    # subject, uhitm.c 1646-1647)
+    assert any("hits the goblin" in t for t in texts)
     assert "poison" not in " ".join(texts).lower()
 
 
