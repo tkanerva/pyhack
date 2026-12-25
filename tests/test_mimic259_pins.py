@@ -429,8 +429,9 @@ def test_uhitm_seen_disguised_target_is_not_stumbled():
     w.actors[orc.id] = orc
     _sight(w)
     # draws: the to-hit rnd(20) (20 = the miss, so the weapon pipeline
-    # runs but nothing lands)
-    rng = SeqRng(20)
+    # runs but nothing lands); the trailing preset is the Wave-273
+    # passive live-half rn2(3) gate (C 789 runs passive() on a miss)
+    rng = SeqRng(20, 3)
     uhitm(w, orc.id, rng)
     # the stumble head did NOT run (the disguise stands)
     assert orc.m_ap_type == int(MapAppearance.M_AP_FURNITURE)

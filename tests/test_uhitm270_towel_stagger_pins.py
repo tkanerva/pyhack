@@ -180,7 +180,8 @@ def test_wet_towel_bonus_and_dryit_tail():
     hero = _hero_with_towel(towel)
     g = _typed(PM_GOBLIN)
     w = _world_with(hero, towel, g)
-    rng = TracingRng(5, 0, 3, 1, 1)
+    # the trailing preset is the Wave-273 passive live-half rn2(3) gate
+    rng = TracingRng(5, 0, 3, 1, 1, 3)
     ev = uhitm(w, g.id, rng)
     # the draw widths are C's: rnd(1 + spe * 1) and rn2(spe + 1)
     # (randint(0, spe) -- the 0-based house convention)
@@ -213,7 +214,7 @@ def test_wet_towel_iron_golem_doubling():
     hero = _hero_with_towel(towel)
     g = _typed(PM_IRON_GOLEM)
     w = _world_with(hero, towel, g)
-    rng = TracingRng(5, 0, 7, 1, 1)
+    rng = TracingRng(5, 0, 7, 1, 1, 3)
     uhitm(w, g.id, rng)
     # C 1368: the bonus is spe * 2 -> the re-roll spans 1..7 (a
     # goblin's would span 1..4 -- see test_wet_towel_bonus_and_dryit_tail)
@@ -232,7 +233,7 @@ def test_wet_towel_dryit_lottery_can_miss():
     hero = _hero_with_towel(towel)
     g = _typed(PM_GOBLIN)
     w = _world_with(hero, towel, g)
-    ev = uhitm(w, g.id, TracingRng(5, 0, 3, 0, 1))
+    ev = uhitm(w, g.id, TracingRng(5, 0, 3, 0, 1, 3))
     assert not any(isinstance(e, MessageEvent) and "towel dries" in e.text for e in ev)
     assert towel.spe == 3
     assert g.hp == 37
@@ -248,7 +249,7 @@ def test_dry_towel_no_bonus():
     w = _world_with(hero, towel, g)
     # draws: d20, exercise rn2(19), (weight 5 -> dmg 1, no draw),
     # rn2(25) flee
-    rng = TracingRng(5, 0, 1)
+    rng = TracingRng(5, 0, 1, 3)
     ev = uhitm(w, g.id, rng)
     # no towel draw at all (the is_wet_towel gate)
     assert not any(a == 0 and b in (3, 4) for a, b in rng.calls)
@@ -271,13 +272,21 @@ def _stagger_world(hero, mon):
     return w
 
 
-def _stagger_draws():
+def _stagger_draws(mon=None):
     """The bare-hand P_BASIC draw budget: d20, exercise rn2(19),
     rnd(2) (preset 2 -> the die lands above the ``dmg > 1`` stagger
     gate; +1 from the P_BASIC weapon_dam_bonus), the stagger
     ``rnd(100)`` (preset 0 < 2 -> the line fires; P_BASIC needs no
-    double_punch draw), the flee rn2(25)."""
-    return SeqRng(5, 0, 2, 0, 1)
+    double_punch draw), the flee rn2(25), then the Wave-273 passive
+    live-half rn2(3) gate -- and for a monster whose first AT_NONE
+    slot carries dice (the floating eye's 0/70), the passive damage
+    roll's draws (C 5888: d(m_lev + 1, damd)) ahead of the gate."""
+    if mon is not None and mon.mdata is not None:
+        for atk in mon.mdata.mattk:
+            if atk.aatyp == 0 and atk.damd:
+                n = mon.mdata.mlevel + 1 if not atk.damn else atk.damn
+                return SeqRng(5, 0, 2, 0, 1, *(0 for _ in range(n)), 3)
+    return SeqRng(5, 0, 2, 0, 1, 3)
 
 
 def test_stagger_floater_wobbles():
@@ -287,7 +296,7 @@ def test_stagger_floater_wobbles():
     hero = _bare_hero(P_BASIC)
     g = _typed(PM_FLOATING_EYE)
     w = _stagger_world(hero, g)
-    ev = uhitm(w, g.id, _stagger_draws())
+    ev = uhitm(w, g.id, _stagger_draws(g))
     assert any(
         isinstance(e, MessageEvent)
         and e.text == "The floating eye wobbles from your powerful strike!"
@@ -301,7 +310,7 @@ def test_stagger_slithy_falters():
     hero = _bare_hero(P_BASIC)
     g = _typed(PM_SNAKE)
     w = _stagger_world(hero, g)
-    ev = uhitm(w, g.id, _stagger_draws())
+    ev = uhitm(w, g.id, _stagger_draws(g))
     assert any(
         isinstance(e, MessageEvent)
         and e.text == "The snake falters from your powerful strike!"

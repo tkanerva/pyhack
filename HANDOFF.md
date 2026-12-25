@@ -13,25 +13,28 @@ still bind.
 
 ## 2. Status
 
-**Wave 272 (the misc_obj per-object arms) LANDED.**  The §5 pick (a)
-item 4's biggest sub-arm: FIVE of `_hmon_hitmon_misc_obj`'s
-per-object arms (uhitm.c 1130-1340: the mirror shatter, the
-petrifying corpse touch, the garlic flee, the cream pie / blinding
-venom blind arm, the acid venom arm), the function now an
-effect-yielding producer threaded through `_hmon_hitmon_do_hit` /
-`_hmon`.  TWO fidelity fixes against the previous session's draft
-(C wins): the mirror's `useup` (not `useupall` -- C 1134 decrements a
-stacked mirror) and the pie's stacked-melee `An(singular(obj))`
-article (C 1283-1284).  The resists_ston mutation check EXPOSED a
-real defect (the gate's early return skipped C's `break` fall-through
-dmg 1) -- fixed.  The old single ledger row `1118-1383` SPLIT into
-the camera row (1142-1150) + the egg row (1186-1258): ledger **1652
--> 1653 / 414 tokens** (`hero-weapon` keeps its rows).  11 new pins
-in `tests/test_uhitm272_misc_obj_pins.py`; FIVE mutations CAUGHT,
-restore verified.  Suite **5191 passed, 64 skipped**; mypy / flake8 /
-black clean.  (CHANGES.md's Wave-272 entry carries the detail.)
+**Wave 273 (the passive / passive_obj hero defences) LANDED.**  The
+§5 pick (a) item 3's family: C's `passive` (5864-6120, the largest
+single function in uhitm.c) + `passive_obj` (6126-6195) and the hitum
+call sites 787-789 + 808-811 -- `_passive_events` (an intents
+producer; the damage rides typed DamageEvents, the Gulpmu precedent;
+the petrification rides `do_stone_u`; the stun rides `apply_stun`).
+The AD_FIRE/ACID/RUST/CORR object arms, the acid splash, the AD_STON
+gate chain, the AD_MAGM missiles, the AD_ENCH gates, the live half
+(rn2(3): the PLYS / COLD / FIRE / ELEC / STUN arms).  17 named-skip
+rows replace the two big rows (the token set UNCHANGED -- the
+`passive` token keeps its 8 kick.py rows, no retirement); ledger
+**1653 -> 1668 rows / 414 tokens**.  10 new pins in
+`tests/test_uhitm273_passive_pins.py`; FOUR mutations CAUGHT,
+restore verified.  The draw-stream shift re-grounded 17 pre-existing
+pins (the trailing rn2(3) passive gate).  Suite **5201 passed, 64
+skipped**; mypy / flake8 / black clean.  (CHANGES.md's Wave-273 entry
+carries the detail.)
 
-**The Waves 269-271 status + lesson blocks are summarized in
+**The Wave 272 (the misc_obj per-object arms) status is summarized in
+CHANGES.md** (that wave is DONE).
+
+**The Waves 269-272 status + lesson blocks are summarized in
 CHANGES.md and `done/HANDOFF-lessons-270-271.md`** (those waves are
 DONE).
 
@@ -160,7 +163,34 @@ interactions (Waves 251-256).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 272 (the misc_obj per-object arms) lessons**
+**Wave 273 (the passive / passive_obj hero defences) lessons**
+
+- **A new draw at a shared call site shifts EVERY downstream pin**
+  (the Wave-212 lesson, re-confirmed at scale): the trailing
+  rn2(3) live-half gate of `_passive_events` re-grounded 17 pins
+  across SEVEN test files (test_uhitm / test_rings / test_demo /
+  test_mimic259 / test_daggerthrow266 / test_uhitm269 /
+  test_uhitm270).  The fix shape: append ONE preset to each affected
+  SeqRng / TracingRng (the gate's "out" value 3), and for a monster
+  whose first AT_NONE slot carries dice (the floating eye's 0/70),
+  budget the passive dice draws BEFORE the gate (the
+  `_stagger_draws(mon)` helper shape).
+- **The Tracer probe is the only reliable draw-budget source**: the
+  first pin draft guessed the budget and missed the passive damage
+  roll's width (the goblin's 1d4 slot dice survive a hand-built
+  `replace(..., aatyp=0, adtyp=8)` row -- the row KEEPS its damn/damd);
+  one Tracer run showed the exact order (d20, exercise, dmgval, flee,
+  passive dice, splash, corrode, rn2(6), A_STR, rn2(3)).
+- **A hand-built item needs its REAL otyp for erosion**: `otyp=0` made
+  `erosion_matters` / `is_rustprone` answer False (the OBJECTS row
+  lookup fails) -- the pin's dagger must carry `ObjType.DAGGER.value`
+  (the test_uhitm271 `_knife` shape).
+- **`mdamageu` APPLIES (it must not be yielded through the pump)**:
+  the passive arms emit bare typed DamageEvent intents instead (the
+  Gulpmu precedent, mhitu's own docstring) -- a returned list from
+  `mdamageu` double-applies if re-yielded.
+
+**The Wave 272 (the misc_obj per-object arms) lessons**
 
 - **A resistance can MASK a gate mutation twice over**: the
   stone-resistant corpse pin's first fixture was the gelatinous cube
@@ -657,14 +687,14 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 272 landed the misc_obj
-   per-object arms (uhitm.c 1130-1340; the 1118-1383 row SPLIT into
-   the camera + egg rows, net +1):
-   **5191 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1653 rows / 414 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 273 landed the passive /
+   passive_obj hero defences (uhitm.c 5864-6195; 3 rows closed,
+   17 sub-rows + 1 luck row opened):
+   **5201 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1668 rows / 414 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 267's block is the latest), and the queue in §3.
+   lessons (Wave 273's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -680,21 +710,22 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   **Wave 272 (the misc_obj per-object arms) LANDED** -- uhitm.c
-   1130-1340 (five arms; the mirror / corpse / garlic / pie+venom /
-   acid-venom); 17 `hero-weapon` rows left (the 1118-1383 row split
-   into the camera 1142-1150 + egg 1186-1258 rows; CHANGES.md's
-   Wave-272 entry carries the detail; the C spans and the named
-   skips are in `core/uhitm.py`'s docstring rows).  The C survey had
-   PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its only
-   caller `steal_it` + the fatal tail `instapetrify` unported) and
-   the rank-2 `damageum` (4834-4884; its only caller `hmonas`
-   unported) as DEAD CODE -- they stay parked until their callers
-   land.
+   **Wave 273 (the passive / passive_obj hero defences) LANDED** --
+   uhitm.c 5864-6195 + the 787-789 / 808-811 call sites; 14
+   `hero-weapon` rows left (the two big passive rows closed; the 17
+   new sub-rows carry the STANDING tokens -- paralysis / reflection /
+   ugolemeffects / monster-spawn / mon-worn-gear / item-drain / luck
+   -- so `hero-weapon` loses exactly 2; CHANGES.md's Wave-273 entry
+   carries the detail; the C spans and the named skips are in
+   `core/uhitm.py`'s docstring rows).  The C survey had PARKED the
+   rank-1 `theft_petrifies` (uhitm.c 2147-2165; its only caller
+   `steal_it` + the fatal tail `instapetrify` unported) and the
+   rank-2 `damageum` (4834-4884; its only caller `hmonas` unported)
+   as DEAD CODE -- they stay parked until their callers land.
  
    Cheapest-first picks AFTER this wave:
  
-   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  17 rows
+   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  14 rows
        left, all in `core/uhitm.py`'s module docstring (the code
        sites carry `(ledger row)` comments -- NOT scanner-counted).
        ONE family per wave.  Ranked by player visibility and
@@ -704,9 +735,9 @@ in the signature).
           `steal_it` + tail `instapetrify` unported).
        2. `damageum` (4834-4884) / `explum` (4890-4928) -- PARKED
           (dead: caller `hmonas` unported).
-       3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
-          LARGEST single functions (the hero's passive defences);
-          save for a dedicated wave; verify the caller is live first.
+       3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- LANDED
+          (Wave 273: `_passive_events` + the 787-789 / 808-811 call
+          sites; the 17 named-skip rows are the module docstring's).
        4. The remaining sub-arms: the misc_obj block's TWO leftover
           arms -- the EGG arm (1186-1258; needs `stale_egg`, and the
           PM_PYROLISK explode tail is entangled) and the EXPENSIVE_

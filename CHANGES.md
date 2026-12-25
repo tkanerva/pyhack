@@ -5,6 +5,65 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 273: the passive / passive_obj hero defences (uhitm.c 5864-6195)
+
+**What landed** -- the §5 pick (a) item 3's family: C's `passive`
+(5864-6120, the largest single function in uhitm.c) + `passive_obj`
+(6126-6195), and the hitum call sites 787-789 (the first attack's
+`passive(mon, uwep, mhit, malive, AT_WEAP, wep_was_destroyed)`) +
+808-811 (the second attack's, only on a second hit).  The port's
+shape: `_passive_events` returns event INTENTS (the producer pattern;
+the caller flushes through `_apply_now`); the damage rides typed
+`DamageEvent` intents (the Gulpmu precedent -- NOT the applying
+`mdamageu`); the petrification rides `do_stone_u` (the Wave-244
+shape); the AD_STUN arm rides `apply_stun` (the rules choke point).
+The AT_NONE passive-slot scan (5878-5883) and the passive damage roll
+(5885-5890: `damn` dice of `damd`, else `m_lev + 1` dice of `damd` --
+the port reads the species row's `mlevel`) are local helpers.
+
+**The arms** (the port's shaped subset; the named skips are the
+module docstring's 17 rows): the AD_FIRE / AD_ACID / AD_RUST / AD_CORR
+object arms (the AT_KICK boots lottery + the AT_WEAP/CLAW/MAGC/TUCH
+`passive_obj` erosion); the AD_ACID splash (rn2(2), the line, the
+typed ACID intent, `monstunseesu(M_SEEN_ACID)`, the rn2(30) erode_armor
+walk, the A_STR abuse tick); the AD_STON gate chain (attk_protection,
+the W_ARMG / W_ARMF / W_ARMH / W_ARMC|W_ARMG unprotected tests, the
+STONE_RES gate, `do_stone_u`); the AD_MAGM magic missiles (the
+Antimagic shieldeff arm is a named skip -- the damage always lands);
+the AD_ENCH gates; the live half (rn2(3)): the AD_PLYS arms (the
+cube's line + A_DEX exercise; the floating eye's cansee / mcansee
+gates + the blind-monster "cannot defend itself." line + the rn2(500)
+luck draw), the AD_COLD / AD_FIRE / AD_ELEC resist halves (the
+"mild" lines + the seenres) and the unresisted damage arms, the
+AD_STUN arm (`apply_stun`).
+
+**Named skips** (17 new rows, reusing the STANDING tokens -- the token
+set is UNCHANGED): `paralysis` x6 (the AD_PLYS freeze / stiffen /
+Hallucination arms + the done_in_by killer attribution),
+`reflection` x2 (the AD_MAGM shieldeff + the ureflects gaze),
+`ugolemeffects` x3, `monster-spawn` x1 (the healmon / split_mon
+reproduction tail), `mon-worn-gear` x4 (the passive_obj mcan gates),
+`item-drain` x1 (the AD_ENCH drain_item arm), `hero-weapon` x0 new
+(the two big rows CLOSED), `luck` x1 (in-code, 6051-6052).
+
+**Ledger**: 3 rows CLOSED (`uhitm.c 789 -- needs passive` -- the
+`passive` token keeps its 8 kick.py rows, no retirement; the two big
+`5864-6120` / `6126-6195` rows) split into 17 sub-rows + 1 in-code
+luck row: **1653 -> 1668 rows / 414 tokens** (recounted strictly).
+
+**Tests** -- `tests/test_uhitm273_passive_pins.py` (10 pins, driven
+through the real `uhitm` entry): the rust erosion (+ the mcan gate),
+the acid splash (line + hp + oeroded2), the yellow-mold stun, the
+cube freeze line, the floating-eye blind line, the magic missiles,
+the wiring pins (the first-attack call site, the miss gate, the
+no-mdata guard).  FOUR mutations CAUGHT (the AD_RUST gate, the
+live-half rn2(3) gate, the AD_MAGM arm, the call-site mhit flag),
+restore verified.  The draw-stream shift re-grounded 17 pre-existing
+pins across test_uhitm / test_rings / test_demo / test_mimic259 /
+test_daggerthrow266 / test_uhitm269 / test_uhitm270 (the trailing
+rn2(3) passive gate preset) -- the Wave-212 lesson's standing shape.
+Suite **5201 passed, 64 skipped**; mypy / flake8 / black clean.
+
 # Wave 272: the misc_obj per-object arms (mirror / corpse / garlic / pie / venoms)
 
 **What landed** -- the §5 pick (a) item 4's biggest sub-arm: FIVE of

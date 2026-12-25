@@ -184,8 +184,11 @@ def test_uhitm_hit_produces_damage():
     _sight(w)
     # threshold 20-10 + weapon_hit_bonus(NULL)=1 + abon=1 = 12; the
     # preset 5 hits.  bare-hand damage is rnd(!martial_bonus() ? 2 : 4)
-    # (uhitm.c 847): this non-monk hero rolls 1d2 -> 2.
-    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1))
+    # (uhitm.c 847): this non-monk hero rolls 1d2 -> 2.  The trailing
+    # preset is the Wave-273 passive live-half rn2(3) gate (the goblin's
+    # passive slot is NO_ATK -- no damage, no effect; the draw is C's
+    # 6019 rn2(3) on a live target).
+    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1, 3))
     assert g.hp == 6
     de = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(de) == 1
@@ -203,8 +206,10 @@ def test_uhitm_miss():
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
     _sight(w)
-    # threshold 12 ; the preset 15 misses and rolls no damage die
-    ev = uhitm(w, g.id, SeqRng(15))
+    # threshold 12 ; the preset 15 misses and rolls no damage die; the
+    # trailing preset is the Wave-273 passive live-half rn2(3) gate
+    # (C 789 runs passive() on a MISS too -- malive carries it)
+    ev = uhitm(w, g.id, SeqRng(15, 3))
     assert ev == [MessageEvent("🛡️ You miss the goblin.")]
 
 
@@ -239,7 +244,7 @@ def test_uhitm_applies_its_damage_through_the_driver():
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
     _sight(w)
-    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1, 3))
     assert g.hp == 6
     assert any(isinstance(e, DamageEvent) and e.target == g.id for e in ev)
 
@@ -251,7 +256,7 @@ def test_uhitm_kill_spends_the_death_events():
     g = _typed(PM_GOBLIN, hp=1)
     w.actors[g.id] = g
     _sight(w)
-    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 3))
     assert not g.alive
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert texts[0] == "⚔️ You hit the goblin."
@@ -311,7 +316,8 @@ def test_uhitm_weapon_hit_rolls_the_weapon_path():
     # Damage: the short sword's small-monster die is 1d6 (objects.h
     # 244-246: sdam 6 / ldam 8), plus hmon_hitmon_dmg_recalc's
     # weapon_dam_bonus +1 at P_SKILLED (weapon.c 1669-1671): 3 + 1 = 4.
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    # The trailing preset is the Wave-273 passive live-half rn2(3) gate.
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))
     assert g.hp == 4
     de = [e for e in ev if isinstance(e, DamageEvent)]
     assert len(de) == 1
@@ -331,7 +337,7 @@ def test_uhitm_weapon_threshold_includes_the_bonus():
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
     _sight(w)
-    ev = uhitm(w, g.id, SeqRng(13, 0, 2, 1))
+    ev = uhitm(w, g.id, SeqRng(13, 0, 2, 1, 3))
     assert any(isinstance(e, DamageEvent) and e.amount == 3 for e in ev)
     # ...and a roll of 14 still misses
     hero2, sword2 = _hero_with_sword()
@@ -340,7 +346,7 @@ def test_uhitm_weapon_threshold_includes_the_bonus():
     g2 = _typed(PM_GOBLIN)
     w2.actors[g2.id] = g2
     _sight(w2)
-    ev = uhitm(w2, g2.id, SeqRng(14))
+    ev = uhitm(w2, g2.id, SeqRng(14, 3))
     assert ev == [MessageEvent("🛡️ You miss the goblin.")]
 
 
@@ -353,7 +359,8 @@ def test_uhitm_weapon_miss():
     _sight(w)
     # threshold 13 ; roll 20 -> miss (no damage roll is made).  A
     # natural 20 misses in C too: ``rnd(20) < tmp`` needs tmp > 20.
-    ev = uhitm(w, g.id, SeqRng(20))
+    # The trailing preset is the Wave-273 passive live-half rn2(3) gate.
+    ev = uhitm(w, g.id, SeqRng(20, 3))
     assert ev == [MessageEvent("🛡️ You miss the goblin.")]
 
 
@@ -365,8 +372,9 @@ def test_uhitm_no_wielded_weapon_keeps_bare_hand_path():
     w.actors[g.id] = g
     _sight(w)
     # threshold 20 - 10 + weapon_hit_bonus(NULL)=1 + abon=1 = 12 ;
-    # roll 5 -> hit ; 1d2 -> 2
-    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1))
+    # roll 5 -> hit ; 1d2 -> 2.  The trailing preset is the Wave-273
+    # passive live-half rn2(3) gate.
+    ev = uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1, 3))
     assert any(
         isinstance(e, MessageEvent) and e.text == "⚔️ You hit the goblin." for e in ev
     )
@@ -392,7 +400,7 @@ def test_uhitm_bare_hand_second_attack_is_the_double_punch():
     # draw the d20, the exercise rn2(19) and the rnd(2) die, plus the
     # stagger rnd(100) and the flee rn2(25) of each.  The bare-hand
     # damage is the rnd(2) die plus weapon_dam_bonus(P_EXPERT) +2 -> 3.
-    ev = uhitm(w, g.id, SeqRng(0, 5, 0, 1, 99, 1, 5, 0, 1, 99, 1))
+    ev = uhitm(w, g.id, SeqRng(0, 5, 0, 1, 99, 1, 3, 5, 0, 1, 99, 1, 3, 3))
     assert sum(1 for e in ev if isinstance(e, DamageEvent)) == 2
     assert g.hp == 14
 
@@ -436,8 +444,9 @@ def test_uhitm_rogue_backstab_bonus():
     w.actors[g.id] = g
     _sight(w)
     # d20=5 hit; exercise rn2(19); 1d6=3 + weapon_dam_bonus 1; the
-    # backstab rnd(u.ulevel=1) = 1 -> 5; the flee rn2(25) = 1
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 1))
+    # backstab rnd(u.ulevel=1) = 1 -> 5; the flee rn2(25) = 1; the
+    # trailing preset is the Wave-273 passive live-half rn2(3) gate
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 1, 3))
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert "You strike the goblin from behind!" in texts
     assert any(isinstance(e, DamageEvent) and e.amount == 5 for e in ev)
@@ -450,7 +459,7 @@ def test_uhitm_rogue_backstab_bonus():
     g2.mflee = 1
     w2.actors[g2.id] = g2
     _sight(w2)
-    ev = uhitm(w2, g2.id, SeqRng(5, 0, 3, 1))
+    ev = uhitm(w2, g2.id, SeqRng(5, 0, 3, 1, 3))
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert "You strike the goblin from behind!" not in texts
     assert any(isinstance(e, DamageEvent) and e.amount == 4 for e in ev)
@@ -464,8 +473,9 @@ def test_uhitm_exclam_punctuation_follows_the_damage():
     g = _typed(PM_GOBLIN, hp=20)
     w.actors[g.id] = g
     _sight(w)
-    # 1d6=6 + the P_SKILLED weapon_dam_bonus +1 = 7 -> "!"
-    ev = uhitm(w, g.id, SeqRng(5, 0, 6, 1))
+    # 1d6=6 + the P_SKILLED weapon_dam_bonus +1 = 7 -> "!"; the trailing
+    # preset is the Wave-273 passive live-half rn2(3) gate
+    ev = uhitm(w, g.id, SeqRng(5, 0, 6, 1, 3))
     assert any(
         isinstance(e, MessageEvent) and e.text == "⚔️ You hit the goblin!" for e in ev
     )
@@ -482,8 +492,9 @@ def test_uhitm_badly_hurt_monster_may_flee():
     w.actors[g.id] = g
     _sight(w)
     # d20=5 hit; exercise rn2(19); 1d6=3 +1 = 4 -> hp 2 (below 6//2);
-    # the flee rn2(25) = 0, the timer rn2(3) = 0, rnd(100) = 50
-    uhitm(w, g.id, SeqRng(5, 0, 3, 0, 0, 50))
+    # the flee rn2(25) = 0, the timer rn2(3) = 0, rnd(100) = 50; the
+    # trailing preset is the Wave-273 passive live-half rn2(3) gate
+    uhitm(w, g.id, SeqRng(5, 0, 3, 0, 0, 50, 3))
     assert g.hp == 2
     assert g.mflee and g.mfleetim == 50
 
@@ -506,7 +517,7 @@ def test_first_weapon_hit_logs_the_first_wielded_hit():
     w.actors[g.id] = g
     _sight(w)
     assert you(hero).uconduct.weaphit == 0
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))
     assert g.hp == 4
     # C 616-617: the counter incremented on the hit
     assert you(hero).uconduct.weaphit == 1
@@ -529,8 +540,8 @@ def test_first_weapon_hit_logs_only_once():
     g = _typed(PM_GOBLIN, hp=40)
     w.actors[g.id] = g
     _sight(w)
-    uhitm(w, g.id, SeqRng(5, 0, 3, 1))  # first hit: weaphit 1
-    uhitm(w, g.id, SeqRng(5, 0, 3, 1))  # second: weaphit 2 (> 1)
+    uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))  # first hit: weaphit 1
+    uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))  # second: weaphit 2 (> 1)
     assert you(hero).uconduct.weaphit == 2
     assert len(w.conduct_log) == 1
 
@@ -542,7 +553,7 @@ def test_first_weapon_hit_skips_the_bare_hand():
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
     _sight(w)
-    uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1))
+    uhitm(w, g.id, SeqRng(5, 0, 2, 99, 1, 3))
     assert you(w.hero).uconduct.weaphit == 0
     assert w.conduct_log == []
 
@@ -556,7 +567,7 @@ def test_first_weapon_hit_skips_the_miss():
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
     _sight(w)
-    uhitm(w, g.id, SeqRng(20))  # miss
+    uhitm(w, g.id, SeqRng(20, 3))  # miss
     assert you(hero).uconduct.weaphit == 0
     assert w.conduct_log == []
 
@@ -572,7 +583,7 @@ def test_first_weapon_hit_logs_a_cursed_weapon():
     g = _typed(PM_GOBLIN)
     w.actors[g.id] = g
     _sight(w)
-    uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))
     assert w.conduct_log == [
         "hit with a wielded weapon (cursed short sword) for the first time"
     ]
@@ -592,7 +603,7 @@ def test_step_hero_bumps_typed_monster_uses_uhitm():
     #   the stagger rnd(100), the flee rn2(25)
     # goblin counterattack (mhitu): roll 20 -> miss (no hero damage)
     # the trailing 0: the goblin's end-of-turn movement ration
-    ev = step(w, MoveCommand(1, 0), SeqRng(5, 0, 2, 99, 1, 20, 0))
+    ev = step(w, MoveCommand(1, 0), SeqRng(5, 0, 2, 99, 1, 3, 20, 0))
     assert w.hero.pos == (6, 4)  # bumping does not move the hero
     assert g.hp == 6
     assert w.hero.hp == 25

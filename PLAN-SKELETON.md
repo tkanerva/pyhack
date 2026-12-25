@@ -303,6 +303,20 @@ survived).  8 pins, FOUR mutations CAUGHT, suite 5171 green + 64
 skipped, ledger 1656 -> 1653 rows / 414 tokens (3 closed; the
 `hero-weapon` token stays, 21 rows).
 
+**Update (Wave 273):** the passive / passive_obj hero defences landed
+-- C's `passive` (uhitm.c 5864-6120, the largest single function in
+uhitm.c) + `passive_obj` (6126-6195) and the hitum call sites 787-789
+/ 808-811: `_passive_events` (an intents producer; the damage rides
+typed DamageEvents, the Gulpmu precedent; the petrification rides
+`do_stone_u`; the stun rides `apply_stun`).  The AD_FIRE/ACID/RUST/CORR
+object arms, the acid splash, the AD_STON gate chain, the AD_MAGM
+missiles, the AD_ENCH gates, the live half (rn2(3): the PLYS / COLD /
+FIRE / ELEC / STUN arms).  17 named-skip rows replace the two big rows
+(the token set UNCHANGED; the `passive` token keeps its 8 kick.py
+rows): ledger 1653 -> 1668 rows / 414 tokens; 14 `hero-weapon` rows
+stand.  10 pins, FOUR mutations CAUGHT; the draw-stream shift
+re-grounded 17 pre-existing pins; suite 5201 green + 64 skipped.
+
 **Update (Wave 272):** the misc_obj per-object arms landed -- FIVE of
 `hmon_hitmon_misc_obj`'s per-object arms (uhitm.c 1130-1340: the
 mirror shatter 1130-1141, the petrifying corpse touch 1151-1176, the

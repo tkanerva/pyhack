@@ -145,7 +145,8 @@ def test_a_melee_poisoned_dagger_swing_never_poisons():
     """
     w, dagger = _wielded_poisoned_dagger_fixture()
     goblin = w.actors["goblin_0"]
-    ev = uhitm(w, "goblin_0", SeqRng(12, 1, 0, 99))
+    # the trailing preset is the Wave-273 passive live-half rn2(3) gate
+    ev = uhitm(w, "goblin_0", SeqRng(12, 1, 0, 99, 3))
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert any("You hit the Goblin" in t for t in texts), texts
     dmg = [

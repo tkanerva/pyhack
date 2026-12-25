@@ -86,7 +86,9 @@ def test_demo_turn_sword_hero_hits_goblin_and_goblin_hits_back():
     # Wave 63: the turn ends with the movement ration (allmain.c
     # 231-235): the goblin's speed-6 row rounds up on a rn2(12) == 0
     # draw -- the LAST preset, after the combat.
-    ev = step(w, MoveCommand(1, 0), SeqRng(5, 0, 3, 1, 1, 2, 0))
+    # the Wave-273 passive live-half rn2(3) gate rides after the hero's
+    # attack (C 789: passive() runs on every hitum)
+    ev = step(w, MoveCommand(1, 0), SeqRng(5, 0, 3, 1, 3, 1, 2, 0))
     assert w.hero.pos == (6, 4)  # bumping does not move the hero
     assert g.hp == 4 and w.hero.hp == 23
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]

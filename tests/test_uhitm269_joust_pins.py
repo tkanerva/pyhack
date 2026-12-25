@@ -102,7 +102,8 @@ def test_joust_expert_jousts_and_logs_the_conduct():
     """
     hero, lance = _mounted_lance_hero(P_EXPERT)
     w, g = _world_with(hero, lance)
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 2, 5, 3, 1))
+    # the trailing preset is the Wave-273 passive live-half rn2(3) gate
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 2, 5, 3, 1, 3))
     # the joust line REPLACES the ordinary hit line (hittxt)
     assert any(
         isinstance(e, MessageEvent) and e.text == "You joust the goblin!" for e in ev
@@ -125,7 +126,7 @@ def test_joust_unskilled_misses_the_roll_and_hits_ordinarily():
     """
     hero, lance = _mounted_lance_hero(P_UNSKILLED)
     w, g = _world_with(hero, lance)
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 2, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 2, 1, 3))
     assert any(
         isinstance(e, MessageEvent) and e.text == "⚔️ You hit the goblin." for e in ev
     )
@@ -144,7 +145,7 @@ def test_joust_needs_the_steed():
     # threshold is 20 - 10 + hitval(0) + weapon_hit_bonus(unskilled
     # lance -4) + abon(+1) = 7, so d20=5 hits.  Draws: d20, exercise,
     # 1d4, flee -- NO joust rn2(5) is drawn (the gate rejected).
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert not any("joust" in t for t in texts)
     assert any("You hit the goblin." in t for t in texts)
@@ -183,7 +184,7 @@ def test_joust_needs_the_lance():
     # (expert +3) + abon(+1) - 2 = 12, so d20=5 hits.  Damage: the
     # short sword 1d6 = 3 + the expert bonus +2 + the riding +1 = 6.
     # Draws: d20, exercise, 1d6, flee -- NO joust rn2(5).
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert not any("joust" in t for t in texts)
     # the short sword 1d6 = 3 + the expert +2 + the riding +1 = 6... the
@@ -200,7 +201,7 @@ def test_joust_restricted_skill_rolls_as_unskilled():
     # restricted -> unskilled (1): rn2(5)=0 < 1 -> joust 2d10 = 2 + 1
     # = 3; the lance 1d4=3 + the -2 dam bonus floored at 1, + 3 = 4.
     # Draws: d20, exercise, 1d4, joust rn2(5), 2d10, flee.
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 0, 2, 1, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 0, 2, 1, 1, 3))
     assert any(
         isinstance(e, MessageEvent) and e.text == "You joust the goblin." for e in ev
     )
@@ -216,7 +217,7 @@ def test_joust_stunned_hero_never_jousts():
     hero, lance = _mounted_lance_hero(P_EXPERT)
     hero.stunned = 3
     w, g = _world_with(hero, lance)
-    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1))
+    ev = uhitm(w, g.id, SeqRng(5, 0, 3, 1, 3))
     texts = [e.text for e in ev if isinstance(e, MessageEvent)]
     assert not any("joust" in t for t in texts)
     assert g.hp == 55  # 60 - 5

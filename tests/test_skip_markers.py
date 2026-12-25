@@ -1093,7 +1093,22 @@ def test_the_ledger_size_is_pinned():
     # release_camera_demon unported) and `uhitm.c 1186-1258` (the EGG
     # arm, stale_egg unported).  Net: 1652 - 1 + 2 = 1653 rows; the
     # `hero-weapon` token keeps its rows (no retirement).
-    assert len(skips) == 1653 and len(tokens) == 414 and bad == [], facts
+    # Wave 273 (the passive / passive_obj arms): THREE rows CLOSED --
+    # the docstring `uhitm.c 789 -- needs passive` (the hitum call site;
+    # the `passive` token keeps its 8 kick.py rows, no retirement),
+    # `uhitm.c 5864-6120 -- needs hero-weapon` and `uhitm.c 6126-6195
+    # -- needs hero-weapon` (the two big passive rows).  They SPLIT into
+    # the 17 named sub-rows the port's shaped subset defers (the AD_STON
+    # done_in_by, the AD_MAGM shieldeff, the five AD_PLYS paralysis /
+    # reflection arms, the three ugolemeffects calls, the healmon /
+    # split_mon tail, the four passive_obj mcan gates, the AD_ENCH
+    # drain_item arm) + ONE in-code luck row (6051-6052).  Net:
+    # 1653 - 3 + 17 + 1 = 1668 rows; RECOUNTED STRICTLY (the recursive
+    # walk): 1668 rows / 414 tokens (the token set is UNCHANGED --
+    # `passive` keeps its kick.py rows, the new sub-rows reuse the
+    # standing paralysis / reflection / ugolemeffects / monster-spawn /
+    # mon-worn-gear / item-drain / hero-weapon / luck tokens).
+    assert len(skips) == 1668 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

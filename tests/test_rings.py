@@ -658,8 +658,9 @@ def test_str_ring_feeds_to_hit():
     w.actors[gob.id] = gob
     assert current_ability(hero, "str") == 12
     # the miss line reads can_see(): this bare fixture has no vision
-    # matrix, so C's "miss it." arm runs (uhitm.c 5210-5211)
-    assert uhitm(w, gob.id, SeqRng(14)) == [MessageEvent("🛡️ You miss it.")]
+    # matrix, so C's "miss it." arm runs (uhitm.c 5210-5211); the
+    # trailing preset is the Wave-273 passive live-half rn2(3) gate
+    assert uhitm(w, gob.id, SeqRng(14, 3)) == [MessageEvent("🛡️ You miss it.")]
 
     # with a +5 STR ring: STR 17 -> abon +1 more -> threshold 14 -> hits
     hero2, sword2 = _hero_with_sword()
@@ -671,8 +672,9 @@ def test_str_ring_feeds_to_hit():
     assert current_ability(hero2, "str") == 17
     # roll 14 (hit), the exercise rn2(19), the 1d6 damage die (3) and
     # the known_hitum flee rn2(25); hmon_hitmon_dmg_recalc adds the
-    # P_SKILLED weapon_dam_bonus +1 and dbon(17) +1 -> 5
-    ev = uhitm(w2, gob2.id, SeqRng(14, 0, 3, 1))
+    # P_SKILLED weapon_dam_bonus +1 and dbon(17) +1 -> 5.  The trailing
+    # preset is the Wave-273 passive live-half rn2(3) gate.
+    ev = uhitm(w2, gob2.id, SeqRng(14, 0, 3, 1, 3))
     assert any(isinstance(e, DamageEvent) and e.amount == 5 for e in ev)
 
 

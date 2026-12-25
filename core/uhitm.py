@@ -23,7 +23,8 @@ Included (implemented and tested):
 
 - ``hitum`` -- the hero's attack on one monster: the to-hit roll, the
   ``exercise(A_DEX)``, ``known_hitum`` (miss -> ``missum``; hit ->
-  ``hmon``), the two-weapon / double-punch second attack;
+  ``hmon``), the two-weapon / double-punch second attack, and the
+  Wave-273 ``passive`` / ``passive_obj`` counter-attack call sites;
 - ``known_hitum`` -- the port's to-hit threshold (C: find_roll_to_hit's
   abon/find_mac base; the port folds the 20-AC arithmetic into a
   threshold);
@@ -66,8 +67,8 @@ call site -- the C API surface stays visible):
 - ``nohandglow`` / ``mhurtle_to_doom`` -- the per-instance monster
   hooks;
 - ``dynamic_multi_reason`` -- the multi-strike reason string;
-- ``damageum`` / ``explum`` / ``passive`` / ``passive_obj`` -- the
-  monster-hits-you side and the hero's passive defences.
+- ``damageum`` / ``explum`` -- the monster-hits-you side (the hero's
+  passive defences landed in Wave 273: ``passive`` / ``passive_obj``).
 
 Named skips -- the deferred surface (every span verified against
 nethack_index/symbols/uhitm.json; the machinery a row names lands in
@@ -82,7 +83,6 @@ SKIP: uhitm.c 431-443 -- needs pet -- force_attack's hostile-pet attack override
 SKIP: uhitm.c 447-583 -- needs attack-table -- do_attack's full attack-form loop (the port's step routes one attack form)
 SKIP: uhitm.c 650-731 -- needs hero-weapon -- hitum_cleave's cleave damage roll and the adjacent-monster scan
 SKIP: uhitm.c 769-771 -- needs artifact -- hitum's Cleaver cleave dispatch
-SKIP: uhitm.c 789 -- needs passive -- hitum's passive(mon, uwep, ...) counter-attack
 SKIP: uhitm.c 797-799 -- needs hero-weapon -- hitum's second-attack gates (override_confirmation / gm.multi / u.umortality)
 SKIP: uhitm.c 826-832 -- needs hero-weapon -- hmon's priest / shopkeeper / guard anger arm (ghod_hitsu, angry_guards)
 SKIP: uhitm.c 858-881 -- needs prop-system -- hmon_hitmon_barehands' gloves / silver-ring special_dmgval and the barehand_silver_rings mask
@@ -150,8 +150,23 @@ SKIP: uhitm.c 5098-5100 -- needs slime -- gulpum's make_slimed call (the port ha
 SKIP: uhitm.c 5217-5243 -- needs mdefend -- m_is_steadfast' steadfastness test (the knockback guard)
 SKIP: uhitm.c 5246-5420 -- needs knockback -- mhitm_knockback's hero knockback from a monster hit
 SKIP: uhitm.c 5423-5860 -- needs polymorph -- hmonas' full per-type hero-as-monster table (the port returns the pmidx equality only)
-SKIP: uhitm.c 5864-6120 -- needs hero-weapon -- passive' the hero's passive defence (the largest single function in uhitm.c)
-SKIP: uhitm.c 6126-6195 -- needs hero-weapon -- passive_obj' the object-side passive defences
+SKIP: uhitm.c 5915-5916 -- needs paralysis -- passive' AD_STON's done_in_by(mon, STONING) (the killer attribution of the death)
+SKIP: uhitm.c 5983-5985 -- needs reflection -- passive' AD_MAGM's Antimagic shieldeff arm (the port's do_stone_u shape: the magic-missile damage still lands)
+SKIP: uhitm.c 6027-6029 -- needs reflection -- passive' AD_PLYS's ureflects gaze arm (the floating-eye gaze is not reflected)
+SKIP: uhitm.c 6034-6036 -- needs paralysis -- passive' AD_PLYS's Hallucination reaction line
+SKIP: uhitm.c 6037-6039 -- needs paralysis -- passive' AD_PLYS's Free_action stiffen arm
+SKIP: uhitm.c 6041-6046 -- needs paralysis -- passive' AD_PLYS's eye-gaze freeze (no paralysis; nomul + multi_reason stay out)
+SKIP: uhitm.c 6054-6055 -- needs paralysis -- passive' AD_PLYS's cube Free_action stiffen arm
+SKIP: uhitm.c 6056-6063 -- needs paralysis -- passive' AD_PLYS's cube freeze arm (nomul + multi_reason; the port deals plain damage, the mhitm passivemm precedent)
+SKIP: uhitm.c 6072-6072 -- needs ugolemeffects -- passive' AD_COLD's cold-resist ugolemeffects call
+SKIP: uhitm.c 6079-6082 -- needs monster-spawn -- passive' AD_COLD's healmon + split_mon reproduction tail
+SKIP: uhitm.c 6095-6095 -- needs ugolemeffects -- passive' AD_FIRE's fire-resist ugolemeffects call
+SKIP: uhitm.c 6108-6108 -- needs ugolemeffects -- passive' AD_ELEC's shock-resist ugolemeffects call
+SKIP: uhitm.c 6158-6162 -- needs mon-worn-gear -- passive_obj's AD_FIRE steam-vortex / mon->mcan gates (the port erodes the hero's item)
+SKIP: uhitm.c 6165-6167 -- needs mon-worn-gear -- passive_obj's AD_ACID mon->mcan gate (the port erodes the hero's item)
+SKIP: uhitm.c 6170-6172 -- needs mon-worn-gear -- passive_obj's AD_RUST mon->mcan gate
+SKIP: uhitm.c 6175-6177 -- needs mon-worn-gear -- passive_obj's AD_CORR mon->mcan gate
+SKIP: uhitm.c 6181-6186 -- needs item-drain -- passive_obj's AD_ENCH drain_item arm (no drain_item in the port)
 SKIP: uhitm.c 6314-6337 -- needs per-instance-monster -- nohandglow' the no-hand glow clear
 SKIP: uhitm.c 6340-6422 -- needs per-instance-monster -- flash_hits_mon' the flash-hits-the-monster effect
 SKIP: uhitm.c 6424-6445 -- needs per-instance-monster -- light_hits_gremlin' the gremlin light-drain effect
@@ -175,12 +190,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Generator, List, Optional
 
-from .attrib import A_DEX, exercise
+from .attrib import A_DEX, A_STR, exercise
 from .events import DamageEvent, DiscoveryEvent, Event, MessageEvent, StatusEvent
 from .hacklib_inflection import s_suffix
 from .invent import mshot_xname
 from .items import wielded_of
 from .mondata import (
+    M_SEEN_ACID,
+    M_SEEN_COLD,
+    M_SEEN_ELEC,
+    M_SEEN_FIRE,
+    M_SEEN_MAGR,
+    monstseesu,
+    monstunseesu,
     amphibious,
     amorphous,
     attacktype_fordmg,
@@ -219,13 +241,28 @@ from .monst import (
     AD_ANY,
     AD_BLND,
     AD_COLD,
+    AD_CORR,
     AD_DREN,
     AD_DGST,
     AD_ELEC,
+    AD_ENCH,
     AD_FIRE,
+    AD_MAGM,
     AD_PHYS,
+    AD_PLYS,
+    AD_RUST,
     AD_STCK,
+    AD_STON,
+    AD_STUN,
+    AT_BUTT,
+    AT_CLAW,
     AT_ENGL,
+    AT_KICK,
+    AT_MAGC,
+    AT_NONE,
+    AT_STNG,
+    AT_TUCH,
+    AT_WEAP,
     Attack,
     FEMALE,
     G_UNIQ,
@@ -249,15 +286,26 @@ from .mhitu import (
     M_ATTK_DEF_DIED,
     M_ATTK_MISS,
 )
-from .mhitm import failed_grab
+from .mhitm import attk_protection, failed_grab
 from .hacklib import is_blind, is_stoned, is_stunned, sgn
 from .hacklib_inflection import makeplural, vtense
 from .objects import OBJECTS, Material, ObjClass, ObjType
+from .objects_defs import W_ARMC, W_ARMF, W_ARMG, W_ARMH, Prop
 from .objnam import corpse_xname, cxname, simpleonames, the
-from .rules import current_ability, run_effects
+from .props import has_property
+from .rules import apply_stun, current_ability, run_effects
 from .types import DamageType, Monster, World, you
 from .vision import can_see
 from .monst_defs import MapAppearance, PM_FLOATING_EYE
+from .worn import (
+    EF_GREASE,
+    EF_VERBOSE,
+    ERODE_BURN,
+    ERODE_CORRODE,
+    ERODE_RUST,
+    erode_armor,
+    erode_obj,
+)
 from .weapon import (
     P_BASIC,
     P_ISRESTRICTED,
@@ -1620,6 +1668,377 @@ def _known_hitum(
     return malive
 
 
+# ------------------------------------------------------------
+# passive / passive_obj (C: uhitm.c 5864-6195) -- the hero's passive
+# defences: the counter-attacks a monster's ATTATT table carries that
+# fire when the hero hits it (acid blood, rust touch, the gaze freeze,
+# ...) and the object-side erosion they deal to the attacking weapon.
+# ------------------------------------------------------------
+
+
+def _passive_find_attack(mdat: PerMonst) -> Optional[Attack]:
+    """C's ``for (i...) if (ptr->mattk[i].aatyp == AT_NONE) break`` scan
+    (5878-5883 / 6147-6153): the first AT_NONE slot of the monster's
+    attack table (C's passive attack), or None when the table has no
+    such slot (C: ``i >= NATTK``)."""
+    for atk in mdat.mattk:
+        if atk.aatyp == AT_NONE:
+            return atk
+    return None
+
+
+def _passive_roll_damage(mon: Monster, mdat: PerMonst, mattk: Attack, rng) -> int:
+    """C 5885-5890: the passive damage roll -- ``damn`` dice of ``damd``
+    when the attack names its own dice, else ``m_lev + 1`` dice of
+    ``damd``, else 0 (C: ``d(mond->m_lev + 1, damd)``)."""
+    if mattk.damn:
+        return _dice(rng, mattk.damn, mattk.damd)
+    if mattk.damd:
+        # C 5888: d(mond->m_lev + 1, damd) -- the port's Monster has no
+        # m_lev; the species row's level stands in (the fixture shapes
+        # carry both)
+        return _dice(rng, mdat.mlevel + 1, mattk.damd)
+    return 0
+
+
+def _passive_obj_events(
+    world: World, mon: Monster, obj, mattk: Attack, rng
+) -> List[Event]:
+    """C: passive_obj (6126-6195) -- the object-side passive defences:
+    the erosion / disenchantment the attacking object takes.  The port
+    only ever receives a NON-null obj (the C 6137-6143 null-object
+    fallback is dead there too -- C's own comment says so), so the
+    uwep/uswapwep/uarmg pick stays out; the mattk is always supplied
+    (the C 6146-6154 internal scan stays out with it).
+
+    C's ``mon->mcan`` gates on the FIRE / ACID arms are named skips
+    (the port erodes unconditionally -- the mon-worn-gear rows); the
+    steam-vortex exception (6158-6160) stays a named skip too (the
+    port has no monster gear to spare).
+
+    C 6193-6194's ``update_inventory()`` is the port's standing
+    no-op (the inventory needs no refresh -- the worn.py erode_obj
+    precedent)."""
+    events: List[Event] = []
+    adtyp = mattk.adtyp
+    if adtyp == AD_FIRE:
+        if not _rn2(rng, 6):
+            ev, _code = erode_obj(world, obj, None, ERODE_BURN, 0, rng)
+            events += ev
+    elif adtyp == AD_ACID:
+        if not _rn2(rng, 6):
+            ev, _code = erode_obj(world, obj, None, ERODE_CORRODE, EF_GREASE, rng)
+            events += ev
+    elif adtyp == AD_RUST:
+        ev, _code = erode_obj(world, obj, None, ERODE_RUST, EF_GREASE, rng)
+        events += ev
+    elif adtyp == AD_CORR:
+        ev, _code = erode_obj(world, obj, None, ERODE_CORRODE, EF_GREASE, rng)
+        events += ev
+    elif adtyp == AD_ENCH:
+        # C 6181-6186: drain_item's disenchant arm -- a named skip (the
+        # item-drain row); C's FALLTHROUGH to default is a no-op too.
+        pass
+    return events
+
+
+def _passive_events(
+    world: World,
+    mon: Monster,
+    weapon,
+    mhit: bool,
+    malive: bool,
+    aatyp: int,
+    wep_was_destroyed: bool,
+    rng,
+) -> List[Event]:
+    """C: passive (5864-6120) -- the hero's passive defence: the
+    counter-attacks the monster's ATTATT table carries that fire when
+    the hero hits it.  Returns the event INTENTS (the caller flushes
+    them through ``_apply_now`` -- the producer pattern; the draws stay
+    at C's call sites).
+
+    The port's shaped subset (the named skips are the module
+    docstring's rows):
+
+    - the AD_STON arm's ``done_in_by`` (the killer attribution) is a
+      skip -- the petrification itself rides ``do_stone_u`` (the
+      Wave-244 shape);
+    - the AD_MAGM Antimagic shieldeff arm is a skip -- the magic-
+      missile damage always lands (the port's no-reflection shape);
+    - the AD_PLYS freeze arms deal NO paralysis (the port has no
+      paralysis state -- the mhitm ``passivemm`` precedent): the
+      floating-eye gaze arm keeps its cansee / mcansee gates and the
+      line, the cube arm keeps its line + ``exercise(A_DEX)``;
+    - the resist halves of the cold / fire / elec arms keep the
+      ``You feel a mild ...`` lines; the ``ugolemeffects`` calls are
+      skips (the golem reaction rows);
+    - the cold arm's ``healmon`` / ``split_mon`` reproduction tail is
+      a skip (the monster-spawn rows); the ``monnear`` tests ride the
+      house ``distmin <= 1`` adjacency idiom;
+    - the AD_ELEC arm's ``Shock_resistance`` gate reads the hero's
+      prop table (``has_property``), the port's resistance choke
+      point; the acid / stone arms read the same way.
+
+    C's ``mon->mcan`` gates on the FIRE / RUST / CORR object arms are
+    kept (the flag exists on the port's Monster); the passive_obj
+    arms' own mcan gates are the named skips (they erode the hero's
+    item, whose carrier is the hero, not the cancelled monster)."""
+    mdat = mon.mdata
+    if mdat is None:
+        return []
+    hero = world.hero
+    mattk = _passive_find_attack(mdat)
+    if mattk is None:
+        return []
+    tmp = _passive_roll_damage(mon, mdat, mattk, rng)
+    events: List[Event] = []
+    mhitb = bool(mhit)
+    # C 5892-6015: these affect you even if they just died.
+    adtyp = mattk.adtyp
+    if adtyp == AD_FIRE:
+        if mhitb and not mon.mcan and weapon is not None:
+            if aatyp == AT_KICK:
+                boots = which_armor(world, hero, W_ARMF)
+                if boots is not None and not _rn2(rng, 6):
+                    ev, _code = erode_obj(
+                        world,
+                        boots,
+                        boots.name,
+                        ERODE_BURN,
+                        EF_GREASE | EF_VERBOSE,
+                        rng,
+                    )
+                    events += ev
+            elif aatyp in (AT_WEAP, AT_CLAW, AT_MAGC, AT_TUCH):
+                events += _passive_obj_events(world, mon, weapon, mattk, rng)
+    elif adtyp == AD_ACID:
+        if mhitb and _rn2(rng, 2) == 0:
+            # C 5908-5912: the splash line -- s_suffix(mon_nam) + the
+            # liquid name (the port's hliquid stand-in: the plain noun)
+            events.append(
+                MessageEvent(f"You are splashed by {s_suffix(mon.name)} acid!")
+            )
+            if not has_property(world, hero, Prop.ACID_RES):
+                # C 5915: mdamageu -- the typed intent rides the pump
+                # (the Gulpmu precedent; ACID through the port map)
+                events.append(
+                    DamageEvent(
+                        target=hero.id,
+                        amount=tmp,
+                        damage_type=DamageType.ACID,
+                        source=mon.id,
+                    )
+                )
+                monstunseesu(world, M_SEEN_ACID)
+            else:
+                monstseesu(world, M_SEEN_ACID)
+            if not _rn2(rng, 30):
+                events += erode_armor(world, hero, ERODE_CORRODE, rng)
+        if mhitb and weapon is not None:
+            if aatyp == AT_KICK:
+                boots = which_armor(world, hero, W_ARMF)
+                if boots is not None and not _rn2(rng, 6):
+                    ev, _code = erode_obj(
+                        world,
+                        boots,
+                        boots.name,
+                        ERODE_CORRODE,
+                        EF_GREASE | EF_VERBOSE,
+                        rng,
+                    )
+                    events += ev
+            elif aatyp in (AT_WEAP, AT_CLAW, AT_MAGC, AT_TUCH):
+                events += _passive_obj_events(world, mon, weapon, mattk, rng)
+        events += exercise(world, A_STR, False, rng)
+    elif adtyp == AD_STON:
+        if mhitb:  # C 5935: successful attack
+            protector = attk_protection(int(aatyp))
+            # C 5940-5941: a hero using a monster's AT_MAGC attack hits
+            # hand to hand -- the gloves protect
+            if aatyp == AT_MAGC:
+                protector = W_ARMG
+            unprotected = (
+                protector == 0
+                or (
+                    protector == W_ARMG
+                    and which_armor(world, hero, W_ARMG) is None
+                    and weapon is None
+                    and not wep_was_destroyed
+                )
+                or (protector == W_ARMF and which_armor(world, hero, W_ARMF) is None)
+                or (protector == W_ARMH and which_armor(world, hero, W_ARMH) is None)
+                or (
+                    protector == (W_ARMC | W_ARMG)
+                    and (
+                        which_armor(world, hero, W_ARMC) is None
+                        or which_armor(world, hero, W_ARMG) is None
+                    )
+                )
+            )
+            if unprotected and not has_property(world, hero, Prop.STONE_RES):
+                # C 5952: done_in_by(mon, STONING) -- the killer
+                # attribution is a named skip; the petrification
+                # itself is the Wave-244 do_stone_u shape (it appends
+                # the stone StatusEvent into the SAME scratch list)
+                do_stone_u(world, mon, events, rng)
+                # C 5953: the M_ATTK_DEF_DIED return -- the caller's
+                # malive stays as-is (the port's _hitum has no early
+                # exit on it; the death rides the delayed killer)
+    elif adtyp == AD_RUST:
+        if mhitb and not mon.mcan and weapon is not None:
+            if aatyp == AT_KICK:
+                boots = which_armor(world, hero, W_ARMF)
+                if boots is not None:
+                    ev, _code = erode_obj(
+                        world,
+                        boots,
+                        boots.name,
+                        ERODE_RUST,
+                        EF_GREASE | EF_VERBOSE,
+                        rng,
+                    )
+                    events += ev
+            elif aatyp in (AT_WEAP, AT_CLAW, AT_MAGC, AT_TUCH):
+                events += _passive_obj_events(world, mon, weapon, mattk, rng)
+    elif adtyp == AD_CORR:
+        if mhitb and not mon.mcan and weapon is not None:
+            if aatyp == AT_KICK:
+                boots = which_armor(world, hero, W_ARMF)
+                if boots is not None:
+                    ev, _code = erode_obj(
+                        world,
+                        boots,
+                        boots.name,
+                        ERODE_CORRODE,
+                        EF_GREASE | EF_VERBOSE,
+                        rng,
+                    )
+                    events += ev
+            elif aatyp in (AT_WEAP, AT_CLAW, AT_MAGC, AT_TUCH):
+                events += _passive_obj_events(world, mon, weapon, mattk, rng)
+    elif adtyp == AD_MAGM:
+        # C 5980-5991: the Antimagic shieldeff arm is a named skip (the
+        # reflection row) -- the magic-missile damage always lands
+        events.append(
+            MessageEvent("You are hit by magic missiles appearing from thin air!")
+        )
+        # C 5988: mdamageu(mon, tmp) -- the typed intent rides the
+        # driver's pump (the Gulpmu precedent; MAGIC_MISSILE through
+        # the port map)
+        events.append(
+            DamageEvent(
+                target=hero.id,
+                amount=tmp,
+                damage_type=DamageType.MAGIC_MISSILE,
+                source=mon.id,
+            )
+        )
+        # C 5989: monstunseesu(M_SEEN_MAGR)
+        monstunseesu(world, M_SEEN_MAGR)
+    elif adtyp == AD_ENCH:
+        if mhitb:
+            if aatyp == AT_KICK:
+                if weapon is not None:
+                    events += _passive_obj_events(world, mon, weapon, mattk, rng)
+            elif aatyp == AT_BUTT or (AT_STNG <= int(aatyp) < int(AT_WEAP)):
+                pass  # C 5997-5999: no object involved
+            else:
+                events += _passive_obj_events(world, mon, weapon, mattk, rng)
+    # C 6017-6118: these only affect you if they still live.
+    if malive and not mon.mcan and _rn2(rng, 3) == 0:
+        if adtyp == AD_PLYS:
+            if mdat.pmidx == PM_FLOATING_EYE:
+                if not can_see(world, mon.pos):
+                    pass  # C 6023-6025: no gaze without line of sight
+                elif not is_blind(mon):
+                    # C 6027-6047: the ureflects / Hallucination /
+                    # Free_action / freeze arms are named skips (the
+                    # paralysis + reflection rows) -- the port has no
+                    # paralysis state, so the gaze deals no freeze;
+                    # the observable that survives is the cansee gate
+                    pass
+                else:
+                    # C 6048-6053: the blind-monster arm -- the port
+                    # has no Adjmonnam, so the plain name carries the
+                    # line (the documented rendering divergence)
+                    events.append(MessageEvent(f"{mon.name} cannot defend itself."))
+                    if not _rn2(rng, 500):
+                        # C 6052: change_luck(-1)
+                        events.append(StatusEvent(hero.id, "luck", -1))
+                        # SKIP: uhitm.c 6051-6052 -- needs luck -- the blind eye's change_luck(-1) (the port has no luck counter; the draw + the intent survive, the uluck write waits for the luck system)
+            else:
+                # C 6056-6063: the gelatinous-cube freeze arm -- the
+                # nomul / multi_reason halves are named skips; the
+                # exercise(A_DEX) survives (C 6063)
+                events.append(MessageEvent(f"You are frozen by {mon.name}!"))
+                events += exercise(world, A_DEX, False, rng)
+        elif adtyp == AD_COLD:
+            if _adjacent(hero, mon):
+                if has_property(world, hero, Prop.COLD_RES):
+                    events.append(MessageEvent("You feel a mild chill."))
+                    monstseesu(world, M_SEEN_COLD)
+                else:
+                    monstunseesu(world, M_SEEN_COLD)
+                    events.append(MessageEvent("You are suddenly very cold!"))
+                    # C 6077: mdamageu -- the typed intent rides the pump
+                    events.append(
+                        DamageEvent(
+                            target=hero.id,
+                            amount=tmp,
+                            damage_type=DamageType.COLD,
+                            source=mon.id,
+                        )
+                    )
+                    # C 6079-6082: the healmon / split_mon reproduction
+                    # tail is a named skip (the monster-spawn rows)
+        elif adtyp == AD_STUN:
+            if not is_stunned(hero):
+                events += apply_stun(world, hero.id, tmp)
+        elif adtyp == AD_FIRE:
+            if _adjacent(hero, mon):
+                if has_property(world, hero, Prop.FIRE_RES):
+                    events.append(MessageEvent("You feel mildly warm."))
+                    monstseesu(world, M_SEEN_FIRE)
+                else:
+                    monstunseesu(world, M_SEEN_FIRE)
+                    events.append(MessageEvent("You are suddenly very hot!"))
+                    # C 6100: mdamageu -- the typed intent rides the pump
+                    events.append(
+                        DamageEvent(
+                            target=hero.id,
+                            amount=tmp,
+                            damage_type=DamageType.FIRE,
+                            source=mon.id,
+                        )
+                    )
+        elif adtyp == AD_ELEC:
+            if has_property(world, hero, Prop.SHOCK_RES):
+                events.append(MessageEvent("You feel a mild tingle."))
+                monstseesu(world, M_SEEN_ELEC)
+            else:
+                monstunseesu(world, M_SEEN_ELEC)
+                events.append(MessageEvent("You are jolted with electricity!"))
+                # C 6113: mdamageu -- the typed intent rides the pump
+                events.append(
+                    DamageEvent(
+                        target=hero.id,
+                        amount=tmp,
+                        damage_type=DamageType.LIGHTNING,
+                        source=mon.id,
+                    )
+                )
+    return events
+
+
+def _adjacent(hero: Monster, mon: Monster) -> bool:
+    """C's ``monnear(mon, u.ux, u.uy)`` test -- the house ``distmin
+    <= 1`` adjacency idiom (the stumble_onto_mimic precedent)."""
+    from .hacklib import distmin  # local import: cycle breaker
+
+    return distmin(hero.pos, mon.pos) <= 1
+
+
 def _cutworm(world: World, mon: Monster, slice_or_chop: bool, rng) -> List[Event]:
     """C: cutworm (worm.c 372-477) at the hero's hit site."""
     from .worm import cutworm
@@ -2248,7 +2667,12 @@ def _hitum(
     malive = yield from _known_hitum(
         world, hero, mon, weapon, mhit, dieroll, twohits, rng, events
     )
-    # (ledger row) uhitm.c 789 -- needs passive -- the passive(mon, uwep, ...) counter-attack
+    # C 787-789: the weapon-destroyed flag + the passive counter-attack
+    wep_was_destroyed = weapon is not None and wielded_of(world, hero.id) is None
+    events += _passive_events(
+        world, mon, weapon, mhit, bool(malive), AT_WEAP, wep_was_destroyed, rng
+    )
+    yield from _apply_now(events)
 
     # C: 797-812 -- the second attack (two-weapon combat or double punch)
     if twohits and malive and mon.alive:
@@ -2263,6 +2687,20 @@ def _hitum(
         malive = yield from _known_hitum(
             world, hero, mon, secondwep, mhit2, dieroll2, 2, rng, events
         )
+        # C 808-811: the second passive counter-attack only occurs if
+        # the second attack hits
+        if mhit2:
+            events += _passive_events(
+                world,
+                mon,
+                secondwep,
+                mhit2,
+                bool(malive),
+                AT_WEAP,
+                secondwep is not None and wielded_of(world, hero.id) is None,
+                rng,
+            )
+            yield from _apply_now(events)
 
     return malive
 
