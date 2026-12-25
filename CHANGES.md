@@ -5,6 +5,55 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 266: the thrown-dagger pin (the groups 3-8 queue, §5 pick (a))
+
+**What landed** -- the non-ammo side of the Wave-264 poison wiring,
+pinned in `tests/test_daggerthrow266_pins.py` (2 pins):
+
+1. **A thrown poisoned dagger never poisons** (the pick's premise,
+   proved NEGATIVE): C's poison gate sits inside the
+   `thrown == HMON_THROWN` arm of `hmon_hitmon_weapon_melee` (uhitm.c
+   1048-1063) AND reads `is_ammo(obj) || is_missile(obj)` -- a dagger
+   (a positive-subtyp blade) is neither, so even a THROWN poisoned
+   dagger never sets `ispoisoned`; the consume lottery never draws and
+   `opoisoned` stays True.  The public `dothrow` chain (the Wave-262
+   wiring) reaches the gate with the disjunct dark.  The +2 to-hit
+   (dothrow.c 2242-2243, `throwing_weapon` -- the dagger is a
+   pierce-blade meant to be thrown) rides the same pin: the dieroll 15
+   lands ON threshold 14 + 1, so removing the +2 arm flips the hit to
+   "The dagger misses the Goblin." (the mutation check: CAUGHT).
+2. **The melee swing of the same wielded poisoned dagger never
+   poisons** (the other side of C's `thrown == HMON_THROWN`
+   conjunct): `uhitm`'s melee pipeline (threshold 13, dieroll 12)
+   lands the bare 1d4, the poison stays unspent, and the hit line is
+   the melee verb shape ("You hit the Goblin."), not the thrown
+   "The dagger hits" shape (C's two message arms agree).
+
+**Facts recorded (no code change):**
+
+- The poison-gate conjunct mutation (dropping `is_ammo ||
+  is_missile` from uhitm.py:696) is **MASKED** -- a SEMANTICALLY
+  EQUIVALENT mutation per the standing house rule: `is_poisonable`'s
+  shuriken..bow skill band already excludes every non-ammo/
+  non-missile object that can reach the gate, so C's `&&`
+  short-circuit makes the disjunct redundant for every reachable
+  object.  Recorded, not chased (the Wave-260 precedent).
+- The dagger's mulch arm draws NOTHING: `should_mulch_missile`'s
+  FALSE (a dagger is neither ammo nor missile, C 2038-2041) returns
+  before the `rn2(chance=4)` -- the pin's budget stops at the
+  exercise draw and the dagger lands intact.
+- The throw's melee dispatch: a dagger thrown WITHOUT its launcher
+  routes to `hmon_hitmon_weapon_melee` (the dispatch's ranged
+  disjuncts are all ammo / weptool / polearm), so dmgval reads the
+  dagger's wsdam 1d4 -- the same pipeline the arrow pin's wielded
+  launcher arm bypassed.
+
+**Gates:** mypy / flake8 / black clean; suite **5152 passed, 64
+skipped**; mutation checks: the +2 arm CAUGHT (the miss-line flip),
+the poison-gate conjunct MASKED (the recorded fact above).  No ledger
+change (1656 / 414 stands).  No C or port code changed -- a pure pin
+wave.
+
 # Wave 265: the REVIEW fix wave (the swallow system's nine findings)
 
 **What landed** -- the uncommitted `REVIEW.md` (an outside review of
