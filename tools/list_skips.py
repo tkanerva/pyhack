@@ -273,6 +273,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # 886-887 genesis roll -- so the token left KNOWN_NEED_TOKENS and
     # entered LANDED_SYSTEMS in the same commit)
     "opoisoned": "core/weapon.py (is_poisonable) + the mkobj.mksobj_init genesis roll + the readers (dogmove.dogfood, monmove.meatmetal / meatobj, mthrowu.ohitmon / m_throw, uhitm's poison cluster, attrib.poisoned)",
+    # the umconf melee drain (Wave 274: the confuse-monster scroll's
+    # hit charge now drains on a hand-to-hand hit -- core/uhitm.py's
+    # nohandglow + _resists_spbook and the _hmon_hitmon 1911-1918 arm
+    # closed the LAST TWO `umconf-drain` rows, so the token left
+    # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit)
+    "umconf-drain": "core/uhitm.py (nohandglow / _resists_spbook + the _hmon_hitmon 1911-1918 arm) + core/scrolls.py (the charge writer)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -353,7 +359,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
-    uball udaminc ugolemeffects uhitinc uinwater umconf-drain unaware
+    uball udaminc ugolemeffects uhitinc uinwater unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
     utrap-type vaults verbosity version vision vtense wake
     wake-nearby watchmen water water-damage weapon-check weapon-group

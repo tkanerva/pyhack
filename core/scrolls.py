@@ -49,7 +49,6 @@ their C provenance:
                       SKIP: read.c 1399-1452 -- needs scroll-discovery -- the already_known / learnscrolltyp disclosure split (the demo items are fully known)
                       SKIP: read.c 1416-1417 -- needs blind-variant -- the refresh arm's Blind tingle line (the port's blind half is live; the Invisible half of altfeedback is not)
                       SKIP: read.c 1420-1421 -- needs blind-variant -- the blessed cure arm's Blind line
-                      SKIP: read.c 1428-1449 -- needs umconf-drain -- the hit-charge counter's melee drain (uhitm.c nohandglow 6314-6337 / insight.c 1633) lands with the combat wave
 - SCR_SCARE_MONSTER   seffect_scare_monster (src/read.c 1454-1487):
                       the per-visible-monster wake-and-flee / scare
                       walk, the pet-excluded laugh counter, and the two
@@ -376,7 +375,6 @@ SKIP: read.c 1367-1380 -- needs getobj-prompt -- the blessed getobj("destroy arm
 SKIP: read.c 1374-1375 -- needs scroll-discovery -- the blessed "This is a scroll of destroy armor!" disclosure
 SKIP: read.c 1416-1417 -- needs blind-variant -- seffect_confuse_monster's blind tingle line (the port's blind half is live; the Invisible half of altfeedback is not)
 SKIP: read.c 1420-1421 -- needs blind-variant -- seffect_confuse_monster's blessed cure blind line
-SKIP: read.c 1428-1449 -- needs umconf-drain -- the hit-charge arm writes u.umconf; the uhitm.c melee drain (insight.c 1633 / uhitm.c nohandglow 6314-6337) lands with the combat wave
 SKIP: read.c 1466-1470 -- needs mfrozen -- seffect_scare_monster's wake arm (the port has no mfrozen / mcanmove pair; mflee / sleeping / stuck cleared)
 SKIP: read.c 1477-1486 -- needs sound-effect -- the You_hear wailing / laughter tails (the port's MessageEvents)
 SKIP: read.c 1515-1579 -- needs quiver -- seffect_remove_curse's uswapwep / uquiver auxiliary-slot arms (1526-1548; the port has no quiver)
@@ -523,9 +521,9 @@ SKIP: wield.c 922-1053 -- needs worm-crysk -- chwepon's worm-tooth / crysknife t
 - the `some_armor` / `chwepon` monster-facing C generality is kept
   (functions over `Monster`), so the mon.c port reuses them
 - confuse monster: C's `u.umconf` hit-charge counter is ported as the
-  field it is (the scroll writes it; the melee drain -- uhitm.c
-  1911-1917 / nohandglow 6320-6337 -- lands with the combat wave), so
-  the charge confuses nothing on its own in the port yet.  C's
+  field it is (the scroll writes it; the melee drain landed in Wave
+  274 -- core.uhitm's nohandglow / _hmon_hitmon's 1911-1918 arm).
+  C's
   `hcolor(NH_RED / NH_PURPLE)` colour words are literals here (fixed
   colours, not object-dependent): "glow purple" / "red glow" / "red"
 
@@ -1064,7 +1062,8 @@ def _seffect_confuse_monster(
       (blessed), floored to 1 once umconf >= 40.  The line is the red
       glow ladder (the umconf arms distinguish "begin to glow" /
       "intensifies" / "a" / "an even more").  The counter's drain
-      (uhitm.c) is the combat wave's.
+      landed in Wave 274 (core.uhitm's nohandglow, uhitm.c
+      6314-6337 + the 1911-1918 melee arm).
 
     The port's ``hands`` is C's ``makeplural(body_part(HAND))`` -- the
     hero always has two hands in the subset, so "hands" verbatim.
@@ -1162,7 +1161,7 @@ def _seffect_confuse_monster(
         incr = 1
     you(
         mon
-    ).umconf += incr  # SKIP: read.c 1428-1449 -- needs umconf-drain -- the uhitm.c melee drain (nohandglow 6314-6337) lands with the combat wave
+    ).umconf += incr  # C: u.umconf += incr -- the melee drain is core.uhitm's nohandglow (Wave 274)
     return events
 
 

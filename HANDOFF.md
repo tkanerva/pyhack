@@ -13,47 +13,30 @@ still bind.
 
 ## 2. Status
 
-**Wave 273 (the passive / passive_obj hero defences) LANDED.**  The
-§5 pick (a) item 3's family: C's `passive` (5864-6120, the largest
-single function in uhitm.c) + `passive_obj` (6126-6195) and the hitum
-call sites 787-789 + 808-811 -- `_passive_events` (an intents
-producer; the damage rides typed DamageEvents, the Gulpmu precedent;
-the petrification rides `do_stone_u`; the stun rides `apply_stun`).
-The AD_FIRE/ACID/RUST/CORR object arms, the acid splash, the AD_STON
-gate chain, the AD_MAGM missiles, the AD_ENCH gates, the live half
-(rn2(3): the PLYS / COLD / FIRE / ELEC / STUN arms).  17 named-skip
-rows replace the two big rows (the token set UNCHANGED -- the
-`passive` token keeps its 8 kick.py rows, no retirement); ledger
-**1653 -> 1668 rows / 414 tokens**.  10 new pins in
-`tests/test_uhitm273_passive_pins.py`; FOUR mutations CAUGHT,
-restore verified.  The draw-stream shift re-grounded 17 pre-existing
-pins (the trailing rn2(3) passive gate).  Suite **5201 passed, 64
-skipped**; mypy / flake8 / black clean.  (CHANGES.md's Wave-273 entry
+**Wave 274 (the nohandglow / umconf melee-drain family) LANDED.**
+The §5 pick (a) item 4's nohandglow arm: C's `hmon_hitmon` umconf
+melee-drain arm (uhitm.c 1911-1918) + `nohandglow` (6314-6337) --
+`_nohandglow` (the drain message ladder + the `u.umconf--` write) +
+`_resists_spbook` (C's `resist(mon, SPBOOK_CLASS, 0, NOTELL)` mr
+lottery, the scrolls._resists_magic_blast shape) + the `_hmon_hitmon`
+arm (the silent confusion StatusEvent + C's "appears confused." line).
+This COMPLETES the confuse-monster scroll loop (read -> glowing hands
+-> melee hit drains + confuses).  4 rows CLOSED (`1911-1918`,
+`6314-6337`, the two `umconf-drain` rows) -> 1 row OPENED (`1915 --
+needs mon-stun`); the `umconf-drain` token RETIRED to LANDED_SYSTEMS:
+ledger **1668 -> 1665 rows / 414 -> 413 tokens**; 13 `hero-weapon`
+rows stand.  12 new pins in
+`tests/test_uhitm274_umconf_pins.py`; FOUR mutations CAUGHT, restore
+read-back-verified.  ZERO draw-stream shift.  Suite **5213 passed, 64
+skipped**; mypy / flake8 / black clean.  (CHANGES.md's Wave-274 entry
 carries the detail.)
 
-**The Wave 272 (the misc_obj per-object arms) status is summarized in
-CHANGES.md** (that wave is DONE).
-
-**The Waves 269-272 status + lesson blocks are summarized in
-CHANGES.md and `done/HANDOFF-lessons-270-271.md`** (those waves are
-DONE).
-
-**Wave 269 (the steed joust family) LANDED** -- `joust()`, the
-1041-1047 gate, `_hmon_hitmon_jousting` and the 1825-1826 tail
-(CHANGES.md's Wave-269 entry carries the detail; ledger 1654 ->
-1656 before Wave 270's cleanup).
-
-**Wave 268 (the first_weapon_hit family) LANDED** -- the
-never-hit-with-wielded-weapon conduct (`You.uconduct`, the C
-1834-1844 gate, `World.conduct_log`; CHANGES.md carries the detail).
-
-**The Waves 251-267 status + lesson blocks are summarized in
-CHANGES.md** (those waves are DONE -- Wave 265: the REVIEW fix wave
-(the swallow system's nine findings, `tests/test_swallow265_pins.py`,
-REVIEW.md CLOSED); Wave 266: the thrown-dagger pin;
-Wave 267: the hero-weapon stubs moved to `core/mthrowu.py`; the
-lesson blocks are archived to `done/HANDOFF-lessons-25*.md` /
-`done/HANDOFF-lessons-26*.md` -- one file per compaction wave).
+**The Waves 268-273 status blocks are archived to
+`done/HANDOFF-status-268-273.md`** (those waves are DONE -- Wave 273:
+the passive / passive_obj hero defences, ledger 1653 -> 1668; Wave
+272: the misc_obj per-object arms; Wave 269: the steed joust family;
+Wave 268: the first_weapon_hit conduct; read CHANGES.md for the
+per-wave detail).
 
 **The Waves 203-250 are DONE** -- their status + lesson blocks were
 archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
@@ -687,11 +670,11 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 273 landed the passive /
-   passive_obj hero defences (uhitm.c 5864-6195; 3 rows closed,
-   17 sub-rows + 1 luck row opened):
-   **5201 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1668 rows / 414 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 274 landed the nohandglow /
+   umconf melee-drain family (uhitm.c 1911-1918 + 6314-6337; 4 rows
+   closed, 1 mon-stun row opened; the `umconf-drain` token retired):
+   **5213 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1665 rows / 413 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 273's block is the latest), and the queue in §3.
@@ -710,22 +693,20 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   **Wave 273 (the passive / passive_obj hero defences) LANDED** --
-   uhitm.c 5864-6195 + the 787-789 / 808-811 call sites; 14
-   `hero-weapon` rows left (the two big passive rows closed; the 17
-   new sub-rows carry the STANDING tokens -- paralysis / reflection /
-   ugolemeffects / monster-spawn / mon-worn-gear / item-drain / luck
-   -- so `hero-weapon` loses exactly 2; CHANGES.md's Wave-273 entry
-   carries the detail; the C spans and the named skips are in
-   `core/uhitm.py`'s docstring rows).  The C survey had PARKED the
-   rank-1 `theft_petrifies` (uhitm.c 2147-2165; its only caller
-   `steal_it` + the fatal tail `instapetrify` unported) and the
-   rank-2 `damageum` (4834-4884; its only caller `hmonas` unported)
-   as DEAD CODE -- they stay parked until their callers land.
- 
+   **Wave 274 (the nohandglow / umconf melee-drain family) LANDED** --
+   uhitm.c 1911-1918 + 6314-6337 (`_nohandglow` + `_resists_spbook`
+   + the `_hmon_hitmon` arm); the confuse-monster scroll loop is
+   COMPLETE; 13 `hero-weapon` rows left; the `umconf-drain` token
+   RETIRED (ledger 1665 rows / 413 tokens; CHANGES.md's Wave-274
+   entry carries the detail).  The C survey had PARKED the rank-1
+   `theft_petrifies` (uhitm.c 2147-2165; its only caller `steal_it` +
+   the fatal tail `instapetrify` unported) and the rank-2 `damageum`
+   (4834-4884; its only caller `hmonas` unported) as DEAD CODE -- they
+   stay parked until their callers land.
+  
    Cheapest-first picks AFTER this wave:
- 
-   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  14 rows
+  
+   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  13 rows
        left, all in `core/uhitm.py`'s module docstring (the code
        sites carry `(ledger row)` comments -- NOT scanner-counted).
        ONE family per wave.  Ranked by player visibility and
@@ -736,17 +717,16 @@ in the signature).
        2. `damageum` (4834-4884) / `explum` (4890-4928) -- PARKED
           (dead: caller `hmonas` unported).
        3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- LANDED
-          (Wave 273: `_passive_events` + the 787-789 / 808-811 call
-          sites; the 17 named-skip rows are the module docstring's).
-       4. The remaining sub-arms: the misc_obj block's TWO leftover
+          (Wave 273).
+       4. `nohandglow` (1911-1918) -- LANDED (Wave 274).
+       5. The remaining sub-arms: the misc_obj block's TWO leftover
           arms -- the EGG arm (1186-1258; needs `stale_egg`, and the
           PM_PYROLISK explode tail is entangled) and the EXPENSIVE_
           CAMERA arm (1142-1150; needs `release_camera_demon`) --
-          nohandglow (1911-1918, needs the `nohandglow` machinery),
           the 826-832 anger arm (needs priest / shk / guard), the
           955-958 gates (ART_CLEAVER needs artifacts), the cleave
           family (needs artifacts).
-       5. The `stagger()` verb's OTHER call sites are now cheap (the
+       6. The `stagger()` verb's OTHER call sites are now cheap (the
           function is live): mhitm.c 1415, mhitu.c 2580, uhitm.c
           4398/4416 -- fold one into the next wave that touches them.
    (b) THE `steed` (22) / `martial` (21) follow-ups (the ledger
@@ -849,3 +829,19 @@ in the signature).
    applied hp / messages -- enough to re-ground a pin or find a
    double-apply without reading a single callee.  (The scratch file
    goes to `.trash` after: `test_zz_scratch_w263{,b}.py`.)
+
+**Wave 274 tooling notes.**  (1) A docstring that ENDS with a quoted
+   C phrase (`..."lessens."""`) collides with the closing `"""` --
+   mypy catches it as a syntax error; rephrase the docstring so the
+   quote does not abut the terminator.  (2) `filesystem__edit_file`
+   applied a multi-edit block whose FIRST edit left a dangling `elif`
+   (the second edit's `if` replaced the chain head) -- mypy caught it;
+   when editing a control-flow chain, read the surrounding block FIRST
+   and write the whole chain in one edit.  (3) The `umconf-drain`
+   retirement confirms the same-commit rule: the token's LAST TWO rows
+   (both in scrolls.py -- the module docstring + the ledger block; the
+   in-code writer comment is NOT scanner-counted) closed in the same
+   commit the token left `KNOWN_NEED_TOKENS` and entered
+   `LANDED_SYSTEMS`.  (4) `world.hero_ulevel` (types.py:2666) is the
+   C `u.ulevel` read for the mr lottery's `alev` (the genesis-safe
+   accessor).

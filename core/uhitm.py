@@ -103,7 +103,7 @@ SKIP: uhitm.c 1587-1601 -- needs pet -- hmon_hitmon_pet's hitting-a-pet branch
 SKIP: uhitm.c 1603-1634 -- needs splitting -- hmon_hitmon_splitmon's hit-forks-the-monster branch
 SKIP: uhitm.c 1818-1822 -- needs shade -- hmon_hitmon's shade_miss feedback
 SKIP: uhitm.c 1829-1832 -- needs knockback -- hmon_hitmon's maybe_knockback gate
-SKIP: uhitm.c 1911-1918 -- needs hero-weapon -- hmon_hitmon's u.umconf nohandglow / confusion arm
+SKIP: uhitm.c 1915 -- needs mon-stun -- hmon_hitmon's confusion-line ``!mon->mstun`` term (no monster-stun field; the port's sleep stand-in rides the term)
 SKIP: uhitm.c 1923-1932 -- needs knockback -- hmon_hitmon's mhitm_knockback tail
 SKIP: uhitm.c 1941-1958 -- needs per-instance-monster -- mhurtle_to_doom's hurl-to-doom roll
 SKIP: uhitm.c 2055-2093 -- needs mdefend -- m_slips_free's slip-free roll (the monster defensive reactions)
@@ -167,7 +167,6 @@ SKIP: uhitm.c 6165-6167 -- needs mon-worn-gear -- passive_obj's AD_ACID mon->mca
 SKIP: uhitm.c 6170-6172 -- needs mon-worn-gear -- passive_obj's AD_RUST mon->mcan gate
 SKIP: uhitm.c 6175-6177 -- needs mon-worn-gear -- passive_obj's AD_CORR mon->mcan gate
 SKIP: uhitm.c 6181-6186 -- needs item-drain -- passive_obj's AD_ENCH drain_item arm (no drain_item in the port)
-SKIP: uhitm.c 6314-6337 -- needs per-instance-monster -- nohandglow' the no-hand glow clear
 SKIP: uhitm.c 6340-6422 -- needs per-instance-monster -- flash_hits_mon' the flash-hits-the-monster effect
 SKIP: uhitm.c 6424-6445 -- needs per-instance-monster -- light_hits_gremlin' the gremlin light-drain effect
 
@@ -287,12 +286,12 @@ from .mhitu import (
     M_ATTK_MISS,
 )
 from .mhitm import attk_protection, failed_grab
-from .hacklib import is_blind, is_stoned, is_stunned, sgn
+from .hacklib import is_asleep, is_blind, is_confused, is_stoned, is_stunned, sgn
 from .hacklib_inflection import makeplural, vtense
 from .objects import OBJECTS, Material, ObjClass, ObjType
 from .objects_defs import W_ARMC, W_ARMF, W_ARMG, W_ARMH, Prop
 from .objnam import corpse_xname, cxname, simpleonames, the
-from .props import has_property
+from .props import has_property, hero_invis
 from .rules import apply_stun, current_ability, run_effects
 from .types import DamageType, Monster, World, you
 from .vision import can_see
@@ -1354,6 +1353,68 @@ def _hmon_hitmon_msg_lightobj(
 
 
 # ------------------------------------------------------------
+# nohandglow (C: uhitm.c 6314-6337) -- the umconf melee drain
+# ------------------------------------------------------------
+
+
+def _nohandglow(world: World, hero: Monster, mon: Monster, events: List[Event]) -> None:
+    """C: nohandglow (6314-6337) -- the confuse-monster scroll's hit
+    charge drains on a hand-to-hand hit.
+
+    C's gates: ``!u.umconf || mon->mconf`` returns -- a charge only
+    drains while the hero IS charged AND the target is NOT already
+    confused (an already-confused target is a no-op: no message, no
+    decrement, and the caller's confusion arm below re-tests the same
+    flag).  The message ladder is C's: umconf == 1 is the "stop"
+    rung, above it the "lessens" rung; ``altfeedback = Blind ||
+    Invisible`` swaps the red-glow words for the tingling words (the
+    port's ``hero_invis`` is C's Invis, the ``!See_invis`` term folded
+    in -- the vision.py precedent).  C's ``hcolor(NH_RED)`` is the
+    literal "red" (the scrolls.py charge-arm precedent); ``hands`` is
+    C's ``makeplural(body_part(HAND))`` -- the hero always has two
+    hands in the subset, so "hands" verbatim (the scrolls.py shape).
+    The decrement is a direct write (C's ``u.umconf--``; there is no
+    umconf intent -- the charge is the hero's own counter, the
+    scrolls.py writer's shape).
+    """
+    if not you(hero).umconf or is_confused(mon):
+        return
+    altfeedback = is_blind(hero) or hero_invis(world)
+    if you(hero).umconf == 1:
+        if altfeedback:
+            events.append(MessageEvent("Your hands stop tingling."))
+        else:
+            events.append(MessageEvent("Your hands stop glowing red."))
+    else:
+        if altfeedback:
+            events.append(MessageEvent("The tingling in your hands lessens."))
+        else:
+            events.append(MessageEvent("Your hands no longer glow so brightly red."))
+    you(hero).umconf -= 1
+
+
+def _resists_spbook(world: World, mon: Monster, rng) -> bool:
+    """C: resist(mon, SPBOOK_CLASS, 0, NOTELL) (zap.c 6114-6172) --
+    the magic-resistance lottery at the SPBOOK_CLASS attack level.
+
+    C's SPBOOK_CLASS hits the ``default:`` arm (zap.c 6144-6146):
+    ``alev = u.ulevel`` (the spell level, not the scroll's 9); dlev is
+    the monster's level clamped to 1..50; ``resisted =
+    rn2(100 + alev - dlev) < mtmp->data->mr``.  The draw is spent
+    whenever the target carries a table row (C's data is never NULL);
+    a flat-stat demo monster has no mr and never resists (the
+    scrolls._resists_magic_blast precedent -- same C function, same
+    reduction).  damage == 0 and tell == 0, so C's mhp bookkeeping and
+    the shieldeff flash are dead here.
+    """
+    if mon.mdata is None:
+        return False
+    alev = world.hero_ulevel  # C: u.ulevel (the default arm)
+    dlev = min(50, max(1, mon.m_lev))
+    return _rn2(rng, 100 + alev - dlev) < mon.mdata.mr
+
+
+# ------------------------------------------------------------
 # hmon_hitmon (C: uhitm.c 1753-1935) -- the guts
 # ------------------------------------------------------------
 
@@ -1523,7 +1584,34 @@ def _hmon_hitmon(
     # C 1863-1864: DEADMONSTER(mon) -- read after the damage batch;
     # C 1902-1903: the poison kill sets destroyed outright
     hmd.destroyed = hmd.poiskilled or not mon.alive
-    # (ledger row) uhitm.c 1911-1918 -- needs hero-weapon -- the u.umconf nohandglow / confusion arm
+
+    # C 1911-1918 (Wave 274): the umconf melee drain -- a charged
+    # hand-to-hand hit drains one umconf charge (nohandglow) and, when
+    # the target was not already confused, confuses it for a turn.
+    # C's arm is the ``else if`` of the poiskilled / destroyed chain
+    # (1899-1918), so a destroyed target does NOT drain (the
+    # ``not hmd.destroyed`` guard).
+    if not hmd.destroyed and you(hero).umconf and hmd.hand_to_hand:
+        _nohandglow(world, hero, mon, events)
+        if not is_confused(mon):
+            # C's resist(mon, SPBOOK_CLASS, 0, NOTELL) -- the mr lottery
+            # (the port's scrolls._resists_magic_blast shape)
+            if not _resists_spbook(world, mon, rng):
+                # C's bare ``mon->mconf = 1``: the silent setter (the
+                # apply_confusion >0-duration arm speaks nothing)
+                events.append(
+                    StatusEvent(
+                        target=mon.id, effect="confusion", duration=1, message=False
+                    )
+                )
+                # C's own line (apply_confusion is silent here).  C's
+                # ``!mon->mstun && !helpless(mon)`` gate: the port has no
+                # monster-stun field, so the sleep stand-in carries the
+                # term (the mon-stun ledger row)
+                # (ledger row) uhitm.c 1915 -- needs mon-stun -- the ``!mon->mstun`` term of the confusion line
+                if not is_asleep(mon) and can_see(world, mon.pos):
+                    events.append(MessageEvent(f"{_Monnam(mon)} appears confused."))
+        yield from _apply_now(events)
 
     if hmd.destroyed or hmd.offmap:
         return False

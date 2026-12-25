@@ -1108,7 +1108,21 @@ def test_the_ledger_size_is_pinned():
     # `passive` keeps its kick.py rows, the new sub-rows reuse the
     # standing paralysis / reflection / ugolemeffects / monster-spawn /
     # mon-worn-gear / item-drain / hero-weapon / luck tokens).
-    assert len(skips) == 1668 and len(tokens) == 414 and bad == [], facts
+    # Wave 274 (the nohandglow / umconf melee-drain family): FOUR rows
+    # CLOSED -- `uhitm.c 1911-1918 -- needs hero-weapon` (the umconf
+    # melee arm landed: core/uhitm.py's _nohandglow + _resists_spbook +
+    # the _hmon_hitmon arm), `uhitm.c 6314-6337 -- needs
+    # per-instance-monster` (nohandglow itself) and the TWO
+    # `read.c 1428-1449 -- needs umconf-drain` rows (scrolls.py's
+    # module-docstring + ledger row; the in-code writer comment is not
+    # scanner-counted).  ONE row OPENED -- `uhitm.c 1915 -- needs
+    # mon-stun` (the confusion-line ``!mon->mstun`` term; the standing
+    # mon-stun token).  The `umconf-drain` token's LAST TWO rows closed,
+    # so it left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the
+    # same commit.  Net: 1668 - 4 + 1 = 1665 rows; 414 - 1 = 413
+    # tokens (`hero-weapon` and `per-instance-monster` keep their other
+    # rows, no retirement).
+    assert len(skips) == 1665 and len(tokens) == 413 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

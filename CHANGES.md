@@ -5,6 +5,75 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 274: the nohandglow / umconf melee-drain family (uhitm.c 1911-1918 + 6314-6337)
+
+**What landed** -- the §5 pick (a) item 4's nohandglow arm: C's
+`hmon_hitmon` umconf melee-drain arm (uhitm.c 1911-1918, the
+`else if (u.umconf && hmd.hand_to_hand)` of the poiskilled /
+destroyed chain) and `nohandglow` (6314-6337).  This COMPLETES the
+confuse-monster scroll loop: read the scroll (the umconf hit-charge
+writer, landed earlier) -> glowing hands -> a hand-to-hand melee hit
+drains one charge (the message ladder) and confuses the target for a
+turn.  Player-visible.
+
+**The port's shape** (two new local helpers in `core/uhitm.py`):
+- `_nohandglow(world, hero, mon, events)` -- C 6314-6337: the
+  `!u.umconf || mon->mconf` gate (a charge only drains while the hero
+  IS charged AND the target is NOT already confused), the message
+  ladder (umconf == 1 -> "stop" rung, else "lessens" rung;
+  `altfeedback = Blind || Invisible` swaps the red-glow words for the
+  tingling words -- the port's `hero_invis` is C's Invis, live since
+  the invisibility waves), `hcolor(NH_RED)` as the literal "red" (the
+  scrolls.py charge-arm precedent), and the `u.umconf--` direct write
+  (the charge is the hero's own counter -- there is no umconf intent).
+- `_resists_spbook(world, mon, rng)` -- C's `resist(mon, SPBOOK_CLASS,
+  0, NOTELL)` (zap.c 6114-6172): SPBOOK_CLASS hits the `default:` arm,
+  so `alev = u.ulevel` (NOT the scroll's 9), `dlev = clamp(m_lev,
+  1..50)`, `rn2(100 + alev - dlev) < mr`.  The SAME C function the
+  scrolls.py `_resists_magic_blast` ports (the precedent), so the draw
+  is spent faithfully; `damage == 0` / `tell == 0` leave C's mhp
+  bookkeeping and shieldeff flash dead.
+- The arm in `_hmon_hitmon` (after the damage batch, guarded by
+  `not hmd.destroyed` -- C's `else if` position): `_nohandglow`, then
+  if the target was not confused and the mr lottery fails, the silent
+  `StatusEvent(effect="confusion", duration=1, message=False)`
+  (apply_confusion's >0 arm speaks nothing) + C's own "The goblin
+  appears confused." line gated on `can_see`.  The
+  `!mon->mstun && !helpless(mon)` half: the port has no monster-stun
+  field, so the sleep stand-in (`is_asleep`) carries the term (the
+  mon-stun ledger row).
+
+**Ledger**: 4 rows CLOSED (`uhitm.c 1911-1918 -- needs hero-weapon`,
+`uhitm.c 6314-6337 -- needs per-instance-monster`, and the TWO
+`read.c 1428-1449 -- needs umconf-drain` rows in scrolls.py) split
+into ONE row OPENED (`uhitm.c 1915 -- needs mon-stun`).  The
+`umconf-drain` token's LAST TWO rows closed, so it left
+KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit.
+**1668 -> 1665 rows / 414 -> 413 tokens** (recounted strictly;
+`hero-weapon` 14 -> 13, `per-instance-monster` keeps its flash /
+gremlin rows).
+
+**Tests** -- `tests/test_uhitm274_umconf_pins.py` (12 pins, driven
+through the real `_hmon_hitmon` generator): the drain ladder (umconf 1
+-> "stop glowing red.", >1 -> "lessens.", the blind tingle rungs), the
+no-charge no-op, the already-confused no-op (no drain, no confusion
+line), the melee confusion (status + line), the thrown no-op (the
+hand_to_hand gate), the mr-resist target (drain but no confusion), the
+sleeping target (silent confusion), the confusion-is-a-StatusEvent
+pin.  FOUR mutations CAUGHT (the is_confused gate, the hand_to_hand
+gate, the mr-resist gate, the sleep stand-in), each restore
+read-back-verified in the same script.  Suite **5213 passed, 64
+skipped**; mypy / flake8 / black clean.  ZERO draw-stream shift for
+pre-existing pins (the arm only fires with a charged umconf, which no
+existing test sets; the mr lottery's draw is spent only on a charged
+hand-to-hand hit).
+
+**Fidelity notes**: the `!mon->mstun` term is the sleep stand-in (the
+port carries no monster-stun field -- the standing mon-stun token);
+C's `helpless(mon)` folds into the same stand-in.  The `altfeedback`
+Invisible half is now LIVE (`hero_invis`), unlike the scrolls.py
+charge-arm's named skip (that row predates the invisibility state).
+
 # Wave 273: the passive / passive_obj hero defences (uhitm.c 5864-6195)
 
 **What landed** -- the §5 pick (a) item 3's family: C's `passive`

@@ -303,6 +303,21 @@ survived).  8 pins, FOUR mutations CAUGHT, suite 5171 green + 64
 skipped, ledger 1656 -> 1653 rows / 414 tokens (3 closed; the
 `hero-weapon` token stays, 21 rows).
 
+**Update (Wave 274):** the nohandglow / umconf melee-drain family
+landed -- C's `hmon_hitmon` umconf arm (uhitm.c 1911-1918) +
+`nohandglow` (6314-6337): `_nohandglow` (the drain message ladder +
+the `u.umconf--` write) + `_resists_spbook` (C's
+`resist(mon, SPBOOK_CLASS, 0, NOTELL)` mr lottery, the
+scrolls._resists_magic_blast shape) + the `_hmon_hitmon` arm (the
+silent confusion StatusEvent + C's "appears confused." line).  This
+COMPLETES the confuse-monster scroll loop (read -> glowing hands ->
+melee hit drains + confuses).  4 rows CLOSED (`1911-1918`,
+`6314-6337`, the two `umconf-drain` rows) -> 1 row OPENED (`1915 --
+needs mon-stun`); the `umconf-drain` token RETIRED to LANDED_SYSTEMS:
+ledger 1668 -> 1665 rows / 414 -> 413 tokens; 13 `hero-weapon` rows
+stand.  12 pins, FOUR mutations CAUGHT; zero draw-stream shift; suite
+5213 green + 64 skipped.
+
 **Update (Wave 273):** the passive / passive_obj hero defences landed
 -- C's `passive` (uhitm.c 5864-6120, the largest single function in
 uhitm.c) + `passive_obj` (6126-6195) and the hitum call sites 787-789
