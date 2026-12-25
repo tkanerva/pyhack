@@ -13,6 +13,21 @@ still bind.
 
 ## 2. Status
 
+**Wave 271 (the Healer anatomy bonus + the mondead kill counter)
+LANDED.**  The §5 pick (a) item 4's first sub-arm: uhitm.c 949-952
+ported into `_hmon_hitmon_weapon_melee` (`dmg += min(3, died // 6)`
+for a Healer's melee knife hit -- pure compute, no draws) + the
+mondead kill-counter writer (mon.c 3139-3141) ported into
+`rules.apply_damage`'s death arm (every non-hero monster death bumps
+`world.mon_state.mvitals[monsndx].died`, capped at 255).  1 ledger
+row closed (the docstring `949-952` row; the code site's
+`(ledger row)` comment is NOT scanner-counted): ledger **1653 ->
+1652 / 414 tokens** (`hero-weapon` keeps 16 rows).  9 new pins in
+`tests/test_uhitm271_healer_anatomy_pins.py`; FOUR mutations (the
+`min` cap, the `// 6`, the 255 cap, the role gate) CAUGHT, restore
+verified.  Suite **5180 passed, 64 skipped**; mypy / flake8 / black
+clean.
+
 **Wave 270 (the wet-towel damage bonus + the stagger verb) LANDED.**
 The §5 pick (a) family, TWO rows in one wave: the wet-towel arm of
 `_hmon_hitmon_misc_obj` (C 1358-1373: `dmg += spe * (iron golem ? 2
@@ -155,6 +170,36 @@ interactions (Waves 251-256).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 271 (the Healer anatomy bonus) lessons**
+
+- **The TWO-WORLD trap**: a fixture helper that builds a world AND a
+  helper that rebuilds another world around the same hero silently
+  drops per-world state (`hero_role` reset to the Wizard default) --
+  the bonus never fired and every pin read the un-bonus'd damage.
+  Rule: the role / state must land on the world the hit RUNS in;
+  prefer ONE builder that takes `(weapon, role, died, pm)` and
+  returns `(world, mon)`.
+- **A `(ledger row)` code-site comment is NOT a ledger row**: the
+  scanner counts only `SKIP:`-prefixed lines (`tools/list_skips.py`
+  MARKER_RE).  Closing a row that had BOTH a docstring `SKIP:` row
+  and a code-site `(ledger row)` comment removes ONE row, not two
+  (Wave 271: 1653 -> 1652, not 1651).  The TREE's count is the pin.
+- **The knife's `wsdam` is 3 (d1d3), not the dagger's 4**, and the
+  unskilled P_KNIFE `weapon_dam_bonus` is -2 -- the pin arithmetic
+  for a melee weapon hit is `base + bonuses + recalc` (the recalc
+  arm `_hmon_hitmon_dmg_recalc` runs AFTER the 949-952 arm, C's
+  order; it can ADD or SUBTRACT).  Budget the recalc when pinning a
+  weapon-damage arm.
+- **`PM_HEALER` / `PM_SAMURAI` live in `core.role`** (the role
+  anchors), NOT `core.monst`; `core.monst` re-exports only the
+  monster anchors.  `World.hero` is a read-only property (the hero
+  is `w.actors["player"]`; `make_world(hero=...)` is the setter).
+- **There is no `PM_GOLEM`** (the Dec-2026 survey round burned its
+  budget re-grepping for it): the constants are `PM_IRON_GOLEM =
+  259`, `PM_KOBOLD = 59`, `PM_XAN = 117` in `core/monst_defs.py`
+  (`core.monst` re-exports from `monst_defs` / `monst_data`).  One
+  empty grep is a fact -- stop after the first.
 
 **Wave 270 (the wet towel + stagger verb) lessons**
 
@@ -639,11 +684,11 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 270 landed the wet-towel damage
-   bonus + the stagger verb (the C 1358-1373 arm, the 1872-1875
-   dryit tail, `mondata.stagger` / `locomotion`; 3 rows closed):
-   **5171 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1653 rows / 414 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 271 landed the Healer anatomy
+   bonus + the mondead kill counter (uhitm.c 949-952 + mon.c
+   3139-3141; 1 row closed):
+   **5180 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1652 rows / 414 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (Wave 267's block is the latest), and the queue in §3.
@@ -662,26 +707,25 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   **Wave 270 (the wet towel + the stagger verb) LANDED** -- the
-   wet-towel arm of `_hmon_hitmon_misc_obj` (C 1358-1373) + the
-   1872-1875 dryit tail + `core/mondata.stagger` / `locomotion`
-   wired into the 1578-1580 stagger line; the STALE 1825-1826 row
-   cleaned up.  21 `hero-weapon` rows left (CHANGES.md's Wave-270
-   entry carries the detail; the C spans and the named skips are in
-   `core/uhitm.py`'s docstring rows).  The C survey had PARKED the
-   rank-1 `theft_petrifies` (uhitm.c 2147-2165; its only caller
-   `steal_it` + the fatal tail `instapetrify` unported) and the
-   rank-2 `damageum` (4834-4884; its only caller `hmonas` unported)
-   as DEAD CODE -- they stay parked until their callers land.
+   **Wave 271 (the Healer anatomy bonus + the mondead kill counter)
+   LANDED** -- uhitm.c 949-952 + mon.c 3139-3141; 16 `hero-weapon`
+   rows left (CHANGES.md's Wave-271 entry carries the detail; the C
+   spans and the named skips are in `core/uhitm.py`'s docstring
+   rows).  The C survey had PARKED the rank-1 `theft_petrifies`
+   (uhitm.c 2147-2165; its only caller `steal_it` + the fatal tail
+   `instapetrify` unported) and the rank-2 `damageum` (4834-4884;
+   its only caller `hmonas` unported) as DEAD CODE -- they stay
+   parked until their callers land.
  
    Cheapest-first picks AFTER this wave:
  
-   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  21 rows left
-       (Wave 270 closed 1578-1580 / 1825-1826 / 1872-1875), all in
+   (a) THE ONE FAMILY OF THE `hero-weapon` LEDGER ROWS.  16 rows left
+       (Wave 271 closed the 949-952 docstring row), all in
        `core/uhitm.py`'s module docstring (the code sites carry
-       `(ledger row)` comments).  ONE family per wave.  Ranked by
-       player visibility and self-containedness -- BUT verify each
-       pick's CALLER is live before committing (the Wave-269 lesson):
+       `(ledger row)` comments -- NOT scanner-counted).  ONE family
+       per wave.  Ranked by player visibility and self-containedness
+       -- BUT verify each pick's CALLER is live before committing
+       (the Wave-269 lesson):
        1. `theft_petrifies` (2147-2165) -- PARKED (dead: caller
           `steal_it` + tail `instapetrify` unported).
        2. `damageum` (4834-4884) / `explum` (4890-4928) -- PARKED
@@ -689,11 +733,9 @@ in the signature).
        3. `passive'` (5864-6120) / `passive_obj'` (6126-6195) -- the
           LARGEST single functions (the hero's passive defences);
           save for a dedicated wave; verify the caller is live first.
-       4. The remaining sub-arms: the Healer anatomy bonus (949-952,
-          needs the `svm.mvitals[].died` counter -- C's writer is
-          mondead, mon.c 3139-3141; wire the monster-death arm's
-          `died++` first), the misc_obj per-object arms (1130-1340,
-          the biggest block), nohandglow (1911-1918, needs the
+       4. The remaining sub-arms: the misc_obj per-object arms
+          (1130-1340, the biggest block -- the Wave-270 wet-towel
+          arm was its first fruit), nohandglow (1911-1918, needs the
           `nohandglow` machinery), the 826-832 anger arm (needs
           priest / shk / guard), the 955-958 gates (ART_CLEAVER
           needs artifacts), the cleave family (needs artifacts).

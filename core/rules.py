@@ -311,6 +311,19 @@ def apply_damage(
             target.hp = 1
             return events
         target.alive = False
+        # C: mon.c 3139-3141 (mondead's head) -- the per-species kill
+        # counter (C's svm.mvitals[mndx].died) increments for EVERY
+        # monster death, whatever killed it, capped at 255 (the cap is
+        # C's ``if (died < 255)`` guard).  The port's counter lives on
+        # World.mon_state (core.mondata.MonState).  Pure bookkeeping:
+        # no events, no draws.  (Wave 271: the reader is the Healer
+        # anatomy bonus, uhitm.c 949-952.)
+        if not target.is_hero and target.mdata is not None:
+            from .monst import monsndx
+
+            mndx = monsndx(target.mdata)
+            if world.mon_state.mvitals[mndx].died < 255:
+                world.mon_state.mvitals[mndx].died += 1
         if not target.is_hero and target.wormno:
             # C: mon.c 2791-2792 (m_detach) -- a dead long worm's tail
             # chain is freed and its wormno cleared (Wave 201, core.worm).

@@ -87,7 +87,6 @@ SKIP: uhitm.c 797-799 -- needs hero-weapon -- hitum's second-attack gates (overr
 SKIP: uhitm.c 826-832 -- needs hero-weapon -- hmon's priest / shopkeeper / guard anger arm (ghod_hitsu, angry_guards)
 SKIP: uhitm.c 858-881 -- needs prop-system -- hmon_hitmon_barehands' gloves / silver-ring special_dmgval and the barehand_silver_rings mask
 SKIP: uhitm.c 901-916 -- needs boomerang -- hmon_hitmon_weapon_ranged's BOOMERANG splinter arm
-SKIP: uhitm.c 949-952 -- needs hero-weapon -- hmon_hitmon_weapon_melee's Healer anatomy bonus (svm.mvitals died count)
 SKIP: uhitm.c 955-958 -- needs hero-weapon -- hmon_hitmon_weapon_melee's ustuck / twoweap / ART_CLEAVER special-attack gates
 SKIP: uhitm.c 966-1013 -- needs mon-worn-gear -- hmon_hitmon_weapon_melee's two-handed weapon-shatter arm
 SKIP: uhitm.c 1015-1034 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_hit arm
@@ -681,7 +680,17 @@ def _hmon_hitmon_weapon_melee(
     hmd.dmg = dmgval(obj, mdat, _RngLike(rng))
     hmd.train_weapon_skill = hmd.dmg > 1
 
-    # (ledger row) uhitm.c 949-952 -- needs hero-weapon -- the Healer anatomy bonus (svm.mvitals died count)
+    # C 949-952: the Healer anatomy bonus -- the kill count of the
+    # target's species feeds a capped bonus (the counter's writer is the
+    # monster-death arm of rules.apply_damage, C: mondead, mon.c
+    # 3139-3141).  Pure compute: no draws, no message.
+    if (
+        role_if(world, PM_HEALER)
+        and hmd.hand_to_hand
+        and int(obj.oclass) == int(ObjClass.WEAPON)
+        and OBJECTS[int(obj.otyp)].subtyp == int(Skill.P_KNIFE)
+    ):
+        hmd.dmg += min(3, world.mon_state.mvitals[monsndx(mdat)].died // 6)
     # (ledger row) uhitm.c 955-958 -- needs hero-weapon -- the ustuck / twoweap / ART_CLEAVER special-attack gates
 
     # special attack actions

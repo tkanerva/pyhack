@@ -1064,6 +1064,15 @@ def test_the_ledger_size_is_pinned():
     # tokens (the docstring's 1553-1563 / 1564-1565 rows landed twice --
     # once in the docstring list, once at the code site -- the tree's
     # count is the pin).
+    # Wave 271 (the Healer anatomy bonus wave): ONE ledger row CLOSED
+    # -- the module-docstring `uhitm.c 949-952 -- needs hero-weapon`
+    # (the code site carried a `(ledger row)` comment, which the
+    # scanner does NOT count -- only `SKIP:`-prefixed lines are rows);
+    # the Healer anatomy bonus landed (the gate reads
+    # world.mon_state.mvitals[].died, whose writer is
+    # rules.apply_damage's monster-death arm, mon.c 3139-3141); the
+    # `hero-weapon` token does NOT retire (16 rows stand): 1653 - 1 =
+    # 1652 rows (the TREE's count is the pin).
     # Wave 270 (the wet-towel + stagger-verb wave): THREE rows CLOSED in
     # core/uhitm.py -- `uhitm.c 1578-1580 -- needs hero-weapon` (the
     # stagger() verb flavour: mondata.stagger landed and the line reads
@@ -1075,7 +1084,7 @@ def test_the_ledger_size_is_pinned():
     # does NOT retire (21 rows stand):
     # 1656 - 3 = 1653 rows.  RECOUNTED STRICTLY (the recursive walk):
     # 1653 rows / 414 tokens.
-    assert len(skips) == 1653 and len(tokens) == 414 and bad == [], facts
+    assert len(skips) == 1652 and len(tokens) == 414 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -5,6 +5,58 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 271: the Healer anatomy bonus + the mondead kill counter
+
+**What landed** -- the §5 pick (a) item 4's first sub-arm, one ledger
+row in one wave:
+
+1. **The Healer anatomy bonus** (uhitm.c 949-952, the
+   `Role_if(PM_HEALER) && hmd->hand_to_hand && WEAPON_CLASS &&
+   oc_skill == P_KNIFE` arm of `hmon_hitmon_weapon_melee`) -- ported
+   into `_hmon_hitmon_weapon_melee` right after the `dmgval` / skill
+   flag, in C's order: `dmg += min(3, died // 6)` where `died` is the
+   target species' kill counter (`world.mon_state.mvitals[monsndx]
+   .died`; C's integer division `/` reads as `//`).  Pure compute:
+   no draws, no message (the §4 pure-compute exception).  The knife
+   skill gate reads `OBJECTS[otyp].subtyp == Skill.P_KNIFE` (the
+   port's spelling of C's `oc_skill`).
+2. **The mondead kill counter** (mon.c 3139-3141, the head of
+   `mondead`) -- ported into `rules.apply_damage`'s death arm (right
+   after `target.alive = False`, before the wormgone hook -- C counts
+   the death at the TOP of mondead, before the detach work): every
+   NON-HERO monster death with a `mdata` row bumps
+   `world.mon_state.mvitals[monsndx(mdata)].died` by one, whatever
+   killed it, capped at 255 (C's `if (died < 255)` guard).  The
+   counter pre-existed (`MonVitals.died`, `core/mondata.py:440`);
+   `makemon` already reads it -- the port had no WRITER until now.
+3. **Ledger**: the module-docstring row `uhitm.c 949-952 -- needs
+   hero-weapon` CLOSED (the code site carried a `(ledger row)`
+   comment, which the scanner does NOT count -- only `SKIP:`-prefixed
+   lines are rows): **1653 -> 1652 rows / 414 tokens** (`hero-weapon`
+   keeps 16 rows; the token does NOT retire).
+
+**Tests** -- `tests/test_uhitm271_healer_anatomy_pins.py` (9 pins):
+the cap (`died = 18` -> +3), the ladder rungs (6 -> +1, 5 -> +0),
+the role gate (a Samurai with 60 dead gains nothing), the oc_skill
+gate (a Healer with a DAGGER gains nothing), the counter writer (a
+trap kill bumps the species row; the end-to-end: 12 dead -> +2 on the
+next stab), the 255 cap, the hero-death no-op and the per-species
+separation (an iron golem death never touches the goblin row).
+FOUR mutations CAUGHT and restored: `min(3,..)` -> `min(2,..)`,
+`// 6` -> `// 5`, the 255 cap dropped, the role gate inverted.
+Suite **5180 passed, 64 skipped**; mypy / flake8 / black clean.
+
+**Fixture lessons (the two-world trap)**: the pin's first draft built
+the hero world in `_hero_knife` and then a SECOND world in
+`_world_with`, silently dropping `hero_role` (the default Wizard 12
+stuck) -- the bonus never fired and every pin read the un-bonus'd
+damage.  Rule: the role / state must land on the world the hit RUNS
+in; a helper that returns `(world, hero)` invites the second-world
+bug.  Also: the knife's `wsdam` is 3 (d1d3, not the dagger's 4) and
+the unskilled P_KNIFE `weapon_dam_bonus` is -2, so the pin arithmetic
+is base + anatomy - 2 (the recalc arm, `_hmon_hitmon_dmg_recalc`,
+runs AFTER the 949-952 arm -- C's order).
+
 # Wave 270: the wet-towel damage bonus + the stagger verb
 
 **What landed** -- the §5 pick (a) family (the `hero-weapon` rows
