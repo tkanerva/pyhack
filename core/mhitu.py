@@ -156,14 +156,20 @@ from .hacklib import (
     is_hallucinating,
     is_stuck,
 )
+from .mondata_data import PM_FOG_CLOUD as _PM_FOG_CLOUD  # C: mtmp->data read
 from .mondata import (
     M_SEEN_ACID,
     M_SEEN_COLD,
     M_SEEN_ELEC,
     M_SEEN_FIRE,
+    amphibious,
+    amorphous,
     attacktype_fordmg,
+    breathless,
     digests,
     enfolds,
+    flaming,
+    haseyes,
     is_animal,
     is_demon,
     is_undead,
@@ -171,9 +177,11 @@ from .mondata import (
     is_whirly,
     resists_ston,
     touch_petrifies,
+    unsolid,
 )
 from .monst import (
     AD_ACID,
+    AD_ANY,
     AD_BLND,
     AD_COLD,
     AD_CONF,
@@ -619,7 +627,15 @@ def mattacku(
     # range (C 883-886).  The remembered position is the live one
     # (divergence 13).  Without this gate a distant AT_WEAP monster
     # claws the hero through the room (PLAN-THROW.md section 6's trap).
-    range2 = distmin(mon.pos, hero.pos) != 1
+    _dist = distmin(mon.pos, hero.pos)
+    # C 446-463: monnear is TRUE for the monster on the hero's OWN
+    # square -- the engulfer shares it (gulpmu places mtmp ON the
+    # hero's square, C 1310-1312), so the AT_ENGL arm's "melee" gate
+    # (C 845 ``if (!range2)``) must hold while the hero is swallowed;
+    # the port's distmin stand-in reads 0 for the shared square, so the
+    # shared-square disjunct restores C's answer (the Wave-265 REVIEW
+    # finding 3 companion).
+    range2 = _dist != 1 and _dist != 0
 
     # hit differential (C: mattacku): AC_VALUE(uac) + 10 + monster
     # level, -2 if the monster is trapped.  The effective AC is the
@@ -742,12 +758,28 @@ def mattacku(
             break  # an explosion ends the attack sequence
         if aatyp == AT_ENGL:
             # C 844-871: the engulfer's arm.  At range it does nothing
-            # (C's foundyou gate); at melee it swallows when the hero is
-            # already swallowed OR the roll beats rnd(20+i) with a free
-            # cooldown -- otherwise a miss (the near-miss line).
+            # (C's foundyou gate stays a named skip -- no LOS-vision
+            # state).  At melee the swallow runs only when the hero is
+            # ALREADY swallowed OR the roll beats the hit differential
+            # (C 848: ``!mtmp->mspec_used && tmp > (j = rnd(20 + i))``,
+            # with the mspec_used disjunct deferred -- the standing
+            # `attack-substitution` row); otherwise a miss (the
+            # near-miss line, C 854: ``tmp == j``).
             if not range2:
-                result = yield from gulpmu(world, mon, hero, mattk, rng)
-                prev[i] = result
+                # C 847-848's short-circuit: the uswallow disjunct skips
+                # the rnd(20+i) draw entirely (the digest turn draws no
+                # gate die)
+                if you(hero).uswallow:
+                    result = yield from gulpmu(world, mon, hero, mattk, rng)
+                    prev[i] = result
+                else:
+                    roll = _rnd(rng, 20 + i)
+                    if tmp > roll:
+                        result = yield from gulpmu(world, mon, hero, mattk, rng)
+                        prev[i] = result
+                    else:
+                        prev[i] = M_ATTK_MISS
+                        yield missmu(mon, mattk, nearmiss=tmp == roll)
             continue
         if aatyp == AT_HUGS:
             if range2:
@@ -863,7 +895,10 @@ def expels(
             events.append(MessageEvent(f"{_monnam(mon)} unfolds and you are released!"))
         else:
             blast = ""
-            attk = attacktype_fordmg(pa, AT_ENGL, AD_BLND) if pa else None
+            # C 277: attacktype_fordmg(mtmp->data, AT_ENGL, AD_ANY) --
+            # the engulfer's FIRST engulf attack (any damage type), so a
+            # sparks / frost engulfer gets its blast line
+            attk = attacktype_fordmg(pa, AT_ENGL, AD_ANY) if pa else None
             if attk is not None and pa is not None and is_whirly(pa):
                 if attk.adtyp == AD_ELEC:
                     blast = " in a shower of sparks"
@@ -899,7 +934,14 @@ def gulp_blnd_check(
 ) -> Generator[List[Event], List[Event], bool]:
     """C: gulp_blnd_check (mhitu.c 1272-1285) -- whether an engulfing
     blindness should take effect right now (e.g. when the blindfold
-    comes off).  TRUE when the engulfing blind landed."""
+    comes off).  TRUE when the swallow gate passes and gulpmu runs.
+
+    No live call site yet (apply.c / do_wear.c are unported -- the
+    standing swallow rows in the module docstring)."""
+    # C 1277: the uswallow gate -- the check only re-runs gulpmu while
+    # the hero is INSIDE the engulfer
+    if not you(hero).uswallow:
+        return False
     if is_blind(hero):
         return False
     pa = mon.mdata
@@ -917,8 +959,9 @@ def gulp_blnd_check(
         return False
     # C 1280-1281: compensate for gulpmu's change, then re-run it
     you(hero).uswldtim += 1
-    result = yield from gulpmu(world, mon, hero, mattk, rng)
-    return result == M_ATTK_HIT
+    yield from gulpmu(world, mon, hero, mattk, rng)
+    # C 1283: return TRUE when the gate passed and gulpmu ran
+    return True
 
 
 def gulpmu(
@@ -1003,7 +1046,13 @@ def gulpmu(
             events += dismount_steed(world, DISMOUNT_ENGULFED, rng)
         else:
             pa = mon.mdata
-            if pa is not None and digests(pa):
+            # C 1327-1329: the verb ladder (the unsolid / amorphous
+            # arms read the swallower's row)
+            if pa is not None and unsolid(pa):
+                verb = "flows over you"
+            elif pa is not None and amorphous(pa):
+                verb = "oozes over you"
+            elif pa is not None and digests(pa):
                 verb = "swallows you whole"
             elif pa is not None and enfolds(pa):
                 verb = "folds itself around you"
@@ -1091,8 +1140,19 @@ def gulpmu(
     elif mattk.adtyp == AD_PHYS:
         physical_damage = True
         pa = mon.mdata
+        # C 1439-1448: the fog-cloud arm reads the SWALLOWER's row
+        # (mtmp->data) -- the port's reduced line, plus C's tmp = 0 when
+        # the HERO is Breathless / Amphibious and not flaming
+        hpd = hero.mdata
         if pa is not None and pa.pmidx == _PM_FOG_CLOUD:
             events.append(MessageEvent("You are laden with moisture."))
+            if (
+                hpd is not None
+                and (breathless(hpd) or amphibious(hpd))
+                and not flaming(hpd)
+            ):
+                tmp = 0
+                events.append(MessageEvent("You seem unharmed."))
         else:
             pa2 = mon.mdata
             if pa2 is not None and enfolds(pa2):
@@ -1118,16 +1178,26 @@ def gulpmu(
             events += exercise(world, A_STR, False, rng)
             events.append(SeenResEvent(mask=M_SEEN_ACID, learn=False))
     elif mattk.adtyp == AD_BLND:
-        from .objects_defs import Prop
-        from .props import has_property
+        # C 1472-1484: the blind arm.  C's can_blnd stand-in is the
+        # current-blindness read (the port has no per-monster blind
+        # resistance); the latch reads hero.blind BEFORE the intent is
+        # applied, then the batch flushes + resumes so the "vision
+        # clears" re-read sees the applied state (C's HBlinded
+        # bookkeeping).
+        from .adarms import _apply_now as _flush_now
 
-        if not has_property(world, hero, Prop.BLINDED):
-            if not is_blind(hero):
-                events.append(MessageEvent("You cant see in here!"))
-            events.append(StatusEvent(hero.id, "blind", tmp))
+        was_blinded = is_blind(hero)  # C 1474: the latch
+        hpd = hero.mdata
+        if not was_blinded and (hpd is None or haseyes(hpd)):
+            events.append(MessageEvent("You cant see in here!"))
+            events.append(StatusEvent(hero.id, "blind", tmp, message=False))
+            tmp = 0
+            yield from _flush_now(events)
+            events = []
             if not is_blind(hero):
                 events.append(MessageEvent("Your vision clears."))
-        tmp = 0
+        else:
+            tmp = 0
     elif mattk.adtyp == AD_ELEC:
         if not mon.mcan and _rn2(rng, 2) == 0:
             events.append(MessageEvent("The air around you crackles with electricity."))
@@ -1178,8 +1248,10 @@ def gulpmu(
         # the damage zeroes (C's `if (!diseasemu(...)) tmp = 0`)
         tmp = 0
     elif mattk.adtyp == AD_DREN:
-        # C 1537-1542: the energy drain (the port's drain_energy)
-        if not mon.mcan and _rn2(rng, 4) == 0:
+        # C 1537-1542: the energy drain (the port's drain_energy).
+        # C's gate is `rn2(4)` TRUTHY (3-in-4), not == 0 (the
+        # gulpum twin's `!rn2(4)` polarity).
+        if not mon.mcan and _rn2(rng, 4):
             from .energy import drain_energy
 
             drain_energy(world, hero.id, tmp)
@@ -1197,9 +1269,23 @@ def gulpmu(
             tmp = 1
 
     # C 1559-1561: gm.mswallower = mtmp; mdamageu(mtmp, tmp);
-    # gm.mswallower = 0 -- the port's raw-damage entry
+    # gm.mswallower = 0 -- the damage rides the INTENT inside the
+    # mswallower window (the _ad_curs / gulpum idiom: mdamageu's
+    # apply_damage already mutated hp and its returned DamageEvent
+    # would be RE-APPLIED by the driver's pump, doubling the hit)
+    from .adarms import _apply_now as _flush_now  # the cycle-guard import
+
     world.mswallower = mon.id
-    events += mdamageu(world, mon, hero, tmp)
+    events.append(
+        DamageEvent(
+            target=hero.id,
+            amount=tmp,
+            damage_type=adtyp_to_damage(AD_PHYS),
+            source=mon.id,
+        )
+    )
+    yield from _flush_now(events)
+    events = []
     world.mswallower = None
     if tmp:
         from .occupation import stop_occupation
@@ -1211,7 +1297,15 @@ def gulpmu(
     # ---- the regurgitate tail (C 1565-1585) ----
     if you(hero).uswallow:
         pa = mon.mdata
-        if pa is not None and touch_petrifies(pa) and not resists_ston(pa):
+        # C 1567: touch_petrifies reads the HERO's form (gy.youmonst.data)
+        # and the stone resistance reads the swallower
+        hpd = hero.mdata
+        if (
+            hpd is not None
+            and touch_petrifies(hpd)
+            and pa is not None
+            and not resists_ston(pa)
+        ):
             if digests(pa):
                 verb = "regurgitates"
             elif enfolds(pa):
@@ -1249,7 +1343,13 @@ def mdamageu(world: World, mon: Monster, hero: Monster, n: int) -> List[Event]:
     (C 1910-1917 -- ``u.mh`` / ``rehumanize``) rides the port's
     ``apply_damage`` form-death rehumanize (the polymorph wave's
     decision-6 arm).  The negative-damage guard (C 1904-1907) is the
-    port's ``apply_damage`` amount<=0 no-op."""
+    port's ``apply_damage`` amount<=0 no-op.
+
+    NOTE: this function APPLIES the damage (the returned DamageEvent
+    must NOT be yielded through the driver's pump -- it would be
+    re-applied, doubling the hit).  ``gulpmu`` (the only caller) emits
+    a bare DamageEvent intent inside the mswallower window instead
+    (the Wave-265 REVIEW fix); this entry stays for direct callers."""
     from .rules import apply_damage
 
     return apply_damage(
@@ -1263,10 +1363,6 @@ def _ugolemeffects(world: World, hero: Monster, damtype: int, dam: int) -> List[
     from .monmove import golemeffects
 
     return golemeffects(world, hero, damtype, dam)
-
-
-# the fog cloud row index (C's PM_FOG_CLOUD read in gulpmu's AD_PHYS arm)
-from .mondata_data import PM_FOG_CLOUD as _PM_FOG_CLOUD  # noqa: E402
 
 
 def ac_value_con(hero: Monster) -> int:

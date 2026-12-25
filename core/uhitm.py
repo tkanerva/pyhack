@@ -1441,10 +1441,15 @@ def gulpum(
     u_enfold = hpd is not None and enfolds(hpd)
     expel_verb = "regurgitate" if u_digest else "release" if u_enfold else "expel"
 
-    # C 4980-4981: the engulf_target gate (the hero is the aggressor)
+    # C 4980-4981: the engulf_target gate (the hero is the aggressor).
+    # C 811-813: the defender-on-the-AGGRESSOR's-square disjunct -- the
+    # engulfer already shares the hero's square (the port's distmin 0
+    # read; the same stand-in as mattacku's range2), so the C gate is
+    # passed WITHOUT the terrain walk (the Wave-265 REVIEW companion).
     from .mhitm import _engulf_target
+    from .hacklib import distmin
 
-    if not _engulf_target(world, hero, mon):
+    if distmin(hero.pos, mon.pos) != 0 and not _engulf_target(world, hero, mon):
         return M_ATTK_MISS
 
     # C 4983: the head gate -- ``!(u_digest && uhunger >= 1500) &&
@@ -1483,14 +1488,32 @@ def gulpum(
         else:
             events.append(MessageEvent(f"You engulf {_mon_nam(mon)}!"))
         if mattk.adtyp == AD_DGST:
-            # C 5035-5045: the rider arm is DEAD in the port shape --
-            # fatal_gulp (5011-5014) catches every rider BEFORE the
-            # head's else branch, so a rider never reaches the switch
-            # (C's own 5019 `fatal_gulp && !is_rider(pd)` excludes the
-            # rider from the petrify arm, but 5037's rider arm is only
-            # reachable when fatal_gulp is FALSE for a rider -- which
-            # C 5013 makes impossible).  The port keeps C's shape: the
-            # rider is caught by the petrify head above.
+            # C 5037-5045: the rider arm -- a rider in the AD_DGST
+            # switch kills the HERO ("digesting any of it is fatal" +
+            # done(DIED)); C's 5019 `fatal_gulp && !is_rider` sends the
+            # rider PAST the petrify head into this arm (the Wave-265
+            # REVIEW fix -- the port used to fall into the forced-kill
+            # arm and kill the rider instead).
+            if is_rider(pd):
+                events.append(
+                    MessageEvent("Unfortunately, digesting any of it is fatal.")
+                )
+                # C 5039: end_engulf (the display end is the named skip)
+                # C 5040-5043: svk.killer.name + done(DIED) -- the hero's
+                # death rides apply_damage directly (the _touch_of_death
+                # idiom: the DamageEvent it returns is already applied)
+                from .rules import apply_damage
+
+                kbuf = f"unwisely tried to eat {monname(pd, _mgender(mon))}"
+                yield from _apply_now(events)
+                yield [
+                    e
+                    for e in apply_damage(
+                        world, hero.id, hero.hp, DamageType.DEATH, kbuf, message=False
+                    )
+                    if not isinstance(e, DamageEvent)
+                ]
+                return M_ATTK_MISS  # C 5044 (the lifesaved shape)
             # C 5047-5050: Slow_digestion -- named skip (no prop read)
             # C 5052-5054: the mlifesaver read -- NAMED SKIP
             # C 5056: newuhs(FALSE)
@@ -1542,7 +1565,11 @@ def gulpum(
                     you(hero).uhunger += (pd.cnutrit + 1) // 2
                 else:
                     tmp = 0
-                events.append(MessageEvent(f"You totally digest {_mon_nam(mon)}."))
+                # C 5077-5094: msgbuf "You totally digest %s." prints in
+                # BOTH arms; the "You digest %s." line + the nomul ride
+                # the tmp != 0 arm only (else just the one line)
+                digest_msg = f"You totally digest {_mon_nam(mon)}."
+                events.append(MessageEvent(digest_msg))
                 if tmp != 0:
                     events.append(MessageEvent(f"You digest {_mon_nam(mon)}."))
                     # C 5085-5086: Slow_digestion doubles tmp -- named skip
@@ -1550,7 +1577,7 @@ def gulpum(
 
                     events += nomul(world, -tmp)
                     world.multi_reason = "digesting something"  # C 5088
-                    world.nomovemsg = f"You totally digest {_mon_nam(mon)}."  # C 5089
+                    world.nomovemsg = digest_msg  # C 5089
                     # C 5091-5092: the corpsenm_digested / afternmv writes
                     # -- NAMED SKIP (no afternmv machinery)
                 # C 5095-5102: the green-slime / exercise tail
@@ -1560,7 +1587,7 @@ def gulpum(
                             f"{the(monname(pd, _mgender(mon)))} isn't sitting well with you."
                         )
                     )
-                    # C 5099: make_slimed(5L, ...) -- NAMED SKIP (no slime state)
+                    # C 5098: make_slimed(5L, ...) -- NAMED SKIP (no slime state)
                 else:
                     from .attrib import A_CON
 
@@ -1571,15 +1598,22 @@ def gulpum(
                 return M_ATTK_DEF_DIED  # C 5106
             # C 5065-5067: the monster lifesaved -- the hurried
             # regurgitate line (the port has no lifesaving state, so
-            # this arm is dead; kept for shape)
+            # this arm is dead; kept for shape).  C 5104's mswallower
+            # clear rides this branch too (the REVIEW fix -- the dead
+            # branch used to leave gm.mswallower set).
             events.append(
                 MessageEvent("You hurriedly regurgitate the sizzling in your stomach.")
             )
+            world.mswallower = None
             yield from _apply_now(events)
             return M_ATTK_DEF_DIED
         elif mattk.adtyp == AD_PHYS:
-            # C 5107-5119: the fog-cloud / squashed / pummeled arms
-            if pd.pmidx == _PM_FOG_CLOUD:
+            # C 5107-5119: the fog-cloud / squashed / pummeled arms.
+            # C 5108: the fog-cloud test reads the HERO's form
+            # (gy.youmonst.data); the breathless / amphibious / flaming
+            # reads (5110) read the VICTIM's row (pd) -- the Wave-265
+            # REVIEW fix (the port tested both on the victim).
+            if hpd is not None and hpd.pmidx == _PM_FOG_CLOUD:
                 events.append(
                     MessageEvent(f"{_Monnam(mon)} is laden with your moisture.")
                 )
@@ -1817,7 +1851,13 @@ def _hitum(
     The to-hit is the port's ``known_hitum`` threshold model (see the
     module docstring); the hit then resolves through ``_known_hitum``.
     The two-weapon / double-punch second attack rides C's ``twohits``
-    flag.  C's attack_checks stumble head (254-266) runs FIRST
+    flag.
+    NOTE (the Wave-265 REVIEW doc line): C's AT_ENGL intercept (5769)
+    lives in ``hmonas`` -- the polymorphed-hero loop over ALL attacks --
+    and C's double_punch draw (735) runs BEFORE it; the port grafts the
+    intercept into this single-attack pipeline, so an unarmed poly'd
+    hero spends the double_punch draw and a second engulf attack of the
+    same form is never seen (the documented house simplification).  C's attack_checks stumble head (254-266) runs FIRST
     (Wave 259): a disguised, un-sensed target is stumbled onto --
     the reveal consumes the attack and the weapon pipeline does not
     run.  C's ``sensemon`` / ``glyph_is_warning`` / ``glyph_is_invisible``
@@ -1886,9 +1926,14 @@ def _hitum(
                     and mdat.mlet in (S_ZOMBIE, S_MUMMY)
                     and _rn2(rng, 5)
                 ):
-                    # C 5788: mdamageu(mon, rnd(8)) -- the damage rides
+                    # C 5784-5787: make_sick(10L, ...) -- NAMED SKIP (no
+                    # sick state; the port has no Sick status yet).  C
+                    # 5788: mdamageu(mon, rnd(8)) -- the damage rides
                     # the INTENT (apply_damage's returned DamageEvent
-                    # would be re-applied by the driver's pump)
+                    # would be re-applied by the driver's pump); the
+                    # "You feel sick." line is dropped with the state
+                    # (the botl.py:1004 sick-row wording).
+                    events.append(MessageEvent("You feel sick."))
                     events.append(
                         DamageEvent(
                             target=hero.id,

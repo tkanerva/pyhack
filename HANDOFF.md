@@ -13,23 +13,37 @@ still bind.
 
 ## 2. Status
 
-**Wave 264 (the poisoned-throw pin, the Wave-263 pick (a)) LANDED.**
-The public-API proof of the Wave-262/263 hero-throw wiring:
-`tests/test_poison264_pins.py` (2 pins) drives a poisoned arrow at a
-goblin through `dothrow` (and once through `step(ThrowCommand)`) and
-lands the MEASURED tracer stream -- dieroll, the wielded-launcher
-melee-path dmgval 1d6, the consume lottery, the rn2(10) poison fork
-(the 1d6 bonus arm AND the poiskilled kill arm), the exercise die,
-the mulch chance.  The poiskilled pin proves the top-up kill (the
-amount == the monster's hp, C 1902).  Two facts recorded: the draw
-order is exercise (C 2267) BEFORE should_mulch_missile (C 2278); the
-thrown arrow WITH its launcher wielded takes the MELEE path's dmgval
-(the 1d2 ranged arm is the without-launcher dispatch).  No ledger
-change (test-only wave; 1656 / 414 stands).  Suite **5130 passed,
+**Wave 265 (the REVIEW fix wave) LANDED.**  The uncommitted
+`REVIEW.md` (an outside review of Wave 250's swallow system, 9
+findings) was verified REAL against the C source (mhitu.c / uhitm.c /
+mhitm.c) and every finding was FIXED + pinned in
+`tests/test_swallow265_pins.py` (20 pins): the `gulpmu` double-apply
+(the bare-DamageEvent-in-the-mswallower-window idiom), the
+`touch_petrifies` subject swap (the hero's form petrifies, the
+swallower resists), the `mattacku` AT_ENGL gate (C 844-871's
+`uswallow || tmp > rnd(20+i)` with C's short-circuit -- no gate draw
+while swallowed), the `hmonas`->`_hitum` graft doc line, both
+fog-cloud subject fixes (gulpum reads the HERO's form, C 5108;
+gulpmu's fog arm gains C 1447-1448's tmp = 0), the rider digest arm
+(C 5037-5045: the HERO dies), the small arms (the AD_DREN
+`rn2(4)`-truthy polarity, `expels`'s AD_ANY blast query, the AD_BLND
+latch + flush-and-resume, the "You feel sick." line, the AD_DGST
+totally-digest pair, the lifesave mswallower clear, the unsolid /
+amorphous dismount verbs), `gulp_blnd_check`'s uswallow gate + TRUE
+return, and the coverage gap (the 20-pin file).  Two companions
+landed with the gate: `mattacku`'s `range2` honours C's `monnear` on
+the SHARED square (the engulfer sits on the hero's square, C
+1310-1312), and `gulpum`'s engulf_target gate skips the terrain walk
+on the shared square (the C 811-813 disjunct).  Suite **5150 passed,
 64 skipped**; mypy / flake8 / black clean.  Mutation checks: the
-rn2(10) polarity inversion CAUGHT; the consume-lottery removal
-CAUGHT; the arm-order swap is MASKED BY DESIGN (same draws --
-recorded, not chased).
+double-apply restoration CAUGHT (5 pins); the petrify subject swap
+CAUGHT; the AD_DREN polarity CAUGHT (2 pins); the rider-arm
+disablement CAUGHT; the gate removal CAUGHT (2 pins).  **No ledger
+change** (1656 / 414 stands).  REVIEW.md is marked CLOSED at its
+head.
+
+**The Wave 264 status block is summarized in CHANGES.md** (that wave
+is DONE -- the poisoned-throw pin, the 2-pin public-API proof).
 
 **The Wave 263 status block is summarized in CHANGES.md** (that wave
 is DONE -- the throw-driver recovery, the step.py double-apply fix
@@ -198,6 +212,38 @@ swallowed-hero interactions part 1 (Wave 251).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**Wave 265 (the REVIEW fix wave) lessons**
+
+- **`mattacku`'s hit differential reads the ROW's `mlevel`, NOT the
+  fixture's `m_lev`** (the purple worm's row carries mlevel 15 ->
+  tmp = 30, which no rnd(20) can beat).  A gate pin that wants a
+  small differential must `replace(row, mlevel=0)` -- the `Monster.m_lev`
+  keyword is read by the kill-XP formula, not by mattacku.  This cost
+  three pin iterations; the Tracer would have shown it in one run.
+- **C 847-848's short-circuit is a DRAW fact**: the `u.uswallow`
+  disjunct skips `rnd(20+i)` ENTIRELY (the digest turn draws no gate
+  die).  A port that draws the gate unconditionally shifts every
+  swallowed-hero stream by one draw -- the pins' empty-stream
+  tripwires caught it.
+- **The engulfer shares the hero's square** (C 1310-1312), so
+  `monnear` is TRUE at distmin 0: `mattacku`'s `range2` and
+  `gulpum`'s engulf_target gate both need the shared-square disjunct
+  (the C 811-813 / monnear stand-ins).  Without them the swallowed
+  digest turn never reaches the AT_ENGL arm (range2 true) and the
+  hero-as-engulfer gate refuses its own square.
+- **A mutation check is only as good as its pin set**: the double-apply
+  restoration was caught by FIVE pins across both arms + the driver;
+  the petrify subject swap by ONE (the tail arm); the AD_DREN polarity
+  by TWO (both polarities pinned).  Pin BOTH sides of every lottery.
+- **The scratch-probe pattern still pays**: three throwaway
+  `tests/test_zz_scratch_w265c.py` runs (Tracer-style monkeypatched
+  `_rnd` / `_dice` prints + state dumps) located the mlevel read, the
+  short-circuit and the shared-square gate without reading a single
+  callee.  The scratch file goes to `.trash` after.
+- **An empty grep result is a fact after ONE query** (the standing
+  rule): the Wave-264 post-mortem's repeated-`is_undead` loop did NOT
+  recur this session -- every grep was issued once and read.
 
 **Wave 264 (the poisoned-throw pin) lessons**
 
@@ -713,13 +759,14 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 264 landed the poisoned-throw pin
-   (test-only; no ledger change) on top of Wave 263's recovered
-   hero-throw wiring: **5130 passed, 64 skipped**; mypy / flake8 /
-   black clean; the ledger pin is **1656 rows / 414 tokens**.  Call
-   `mypy_check__run_pytest` (no paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 265 landed the REVIEW fix wave
+   (the nine swallow findings fixed + the 20-pin
+   `tests/test_swallow265_pins.py`; no ledger change): **5150 passed,
+   64 skipped**; mypy / flake8 / black clean; the ledger pin is
+   **1656 rows / 414 tokens**.  Call `mypy_check__run_pytest` (no
+   paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (Wave 264's block is the latest), and the queue in §3.
+   lessons (Wave 265's block is the latest), and the queue in §3.
    Group 3 is COMPLETE; group 4 is DONE except its window half; the
    `roles` sweep, the `justpicked` state, the movement multiplier,
    the crystal-ball parity wave, the hero-invisibility state (Wave
@@ -735,40 +782,35 @@ in the signature).
    interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
    family is COMPLETE** (all 40 arms + the dispatch landed).
 2. **THE NEXT PLAN (the §3 queue): the next playability pick.**
-   Wave 264 CLOSED pick (a): the poisoned-throw pin landed --
-   `tests/test_poison264_pins.py` proves the public throw API
-   end-to-end (both poison arms, the top-up kill, the step() wiring).
-   Cheapest-first picks:
+   Wave 265 CLOSED the REVIEW.md residue (all nine swallow findings
+   fixed + pinned; the review is marked CLOSED).  Cheapest-first
+   picks:
 
-   (a) THE `hero-weapon` STUBS (the weapon.py stubs whose
+   (a) A thrown-DAGGER poison pin (the non-ammo side of the Wave-264
+       wiring -- the dagger's `throwing_weapon` +2 to-hit and the same
+       poison cluster; the fixture is Wave 264's minus the launcher and
+       bow skill).  THE DAGGER IS NOT POISONABLE (the shuriken..bow
+       skill band, the Wave-260 fact) -- the pin's premise is the
+       melee-path poison gate NOT firing (C's `thrown == HMON_THROWN`
+       conjunct, uhitm.c 1048-1063): a melee dagger swing never sets
+       ispoisoned; prove the negative + the +2 to-hit.
+   (b) THE `hero-weapon` STUBS (the weapon.py stubs whose
        implementations live in mthrowu.py; ARCHITECTURE.md item 9).
        Read `core/weapon.py`'s stub list docstring +
        `core/mthrowu.py` first; the wave shape is the ARCHITECTURE
        "one home per C function" item -- give each stub its real
        home, keep the stub as a delegator where a caller still reads
        it, and pin the moved behaviour.
-   (b) THE `steed` (24) / `martial` (21) follow-ups (the ledger
+   (c) THE `steed` (24) / `martial` (21) follow-ups (the ledger
        histogram rows named in §5 item 3).
-   (c) A thrown-DAGGER poison pin (the non-ammo side of the same
-       wiring -- the dagger's `throwing_weapon` +2 to-hit and the
-       same poison cluster; the fixture is Wave 264's minus the
-       launcher and bow skill).
+   (d) The swallow system's remaining named skips (the `swallow` token's
+       43 rows -- the leash arms, the snuff_lit loops, the
+       swallowed(1) display; most need unported machinery).
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with
    the strict recursive-walk recipe), then update HANDOFF §2/§4/§5 and
    CHANGES.md, and commit.
-
-   **Wave-264 postscript (the uncommitted REVIEW.md):** the session
-   found `REVIEW.md` MODIFIED in the tree at start-up (an outside
-   review of Waves 246/247 landed uncommitted).  BOTH of its bugs are
-   ALREADY FIXED in the tree (verified by grep + the suite: the
-   `_ad_dgst` minion gate reads `magr.isminion` with the C-4550
-   comment + a pin in `test_swallow257_pins.py`; `_mdamagem` reads
-   `grow_up`'s `_ptr` return) -- REVIEW.md was rewritten to record
-   that and keep the review's POLISH items (the sgld message wording,
-   the two docstring inversions, the hitflag magic numbers) as the
-   live residue.  Commit it WITH this wave.
 
 3. **The group 5-8 tokens with the most rows** (a ledger histogram
    over `core/` + `core/levels/` + `ui/` + `ui/web` + `main.py`,

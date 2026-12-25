@@ -5,6 +5,92 @@ and the architectural choices.  The full session specs are in the
 PLAN-*.md files; the current state is in the module docstrings and
 ARCHITECTURE.md.
 
+# Wave 265: the REVIEW fix wave (the swallow system's nine findings)
+
+**What landed** -- the uncommitted `REVIEW.md` (an outside review of
+Wave 250's swallow system, 9 findings) was verified REAL against the C
+source and every finding was fixed + pinned:
+
+1. **`gulpmu`'s double-applied damage (finding 1)**: the `events +=
+   mdamageu(...)` + yield pattern re-applied the returned DamageEvent
+   (the hero took 2x).  The damage now rides a BARE DamageEvent intent
+   inside the `world.mswallower` window (the `_ad_curs` / `gulpum`
+   idiom), flushed through `_apply_now`; `mdamageu` stays for direct
+   callers with a docstring warning.  5 pins prove the single
+   application (both arms, the gate-pass pin, the digest turn, the
+   per-attack arm).
+2. **`touch_petrifies` subject (finding 2)**: C 1567 reads the HERO's
+   form (`gy.youmonst.data`) and the stone resistance the SWALLOWER's
+   row; the port tested both on the swallower.  Fixed in the regurgitate
+   tail; 2 pins (the cockatrice-form hero hurries the regurgitation --
+   the verb ladder reads the swallower, so "regurgitates" -- and the
+   stone-resisting swallower blocks the arm).
+3. **The `mattacku` AT_ENGL gate (finding 3)**: C 844-871 runs gulpmu
+   only on `u.uswallow || (!mspec_used && tmp > rnd(20+i))`, else
+   `missmu(tmp == j)`.  The port called gulpmu unconditionally.  The
+   gate is now ported WITH C's short-circuit (the uswallow disjunct
+   draws NO rnd(20+i)); the `mspec_used` disjunct stays deferred
+   (the standing `attack-substitution` row).  Companion: `range2` now
+   honours C's `monnear` on the SHARED square (the engulfer sits on the
+   hero's square, C 1310-1312 -- distmin 0 is "in sight" for C's
+   monnear).  3 pins (the gate-fail near miss, the gate-pass swallow,
+   the digest turn's draw-free gate).
+4. **The `hmonas`->`_hitum` graft (finding 4)**: doc-only -- one line
+   in `_hitum`'s docstring recording the house simplification.
+5. **The fog-cloud subjects (finding 5)**: `gulpum`'s fog test now
+   reads the HERO's form (C 5108, `gy.youmonst.data`) -- the victim's
+   breathless / amphibious / flaming reads stay on the victim (C 5110);
+   `gulpmu`'s fog arm (the SWALLOWER's row, C 1439) gains C's `tmp = 0`
+   when the HERO is Breathless / Amphibious and not flaming (C
+   1447-1448, "You seem unharmed.").  2 pins (one per half).
+6. **The rider digest (finding 6)**: C 5037-5045 -- a rider in the
+   AD_DGST switch kills the HERO ("Unfortunately, digesting any of it
+   is fatal." + done(DIED), killer "unwisely tried to eat <rider>");
+   C's 5019 `fatal_gulp && !is_rider` sends the rider PAST the petrify
+   head into this arm.  The port's comment claimed the arm was dead and
+   the rider fell into the forced-kill arm.  Fixed (the hero's death
+   rides `apply_damage` directly, the `_touch_of_death` idiom);
+   1 pin (the Famine fixture: the hero dies, the rider lives).
+7. **The small arms (finding 7)**: the AD_DREN gate is C's `rn2(4)`
+   TRUTHY (3-in-4), not `== 0` (2 pins, both polarities); `expels`'s
+   blast query is `AD_ANY` (C 277 -- the dust vortex now gets its
+   "shower of sparks", 1 pin); the AD_BLND arm is C's 1472-1484 shape
+   (the `was_blinded` latch, the `haseyes` gate, the flush-and-resume
+   so the "vision clears" re-read sees the applied state; the
+   `Prop.BLINDED` conflation is gone, 2 pins); the zombie / mummy tail
+   gains the "You feel sick." line (the make_sick state stays a named
+   skip, the botl.py:1004 wording); the AD_DGST "totally digest" /
+   "digest" pair is C's 5077-5094 shape (one line in the tmp == 0 arm,
+   two in the other); the lifesave branch clears `world.mswallower`
+   (C 5104); the dismount verb ladder gains C's 1327-1329 `unsolid ->
+   "flows"` / `amorphous -> "oozes"` arms (1 pin, both verbs).
+8. **`gulp_blnd_check` (finding 8)**: the C 1277 `uswallow` gate is
+   ported and the return is C's 1283 TRUE-on-gate-pass (no callers yet
+   -- apply.c / do_wear.c are unported; the docstring says so).
+9. **The coverage gap (finding 9)**: `tests/test_swallow265_pins.py`
+   (20 pins) is the monster-facing half -- gulpmu's swallow-you arm,
+   the per-attack arms, the regurgitate tail, expels, the gate, the
+   blnd check and the gulpum fixes.  The fixture recipe: the swallower's
+   row carries the engulfer attack (the C shape -- `getmattk` indexes
+   the NATTK table), `_engl_row` pads with AT_NONE slots, and the
+   `mlevel` read is the ROW's (the purple worm's 15 sets the hit
+   differential; the pin swaps it to 0 for the gate-fail case).
+
+**Gates**: mypy / flake8 / black clean; suite **5150 passed, 64
+skipped** (5130 + the 20 new pins).  Mutation checks: the double-apply
+restoration CAUGHT (5 pins, 2x damage); the petrify subject swap
+CAUGHT (1 pin); the AD_DREN polarity inversion CAUGHT (2 pins); the
+rider-arm disablement CAUGHT (1 pin); the gate removal CAUGHT (2 pins).
+**No ledger change** (no SKIP rows added / removed): 1656 rows / 414
+tokens stands.  REVIEW.md's nine findings are all fixed -> the review
+is marked CLOSED at its head.
+
+**Tooling note**: the `mattacku` pins took four iterations because
+`mattacku` reads the ROW's `mlevel` (not the fixture's `m_lev`), the
+AT_ENGL arm short-circuits the gate draw, and the swallowed-hero
+shared-square `range2` disjunct was needed for C's `monnear` -- all
+three are now recorded in the pin comments.
+
 # Wave 264: the poisoned-throw pin (the public-API proof of the wiring)
 
 **What landed** -- the Wave-263 pick (a): a new
