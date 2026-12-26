@@ -302,6 +302,38 @@ def test_cursetxt_displaced_hero_reads_the_displaced_image():
     assert events[0].text.endswith("points at you, then curses.")
 
 
+def test_cursetxt_disguised_hero_reads_the_general_direction():
+    """mcastu.c 72-73: the hero-disguise disjunct of cursetxt (Wave
+    287): ``is_obj_mappear(&gy.youmonst, STRANGE_OBJECT) ||
+    u.uundetected`` reads "and curses in your general direction"
+    REGARDLESS of the mux/muy memory -- unlike the Invis arm (70-71)
+    the disguise arm has no memory test, so a hero whose memory IS on
+    his square still misdirects.  Both disjuncts: the hiding hero
+    (``You.uundetected``) and the strange-object disguise
+    (``Monster.m_ap_type`` / ``mappearance``)."""
+    from core.monst_defs import MapAppearance
+    from core.objects_enum import ObjType
+
+    w, mon = _world(dict(m_lev=10))
+    mon.mux, mon.muy = w.hero.pos  # the memory IS the hero's square
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points at you, then curses.")
+    # hiding (u.uundetected): the memory position no longer matters
+    you(w.hero).uundetected = True
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points and curses in your general direction.")
+    you(w.hero).uundetected = False
+    # the strange-object disguise (M_AP_OBJECT / STRANGE_OBJECT)
+    w.hero.m_ap_type = int(MapAppearance.M_AP_OBJECT)
+    w.hero.mappearance = int(ObjType.STRANGE_OBJECT)
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points and curses in your general direction.")
+    # a gold-piece disguise is not the STRANGE_OBJECT arm
+    w.hero.mappearance = int(ObjType.GOLD_PIECE)
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points at you, then curses.")
+
+
 def test_castmu_displaced_hero_off_the_memory_spell_at_the_displaced_image():
     """mcastu.c 223-224: the "casts a spell" suffix for a displaced
     hero whose mux/muy memory is NOT the hero's square is " at your

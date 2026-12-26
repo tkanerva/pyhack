@@ -1200,7 +1200,14 @@ def test_the_ledger_size_is_pinned():
     # (2273-2280 + 2283-2286 merged into ONE elbereth row); cursetxt's
     # 72-76 row narrows to 72-73 in place: 1718 - 5 = 1713 rows, and
     # the `displaced` / `displacement` tokens RETIRE: 436 - 2 = 434.
-    assert len(skips) == 1713 and len(tokens) == 434 and bad == [], facts
+    # Wave 287 (the hero-disguise state, You.uundetected + the hero's
+    # m_ap_type / mappearance through core.glyph.is_obj_mappear): the
+    # four `hero-disguise` rows close -- mcastu.c 72-73 (cursetxt),
+    # monmove.c 1869-1870 (the appr reset) and the two mthrowu.c
+    # 1386-1387 rows (module docstring + the m_lined_up docstring):
+    # 1713 - 4 = 1709 rows, and the `hero-disguise` token RETIRES:
+    # 434 - 1 = 433.
+    assert len(skips) == 1709 and len(tokens) == 433 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

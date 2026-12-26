@@ -343,6 +343,27 @@ def _invis_misdirected(world: "World", mon: "Monster") -> bool:
     return (mon.mux, mon.muy) != world.hero.pos
 
 
+def _disguise_misdirected(world: "World", mon: "Monster") -> bool:
+    """C: the hero-disguise disjunct of cursetxt (mcastu.c 72-73) --
+
+        is_obj_mappear(&gy.youmonst, STRANGE_OBJECT) || u.uundetected
+
+    a hero hiding (``You.uundetected``) or disguised as a strange
+    object (``Monster.m_ap_type`` / ``mappearance`` -- the mimic-hero
+    disguise dohide writes, polyself.c 1865-1868) reads as a general
+    direction, regardless of the mux/muy memory (the arm is the
+    second disjunct of C's ``else if`` chain, after the Invis one).
+    Draw-free: no ``rn2`` in the arm."""
+    from .glyph import is_obj_mappear
+    from .objects_enum import ObjType
+    from .types import you
+
+    hero = world.hero
+    return is_obj_mappear(
+        hero.m_ap_type, hero.mappearance, int(ObjType.STRANGE_OBJECT)
+    ) or you(hero).uundetected
+
+
 def _displaced_misdirected(world: "World", mon: "Monster") -> bool:
     """C: the Displaced disjunct of cursetxt (mcastu.c 75) and castmu
     (mcastu.c 223) --
@@ -805,13 +826,16 @@ def cursetxt(world: "World", mon: "Monster", undirected: bool, rng) -> List[Even
     ``!(svm.moves % 4) || !rn2(4)`` gate -- the ``rn2(4)`` is spent
     only when the moves test fails (C's short-circuit).
 
-    SKIP: mcastu.c 72-73 — needs hero-disguise — the ``is_obj_mappear`` (STRANGE_OBJECT) / ``u.uundetected`` disjuncts of the general-direction arm
+    The hero-disguise disjunct (C 72-73) is live (Wave 287): a hiding
+    hero (``You.uundetected``) or a strange-object disguise reads
+    "and curses in your general direction" whatever the mux/muy
+    memory says.
     """
     hero = world.hero
     if _canseemon(world, mon):
         if undirected:
             point_msg = "all around, then curses"
-        elif _invis_misdirected(world, mon):
+        elif _invis_misdirected(world, mon) or _disguise_misdirected(world, mon):
             # C 70-71 + 74: an invisible hero the monster cannot see,
             # standing away from the mux/muy memory it aims at
             point_msg = "and curses in your general direction"

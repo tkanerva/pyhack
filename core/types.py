@@ -1834,6 +1834,16 @@ class You:
     # swallower regurgitates (gulpmu computes it, decrements it per
     # attack, and the 0 tail expels the hero).
     uswldtim: int = 0
+    # C: u.uundetected (you.h 433, Bitfield 1) -- the hero is hiding
+    # (a hider / hides-under / eel form, polyself.c 1777's ``dohide``
+    # sets it; a mimic hero instead wears the M_AP_OBJECT /
+    # STRANGE_OBJECT disguise on ``Monster.m_ap_type`` /
+    # ``mappearance``).  The three ``hero-disguise`` readers: mcastu.c
+    # 72-73 (cursetxt's general-direction arm), monmove.c 1869-1870
+    # (the approach reset) and mthrowu.c 1386-1387 (the Upolyd
+    # concealment).  Filed with no writer yet -- dohide / #monster is
+    # still unported; the readers read the field (Wave 287).
+    uundetected: bool = False
     # C: svc.context.digging (include/context.h 31-37, struct dig_info)
     # -- the multi-turn dig state the pick-axe occupation reads: the
     # target square and whether the dig goes downward, the effort spent,

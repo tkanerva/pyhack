@@ -301,6 +301,18 @@ def is_lightblocker_mappear(m_ap_type: int, mappearance: int) -> bool:
     return False
 
 
+def is_obj_mappear(m_ap_type: int, mappearance: int, otyp: int) -> bool:
+    """C: monst.h 254-255 -- is_obj_mappear(mon, otyp): the monster's
+    disguise is an object disguise (M_AP_OBJECT) of exactly ``otyp``.
+
+    The port's ``Monster.m_ap_type`` never carries the ``M_AP_TYPMASK``
+    flag bits (they are never written), so the masked ``M_AP_TYPE(mon)``
+    read reduces to the raw field, as in ``is_lightblocker_mappear``."""
+    from .monst_defs import MapAppearance  # local import: monst_defs stays glyph-free
+
+    return m_ap_type == MapAppearance.M_AP_OBJECT and mappearance == otyp
+
+
 def cmap_to_glyph(cmap: "int | Cmap") -> int:
     """C: cmap_to_glyph(cmap_idx) (display.h)."""
     return int(cmap) + GLYPH_CMAP_OFF

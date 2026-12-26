@@ -1,5 +1,42 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 287: the hero disguise (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- the hero-disguise state: `You.uundetected`
+(include/you.h 433, the hiding bit polyself.c 1777's `dohide` sets)
+plus the hero's `Monster.m_ap_type` / `mappearance` disguise, read
+through a new `core.glyph.is_obj_mappear` (include/monst.h 254-255).
+The four `hero-disguise` ledger rows closed:
+
+- `core.mcastu.cursetxt` (mcastu.c 72-73): the `is_obj_mappear`
+  (STRANGE_OBJECT) / `u.uundetected` disjuncts of the
+  general-direction arm, via a new `_disguise_misdirected` helper
+  beside `_invis_misdirected` / `_displaced_misdirected` (no
+  mux/muy memory test -- unlike the Invis arm).
+- `core.monmove._appr_computation` (monmove.c 1869-1870): the
+  approach reset -- a hiding / strange-object-disguised hero loses
+  the approach (`_hero_disguised`), a GOLD_PIECE disguise only to a
+  non-greedy monster (`_hero_gold_disguised`, the `!likes_gold(ptr)`
+  half).
+- `core.mthrowu.m_lined_up` (mthrowu.c 1386-1387): the
+  Upolyd-concealment arm's disjunct tail, via a new
+  `_hero_concealed` (hiding, or a non-monster disguise).
+
+The writers stay unported (dohide / `#monster`, polyself.c 1777):
+the state is read-only for now, filed with a named-skip note on the
+new field (the `hiding` token keeps its own rows).
+
+**Ledger** -- 1713 -> 1709 rows / 434 -> 433 tokens (four rows
+closed, the `hero-disguise` token retired to LANDED_SYSTEMS).
+**Suite**: 5348 passed, 64 skipped (was 5346); mypy / flake8 clean.
+3 new pins (1 in `tests/test_mcastu.py`, 1 in `tests/test_monmove.py`,
+1 re-grounded in `tests/test_mthrowu.py`); THREE mutations caught
+(the cursetxt disguise-arm drop, the monmove `likes_gold` half drop,
+the `m_lined_up` disjunct-tail drop).  Two pre-existing pins
+re-grounded to the now-live disjunct (the Upolyd-concealment pin
+and the thrwmu concealment pin -- both needed the disjunct set
+explicitly, the bare M_AP_NOTHING hero is not concealed).
+
 # Wave 286: the hero displacement (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- `core.props.hero_displaced`, the HDisplaced ||

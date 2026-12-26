@@ -308,6 +308,15 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # LANDED_SYSTEMS in the same commit.
     "displaced": "core/props.py (hero_displaced) + core/monmove.py (set_apparxy's notthere term) + core/mcastu.py / core/priest.py / core/shk.py (the displaced-image message arms)",
     "displacement": "core/props.py (hero_displaced) + core/monmove.py (set_apparxy's notthere term) + core/mcastu.py / core/priest.py / core/shk.py (the displaced-image message arms)",
+    # the hero-disguise state (Wave 287: You.uundetected + the hero's
+    # Monster.m_ap_type / mappearance, read through core.glyph's
+    # is_obj_mappear): the four hero-disguise rows -- mcastu.c 72-73
+    # (cursetxt), monmove.c 1869-1870 (the appr reset) and the two
+    # mthrowu.c 1386-1387 rows (the Upolyd concealment) -- closed.
+    # The token left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in
+    # the same commit.  The writers (dohide / #monster) stay a named
+    # skip (polyself.c 1777), so the state is read-only for now.
+    "hero-disguise": "core/types.py (You.uundetected) + core/glyph.py (is_obj_mappear) + core/mcastu.py / core/monmove.py / core/mthrowu.py (the four reader arms)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -341,7 +350,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state
     grid-bugs growth_tables guard guards half-damage hallucination
-    hero-breaks hero-catch hero-disguise hero-gender hero-terrain hero-weapon
+    hero-breaks hero-catch hero-gender hero-terrain hero-weapon
     helpless hidden-monster hiding hit-inc hmon hole-trap holes
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay

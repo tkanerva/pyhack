@@ -180,6 +180,7 @@ YOU_FIELDS = [
     "ustuck_mid",  # C: u.ustuck_mid -- the gulpmm mid-swap marker
     "uswallow",  # C: u.uswallow -- the hero is inside u.ustuck
     "uswldtim",  # C: u.uswldtim -- the swallow countdown
+    "uundetected",  # C: u.uundetected -- the hero is hiding (Wave 287)
     "digging",  # C: svc.context.digging -- the multi-turn dig state (PLAN-APPLY phase 0)
 ]
 

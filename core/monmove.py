@@ -2242,6 +2242,40 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
     mon.mux, mon.muy = mx, my
 
 
+def _hero_disguised(world: World) -> bool:
+    """C: monmove.c 1869 -- the hero-disguise disjunct of the appr
+    reset:
+
+        is_obj_mappear(&gy.youmonst, STRANGE_OBJECT) || u.uundetected
+
+    a hero disguised as a strange object or hiding reads as
+    invisible to the approach logic (appr 0).  Draw-free."""
+    from .glyph import is_obj_mappear
+    from .objects_enum import ObjType
+    from .types import you
+
+    hero = world.hero
+    return is_obj_mappear(
+        hero.m_ap_type, hero.mappearance, int(ObjType.STRANGE_OBJECT)
+    ) or you(hero).uundetected
+
+
+def _hero_gold_disguised(world: World, mon: Monster) -> bool:
+    """C: monmove.c 1870 -- the GOLD_PIECE disguise disjunct:
+
+        is_obj_mappear(&gy.youmonst, GOLD_PIECE) && !likes_gold(ptr)
+
+    a hero disguised as a gold piece loses a non-greedy monster's
+    approach (appr 0); a greedy one (``M2_GREEDY``) still comes."""
+    from .glyph import is_obj_mappear
+    from .objects_enum import ObjType
+
+    hero = world.hero
+    return is_obj_mappear(
+        hero.m_ap_type, hero.mappearance, int(ObjType.GOLD_PIECE)
+    ) and not (mon.mdata is not None and likes_gold(mon.mdata))
+
+
 def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
     """C: monmove.c 1859-1874 -- the approach mode: 1 (approach),
     -1 (flee) or 0 (random / confused), and C's ``should_see`` (its
@@ -2260,7 +2294,9 @@ def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
       perceive an invisible hero loses track of it (appr 0) ten times
       in eleven; the one-in-eleven roll keeps it tracking;
     - 1869-1870: the ``is_obj_mappear`` / ``u.uundetected`` disjuncts
-      (the hero-disguise row);
+      (the hero-disguise state, Wave 287: ``_hero_disguised`` /
+      ``_hero_gold_disguised`` -- a hiding / disguised hero loses the
+      approach, a gold disguise only to a non-greedy monster);
     - 1871: a peaceful non-shopkeeper -> 0;
     - 1872-1873: a stalker / bat / light DRAWS rn2(3) -- the draw
       order fact: the peaceable arm SHORT-CIRCUITS first (a peaceful
@@ -2269,7 +2305,6 @@ def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
 
     C's 1876-1880 tail (leppie_avoidance, m_balks_at_approaching) is
     the named skip (module docstring); appr keeps its value above.
-    SKIP: monmove.c 1869-1870 — needs hero-disguise — the ``is_obj_mappear`` (STRANGE_OBJECT / GOLD_PIECE) and ``u.uundetected`` disjuncts
     SKIP: monmove.c 1876-1877 — needs leprechauns — the ``leppie_avoidance`` arm
     SKIP: monmove.c 1880 — needs monster-ranged — the ``m_balks_at_approaching`` call (appr -1 / -2 never produced)
     """
@@ -2292,6 +2327,8 @@ def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
             and not (mon.mdata is not None and perceives(mon.mdata))
             and _rn2(rng, 11)
         )  # C 1868: rn2(11) TRUTHY -> appr 0 (ten in eleven)
+        or _hero_disguised(world)  # C 1869: is_obj_mappear(STRANGE_OBJECT) / u.uundetected
+        or _hero_gold_disguised(world, mon)  # C 1870: GOLD_PIECE and !likes_gold(ptr)
         or (mon.mpeaceful and not mon.isshk)  # C 1871
         or (
             (

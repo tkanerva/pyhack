@@ -125,6 +125,23 @@ gate.  Ledger **1718 -> 1713 rows / 436 -> 434 tokens**; suite
 (the `notthere` drop, the displacer-beast exception drop, the
 castmu suffix drop).
 
+**Wave 287 LANDED** (the hero disguise): `You.uundetected`
+(you.h 433) plus the hero's `Monster.m_ap_type` / `mappearance`
+read through a new `core.glyph.is_obj_mappear` (monst.h 254-255)
+closed the `hero-disguise` token: mcastu `cursetxt` 72-73 (the
+`_disguise_misdirected` helper -- no mux/muy memory test, unlike
+the Invis arm), monmove `_appr_computation` 1869-1870
+(`_hero_disguised` / `_hero_gold_disguised`, the `!likes_gold(ptr)`
+half) and mthrowu `m_lined_up` 1386-1387 (`_hero_concealed`).
+The writers (dohide / `#monster`, polyself.c 1777) stay a named
+skip -- the state is read-only for now.  Ledger **1713 -> 1709
+rows / 434 -> 433 tokens**; suite **5348 passed, 64 skipped**;
+2 new pins + 2 pre-existing pins re-grounded (the Upolyd-
+concealment and thrwmu pins -- a bare M_AP_NOTHING hero is NOT
+concealed, the disjunct must be set explicitly); THREE mutations
+CAUGHT (the cursetxt disguise-arm drop, the `likes_gold` half
+drop, the `m_lined_up` disjunct-tail drop).
+
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
 `check_capacity`; the lock-tool route live; 38 named SKIP rows for
@@ -655,9 +672,9 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 286 (the hero displacement):
-   **5346 passed, 64 skipped**; mypy clean; the ledger pin is
-   **1713 rows / 434 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 287 (the hero disguise):
+   **5348 passed, 64 skipped**; mypy clean; the ledger pin is
+   **1709 rows / 433 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
@@ -685,6 +702,17 @@ in the signature).
    `melt-ice` / `waterlevel` / `ironbars` tails stay named skips).
    (h) the hero displacement LANDED (Wave 286 -- `core.props
    hero_displaced`; the `displaced` / `displacement` tokens retired).
+   (i) the hero-disguise arms LANDED (Wave 287 -- `You.uundetected`
+   + `core.glyph.is_obj_mappear`; the `hero-disguise` token retired).
+   The Dec-2026 survey residuals are now only the window half:
+   the getpos `?` help / PICK_ONE menu / auto_describe / hilite
+   rows and the botl windowport / hilite rows -- both blocked on
+   the `menu` / `options` machinery (`core/options.py` does not
+   exist yet).  The cheapest next pick is therefore `core/options.py`
+   (PLAN-SKELETON Wave 7: the option table + defaults, the rc-file
+   parser subset, `World.options`), after which the `options` /
+   `menu` rows can close; the `dohide` / `#monster` writer for the
+   `uundetected` state (polyself.c 1777) is the other cheap pick.
    The C survey had
    PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
    only caller `steal_it` + the fatal tail `instapetrify` unported)

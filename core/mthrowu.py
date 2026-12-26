@@ -166,8 +166,8 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   the hero's previous square (``u.ux0`` / ``u.uy0``).  The other
   mthrowu ``mux``/``muy`` reads (1242 the autoreturn range, the
   ``lined_up`` shape) still read ``hero.pos`` -- the standing
-  divergence.
-  SKIP: mthrowu.c 1386-1387 — needs hero-disguise — the Upolyd-concealment arm's ``u.uundetected`` / ``U_AP_TYPE`` disjuncts (no hero disguise / undetect state; the polymorphed half landed, Wave 140)
+  divergence.  The Upolyd-concealment arm's hero-disguise disjuncts
+  (1386-1387) landed with the ``hero-disguise`` state, Wave 287.
 - **``thitu``'s specials reduce**: the acid-resistance and
   silver-sears lines (no resistances yet -- the damage itself still
   applies), the ``potionhit`` arm (live -- a potion thrown at the hero
@@ -481,6 +481,25 @@ def _uretreating(world: World, mon: Monster) -> bool:
     return distmin(hero.pos, mon.pos) > distmin(prev, mon.pos)
 
 
+def _hero_concealed(world: World) -> bool:
+    """C: mthrowu.c 1386-1387 -- the Upolyd-concealment disjunct tail:
+
+        u.uundetected || (U_AP_TYPE != M_AP_NOTHING
+                          && U_AP_TYPE != M_AP_MONSTER)
+
+    a hiding hero, or a hero disguised as something that is not a
+    monster (the mimic-hero object / furniture disguise), is
+    concealed.  Draw-free; evaluated only on the ``rn2(25) == 0``
+    roll (C's ``&&`` chain)."""
+    from .types import you
+
+    hero = world.hero
+    return you(hero).uundetected or hero.m_ap_type not in (
+        int(MapAppearance.M_AP_NOTHING),
+        int(MapAppearance.M_AP_MONSTER),
+    )
+
+
 def m_lined_up(world: World, mon: Monster, rng=None) -> bool:
     """C: lined_up (mthrowu.c 1397-1401) over the
     staticfn ``m_lined_up`` 1375-1393: is this monster in position to
@@ -490,17 +509,19 @@ def m_lined_up(world: World, mon: Monster, rng=None) -> bool:
     ``rn2(25)`` roll -- the hero concealment "trumps monst awareness".
     The ``rng`` parameter carries that die; a caller WITHOUT an rng
     (the draw-free search hook, monmove's ``_in_line``) answers the
-    arm FALSE (always lined up -- the no-die reading).
+    arm FALSE (always lined up -- the no-die reading).  The hero-
+    disguise disjuncts (C 1386-1387, Wave 287) are live: a hiding
+    hero (``You.uundetected``) or a non-monster disguise
+    (``Monster.m_ap_type`` != M_AP_NOTHING / M_AP_MONSTER) conceals
+    the hero on the ``rn2(25) == 0`` roll.
     SKIP: mthrowu.c 1380-1383 — needs boulders — the ``ignore_boulders`` head (the throws_rocks / WAN_STRIKING pack test; no rock throwers in the subset)
-    SKIP: mthrowu.c 1386-1387 — needs hero-disguise — the arm's ``u.uundetected`` / ``U_AP_TYPE`` disjuncts (no hero disguise / undetect state in the port; the polymorphed half landed, Wave 140).
     """
     if world.hero.is_hero and is_polymorphed(world.hero):
         # C 1385: `utarget && Upolyd && rn2(25)` -- Python's `and`
         # short-circuits the same way: the die is spent ONLY on a
-        # polymorphed hero.  C's disjunct tail (`u.uundetected ||
-        # (U_AP_TYPE != M_AP_NOTHING && U_AP_TYPE != M_AP_MONSTER)`)
-        # reduces to FALSE (the two named hero-disguise skips).
-        if rng is not None and not _rn2(rng, 25):
+        # polymorphed hero.  C's disjunct tail is `u.uundetected ||
+        # (U_AP_TYPE != M_AP_NOTHING && U_AP_TYPE != M_AP_MONSTER)`.
+        if rng is not None and not _rn2(rng, 25) and _hero_concealed(world):
             return False
     return linedup(world, mon.pos, world.hero.pos)
 

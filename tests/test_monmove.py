@@ -1612,6 +1612,49 @@ def test_appr_an_invisible_hero_is_lost_ten_in_eleven():
     assert appr == 1  # perceives(): no die, the monster keeps tracking
 
 
+def test_appr_the_disguised_or_hiding_hero_loses_the_approach():
+    """C 1869-1870 (Wave 287): the hero-disguise disjuncts of the
+    appr reset -- ``is_obj_mappear(&gy.youmonst, STRANGE_OBJECT) ||
+    u.uundetected`` (1869) and ``is_obj_mappear(&gy.youmonst,
+    GOLD_PIECE) && !likes_gold(ptr)`` (1870).
+
+    - the orc (M2_GREEDY in the table) approaches a bare hero (appr 1);
+    - a hiding hero (``You.uundetected``) resets the approach to 0;
+    - a strange-object disguise does the same;
+    - a GOLD_PIECE disguise resets a non-greedy monster (the kobold)
+      but not the greedy orc (the ``!likes_gold(ptr)`` half).
+    All arms are draw-free (an empty SeqRng is the tripwire)."""
+    from core.monst_defs import MapAppearance
+    from core.objects_enum import ObjType
+    from core.types import you
+
+    w = _world(hero=make_hero(pos=(4, 4)))
+    _fill_sight(w)
+    orc = _mon("orc", pos=(8, 4))  # dist2 16: should_see reads True
+    orc.mux, orc.muy = (4, 4)
+    appr, should_see = monmove._appr_computation(w, orc, SeqRng())
+    assert should_see is True and appr == 1
+    # hiding (u.uundetected): appr 0
+    you(w.hero).uundetected = True
+    appr, _ = monmove._appr_computation(w, orc, SeqRng())
+    assert appr == 0
+    you(w.hero).uundetected = False
+    # the strange-object disguise: appr 0
+    w.hero.m_ap_type = int(MapAppearance.M_AP_OBJECT)
+    w.hero.mappearance = int(ObjType.STRANGE_OBJECT)
+    appr, _ = monmove._appr_computation(w, orc, SeqRng())
+    assert appr == 0
+    # the gold-piece disguise: the kobold (no M2_GREEDY) loses the
+    # approach, the greedy orc keeps it
+    w.hero.mappearance = int(ObjType.GOLD_PIECE)
+    kobold = _mon("kobold", pos=(8, 4))
+    kobold.mux, kobold.muy = (4, 4)
+    appr, _ = monmove._appr_computation(w, kobold, SeqRng())
+    assert appr == 0
+    appr, _ = monmove._appr_computation(w, orc, SeqRng())
+    assert appr == 1  # likes_gold: the gold disguise does not hide
+
+
 def test_appr_a_fleeing_blind_monster_is_reset_to_zero():
     """C 1859-1874: ``appr = mflee ? -1 : 1`` and the else-block STILL
     runs -- a fleeing BLIND monster is reset to 0 (the random walk).
