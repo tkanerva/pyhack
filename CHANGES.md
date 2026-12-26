@@ -1,5 +1,38 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 285: the `zap_over_floor` damage-type switch (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- the damage-type switch of `zap_over_floor`
+(zap.c 5176-5388) in `core/zap.py`, the terrain arms the port
+carried as `TERRAIN_ZAPS` placeholders: fire over ICE melts it
+(`melt_ice`, 5187-5188), fire over a POOL evaporates it
+(5189-5242, `rangemod -3`), fire over a FOUNTAIN makes steam and
+dries it up (5243-5249, `rangemod -1`), cold over a POOL / LAVAPOOL
+freezes it (5252-5336, the `chance = max(2, 5 + temperature * 10)`
+gate for lavawalls, `rangemod -3`), ZT_POISON_GAS places a 1x1 gas
+cloud on a `ZAP_POS` square (5350-5356, `create_gas_cloud(x, y, 1,
+8)`), and lightning / acid over IRONBARS melt / corrode it
+(5358-5383, the lightning `rn2(10)` 9/10 pass roll, the
+`W_NONDIGGABLE` arm, `rangemod -3`).  The tails stay named skips:
+`melt-ice` (the `start_melt_ice_timeout` / `obj_ice_effects` /
+`trap_ice_effects` / boulder / `minliquid` machinery), `waterlevel`
+(the `Is_waterlevel` gate is constant False in the port, so only
+POOL is reachable) and `ironbars` (`dissolve_bars`'s DOOR / CORR
+choice + the shop damage record).
+
+**The `_ZT_DIGIT` fix** -- the wave exposed a latent encoding bug:
+`ZapEffect` enum values are declaration order, not C's ZT digits
+(the sleep wand is digit 3, not 6), so `zap()` / `use_wand` now
+translate through `_ZT_DIGIT` (zap.c 45-53: digits 0-7, 8 and 9
+unassigned; the non-damage effects fall to digit 8's `default`).
+
+**Ledger** -- 1718 rows / 434 -> 436 tokens (the five `water` /
+`ironbars` terrain rows re-opened as `melt-ice` / `waterlevel` /
+`ironbars` tails; the two new tokens entered `KNOWN_NEED_TOKENS`).
+**Suite**: 5338 passed, 64 skipped (was 5331); mypy / flake8 clean.
+7 new pins in `tests/test_zap.py`; TWO mutations caught (the
+cold-freeze ICE write, the lightning `rn2(10)` pass roll).
+
 # Wave 284: the `potionbreathe` vapour switch (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- `potionbreathe` (potion.c 1932-2118) ported as

@@ -1190,7 +1190,11 @@ def test_the_ledger_size_is_pinned():
     # row 1910-1911 was a re-token of the closed 1906-1911 row, not a
     # net gain, and one of the six sub-rows re-tokenised the closed
     # 1932-2118 row's span).
-    assert len(skips) == 1718 and len(tokens) == 434 and bad == [], facts
+    # Wave 285 (the zap_over_floor damage-type switch, zap.c 5176-5388,
+    # core/zap.py): the five `water` / `ironbars` terrain rows close and
+    # re-open as `melt-ice` / `waterlevel` tails -- the row count holds
+    # at 1718 and the token count grows by two: 434 + 2 = 436.
+    assert len(skips) == 1718 and len(tokens) == 436 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

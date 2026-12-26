@@ -350,3 +350,159 @@ def test_mon_spell_hits_spot_fire_and_cold_keep_the_engraving():
         )
         assert w.map.tile_at((6, 4)).engr.text == "Elber"
         assert events == []
+
+
+# ------------------------------------------------------------
+# zap_over_floor's damage-type switch (Wave 285): the terrain arms
+# (zap.c 5176-5388) -- fire over ice / pool / fountain, cold over
+# pool / lava, poison-gas clouds, lightning / acid over iron bars.
+# ------------------------------------------------------------
+
+
+def _terrain_world(pos=(6, 4), typ=None, wall_info=0, hero_pos=(1, 1)):
+    """A make_world whose tile at ``pos`` has terrain ``typ``."""
+    w = make_world(hero=make_hero(pos=hero_pos))
+    if typ is not None:
+        tile = w.map.tile_at(pos)
+        tile.typ = typ
+        tile.wall_info = wall_info
+    return w
+
+
+def test_zap_over_floor_fire_melts_ice():
+    """zap.c 5187-5188: fire over ICE runs melt_ice -- the tile becomes
+    POOL and the 'ice crackles and melts' line is spoken."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.ICE)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_FIRE, SeqRng()), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.POOL
+    assert rangemod == 0
+    assert any(
+        isinstance(e, MessageEvent) and "ice crackles and melts" in e.text
+        for e in events
+    )
+
+
+def test_zap_over_floor_fire_evaporizes_a_pool():
+    """zap.c 5189-5242: fire over a POOL evaporates it -- the tile
+    becomes ROOM (the pit write is the named waterlevel tail) and the
+    range drops by 3."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.POOL)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_FIRE, SeqRng()), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
+    assert rangemod == -3
+    assert any(
+        isinstance(e, MessageEvent) and "water evaporates" in e.text
+        for e in events
+    )
+
+
+def test_zap_over_floor_cold_freezes_a_pool():
+    """zap.c 5252-5336: cold over a POOL freezes it -- the tile becomes
+    ICE, rangemod -3, and no draw is spent (the chance roll fires only
+    for lavawalls)."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.POOL)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_COLD, SeqRng()), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.ICE
+    assert rangemod == -3
+    assert any(
+        isinstance(e, MessageEvent) and "water freezes" in e.text
+        for e in events
+    )
+
+
+def test_zap_over_floor_cold_freezes_lava_to_room():
+    """zap.c 5288: cold over LAVAPOOL turns it to ROOM (the lava cools
+    and solidifies), rangemod -3."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.LAVAPOOL)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_COLD, SeqRng()), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
+    assert rangemod == -3
+
+
+def test_zap_over_floor_lightning_melts_ironbars():
+    """zap.c 5362-5383: lightning over IRONBARS melts it on a rn2(10)
+    fail (preset 0 -> rn2(10) == 0, the 1-in-10 melt) -- the tile
+    becomes ROOM and rangemod drops by 3.  A preset of 5 passes the
+    roll and leaves the bars intact."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.IRONBARS)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_LIGHTNING, SeqRng(0)), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
+    assert rangemod == -3
+
+    w = _terrain_world(typ=TerrainType.IRONBARS)
+    rangemod, events = run_effects(
+        w,
+        _zap.zap_over_floor(w, (6, 4), _zap.ZT_LIGHTNING, SeqRng(5)),
+        SeqRng(),
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.IRONBARS
+    assert rangemod == 0
+
+
+def test_zap_over_floor_acid_corrodes_ironbars():
+    """zap.c 5361-5383: acid over IRONBARS corrodes it away (no rn2(10)
+    pass roll -- that is the lightning arm only)."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.IRONBARS)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_ACID, SeqRng()), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
+    assert rangemod == -3
+    assert any(
+        isinstance(e, MessageEvent) and "corrode away" in e.text for e in events
+    )
+
+
+def test_zap_over_floor_poison_gas_places_a_cloud():
+    """zap.c 5350-5356: ZT_POISON_GAS over a ZAP_POS square places a
+    1x1 gas cloud (damage 8)."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.POOL)
+    # create_gas_cloud draws the ttl only (cloudsize 1 breaks before the
+    # shuffle loop): rn2(3) + 4.
+    run_effects(
+        w,
+        _zap.zap_over_floor(w, (6, 4), _zap.ZT_POISON_GAS, SeqRng(0)),
+        SeqRng(),
+    )
+    clouds = [
+        reg for reg in w.regions if (6, 4) in reg.squares and reg.damage == 8
+    ]
+    assert len(clouds) == 1

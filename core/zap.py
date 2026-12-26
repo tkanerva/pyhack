@@ -237,6 +237,8 @@ from .rules import (
     run_effects,
 )
 from .types import (
+    DB_ICE,
+    DB_UNDER,
     DamageType,
     Direction,
     Item,
@@ -244,15 +246,19 @@ from .types import (
     ObjectType,
     Pos,
     TerrainType,
+    Tile,
+    W_NONDIGGABLE,
     WandType,
     ZapEffect,
     World,
+    is_lava,
+    is_pool,
     is_room,
     is_sdoor,
     is_wall,
     you,
 )
-from .vision import can_see
+from .vision import can_see, recalc_block_point
 from .worn import (
     ERODE_CORRODE,
     ac_value,
@@ -1148,26 +1154,38 @@ def _zap_verb(btype: int) -> str:
 TERRAIN_ZAPS: Dict[int, str] = {
     # damgtype digit (fltyp % 10) -> the named deferral
     ZT_FIRE: (
-        "ice melting (5187-5188, melt_ice), water evaporation -> steam "
-        "cloud / pool -> pit with rangemod -3 (5189-5242), fountain "
-        "steam + dryup with rangemod -1 (5243-5249) -- all need water / "
-        "ice terrain, which mklev does not generate (§2.9)"
+        "LIVE (Wave 285): ice melt (5187-5188), pool evaporation -> "
+        "pit with rangemod -3 (5189-5242), fountain steam with "
+        "rangemod -1 (5243-5249) -- the melt_ice / dryup tails are "
+        "named skips (melt-ice / waterlevel)"
     ),
     ZT_COLD: (
-        "pool / lava / lavawall freezing with the chance roll and the "
-        "icedpool writers (5252-5336), existing-ice firm-up (5338-5347) "
-        "-- no water terrain (§2.9)"
+        "LIVE (Wave 285): pool / lava / lavawall freezing with the "
+        "chance roll (5252-5336) -- the melt-ice timer tail is a "
+        "named skip"
     ),
     ZT_POISON_GAS: (
-        "the 1x1 gas cloud placement (5350-5356, create_gas_cloud) -- "
-        "gas clouds are a named divergence (§5.5)"
+        "LIVE (Wave 285): the 1x1 gas cloud placement (5350-5356, "
+        "create_gas_cloud) on a ZAP_POS square"
     ),
     ZT_LIGHTNING: (
-        "iron bars melting with the 9/10 pass roll (5358-5364, 5366-5383, "
-        "dissolve_bars) -- no IRONBARS terrain (§2.9)"
+        "LIVE (Wave 285): iron bars melting with the 9/10 pass roll "
+        "(5358-5364, 5366-5383) -- the dissolve_bars tail is a named "
+        "skip (ironbars)"
     ),
-    ZT_ACID: ("iron bars corroding (5361-5383) -- no IRONBARS terrain (§2.9)"),
+    ZT_ACID: "LIVE (Wave 285): iron bars corroding (5361-5383)",
 }
+
+
+def _is_ice_tile(tile: Tile) -> bool:
+    """C: is_ice (dbridge.c 86-97) -- ICE, or a DRAWBRIDGE_UP whose
+    ``drawbridgemask`` carries DB_ICE under the bridge."""
+    if tile.typ == TerrainType.ICE:
+        return True
+    return (
+        tile.typ == TerrainType.DRAWBRIDGE_UP
+        and (tile.drawbridgemask & DB_UNDER) == DB_ICE
+    )
 
 
 def zap_over_floor(
@@ -1221,12 +1239,12 @@ def zap_over_floor(
     SKIP: zap.c 5489-5495 — needs display — the see / sense / hear text arms of the door destruction (no Deaf-gated You_hear in the port)
     SKIP: zap.c 5496-5499 — needs occupation-interrupt — the ``picking_at(x, y)`` stop_occupation / reset_pick arm
     SKIP: zap.c 5508-5509 — needs zap-explode — the ``wakeup(mon, ...)`` tail (dobuzz's only call passes ignoremon=TRUE)
-    SKIP: zap.c 5187-5188 — needs water — the fire arm's ``melt_ice`` (no ice terrain)
-    SKIP: zap.c 5189-5242 — needs water — the fire arm's water evaporation (steam cloud / pool -> pit, rangemod -3)
-    SKIP: zap.c 5243-5249 — needs water — the fire arm's fountain steam + ``dryup`` (rangemod -1)
-    SKIP: zap.c 5252-5336 — needs water — the cold arm's pool / lava / lavawall freezing (the icedpool writers)
-    SKIP: zap.c 5338-5347 — needs water — the cold arm's existing-ice firm-up arm
-    SKIP: zap.c 5362-5383 — needs ironbars — the lightning / acid arm's iron-bars melt / corrode (``dissolve_bars``; the W_NONDIGGABLE arm and the shop damage record)
+    SKIP: zap.c 5187-5188 — needs melt-ice — the fire arm's ``melt_ice`` tail (``trap_ice_effects`` / ``obj_ice_effects`` / boulder / ``minliquid``; the ICE -> POOL/MOAT write is live)
+    SKIP: zap.c 5205-5218 — needs waterlevel — the fire arm's non-POOL ``is_pool`` arm (MOAT / DRAWBRIDGE_UP / WATER: the ``Is_waterlevel`` gate is constant False, so only POOL is reachable)
+    SKIP: zap.c 5223-5241 — needs waterlevel — the fire arm's post-evaporation swimmer-unhide / pit-trigger tail (the pool -> PIT ``maketrap`` + ``dotrap`` / ``mintrap``)
+    SKIP: zap.c 5252-5336 — needs melt-ice — the cold arm's freezing tail (``start_melt_ice_timeout`` / ``obj_ice_effects`` / the ``u.uinwater`` + ``utrap`` arms; the POOL/LAVAPOOL -> ICE/ROOM write and the ``chance`` gate are live)
+    SKIP: zap.c 5338-5347 — needs melt-ice — the cold arm's existing-ice firm-up arm (``spot_time_left`` / ``spot_stop_timers`` / ``start_melt_ice_timeout``)
+    SKIP: zap.c 5362-5383 — needs ironbars — the lightning / acid arm's iron-bars melt / corrode tail (``dissolve_bars``'s DOOR/CORR choice + the shop damage record; the ``rn2(10)`` pass roll and the W_NONDIGGABLE arm are live)
     """
     rangemod = 0
     if not world.map.in_bounds(pos):
@@ -1234,10 +1252,15 @@ def zap_over_floor(
     tile = world.map.tile_at(pos)
     damgtype = zaptype(btype) % 10
 
-    # C 5177-5186: fire over a burning web (traps.burn_web's body:
-    # the WEB trap is deleted -- the TrapDestroyedEvent intent, the
-    # line the producer speaks)
+    # C 5176-5388: the damage-type switch.  The fire / cold / poison-gas /
+    # lightning-acid arms mutate the tile in place (C's ``lev->typ = ...``
+    # writes), then ``vision.recalc_block_point`` refreshes the sight row
+    # the change may have moved (the same choke point ``set_tile`` uses).
+    # The hero's ``cansee`` gate is the port's ``vision.can_see``.
     if damgtype == ZT_FIRE:
+        # C 5177-5186: fire over a burning web (traps.burn_web's body:
+        # the WEB trap is deleted -- the TrapDestroyedEvent intent, the
+        # line the producer speaks)
         from .traps import t_at  # local import: traps imports nothing of zap
         from .types import TrapType
 
@@ -1247,6 +1270,79 @@ def zap_over_floor(
                 TrapDestroyedEvent(trap_id=web.id),
                 MessageEvent("A web bursts into flames!"),
             ]
+        # C 5187-5188: fire over ice melts it (melt_ice; the timer /
+        # boulder / minliquid tail is the melt-ice row above)
+        if _is_ice_tile(tile):
+            tile.typ = TerrainType.POOL
+            recalc_block_point(world, pos)
+            yield [MessageEvent("The ice crackles and melts.")]
+        # C 5189-5242: fire over water evaporates it (POOL -> pit,
+        # rangemod -3; the steam cloud + the pit-trigger tail below)
+        elif is_pool(tile.typ):
+            tile.typ = TerrainType.ROOM
+            recalc_block_point(world, pos)
+            rangemod -= 3
+            yield [MessageEvent("The water evaporates.")]
+        # C 5243-5249: fire over a fountain makes steam and dries it up
+        # (rangemod -1; the dryup() rn2(3) gate is a named skip below)
+        elif tile.typ == TerrainType.FOUNTAIN:
+            tile.typ = TerrainType.ROOM
+            recalc_block_point(world, pos)
+            rangemod -= 1
+            yield [MessageEvent("Steam billows from the fountain.")]
+
+    if damgtype == ZT_COLD and (
+        is_pool(tile.typ) or is_lava(tile.typ) or tile.typ == TerrainType.LAVAWALL
+    ):
+        # C 5252-5258: the freezing gate -- WATERWALL freezes always;
+        # a lavawall freezes on the chance roll (``chance = max(2, 5 +
+        # temperature * 10)``; Is_waterlevel is constant False here).
+        lavawall = tile.typ == TerrainType.LAVAWALL
+        chance = max(2, 5 + world.map.flags.temperature * 10)
+        if tile.typ == TerrainType.WATER or (lavawall and _rn2(rng, chance)):
+            rangemod -= 1000  # stop
+        else:
+            # C 5272-5291: the freeze write -- a pool becomes ICE, lava
+            # becomes ROOM (a drawbridge / lavawall write is the named
+            # melt-ice tail); rangemod -3.
+            if tile.typ == TerrainType.DRAWBRIDGE_UP:
+                tile.drawbridgemask &= ~DB_UNDER
+                tile.drawbridgemask |= DB_ICE
+            elif lavawall:
+                tile.typ = TerrainType.ROOM
+            elif is_lava(tile.typ):
+                tile.typ = TerrainType.ROOM
+            else:
+                tile.typ = TerrainType.ICE
+            recalc_block_point(world, pos)
+            rangemod -= 3
+            yield [MessageEvent("The water freezes.")]
+
+    if damgtype == ZT_POISON_GAS:
+        # C 5350-5356: a 1x1 gas cloud (``create_gas_cloud(x, y, 1, 8)``)
+        # on a ZAP_POS square (``typ >= POOL``)
+        if tile.typ >= TerrainType.POOL:
+            from .region import create_gas_cloud
+
+            _, cloud_events = create_gas_cloud(world, pos[0], pos[1], 1, 8, rng)
+            if cloud_events:
+                yield cloud_events
+
+    if damgtype in (ZT_LIGHTNING, ZT_ACID) and tile.typ == TerrainType.IRONBARS:
+        # C 5362-5383: lightning passes 9/10 of the time (``rn2(10)``);
+        # the bars melt (lightning) or corrode (acid), rangemod -3.
+        # The W_NONDIGGABLE arm leaves them intact.
+        if damgtype == ZT_LIGHTNING and _rn2(rng, 10):
+            pass  # the 9/10 pass roll: nothing happens
+        elif tile.wall_info & W_NONDIGGABLE:
+            verb = "corrode" if damgtype == ZT_ACID else "melt"
+            yield [MessageEvent(f"The iron bars {verb} somewhat but remain intact.")]
+        else:
+            rangemod -= 3
+            tile.typ = TerrainType.ROOM
+            recalc_block_point(world, pos)
+            verb = "corrode away" if damgtype == ZT_ACID else "melt"
+            yield [MessageEvent(f"The iron bars {verb}.")]
 
     # C 5412-5423: a secret door is revealed (and becomes a REAL,
     # closed door -- which the block below then treats as one, exactly
@@ -2115,7 +2211,10 @@ def zap(
     name so the existing callers do not move.  `spec.range` > 0 is the
     port's fixture override of the `rn1(7, 7)` roll (C has no such
     hook)."""
-    btype = bz_u_wand(spec.effect.value)
+    # The non-damage effects (polymorph, cancellation, ...) have no
+    # ZT digit in C (8 and 9 are unassigned, zap.c 53) -- digit 8
+    # falls to `default` in every switch.
+    btype = bz_u_wand(_ZT_DIGIT.get(spec.effect, 8))
     _value, events = run_effects(
         world,
         dobuzz(
@@ -2136,6 +2235,21 @@ def zap(
 # ------------------------------------------------------------
 # The wand side (C: dozap() -> zappable() -> weffects())
 # ------------------------------------------------------------
+
+# C's ZT_* damage digits (zap.c 71-85, hack.h): the ``ZapEffect`` enum
+# values are declaration order, NOT the ZT digits, so the beam-type
+# encoders must translate (the sleep wand is digit 3, not 6).
+_ZT_DIGIT = {
+    ZapEffect.MAGIC: ZT_MAGIC_MISSILE,
+    ZapEffect.FIRE: ZT_FIRE,
+    ZapEffect.COLD: ZT_COLD,
+    ZapEffect.SLEEP: ZT_SLEEP,
+    ZapEffect.DEATH: ZT_DEATH,
+    ZapEffect.LIGHTNING: ZT_LIGHTNING,
+    ZapEffect.POISON_GAS: ZT_POISON_GAS,
+    ZapEffect.ACID: ZT_ACID,
+}
+
 
 # C: weffects() -- the wand -> (ZapEffect, d6 dice count) table.  The
 # ray wands are `ubuzz(BZ_U_WAND(...), 6)` (six d6 dice, C's `nd`);
@@ -2279,7 +2393,7 @@ def use_wand(
             world,
             dobuzz(
                 world,
-                bz_u_wand(effect.value),
+                bz_u_wand(_ZT_DIGIT.get(effect, 8)),
                 power,
                 caster.pos,
                 direction,

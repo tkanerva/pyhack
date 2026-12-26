@@ -86,30 +86,35 @@ botl windowport/hilite, mcastu invisibility arms, `zap_over_floor`
 water / ironbars halves) and the `potionbreathe` vapour switch
 (potion.c 1932-2118, the `potions` token's remaining rows).
 
-**Wave 284 LANDED** (the `potionbreathe` vapour switch):
-`potionbreathe` (potion.c 1932-2118) as an effect-yielding
-producer in `core/potions.py`, driven from `_potionhit_breathe`
-(the tail's distance / breathless / haseyes gate now live) and
-from `destroy.py`'s `maybe_destroy_item` (zap.c 5928-5932, the
-pack-potion destroy arm).  The switch: the wet-towel head
-(`Half_gas_damage`, the W_TOOL eyewear scan), RESTORE / GAIN_ABILITY
-(the cursed smell / eyes-sting ladder + the `rn2(A_MAX)` ABASE
-walk), the FULL / EXTRA / HEALING fallthrough (+1 hp,
-`exercise(A_CON, TRUE)`), SICKNESS (−5 hp, floor 1, Healer gate),
-HALLUCINATION, CONFUSION / BOOZE (`apply_confusion` of rnd(5)),
-PARALYSIS / SLEEPING (`nomul(-rnd(5))` + `multi_reason` +
-`exercise(A_DEX, FALSE)`, the Free_action / Sleep_resistance
-gates), SPEED (the knees line + `exercise(A_DEX, TRUE)`), WATER
-(the lycanthropy `you_unwere` / `you_were` arms), ACID / POLYMORPH
-(`exercise(A_CON, FALSE)`).  The pure-prop arms (INVISIBILITY /
-BLINDNESS / HFast) stay named skips (`prop-system` / `invisibility`
-/ `splitting` / `display`).  The `potionbreathe` token RETIRED;
-ledger **1716 -> 1718 rows / 435 -> 434 tokens** (3 close, 6 open);
-suite **5331 passed, 64 skipped**.  THREE mutations CAUGHT (healing
-+1, sickness floor 1, the `nomul` sign).  C-reads caught en route:
-the SLEEPING arm's `monstseesu(M_SEEN_SLEEP)` rides the else
-(yawn) arm, not the freeze arm; `nomul(5)` on a `multi` of 0
-clears via the guard (the sign mutation's catch).
+**Wave 285 LANDED** (the `zap_over_floor` damage-type switch):
+the terrain arms of `zap_over_floor` (zap.c 5176-5388) in
+`core/zap.py` -- fire over ICE melts it (`melt_ice`), fire over a
+POOL evaporates it (`rangemod -3`), fire over a FOUNTAIN makes
+steam and dries it up (`rangemod -1`), cold over a POOL / LAVAPOOL
+freezes it (the `chance = max(2, 5 + temperature * 10)` lavawall
+gate), ZT_POISON_GAS places a 1x1 gas cloud on a `ZAP_POS` square
+(`create_gas_cloud(x, y, 1, 8)`), and lightning / acid over
+IRONBARS melt / corrode it (the lightning `rn2(10)` 9/10 pass
+roll, the `W_NONDIGGABLE` arm, `rangemod -3`).  The tails stay
+named skips: `melt-ice` (the `start_melt_ice_timeout` /
+`obj_ice_effects` / `trap_ice_effects` / boulder / `minliquid`
+machinery), `waterlevel` (`Is_waterlevel` is constant False in
+the port, so only POOL is reachable) and `ironbars`
+(`dissolve_bars`'s DOOR / CORR choice + the shop damage record).
+The wave exposed a latent encoding bug: `ZapEffect` enum values
+are declaration order, not C's ZT digits (the sleep wand is digit
+3, not 6) -- `zap()` / `use_wand` now translate through
+`_ZT_DIGIT` (zap.c 45-53; digits 0-7, 8 and 9 unassigned).
+Ledger **1718 rows / 434 -> 436 tokens** (the two new tokens
+`melt-ice` / `waterlevel` entered `KNOWN_NEED_TOKENS`); suite
+**5338 passed, 64 skipped**.  TWO mutations CAUGHT (the
+cold-freeze ICE write, the lightning `rn2(10)` pass roll).  The
+mcastu invisibility arms (castmu 220-225, cursetxt 70-77) are
+partly live already (the Invis arms, Wave 234); what stays is the
+`Displaced` / `hero-disguise` arms -- there is NO hero-displacement
+state anywhere in the port (`displacement` token, monmove.c
+2220-2229 / 2273-2280), so those arms wait on the displacement
+machinery itself.
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
@@ -641,9 +646,9 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 284 (the `potionbreathe` vapour
-   switch): **5331 passed, 64 skipped**; mypy clean; the ledger pin is
-   **1718 rows / 434 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 285 (the `zap_over_floor`
+   damage-type switch): **5338 passed, 64 skipped**; mypy clean; the
+   ledger pin is **1718 rows / 436 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
@@ -659,11 +664,15 @@ in the signature).
    arm and the throw/mthrowu potion arms all live); (e) the
    Dec-2026 survey residuals: getpos window half (`?` help, PICK_ONE
    menu, auto_describe, hilite), botl windowport/hilite rows, mcastu
-   invisibility arms (castmu 220-225, cursetxt 70-77),
-   `zap_over_floor` water / ironbars halves; (f) the `potionbreathe`
-   vapour switch LANDED (Wave 284 -- the `potions` token's remaining
-   rows closed; the `potionbreathe` token retired; the zap.c
-   5928-5932 destroy arm is live in `destroy.py`).
+   invisibility arms (castmu 220-225, cursetxt 70-77 -- the Invis arms
+   are live, Wave 234; the `Displaced` / `hero-disguise` arms wait on
+   a hero-displacement state that does not exist yet); (f) the
+   `potionbreathe` vapour switch LANDED (Wave 284 -- the `potions`
+   token's remaining rows closed; the `potionbreathe` token retired;
+   the zap.c 5928-5932 destroy arm is live in `destroy.py`).  (g)
+   `zap_over_floor`'s damage-type switch LANDED (Wave 285 -- the
+   fire / cold / poison-gas / lightning-acid terrain arms; the
+   `melt-ice` / `waterlevel` / `ironbars` tails stay named skips).
    The C survey had
    PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
    only caller `steal_it` + the fatal tail `instapetrify` unported)

@@ -344,7 +344,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     marcher mb_trapped mdefend
     proto-registry
     orc-vs-elf role
-    menu message-gating mfrozen migration
+    menu message-gating mfrozen migration melt-ice
     mimic minions mintrap mnexto
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mondata-big-little
@@ -389,7 +389,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     uball udaminc ugolemeffects uhitinc uinwater unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
     utrap-type vaults verbosity version vision vtense wake
-    wake-nearby watchmen water water-damage weapon-check weapon-group
+    wake-nearby watchmen water water-damage waterlevel weapon-check weapon-group
     weapon-skill web weffects welded-weapon weldmsg wizard
     wizard-debug worm-crysk worm-tail worms worn-curse worn-gear
     worn-learn worn-slots wounded-legs zap-explode zombie zombies
