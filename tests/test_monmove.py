@@ -1429,6 +1429,15 @@ def _invisible(w) -> None:
     you(w.hero).intrinsics.add(Prop.INVIS)
 
 
+def _displaced(w) -> None:
+    """Make the hero displaced the way the dragon armor / the cloak
+    does: the intrinsic ``Prop.DISPLACED`` (core.props.hero_displaced
+    is C's Displaced)."""
+    from core.objects import Prop
+
+    you(w.hero).intrinsics.add(Prop.DISPLACED)
+
+
 def _hero_gold(w, quan: int = 10) -> None:
     """Put a gold pile in the hero's pack (C's ``money_cnt(gi.invent)``
     -- the xorn's smell arm of set_apparxy)."""
@@ -1508,6 +1517,49 @@ def test_set_apparxy_a_xorn_smells_the_gold():
     _hero_gold(w)
     monmove.set_apparxy(w, xorn2, SeqRng())
     assert (xorn2.mux, xorn2.muy) == (4, 4)
+
+
+def test_set_apparxy_a_displaced_hero_is_only_tracked_one_in_four():
+    """C 2220-2267: a DISPLACED hero (core.props.hero_displaced) the
+    monster does not think it can locate has ``notthere`` -- ``displ``
+    is 1 (or 2 when the remembered square can be seen) and C's
+    ``gotu = !rn2(4)`` lottery decides.
+
+    - roll 0: gotu -- the memory is the TRUE square, ONE die;
+    - roll 1: the wander loop -- ``rn2(2*displ+1)`` twice per attempt
+      around the hero.  The remembered (0, 0) square is "seen"
+      (_fill_sight), so ``displ`` is 2 and the window is hero +- 2 --
+      the monster's OWN square (4, 5) is an acceptable candidate
+      (C 2255 refuses it only when displ != 2)."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    orc = _mon("orc", pos=(4, 5))  # adjacent: its own square IS in the window
+    w.actors[orc.id] = orc
+    _displaced(w)
+    _fill_sight(w)
+    monmove.set_apparxy(w, orc, SeqRng(0))
+    assert (orc.mux, orc.muy) == (4, 4)  # gotu: the true square
+
+    # a fresh monster: the wander loop.  rn2(4) = 1 -> gotu False;
+    # (dx, dy) = (2, 3) -> (4, 5) is the monster's own square, taken
+    # at once because displ == 2 (a displ == 1 window would have
+    # drawn (5, 6) instead).
+    orc2 = _mon("orc", pos=(4, 5))
+    w.actors[orc2.id] = orc2
+    monmove.set_apparxy(w, orc2, SeqRng(1, 2, 3))
+    assert (orc2.mux, orc2.muy) == (4, 5)
+
+
+def test_set_apparxy_a_displacer_beast_always_locates_the_displaced_hero():
+    """C 2220: ``notthere = (Displaced && mtmp->data !=
+    &mons[PM_DISPLACER_BEAST])`` -- the displacer beast itself is
+    exempt: a displaced hero is read as seen (displ 0, no die)."""
+    w = _world(hero=make_hero(pos=(4, 4)))
+    beast = _mon("displacer beast", pos=(4, 6))
+    w.actors[beast.id] = beast
+    _displaced(w)
+    _fill_sight(w)
+    monmove.set_apparxy(w, beast, SeqRng())  # the empty SeqRng is the tripwire
+    assert (beast.mux, beast.muy) == (4, 4)
 
 
 def test_should_see_is_the_lit_and_six_square_test():

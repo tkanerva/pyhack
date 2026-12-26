@@ -2010,7 +2010,8 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
 
         The live subset: the udist < 3 attack head (4917-4924 -- the grid
         bug disjunct is dead, no grid bugs; the Conflict disjunct is dead,
-        no conflict; the C Displaced line a named skip), the following /
+        no conflict; the C Displaced line is live (core.props
+        .hero_displaced)), the following /
         holetime target arm (4961-4972 -- holetime() dead, no holes: the
         disjunct reduces to ``following``; the C chase lines of 4925-4954
         stay the module docstring's named skip, INCLUDING their rn2(9)
@@ -2028,7 +2029,6 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
 
     SKIP: shk.c 4917-4918 -- needs grid-bugs -- the PM_GRID_BUG disjunct of the udist < 3 head (no grid bugs)
     SKIP: shk.c 4919 -- needs conflict -- the Conflict / resist_conflict disjunct (no conflict)
-    SKIP: shk.c 4920-4921 -- needs displaced -- the "displaced image doesn't fool" Displaced line (no displaced images)
     SKIP: shk.c 4925-4954 -- needs follow-msg -- the chase lines + gf.followmsg + rn2(9) rile roll (no draw is spent)
     SKIP: shk.c 4985-4996 -- needs door-stance -- the uondoor / badinv / satdoor / avoid block (avoid stays FALSE)
     SKIP: shk.c 5011-5012 -- needs after-shk-move -- after_shk_move's bill_p sentinel reset (no bill_p in the dict bill)
@@ -2049,10 +2049,19 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
         # through the producer->event pattern INSIDE the arm (the
         # pri_move head's shape).
         from .mhitu import mattacku  # local import: mhitu imports nothing
+        from .props import hero_displaced
         from .rules import run_effects
+        from .steed import _mon_nam  # local import: cycle breaker
 
-        _value, events = run_effects(world, mattacku(world, shkp.id, rng), rng)
-        return 0, events
+        events: List[Event] = []
+        if hero_displaced(world):
+            # C 4919-4920: a displaced hero's image does not fool the
+            # keeper (the ANGRY / Conflict head)
+            events = [MessageEvent(
+                f"Your displaced image doesn't fool {_mon_nam(shkp)}!"
+            )]
+        _value, attack_events = run_effects(world, mattacku(world, shkp.id, rng), rng)
+        return 0, events + attack_events
         # C 4925-4954: the following / customer / forgot-to-pay lines
         # -- named skip (no follow message call site; the talk answer
         # covers the following branch of shk_chat)

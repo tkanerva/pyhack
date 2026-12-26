@@ -161,6 +161,23 @@ def hero_invis(world: World) -> bool:
     return has_property(world, world.hero, Prop.INVIS)
 
 
+def hero_displaced(world: World) -> bool:
+    """C: Displaced (include/youprop.h 202-204) -- ``(HDisplaced ||
+    EDisplaced)``: the hero's displaced image shows instead of the hero
+    when an INTRINSIC (the shimmering dragon armor, eat.c 1271-1273's
+    timed ``incr_itimeout(&HDisplaced, d(6, 6))``) or a WORN item
+    (the cloak / scales of displacement -- the OBJECTS row's oprop)
+    conveys ``Prop.DISPLACED``.
+
+    As with ``hero_invis`` the state IS this query: ``you(hero)
+    .intrinsics`` carries the intrinsic half and ``worn_properties``
+    the extrinsic one.  The readers are core.monmove's ``set_apparxy``
+    (monmove.c 2220), core.mcastu's ``cursetxt`` / ``castmu`` /
+    ``mcast_summon_mons`` / ``mcast_insects`` message arms and the
+    priest / shopkeeper ``monnear`` attack lines."""
+    return has_property(world, world.hero, Prop.DISPLACED)
+
+
 def has_property(world: World, mon: Monster, prop: Prop) -> bool:
     """C: hasprop() -- whether ``mon`` has the property ``prop``: in
     ``you(mon).intrinsics`` (the hero's You extra -- the inherent /
@@ -175,4 +192,4 @@ def has_property(world: World, mon: Monster, prop: Prop) -> bool:
     return prop in you(mon).intrinsics or prop in worn_properties(mon)
 
 
-__all__ = ["has_property", "hero_invis", "worn_properties"]
+__all__ = ["has_property", "hero_displaced", "hero_invis", "worn_properties"]

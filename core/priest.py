@@ -531,8 +531,8 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     target may land off the 3x3 ring), the non-peaceful head (197-211:
     the monnear attack -- the port's distmin == 1; the in-temple-and-
     sees-hero chase arm with avoid = FALSE), and the move_special call
-    (215, appr always 1).
-    SKIP: priest.c 200-201 — needs displacement — C's Displaced line of the monnear attack (no displaced image)
+    (215, appr always 1).  The Displaced "displaced image doesn't
+    fool" line (200-201) is live (core.props.hero_displaced).
     The Invis arm (212-213) is dead (no hero invisibility).  C's
     Conflict half of 198 is dead (no conflict).
     """
@@ -554,13 +554,21 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
         # C 197-211 (the Conflict disjunct is dead -- no conflict)
         if distmin(mon.pos, world.hero.pos) == 1:
             # C 199: monnear(priest, u.ux, u.uy) -- the port's 8-adjacent
-            # ring; C's Displaced line is a named skip (no displaced
-            # image).  The attack goes through the effect-yielding
+            # ring; C 200-201: a displaced hero's image does not fool
+            # the priest.  The attack goes through the effect-yielding
             # producer pattern INSIDE the arm (the dogmove ALLOW_U
             # arm's shape): mattacku is a generator, run_effects drives
             # it.
-            _value, events = run_effects(world, mattacku(world, mon.id, rng), rng)
-            return 0, events
+            from .props import hero_displaced
+            from .steed import _mon_nam  # local import: cycle breaker
+
+            events: List[Event] = []
+            if hero_displaced(world):
+                events = [MessageEvent(
+                    f"Your displaced image doesn't fool {_mon_nam(mon)}!"
+                )]
+            _value, attack_events = run_effects(world, mattacku(world, mon.id, rng), rng)
+            return 0, events + attack_events
         # C 204: strchr(u.urooms, temple) -- the HERO is inside the
         # priest's temple (C's u.urooms string has no port state; the
         # roomno comparison against epri.shroom is the same read)

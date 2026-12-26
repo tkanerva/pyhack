@@ -108,13 +108,22 @@ are declaration order, not C's ZT digits (the sleep wand is digit
 Ledger **1718 rows / 434 -> 436 tokens** (the two new tokens
 `melt-ice` / `waterlevel` entered `KNOWN_NEED_TOKENS`); suite
 **5338 passed, 64 skipped**.  TWO mutations CAUGHT (the
-cold-freeze ICE write, the lightning `rn2(10)` pass roll).  The
-mcastu invisibility arms (castmu 220-225, cursetxt 70-77) are
-partly live already (the Invis arms, Wave 234); what stays is the
-`Displaced` / `hero-disguise` arms -- there is NO hero-displacement
-state anywhere in the port (`displacement` token, monmove.c
-2220-2229 / 2273-2280), so those arms wait on the displacement
-machinery itself.
+cold-freeze ICE write, the lightning `rn2(10)` pass roll).
+
+**Wave 286 LANDED** (the hero displacement): `core.props
+.hero_displaced` -- the HDisplaced || EDisplaced query
+(youprop.h 202-204, the intrinsic / worn-Prop.DISPLACED halves,
+exactly `hero_invis`'s shape) -- closed the `displaced` /
+`displacement` tokens: set_apparxy's `notthere` term (monmove.c
+2220, incl. the PM_DISPLACER_BEAST exception), the mcastu
+`cursetxt` / `castmu` / `mcast_summon_mons` / `mcast_insects`
+displaced-image message arms, and the priest / shopkeeper
+`monnear` "displaced image doesn't fool" lines; the mfndpos
+square redirect re-tokenised to `elbereth` with the onscary
+gate.  Ledger **1718 -> 1713 rows / 436 -> 434 tokens**; suite
+**5346 passed, 64 skipped**; 8 new pins; THREE mutations CAUGHT
+(the `notthere` drop, the displacer-beast exception drop, the
+castmu suffix drop).
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
@@ -646,9 +655,9 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 285 (the `zap_over_floor`
-   damage-type switch): **5338 passed, 64 skipped**; mypy clean; the
-   ledger pin is **1718 rows / 436 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 286 (the hero displacement):
+   **5346 passed, 64 skipped**; mypy clean; the ledger pin is
+   **1713 rows / 434 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
@@ -665,14 +674,17 @@ in the signature).
    Dec-2026 survey residuals: getpos window half (`?` help, PICK_ONE
    menu, auto_describe, hilite), botl windowport/hilite rows, mcastu
    invisibility arms (castmu 220-225, cursetxt 70-77 -- the Invis arms
-   are live, Wave 234; the `Displaced` / `hero-disguise` arms wait on
-   a hero-displacement state that does not exist yet); (f) the
+   are live, Wave 234; the `Displaced` arms landed with the
+   hero-displacement state, Wave 286; the `hero-disguise` arms wait
+   on the `u.uundetected` / `is_obj_mappear` state); (f) the
    `potionbreathe` vapour switch LANDED (Wave 284 -- the `potions`
    token's remaining rows closed; the `potionbreathe` token retired;
    the zap.c 5928-5932 destroy arm is live in `destroy.py`).  (g)
    `zap_over_floor`'s damage-type switch LANDED (Wave 285 -- the
    fire / cold / poison-gas / lightning-acid terrain arms; the
    `melt-ice` / `waterlevel` / `ironbars` tails stay named skips).
+   (h) the hero displacement LANDED (Wave 286 -- `core.props
+   hero_displaced`; the `displaced` / `displacement` tokens retired).
    The C survey had
    PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
    only caller `steal_it` + the fatal tail `instapetrify` unported)

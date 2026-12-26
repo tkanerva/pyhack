@@ -392,6 +392,9 @@ PM_LIZARD = PM_NAMES.index("lizard")
 # can smell quantities of valuable metal like that in solid gold
 # coins, treat as seen).
 PM_XORN = PM_NAMES.index("xorn")
+# C: monmove.c 2220 PM_DISPLACER_BEAST (the set_apparxy exception: a
+# displaced hero is always located by the displacer beast itself).
+PM_DISPLACER_BEAST = PM_NAMES.index("displacer beast")
 
 # C: mon.c meatmetal's PM_RUST_MONSTER tests (1482 / 1489) and the
 # mhealup macro's PM_NURSE (obj.h 326) -- the same anchor-set gap (the
@@ -1817,8 +1820,7 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
     SKIP: mon.c 2245-2248 — needs poison-gas — the poison-gas gate
     SKIP: mon.c 2250-2259 — needs grid-bugs — the diagonal gate (NODIAG / door / rogue-level / worm_cross; the port allows every diagonal)
     SKIP: mon.c 2261-2264 — needs water — the LAVAWALL / pool / lava gates
-    SKIP: mon.c 2273-2280 — needs displacement — the Displaced hero-image square disjunct
-    SKIP: mon.c 2283-2286 — needs elbereth — the onscary gate (place.onscary's STUB)
+    SKIP: mon.c 2273-2286 — needs elbereth — the Displaced hero-image square redirect and the onscary gate (place.onscary's STUB answers False, so the whole dispx/dispy computation is dead)
     SKIP: mon.c 2325-2332 — needs sanctuary — the has_temple ALLOW_SANCT gate
     SKIP: mon.c 2334-2338 — needs garlic — the CLOVE_OF_GARLIC gate
     SKIP: mon.c 2339-2343 — needs boulders — the BOULDER gate
@@ -2166,8 +2168,9 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
       returns (no draw);
     - 2219-2220: ``notseen`` (blind, or an invisible hero the monster
       cannot perceive -- core.props.hero_invis is C's Invis) and
-      ``notthere`` (C's Displaced: no hero-displacement state in the
-      port, so the term is False);
+      ``notthere`` (C's Displaced -- core.props.hero_displaced, a
+      displaced hero the monster can perceive but not locate, except
+      the displacer beast itself);
     - 2222-2232: ``displ`` -- 1 when not seen (a XORN that smells the
       hero's gold is the exception: treat as seen, 0), 1 or 2 when
       displaced (2 when the remembered square can be seen), else 0 --
@@ -2178,10 +2181,9 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
       twice per attempt until the candidate square is sane
       (``_apparxy_ok``; C's 200-attempt punt falls back to the hero);
     - 2266-2267: the memory is stored.
-    SKIP: monmove.c 2220-2229 — needs displacement — the ``Displaced`` term of notthere (no hero-displacement state, so the displ == 2 arm is dead)
     """
     from .invent import money_cnt  # local import: invent imports no cycle
-    from .props import hero_invis  # local import: props imports no cycle
+    from .props import hero_displaced, hero_invis  # local import: props imports no cycle
 
     hero = world.hero
     mx, my = mon.mux, mon.muy
@@ -2200,8 +2202,11 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
     notseen = is_blind(mon) or (
         hero_invis(world) and not (mdat is not None and perceives(mdat))
     )
-    # C 2220: C's Displaced (the hero-displacement state is unported)
-    notthere = False
+    # C 2220: a displaced hero the monster does not think it can
+    # locate -- except the displacer beast, which always knows
+    notthere = hero_displaced(world) and not (
+        mdat is not None and mdat.pmidx == PM_DISPLACER_BEAST
+    )
     if notseen:
         # C 2226-2227: a xorn smells quantities of gold -- as seen
         displ = (

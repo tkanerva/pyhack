@@ -1194,7 +1194,13 @@ def test_the_ledger_size_is_pinned():
     # core/zap.py): the five `water` / `ironbars` terrain rows close and
     # re-open as `melt-ice` / `waterlevel` tails -- the row count holds
     # at 1718 and the token count grows by two: 434 + 2 = 436.
-    assert len(skips) == 1718 and len(tokens) == 436 and bad == [], facts
+    # Wave 286 (the hero displacement, core/props.py hero_displaced):
+    # five rows close -- set_apparxy's notthere row, castmu's 223-224
+    # row, priest.c 200-201, shk.c 4920-4921, and the mfndpos pair
+    # (2273-2280 + 2283-2286 merged into ONE elbereth row); cursetxt's
+    # 72-76 row narrows to 72-73 in place: 1718 - 5 = 1713 rows, and
+    # the `displaced` / `displacement` tokens RETIRE: 436 - 2 = 434.
+    assert len(skips) == 1713 and len(tokens) == 434 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -282,11 +282,48 @@ def test_cursetxt_invisible_hero_reads_the_general_direction():
     assert events[0].text.endswith("points at you, then curses.")
 
 
+def test_cursetxt_displaced_hero_reads_the_displaced_image():
+    """mcastu.c 75-76: a DISPLACED hero (core.props.hero_displaced)
+    whose mux/muy memory is NOT the hero's square reads "and curses
+    at your displaced image".  With the memory ON the hero's square
+    the caster still points "at you" (C's ``!=`` pair)."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.DISPLACED)
+    mon.mux, mon.muy = w.hero.pos
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points at you, then curses.")
+    # the caster's memory is one square off the hero
+    mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points and curses at your displaced image.")
+    # ... and a hero that is NOT displaced is aimed at as usual
+    you(w.hero).intrinsics.discard(Prop.DISPLACED)
+    events = mcastu.cursetxt(w, mon, False, SeqRng())
+    assert events[0].text.endswith("points at you, then curses.")
+
+
+def test_castmu_displaced_hero_off_the_memory_spell_at_the_displaced_image():
+    """mcastu.c 223-224: the "casts a spell" suffix for a displaced
+    hero whose mux/muy memory is NOT the hero's square is " at your
+    displaced image" (the else arm is " at you")."""
+    w, mon = _world(dict(m_lev=10))
+    you(w.hero).intrinsics.add(Prop.DISPLACED)
+    mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
+    # rn2(100) = 30 (no fumble), then 6d6 for the damage
+    rng = SeqRng(30, 1, 1, 1, 1, 1, 1)
+    result, events = _drive(
+        w, mcastu.castmu(w, mon, Attack(AT_MAGC, AD_FIRE, 0, 0), True, True, rng), rng
+    )
+    assert result == 1
+    texts = [e.text for e in events if isinstance(e, MessageEvent)]
+    assert any(t.endswith("casts a spell at your displaced image!") for t in texts), texts
+
+
 def test_castmu_invisible_hero_off_the_memory_spell_near_you():
     """mcastu.c 220-222: the "casts a spell" suffix for an invisible
     hero the caster cannot perceive whose mux/muy memory is NOT the
-    hero's square is " at a spot near you" (C's Displaced arm is the
-    hero-disguise row; the else arm is " at you")."""
+    hero's square is " at a spot near you" (the Displaced arm reads
+    " at your displaced image", Wave 286; the else arm is " at you")."""
     w, mon = _world(dict(m_lev=10))
     you(w.hero).intrinsics.add(Prop.INVIS)
     mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
@@ -559,6 +596,20 @@ def test_mcast_insects_summons_ants_and_says_so():
     assert len(summoned) <= 4  # i <= quan, quan == 3 for m_lev 6
     assert all(not m.mpeaceful and m.sleeping == 0 and m.mtame == 0 for m in summoned)
     assert [e.text for e in events] == ["the Kobold shaman summons insects!"]
+
+
+def test_mcast_insects_displaced_hero_reads_the_displaced_image():
+    """mcastu.c 716-717: a DISPLACED hero (core.props.hero_displaced)
+    whose mux/muy memory is NOT the hero's square reads "summons
+    <what> around your displaced image!" (the Invis arm reads
+    "around a spot near you"; the else arm is the plain line)."""
+    w, mon = _insect_world()
+    you(w.hero).intrinsics.add(Prop.DISPLACED)
+    mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
+    events = mcastu._mcast_insects(w, mon, Rng(b"mcast-insects-disp-0"))
+    assert [e.text for e in events] == [
+        "the Kobold shaman summons insects around your displaced image!"
+    ]
 
 
 def test_mcast_insects_quan_is_floored_at_three():
@@ -1112,6 +1163,21 @@ def test_mcast_spell_summon_mons_speaks_the_singular_line():
     rng = Rng(b"nasty-probe-none")
     _, events = _drive(w, mcastu._mcast_summon_mons(w, None, rng), rng)
     assert [e.text for e in events] == ["A monster appears from nowhere!"]
+
+
+def test_mcast_spell_summon_mons_displaced_hero_reads_the_displaced_image():
+    """mcastu.c 441-443: a DISPLACED hero (core.props.hero_displaced)
+    whose mux/muy memory is NOT the hero's square reads "A monster
+    appears by your displaced image!" (count == 1: the "by" arm;
+    count > 1 would read "around your displaced image")."""
+    w, mon = _nasty_world()
+    you(w.hero).intrinsics.add(Prop.DISPLACED)
+    mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
+    rng = Rng(b"nasty-disp-0")
+    _, events = _drive(w, mcastu._mcast_summon_mons(w, mon, rng), rng)
+    assert [e.text for e in events] == [
+        "A monster appears by your displaced image!"
+    ]
 
 
 def test_mcast_spell_summon_mons_is_silent_when_nothing_is_created():

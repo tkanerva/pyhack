@@ -209,6 +209,27 @@ def test_pri_move_hostile_near_hero_attacks_instead_of_moving():
     assert any("hits" in t or "misses" in t for t in _msgs(events))
 
 
+def test_pri_move_hostile_near_a_displaced_hero_says_the_image_does_not_fool():
+    """C 200-201: a NON-peaceful priest adjacent to a DISPLACED hero
+    (core.props.hero_displaced) says "Your displaced image doesn't
+    fool <mon_nam>!" BEFORE mattacku runs.  The line is a prefix of
+    the attack's events; without displacement there is no such line."""
+    from core.objects_defs import Prop
+    from core.types import you
+
+    hero = make_hero(pos=(8, 5), hp=30)
+    w = _world(monsters=(_priest(pos=(8, 4), mpeaceful=False),), hero=hero)
+    p = w.actors["aligned_cleric_0"]
+    _temple_map(w, p)
+    you(hero).intrinsics.add(Prop.DISPLACED)
+    rng = _MillRng(0)
+    rng.extra = [1, 8, 8, 8, 8]
+    z, events = priest.pri_move(w, p, rng)
+    assert z == 0
+    assert any("Your displaced image doesn't fool" in t for t in _msgs(events))
+    assert any("hits" in t or "misses" in t for t in _msgs(events))
+
+
 def test_pri_move_hostile_in_temple_chases_the_hero():
     """C 204-210: a hostile priest whose HERO is inside the priest's
     temple (C's strchr(u.urooms, temple)) chases it with avoid = FALSE
@@ -320,6 +341,25 @@ def test_shk_move_angry_keeper_near_the_hero_attacks():
     assert z == 0
     assert k.pos == (8, 4)  # it attacked -- it did not move
     assert hero.hp == 14
+    assert any("hits" in t or "misses" in t for t in _msgs(events))
+
+
+def test_shk_move_angry_keeper_near_a_displaced_hero_says_the_image_does_not_fool():
+    """C 4919-4920: an ANGRY keeper within udist < 3 of a DISPLACED
+    hero (core.props.hero_displaced) says "Your displaced image
+    doesn't fool <mon_nam>!" BEFORE mattacku runs."""
+    from core.objects_defs import Prop
+    from core.types import you
+
+    hero = make_hero(pos=(8, 5), hp=30)
+    w = _world(monsters=(_keeper(pos=(8, 4), mpeaceful=False),), hero=hero)
+    k = w.actors["shopkeeper_0"]
+    you(hero).intrinsics.add(Prop.DISPLACED)
+    rng = _MillRng(0)
+    rng.extra = [1, 2, 2, 2, 2, 1, 2, 2, 2, 2]
+    z, events = shk.shk_move(w, k, rng)
+    assert z == 0
+    assert any("Your displaced image doesn't fool" in t for t in _msgs(events))
     assert any("hits" in t or "misses" in t for t in _msgs(events))
 
 

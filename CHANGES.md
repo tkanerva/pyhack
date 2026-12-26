@@ -1,5 +1,37 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 286: the hero displacement (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- `core.props.hero_displaced`, the HDisplaced ||
+EDisplaced query (include/youprop.h 202-204: the intrinsic half in
+`you(hero).intrinsics`, the worn half via `worn_properties`, exactly
+`hero_invis`'s shape -- no stored counter).  With the state, the
+`displaced` / `displacement` ledger tokens closed:
+
+- `core.monmove.set_apparxy` (monmove.c 2220): the `notthere` term
+  (the `PM_DISPLACER_BEAST` exception; `displ` 1 or 2, the 1-in-4
+  `gotu` lottery, the hero+-displ wander window).
+- `core.mcastu`: the `Displaced` message arms of `cursetxt`
+  (72-76 -> 72-73), `castmu` (223-224), `mcast_summon_mons`
+  (441-443, the by/around displaced-image ladder) and
+  `mcast_insects` (716-717), via a new `_displaced_misdirected`
+  helper beside `_invis_misdirected`.
+- `core.priest.pri_move` (priest.c 200-201) and `core.shk.shk_move`
+  (shk.c 4919-4920): the "Your displaced image doesn't fool %s!"
+  `monnear` / ANGRY-head line, prepended to the attack's events.
+- `core.monmove.mfndpos` (mon.c 2273-2280): the Displaced
+  hero-image square redirect re-tokenised to `elbereth` with the
+  onscary gate (2273-2286, one merged row -- `place.onscary`'s STUB
+  answers False, so the whole dispx/dispy computation is dead).
+
+**Ledger** -- 1718 -> 1713 rows / 436 -> 434 tokens (five rows
+closed, the `displaced` / `displacement` tokens retired to
+LANDED_SYSTEMS).
+**Suite**: 5346 passed, 64 skipped (was 5338); mypy / flake8 clean.
+8 new pins (2 in `tests/test_monmove.py`, 4 in `tests/test_mcastu.py`,
+2 in `tests/test_shkpri.py`); THREE mutations caught (the `notthere`
+drop, the displacer-beast exception drop, the `castmu` suffix drop).
+
 # Wave 285: the `zap_over_floor` damage-type switch (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- the damage-type switch of `zap_over_floor`

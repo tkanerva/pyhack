@@ -297,6 +297,17 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # container_impact_dmg + breakchestlock landed; the token left
     # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit)
     "martial": "core/kick.py (_martial + the comes-loose / box arms, container_impact_dmg / breakchestlock)",
+    # the hero displacement (Wave 286: core.props.hero_displaced --
+    # the HDisplaced || EDisplaced query, youprop.h 202-204, the
+    # intrinsic / worn-Prop.DISPLACED halves) closed the LAST
+    # `displaced` and `displacement` rows: set_apparxy's notthere term
+    # (monmove.c 2220), the mcastu cursetxt / castmu / summon / insects
+    # message arms, the priest / shopkeeper monnear lines, and the
+    # mfndpos square redirect (re-tokenised to elbereth with the
+    # onscary gate).  The token left KNOWN_NEED_TOKENS and entered
+    # LANDED_SYSTEMS in the same commit.
+    "displaced": "core/props.py (hero_displaced) + core/monmove.py (set_apparxy's notthere term) + core/mcastu.py / core/priest.py / core/shk.py (the displaced-image message arms)",
+    "displacement": "core/props.py (hero_displaced) + core/monmove.py (set_apparxy's notthere term) + core/mcastu.py / core/priest.py / core/shk.py (the displaced-image message arms)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -321,7 +332,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     conduct credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig
     discovery disease-state
-    displaced displacement display doff-wear door-block-entry door-stance
+    display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg engrave engulf experience exploding-wands
     feel-map finish_meating fly-state flying follow-msg
