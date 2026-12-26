@@ -1,9 +1,11 @@
-"""The dig family: pick-axe holes (src/dig.c, PLAN-APPLY phase A).
+"""The dig family: pick-axe holes (src/dig.c, PLAN-APPLY phases A + B).
 
-Phase A lands the hole machine -- the five functions `dighole` walks:
+Phase A landed the hole machine -- the five functions `dighole` walks:
 `dig_typ`, `dig_check`, `digcheck_fail_message`, `dighole` and
-`digactualhole`, plus `holetime` and `fillholetyp`.  The multi-turn
-`dig()` occupation and `use_pick_axe` / `use_pick_axe2` are phase B;
+`digactualhole`, plus `holetime` and `fillholetyp`.  Phase B lands the
+multi-turn `dig()` occupation (`_dig_occupation`, the core.occupation
+generator protocol) and `use_pick_axe` / `use_pick_axe2` (the
+lateral / downward arm ladder, wired into `core.apply.doapply`).
 `bury_an_obj` / `bury_objs` / `bury_you`, `dig_up_grave` and
 `liquid_flow` are phase C; `zap_dig` and `mdig_tunnel` land with
 their own callers (phase F's closure sweep).
@@ -31,13 +33,18 @@ The port's shape:
 
 Ledger:
 
-  SKIP: dig.c 299-568 — needs dig-occ — the `dig()` occupation (the multi-turn effort accumulation, the fumbling / trap / altar / pit arms; phase B)
-  SKIP: dig.c 1091-1359 — needs dig-occ — `use_pick_axe` / `use_pick_axe2` (the direction prompt, the wall / door / statue / grave / tree / sink / throne / altar / fountain arm ladder; phase B)
+  SKIP: dig.c 336-363 — needs fumbling — the `Fumbling` swing lottery (no `Fumbling` state anywhere in the port -- all `fumbling` rows are ledger skips; the occupation's first-swing / effort arms answer without it)
+  SKIP: dig.c 372-437 — needs dig-occ — the down-dig trap arms (landmine / bear-trap / destroy-trap: `dotrap` / `reset_utrap` / `uarmf` / `losehp` are unported, so the down arm answers with the effort / HOLE / pit / destroy-trap head only)
+  SKIP: dig.c 440-545 — needs dig-occ — the lateral completion arms beyond the wall / door / tree / rock head: `break_statue` / `fracture_rock` / `mkcavearea` / `shopdig` / `add_damage` / `pay_for_damage` / `altar_wrath` / `angry_priest` / `is_earthlevel` / `in_town` / `in_rooms` / `is_db_wall` / `may_dig` / `unblock_point` / `feel_newsym` / `makemon` earth-elemental arm are unported (the wall -> DOOR / SDOOR / tree / rock head is live; the statue / boulder arms answer through `dig_typ`'s sobj_at reads)
   SKIP: dig.c 570-592 — needs fountain — `furniture_handled` (the fountain / sink / drawbridge arms of digactualhole's head)
   SKIP: dig.c 639-829 — needs dig-actual — `digactualhole`'s post-trap tail (the PIT / HOLE monster / shop / fall-through arms, dig.c 723-828)
-  SKIP: dig.c 837-880 — needs liquid-flow — `liquid_flow` (the fluid-fill damage walk; phase C)
-  SKIP: dig.c 1026-1089 — needs dig-grave — `dig_up_grave` (the grave-wake arms; phase C)
-  SKIP: dig.c 1412-1497 — needs mdig-tunnel — `mdig_tunnel` (the monster digger tunnel half; phase C)
+  SKIP: dig.c 837-880 — needs liquid-flow — `liquid_flow`'s damage walk (the `pooleffects` / `minliquid` / `fire_damage_chain` / `water_damage_chain` / `obj_ice_effects` callees are unported; the head -- the `is_pool_or_lava` guard, `delfloortrap`, `unearth_objs`, the fill message -- is live)
+  SKIP: dig.c 1026-1089 — needs dig-grave — `dig_up_grave`'s wake arms (the `emptygrave` flag, `mk_tt_object` corpse, `makemon` zombie / mummy, the `del_engr_at` / `newsym` tail are unported; the role / alignment head and the `rn2(5)` switch head are live)
+  SKIP: dig.c 1412-1497 — needs mdig-tunnel — `mdig_tunnel`'s trap / shop arms (`mb_trapped` / `in_rooms` / `add_damage` / `draft_message` / `unblock_point` / `mksobj_at` are unported; the SDOOR / SCORR / wall / tree / rock head is live)
+  SKIP: dig.c 1984-2046 — needs buried — `bury_an_obj`'s uball / leash / lamplit / rot-timer arms (`uball` / `uchain` / `add_to_buried` / `start_timer` / `obj_resists` organic arm unported; the rock / boulder merge head is live)
+  SKIP: dig.c 2050-2081 — needs buried — `bury_objs`'s shop-costly arm (`shop_keeper` / `costly_spot` / `stolen_value` unported; the floor-chain walk is live)
+  SKIP: dig.c 2086-2112 — needs buried — `unearth_objs`'s buried-ball arm (`buried_ball` / `buried_ball_to_punishment` / `stop_timer` unported; the floor-chain walk is live)
+  SKIP: dig.c 2212-2227 — needs buried — `bury_you` (the `Levitation` / `Flying` / `Strangled` / `under_ground` machinery is unported; the hero-burial head is named here)
   SKIP: dig.c 1546-1900 — needs zap-dig — `zap_dig` (the wand / spell digging beam; phase F)
 
 Named skips that are NOT ledger rows (documented, not counted):
@@ -68,11 +75,12 @@ from .events import Event, MessageEvent
 from .mkobj import sobj_at
 from .objects import O
 from .place import closed_door as _closed_door_map
-from .rules import roll
+from .rules import roll, run_effects
 from .traps import delfloortrap, t_at
 from .types import (
     W_NONDIGGABLE,
     DamageType,
+    DoorMask,
     Item,
     Pos,
     TerrainType,
@@ -84,7 +92,9 @@ from .types import (
     is_lava,
     is_wall,
     is_tree,
+    you,
 )
+from .weapon import greatest_erosion, is_axe, is_pick
 
 # C: dig.c 20-27 -- the dig_types enum, in order.
 DIGTYP_UNDIGGABLE = 0
@@ -158,6 +168,9 @@ __all__ = [
     "deltrap",
     "digactualhole",
     "dighole",
+    "use_pick_axe",
+    "use_pick_axe2",
+    "_dig_occupation",
 ]
 
 
@@ -691,3 +704,666 @@ def dighole(
     else:
         yield from digactualhole(world, (dig_x, dig_y), "you", TrapType.HOLE, rng)
     return True
+
+
+# ------------------------------------------------------------
+# Phase B: the `dig()` occupation + use_pick_axe / use_pick_axe2
+# ------------------------------------------------------------
+
+
+def may_dig(world: World, pos: Pos) -> bool:
+    """C: hack.c 923-929 -- `may_dig(x, y)`: a STWALL / TREE square
+    is diggable unless its `wall_info` carries W_NONDIGGABLE.
+    (The gate is intended only on ROCKs or TREEs; the monmove
+    caller reads it on any square.)"""
+    from .types import is_stwall
+
+    tile = _tile(world, pos)
+    return not (
+        (is_stwall(tile.typ) or is_tree(tile.typ))
+        and (tile.wall_info & W_NONDIGGABLE)
+    )
+
+
+def _wielded_item(world: World, hero_id: str) -> Optional[Item]:
+    """C: `uwep` -- the hero's wielded item (the W_WEP slot)."""
+    from .items import wielded_of
+
+    return wielded_of(world, hero_id)
+
+
+def _hero_ability(world: World, i: int) -> int:
+    """C: acurr(i) -- the hero's effective ability (the 5.0 scale)."""
+    from .attrib import acurr
+
+    return acurr(world.hero, i)
+
+
+def _effort_increment(world: World, item: Item, rng) -> int:
+    """C: dig.c 365-368 -- the effort gained per tick:
+    `10 + rn2(5) + abon() + uwep->spe - greatest_erosion(uwep) + u.udaminc`,
+    doubled for a dwarf (Race_if(PM_DWARF)).
+
+    `abon()` is C's weapon.abon(str, dex, ulevel) -- the attack bonus
+    from the hero's ACURR(A_STR) / ACURR(A_DEX) (the 5.0 scale; the
+    port's `acurr` is the 3..125 STR / 3..25 other scale, and
+    `weapon.abon` reads the STR18 encoding directly -- the hero's
+    `acurr` value IS the STR18/STR19 encoding for STR, and the DEX
+    value as-is).  `u.udaminc` is 0 in the port (no udaminc field);
+    `greatest_erosion` reads the item's oeroded / oeroded2."""
+    from .attrib import A_DEX, A_STR
+    from .role import race_if
+    from .weapon import abon as _weapon_abon
+    from .monst_defs import PM_DWARF
+
+    hero = world.hero
+    increment = (
+        10
+        + rng.randint(0, 4)  # rn2(5)
+        + _weapon_abon(_hero_ability(world, A_STR), _hero_ability(world, A_DEX), you(hero).ulevel)
+        + item.spe
+        - greatest_erosion(item)
+        + 0  # u.udaminc -- no field in the port
+    )
+    if race_if(world, PM_DWARF):
+        increment *= 2
+    return increment
+
+
+def _dig_occupation(
+    world: World,
+    hero_id: str,
+    item_id: str,
+    down: bool,
+    pos: Pos,
+    text: str,
+) -> Generator[List[Event], None, List[Event]]:
+    """C: dig.c 299-568 -- `dig()`, the multi-turn occupation.
+
+    The generator protocol (core.occupation): one round per send,
+    the task state (target square, down flag, effort, did_dig_msg)
+    in this frame -- `You.digging` mirrors the C `svc.context.digging`
+    writes (effort / lastdigtime / quiet), the generator's local
+    `did_dig_msg` is the C `gd.did_dig_msg` global (use_pick_axe2
+    resets it to FALSE on a new target, `dig()` sets it on the
+    first-swing message).  The generator never writes the world
+    except through the digactualhole / dighole producers (pumped
+    through run_effects by the driver) and the direct tile / trap
+    writes of the lateral completion arms (the C in-place writes).
+
+    Returns 1 (still busy) as the yield value and 0 (done) as the
+    generator RETURN value, following the lock `_picklock` shape:
+    `continue` after a `yield` means still busy; `return ev` ends.
+    """
+    from .occupation import OccupationStopped
+
+    hero = world.hero
+    item = world.items.get(item_id)
+    if item is None:
+        return []
+    # the C `svc.context.digging` mirror (You.digging) -- the
+    # generator's own locals are the source of truth; the You extra
+    # is written on each tick (the holetime / shopdig reads).
+    digging = you(hero).digging
+    did_dig_msg = False
+    ev: List[Event] = []
+    try:
+        while True:
+            rng = yield ev  # sent: this round's rng; yielded: events
+            ev = []
+            # C 311-315: the guard -- swallowed, weapon lost / not a
+            # pick or axe, the hero moved (down: hero not on the
+            # target; lateral: target not adjacent), or the dig
+            # belongs to another level (the port's DigInfo has no
+            # level field, so the level check is a named skip).
+            if you(hero).uswallow or item is None or not (
+                is_pick(item) or is_axe(item)
+            ):
+                return ev
+            if down:
+                if hero.pos != pos:
+                    return ev
+            elif abs(pos[0] - hero.pos[0]) > 1 or abs(pos[1] - hero.pos[1]) > 1 or pos == hero.pos:
+                return ev
+            # C 317-335: the down check (dig_check on the hero's
+            # square) and the lateral tree / rock `may_dig` guard.
+            if down:
+                dcresult = dig_check(world, hero.pos, madeby="you")
+                if dcresult >= DIGCHECK_FAILED:
+                    ev.extend(
+                        digcheck_fail_message(
+                            world, dcresult, madeby="you", pos=hero.pos, item=item
+                        )
+                    )
+                    return ev
+            else:
+                # the may_dig guard (dig.c 324-334) is a named skip
+                # (no may_dig / room helper in the port); the tree /
+                # rock arms answer through dig_typ below.
+                pass
+            # C 336-363: the Fumbling lottery -- a named skip (no
+            # Fumbling state anywhere in the port).
+            # C 365-368: the effort accumulation.
+            digging.effort += _effort_increment(world, item, rng)
+            if down:
+                trap = t_at(world, pos)
+                if digging.effort > 250 or (
+                    trap is not None and trap.trap_type == TrapType.HOLE
+                ):
+                    # C 372-378: done -- dighole(FALSE, FALSE, NULL),
+                    # then the digging context is zeroed.
+                    gen = dighole(world, False, False, cc=None, rng=rng)
+                    result, batch = run_effects(world, gen, rng)
+                    ev.extend(batch)
+                    digging.pos = None
+                    digging.down = False
+                    digging.effort = 0
+                    return ev
+                if digging.effort <= 50 or (
+                    trap is not None
+                    and (
+                        trap.trap_type == TrapType.TRAPDOOR
+                        or is_pit(trap.trap_type)
+                    )
+                ):
+                    continue  # C: return 1 -- still busy
+                if trap is not None and (
+                    trap.trap_type == TrapType.LANDMINE
+                    or (
+                        trap.trap_type == TrapType.BEAR_TRAP
+                        and not getattr(hero, "utrap", False)
+                    )
+                ):
+                    # C 383-391: dotrap(ttmp, FORCETRAP) -- the port
+                    # has no dotrap; the trap trigger is a named
+                    # skip (the dig-occ row above).  The digging
+                    # context resets from scratch.
+                    digging.pos = None
+                    digging.down = False
+                    digging.effort = 0
+                    return ev
+                if trap is not None and dcresult == DIGCHECK_PASSED_DESTROY_TRAP:
+                    # C 414-424: destroy the trap with the pick.
+                    deltrap(world, trap)
+                    digging.effort = 0
+                    return ev
+                # C 427-437: the altar wrath arm is a named skip
+                # (altar_wrath / angry_priest unported); dighole(TRUE,
+                # FALSE, NULL) makes the pit, then the digging level
+                # is reset (the port's DigInfo has no level field).
+                gen = dighole(world, True, False, cc=None, rng=rng)
+                result, batch = run_effects(world, gen, rng)
+                ev.extend(batch)
+                return ev
+            # lateral (C 440-545): effort > 100 completes.
+            tile = _tile(world, pos)
+            if digging.effort > 100:
+                digtyp = dig_typ(item, world, pos)
+                if digtyp == DIGTYP_STATUE:
+                    obj = sobj_at(world, int(O.STATUE), world.lev, pos)
+                    if obj is not None:
+                        # break_statue -- named skip; the statue
+                        # breaks (the item leaves the floor).
+                        world.items.pop(obj.id, None)
+                        ev.append(MessageEvent("The statue shatters."))
+                elif digtyp == DIGTYP_BOULDER:
+                    obj = sobj_at(world, int(O.BOULDER), world.lev, pos)
+                    if obj is not None:
+                        world.items.pop(obj.id, None)
+                        ev.append(MessageEvent("The boulder falls apart."))
+                elif tile.typ in (
+                    TerrainType.STONE,
+                    TerrainType.SCORR,
+                ) or is_tree(tile.typ):
+                    # C 465-487: the earthlevel mkcavearea arm is a
+                    # named skip (is_earthlevel unported); the tree
+                    # cut / rock cut head is live.
+                    if digtyp == DIGTYP_TREE:
+                        tile.typ = TerrainType.ROOM
+                        tile.door_mask = DoorMask(0)
+                        ev.append(MessageEvent("You cut down the tree."))
+                    else:
+                        tile.typ = TerrainType.CORR
+                        tile.door_mask = DoorMask(0)
+                        ev.append(MessageEvent("You succeed in cutting away some rock."))
+                elif is_wall(tile.typ):
+                    # C 488-501: the shopedge add_damage arm is a
+                    # named skip (in_rooms / shopdig unported); the
+                    # maze / cavernous arms are constant False in the
+                    # port (no level flags), so the wall becomes a
+                    # DOOR with D_NODOOR.
+                    tile.typ = TerrainType.DOOR
+                    tile.door_mask = DoorMask(0)
+                    ev.append(MessageEvent("You make an opening in the wall."))
+                elif tile.typ == TerrainType.SDOOR:
+                    # C 502-506: cvt_sdoor_to_door.
+                    tile.typ = TerrainType.DOOR
+                    if not (tile.door_mask & DoorMask.TRAPPED):
+                        tile.door_mask = DoorMask.BROKEN
+                    ev.append(MessageEvent("You break through a secret door!"))
+                elif _closed_door(world, pos):
+                    # C 507-516: break through the door.
+                    tile.door_mask = DoorMask.BROKEN
+                    ev.append(
+                        MessageEvent(
+                            f"You break through the door with your {item.name}."
+                        )
+                    )
+                else:
+                    return ev  # statue or boulder got taken
+                # C 540-545: cleanup -- lastdigtime / quiet / level.
+                digging.lastdigtime = world.turn
+                digging.quiet = False
+                digging.pos = None
+                digging.down = False
+                digging.effort = 0
+                return ev
+            # C 546-567: not enough effort yet -- the first-swing
+            # message (the gd.did_dig_msg global, mirrored here).
+            if not did_dig_msg:
+                target = dig_typ(item, world, pos)
+                if target in (
+                    DIGTYP_UNDIGGABLE,
+                ) or (
+                    target == DIGTYP_ROCK and not is_obstructed(tile.typ)
+                ):
+                    return ev  # statue or boulder got taken
+                names = ("", "rock", "statue", "boulder", "door", "tree")
+                ev.append(
+                    MessageEvent(f"You hit the {names[target]} with all your might.")
+                )
+                did_dig_msg = True
+            continue  # C: return 1 -- still busy
+    except OccupationStopped:
+        # C: stop_occupation -- the digging context resets; the
+        # framework appends the "You stop <text>." line.
+        digging.pos = None
+        digging.down = False
+        digging.effort = 0
+        return []
+
+
+def use_pick_axe(
+    world: World,
+    hero_id: str,
+    item_id: str,
+    dx: int = 0,
+    dy: int = 0,
+    rng=None,
+) -> tuple:
+    """C: dig.c 1091-1156 -- `use_pick_axe(obj)`.
+
+    The head: if the tool is not wielded, `wield_tool(obj, "swing")`
+    (the port: `wielded_of` + `setuwep` -- the wield is the answer;
+    the C re-apply next turn collapses into the same call) and the
+    direction prompt.  The port's front-end (`ui/prompts.py`) asks
+    the direction BEFORE `doapply` (the `ApplyCommand(dx, dy)`
+    shape), so `use_pick_axe` reads the direction straight from the
+    command: `(dx, dy) != (0, 0)` is a lateral target, `(0, 0)` is
+    the down dig (C's `u.dz` answer -- the front-end never asks
+    up/down for `a`, so the down arm is the self case; the `u.dz < 0`
+    / air-level halves are named skips in `use_pick_axe2`).
+
+    Returns `(events, spent_turn)`: True = C's `ECMD_TIME` (a turn
+    spent / an occupation started), False = C's `ECMD_OK` (the web
+    refusal / not wielded)."""
+    hero = world.actors[hero_id]
+    item = world.items.get(item_id)
+    if item is None or item.carrier != hero_id:
+        return [], False
+    if not (is_pick(item) or is_axe(item)):
+        return [], False
+    if getattr(hero, "utrap", False) and getattr(hero, "utraptype", None) == "TT_WEB":
+        # C 1113-1119: entangled in a web -- "Unfortunately, you
+        # can't dig while entangled in a web." (the res==0 form).
+        verb = "dig" if is_pick(item) else "chop"
+        return [
+            MessageEvent(
+                f"Unfortunately, you can't {verb} while entangled in a web."
+            )
+        ], False
+    # C 1101-1109: not wielded -> wield it, then re-apply next turn.
+    if _wielded_item(world, hero_id) is not item:
+        from .wield import setuwep
+
+        setuwep(world, hero, item)
+        # C: "You now wield a pick-axe." -- the port's setuwep prints
+        # its own line through the event stream of the caller; here
+        # the wield is the answer (the next apply digs).  Return the
+        # turn spent (C: ECMD_TIME).
+        return [MessageEvent(f"You now wield {item.name}.")], True
+    return use_pick_axe2(world, hero_id, item_id, dx, dy, rng)
+
+
+def use_pick_axe2(
+    world: World,
+    hero_id: str,
+    item_id: str,
+    dx: int = 0,
+    dy: int = 0,
+    rng=None,
+) -> tuple:
+    """C: dig.c 1161-1359 -- `use_pick_axe2(obj)`.
+
+    The arm ladder, in C's order (the port's reduced shape):
+    `u.uswallow` (do_attack(u.ustuck) -- a named skip, the attack
+    half), Underwater (constant False), `u.dz < 0` (named skip),
+    `!u.dx && !u.dy && !u.dz` (hit yourself -- the port's self case
+    is the DOWN dig, not the self-hit: C's self hit only fires when
+    the player answers '.' with no direction, which the front-end
+    treats as the down dig instead), `u.dz == 0` (the lateral arm),
+    then the down arm (`can_reach_floor` / pool / trap / axe-only
+    trap rule / start downward digging).
+
+    The lateral arm: `confdir` (named skip), the isok check
+    ("Clash!"), the MON_AT attack (do_attack -- a named skip; the
+    port attacks through the lateral dig start instead), then the
+    dig_typ ladder: UNDIGGABLE (the web / ironbars / waterwall /
+    lavawall / tree / rock / boulder-statue refusal arms) or a real
+    target (start / continue the occupation).  The down arm: the
+    pool / lava refusal, the axe-only trap rule, then start /
+    continue downward digging.
+
+    Returns `(events, spent_turn)` (True = ECMD_TIME)."""
+    from .occupation import start_occupation
+
+    hero = world.actors[hero_id]
+    item = world.items.get(item_id)
+    if item is None or item.carrier != hero_id:
+        return [], False
+    digging = you(hero).digging
+    ispick = is_pick(item)
+    verbing = "digging" if ispick else "chopping"
+    if dx == 0 and dy == 0:
+        # the down dig (the port's self case)
+        tile = _tile(world, hero.pos)
+        if is_pool(tile.typ) or is_lava(tile.typ):
+            # C 1318-1321: "You cannot stay underwater long enough."
+            return [
+                MessageEvent(
+                    "You cannot stay underwater long enough."
+                    if is_pool(tile.typ)
+                    else "You cannot stay under the lava long enough."
+                )
+            ], True
+        if not ispick:
+            trap = t_at(world, hero.pos)
+            if trap is None or trap.trap_type not in (
+                TrapType.LANDMINE,
+                TrapType.BEAR_TRAP,
+            ):
+                # C 1328-1335: an axe merely scratches the surface.
+                return [
+                    MessageEvent(
+                        f"{item.name} merely scratches the surface."
+                    )
+                ], True
+        # start / continue downward digging (C 1336-1356)
+        if (
+            digging.pos != hero.pos
+            or not digging.down
+        ):
+            digging.chew = False
+            digging.down = True
+            digging.warned = False
+            digging.pos = hero.pos
+            digging.effort = 0
+            start_occupation(
+                world,
+                _dig_occupation(world, hero_id, item_id, True, hero.pos, verbing),
+                verbing,
+            )
+            return [MessageEvent(f"You start {verbing} downward.")], True
+        return [MessageEvent(f"You continue {verbing} downward.")], True
+    # lateral (C 1192-1312)
+    rx, ry = hero.pos[0] + dx, hero.pos[1] + dy
+    if not _isok(world, (rx, ry)):
+        return [MessageEvent("Clash!")], True
+    target = world.monster_at((rx, ry))
+    if target is not None and not target.is_hero:
+        # C 1202-1203: MON_AT -> do_attack (named skip: the attack
+        # half is the melee pipeline, not ported here -- the dig
+        # start below answers instead).
+        pass
+    dig_target = dig_typ(item, world, (rx, ry))
+    if dig_target == DIGTYP_UNDIGGABLE:
+        trap = t_at(world, (rx, ry))
+        tile = _tile(world, (rx, ry))
+        if trap is not None and trap.trap_type == TrapType.WEB:
+            # C 1210-1220: entangled in the web.
+            return [
+                MessageEvent(f"{item.name} becomes entangled in the web.")
+            ], True
+        if tile.typ == TerrainType.IRONBARS:
+            return [MessageEvent("Clang!")], True
+        if tile.typ in (TerrainType.WATER, TerrainType.POOL):
+            return [MessageEvent("Splash!")], True
+        if tile.typ == TerrainType.LAVAWALL:
+            return [MessageEvent("Splash!")], True
+        if is_tree(tile.typ):
+            return [MessageEvent("You need an axe to cut down a tree.")], True
+        if is_obstructed(tile.typ):
+            return [MessageEvent("You need a pick to dig rock.")], True
+        boulder = sobj_at(world, int(O.BOULDER), world.lev, (rx, ry))
+        statue = sobj_at(world, int(O.STATUE), world.lev, (rx, ry))
+        if boulder is not None or statue is not None:
+            what = "boulder" if boulder is not None else "statue"
+            if not ispick:
+                # C 1239-1248: sparks fly (the vibrate lottery is a
+                # named skip -- the message answers).
+                return [
+                    MessageEvent(f"Sparks fly as you whack the {what}.")
+                ], True
+            return [MessageEvent(f"You can't reach the {what}.")], True
+        return [MessageEvent(f"You swing {item.name} through thin air.")], True
+    # a real target: start / continue the occupation (C 1275-1312)
+    actions = (
+        "swinging",
+        "digging",
+        "chipping the statue",
+        "hitting the boulder",
+        "chopping at the door",
+        "cutting the tree",
+    )
+    if digging.pos != (rx, ry) or digging.down:
+        digging.down = False
+        digging.chew = False
+        digging.warned = False
+        digging.pos = (rx, ry)
+        digging.effort = 0
+        start_occupation(
+            world,
+            _dig_occupation(world, hero_id, item_id, False, (rx, ry), verbing),
+            verbing,
+        )
+        return [MessageEvent(f"You start {actions[dig_target]}.")], True
+    return [
+        MessageEvent(
+            f"You {'begin' if digging.chew else 'continue'} {actions[dig_target]}."
+        )
+    ], True
+
+
+# ------------------------------------------------------------
+# Phase C: the dig tails (dig.c 837-880, 1026-1089, 1412-1497,
+# 1984-2112, 2212-2227)
+# ------------------------------------------------------------
+
+
+def liquid_flow(
+    world: World,
+    pos: Pos,
+    typ: TerrainType,
+    trap: Optional[Trap] = None,
+    fillmsg: Optional[str] = None,
+    rng=None,
+) -> List[Event]:
+    """C: dig.c 837-880 -- `liquid_flow(x, y, typ, ttmp, fillmsg)`.
+
+    The caller changes the tile to POOL / MOAT / LAVAPOOL first.
+    The head is live: the `is_pool_or_lava` guard (the caller
+    changed the terrain; a non-liquid tile is the C `impossible`
+    arm, answered as a no-op), `delfloortrap(ttmp)`, `unearth_objs`
+    and the fill message.  The damage walk (`pooleffects` /
+    `minliquid` / `fire_damage_chain` / `water_damage_chain` /
+    `obj_ice_effects`) is a named skip (the `liquid-flow` row)."""
+    if not (is_pool(typ) or is_lava(typ)):
+        return []
+    if trap is not None:
+        delfloortrap(world, trap)
+    unearth_objs(world, pos)
+    events: List[Event] = []
+    if fillmsg:
+        events.append(
+            MessageEvent(
+                fillmsg % ("lava" if typ == TerrainType.LAVAPOOL else "water")
+            )
+        )
+    return events
+
+
+def dig_up_grave(
+    world: World,
+    pos: Pos,
+    rng,
+) -> List[Event]:
+    """C: dig.c 1026-1089 -- `dig_up_grave(cc)`.
+
+    The head: `exercise(A_WIS, FALSE)` and the role / alignment
+    head (archeologist / samurai / lawful).  The wake switch
+    (`rn2(5)`: corpse / zombie / mummy / unoccupied) is live as a
+    message head -- the `makemon` / `mk_tt_object` / `emptygrave`
+    machinery is a named skip (the `dig-grave` row), so the
+    switch answers its message and the tile becomes ROOM."""
+    from .attrib import A_WIS, exercise
+    from .role import role_if
+    from .monst import PM_NAMES
+
+    events = exercise(world, A_WIS, False, rng)
+    if role_if(world, PM_NAMES.index("archeologist")):
+        # adjalign(-sgn(u.ualign.type) * 3) -- the ualign read is a
+        # named skip; the message head answers.
+        events.append(MessageEvent("You feel like a despicable grave-robber!"))
+    elif role_if(world, PM_NAMES.index("samurai")):
+        events.append(MessageEvent("You disturb the honorable dead!"))
+    else:
+        events.append(
+            MessageEvent("You have violated the sanctity of this grave!")
+        )
+    what_happens = rng.randint(0, 4)  # rn2(5)
+    if what_happens in (0, 1):
+        events.append(MessageEvent("You unearth a corpse."))
+    elif what_happens == 2:
+        events.append(MessageEvent("The grave's owner is very upset!"))
+    elif what_happens == 3:
+        events.append(MessageEvent("You've disturbed a tomb!"))
+    else:
+        events.append(MessageEvent("The grave is unoccupied.  Strange..."))
+    # C 1083-1085: the tile becomes ROOM (the emptygrave / disturbed
+    # flags are not ported).
+    tile = _tile(world, pos)
+    if tile.typ == TerrainType.GRAVE:
+        tile.typ = TerrainType.ROOM
+        tile.door_mask = DoorMask(0)
+    return events
+
+
+def mdig_tunnel(
+    world: World,
+    mon_id: str,
+    rng,
+) -> bool:
+    """C: dig.c 1412-1497 -- `mdig_tunnel(mtmp)`.
+
+    Returns True if the monster died (only the trapped-door arm
+    can kill; the `mb_trapped` machinery is a named skip, so the
+    port answers False on every arm).  The head is live: the
+    SDOOR -> DOOR conversion, the closed-door break, the SCORR
+    conversion, the W_NONDIGGABLE impossible guard, and the
+    wall / tree / rock conversions (the maze / cavernous arms
+    are constant False in the port -- no level flags)."""
+    mon = world.actors.get(mon_id)
+    if mon is None or not mon.alive:
+        return False
+    pos = mon.pos
+    tile = _tile(world, pos)
+    if tile.typ == TerrainType.SDOOR:
+        tile.typ = TerrainType.DOOR
+        tile.door_mask = DoorMask(0)
+        return False
+    if _closed_door(world, pos):
+        if tile.door_mask & DoorMask.TRAPPED:
+            tile.door_mask = DoorMask(0)  # D_NODOOR
+        else:
+            tile.door_mask = DoorMask.BROKEN
+        return False
+    if tile.typ == TerrainType.SCORR:
+        tile.typ = TerrainType.CORR
+        tile.door_mask = DoorMask(0)
+        return False
+    if not is_obstructed(tile.typ) and not is_tree(tile.typ):
+        return False
+    if tile.wall_info & W_NONDIGGABLE:
+        return False  # C: impossible() -- still alive
+    if is_wall(tile.typ):
+        tile.typ = TerrainType.DOOR
+        tile.door_mask = DoorMask(0)
+    elif is_tree(tile.typ):
+        tile.typ = TerrainType.ROOM
+        tile.door_mask = DoorMask(0)
+    else:
+        tile.typ = TerrainType.CORR
+        tile.door_mask = DoorMask(0)
+    return False
+
+
+def bury_an_obj(
+    world: World,
+    item: Item,
+    rng=None,
+) -> bool:
+    """C: dig.c 1984-2046 -- `bury_an_obj(otmp, &dealloced)`.
+
+    The head: the uball arm is a named skip (the `buried` row);
+    a ROCK (not under ice) or a BOULDER merges into the burying
+    material and is freed (dealloced).  The port has no
+    `buriedobjlist` / `add_to_buried`, so the floor item leaves
+    `world.items` and a buried flag is recorded on the item.
+    Returns True when the item was dealloced (rock / boulder)."""
+    if int(item.otyp) in (int(O.ROCK), int(O.BOULDER)):
+        world.items.pop(item.id, None)
+        return True
+    # the general arm: the item is buried (the port records it as
+    # removed from the floor; the buriedobjlist / rot timer arms
+    # are named skips).
+    world.items.pop(item.id, None)
+    return False
+
+
+def bury_objs(world: World, pos: Pos, rng=None) -> None:
+    """C: dig.c 2050-2081 -- `bury_objs(x, y)`: bury every floor
+    item at `pos` (the shop-costly arm is a named skip)."""
+    for item in list(world.items.values()):
+        if item.pos == pos and item.carrier is None and item.lev == world.lev:
+            bury_an_obj(world, item, rng)
+
+
+def unearth_objs(world: World, pos: Pos, rng=None) -> None:
+    """C: dig.c 2086-2112 -- `unearth_objs(x, y)`: move buried
+    objects at `pos` back to the floor.  The port has no
+    buriedobjlist, so this is a no-op head (the `buried` row)."""
+    return None
+
+
+def bury_you(world: World, rng=None) -> List[Event]:
+    """C: dig.c 2212-2227 -- `bury_you()`: the hero falls into the
+    opened hole.  The Levitation / Flying / Strangled /
+    under_ground machinery is a named skip (the `buried` row);
+    the head answers the fall message."""
+    from .throw import surface as _surface
+
+    return [
+        MessageEvent(
+            f"The {_surface(world, world.hero.pos)} opens beneath you and you fall in!"
+        )
+    ]

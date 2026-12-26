@@ -100,7 +100,6 @@ STUBs / named skips (each with the machinery it waits for):
     (1771-1772), worm_move (2059-2060), worm_nomove (2072-2073) and
     the purple-worm-vs-shrieker aggression pair with its ALLOW_TM
     gate.
-  SKIP: monmove.c 1913-1916 — needs dig — the ``can_tunnel`` needspick gate
   SKIP: monmove.c 1941-1946 — needs noteleport — the unicorn noteleport-level avoid arm (and the 1950-1951 NOTONL skip)
   SKIP: monmove.c 1955-1956 — needs kicked-location — ``m_avoid_kicked_loc``
   SKIP: monmove.c 1992-1993 — needs dig — ``m_digweapon_check`` (no dig weapons)
@@ -108,12 +107,9 @@ STUBs / named skips (each with the machinery it waits for):
   SKIP: monmove.c 2044-2047 — needs boulders — the ALLOW_ROCK ``m_can_break_boulder`` arm
   SKIP: monmove.c 1624-1641 — needs ironbars — the postmov iron-bars arm (eat-through / pass-between)
   SKIP: mon.c 2099-2100 — needs boulders — the ``throws_rocks`` / ``m_can_break_boulder`` ALLOW_ROCK arm of mon_allowflags
-  SKIP: mon.c 2101-2102 — needs dig — the ``can_tunnel`` ALLOW_DIG arm of mon_allowflags
   SKIP: mon.c 2109-2114 — needs ironbars — the ALLOW_BARS arm of mon_allowflags
   SKIP: mon.c 2119-2120 — needs sanctuary — the is_minion / is_rider ALLOW_SANCT arm of mon_allowflags
   SKIP: mon.c 2122-2123 — needs noteleport — the unicorn NOTONL arm of mon_allowflags
-  SKIP: mon.c 2217-2220 — needs dig — the obstructed / ALLOW_WALL may_passwall / treeok rockok gate (the port reads is_walkable as the stand-in)
-  SKIP: mon.c 2222-2226 — needs dig — the peaceful shop / temple dig avoidance
   SKIP: mon.c 2227-2228 — needs water — the IS_WATERWALL gate
   SKIP: mon.c 2230-2235 — needs ironbars — the IRONBARS gate of mfndpos
   SKIP: mon.c 2245-2248 — needs poison-gas — the poison-gas gate of mfndpos
@@ -1764,7 +1760,6 @@ def mon_allowflags(world: World, mon: Monster) -> int:
     SKIP: mon.c 2091-2092 — needs conflict — the Conflict / resist_conflict ALLOW_U arm
     SKIP: mon.c 2095-2096 — needs sanctuary — the ispriest SSM | SANCT arm
     SKIP: mon.c 2099-2100 — needs boulders — the throws_rocks / m_can_break_boulder ALLOW_ROCK arm
-    SKIP: mon.c 2101-2102 — needs dig — the can_tunnel ALLOW_DIG arm
     SKIP: mon.c 2109-2114 — needs ironbars — the ALLOW_BARS arm
     SKIP: mon.c 2119-2120 — needs sanctuary — the is_minion / is_rider ALLOW_SANCT arm
     SKIP: mon.c 2122-2123 — needs noteleport — the unicorn NOTONL arm
@@ -1816,8 +1811,6 @@ def mfndpos(world: World, mon: Monster, flag: int) -> Tuple[List[Pos], List[int]
     `!mcansee` SSM arm (2208-2209) are ported.  The eel / swimmer /
     lava / poison-gas / garlic / boulder / bars / sanctuary / Elbereth
     / tight-squeeze / NOTONL arms are dead (module docstring).
-    SKIP: mon.c 2217-2220 — needs dig — the obstructed / ALLOW_WALL may_passwall / treeok rockok gate (the port reads is_walkable as the stand-in)
-    SKIP: mon.c 2222-2226 — needs dig — the peaceful shop / temple dig avoidance
     SKIP: mon.c 2227-2228 — needs water — the IS_WATERWALL gate
     SKIP: mon.c 2230-2235 — needs ironbars — the IRONBARS gate
     SKIP: mon.c 2245-2248 — needs poison-gas — the poison-gas gate
@@ -2774,7 +2767,6 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     # move (the port's stuck stand-in; C's m_digweapon_check arm 1992
     # is dead: no dig weapons).  The !u_at guard reads the hero's
     # SQUARE (C's u_at, not the mux/muy memory).
-    # SKIP: monmove.c 1992-1993 — needs dig — the m_digweapon_check arm (no dig weapons)
     if (nix, niy) != hero.pos and is_stuck(mon):
         return MMOVE_DONE, []
     # C 2008-2011: an ALLOW_U candidate is a candidate AT the hero's
@@ -2842,6 +2834,18 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     _, trap_events = run_effects(world, check_traps(world, mon.id, rng), rng)
     events += trap_events
     events += _postmov_door(world, mon, rng)
+    # C 1643-1646: possibly dig -- a tunnelling monster (can_tunnel:
+    # `tunnels(ptr)` and not needspick, or needspick with a dig
+    # weapon) on a may_dig square runs mdig_tunnel; a death answers
+    # MMOVE_DIED.  The dig-weapon half (m_digweapon_check, monmove.c
+    # 1992-1993) is a named skip: no dig weapons in the port.
+    from .dig import may_dig, mdig_tunnel
+    from .mondata import needspick, tunnels
+
+    ptr = mon.mdata
+    if ptr is not None and tunnels(ptr) and not needspick(ptr) and may_dig(world, mon.pos):
+        if mdig_tunnel(world, mon.id, rng):
+            return MMOVE_DIED, events
     # C 1662-1690: the postmov pickup tail -- the meat arms first, then
     # mpickstuff; a meat arm's death reports MMOVE_DIED (C 1667-1680's
     # early returns)

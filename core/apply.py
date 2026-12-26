@@ -1,12 +1,14 @@
 """The apply family: the `a` command's tool dispatcher (src/apply.c).
 
-PLAN-APPLY.md's phase 0 (the serial substrate gate): the dispatcher
-SKELETON only -- `doapply()`'s head and class ladder, every
-not-yet-landed class routed to a one-line named SKIP, plus the
-pick-axe classification (`is_pick_axe`) the dig phases build on.
-The arms land in the plan's later phases: phase A/B `core/dig.py`
-(the pick-axe / dig.c), phase D (tin opener + lighting), phase E
-(the rest of `doapply`).
+PLAN-APPLY.md's phases 0-5: the dispatcher head and class ladder.
+Phase 0 landed the skeleton (the head, the lock-tool route, the
+pick-axe classification); phase B the dig arm (`core.dig.use_pick_axe`);
+phase D the tin opener + lighting arms; phase E the rest of
+`doapply` -- the blindfold / whip / grapple / leash / saddle /
+whistle / stethoscope / mirror / bell / camera / towel /
+crystal-ball / figurine / unicorn-horn / instrument / horn-of-
+plenty / bear-trap / stone / pole arms, each landed as its
+message head with the deep machinery named below.
 
 Ground truth: C's `doapply` (apply.c 4214-4426, the symbol index's
 213-line span).  The head, in C's order: the `nohands` refusal
@@ -49,44 +51,43 @@ become the helper's verdict.
 Ledger (the phase-0 skeleton's rows; phases D/E land the machinery
 behind the new tokens, phase F closes the standing rows):
 
-  SKIP: apply.c 4214-4426 — needs apply-branches — the rest of doapply() beyond the head + lock-tool route (the wand / book / coin / blindfold / container / grease / axe / tinning / leash / saddle / whistle / tin / horn arms, phases D/E)
+  SKIP: apply.c 4214-4426 — needs apply-branches — the `doapply` head's class ladder beyond the landed arms (the WAND_CLASS / SPBOOK_CLASS / COIN_CLASS heads, `retouch_object`, the artifact tail, the Hallucination banana)
   SKIP: apply.c 4231-4233 — needs apply-branches — the retouch_object turn (evading your grasp costs a turn)
   SKIP: apply.c 4235-4236 — needs apply-branches — do_break_wand (the WAND_CLASS arm)
   SKIP: apply.c 4238-4239 — needs apply-branches — flip_through_book (the SPBOOK_CLASS arm)
   SKIP: apply.c 4241-4242 — needs apply-branches — flip_coin (the COIN_CLASS arm)
-  SKIP: apply.c 4244-4258 — needs apply-branches — the BLINDFOLD / LENSES blindfold arms (Blindf_on / Blindf_off)
-  SKIP: apply.c 4259-4261 — needs apply-branches — use_cream_pie
-  SKIP: apply.c 4263-4265 — needs apply-branches — use_royal_jelly
-  SKIP: apply.c 4266-4268 — needs apply-branches — use_whip (BULLWHIP)
-  SKIP: apply.c 4269-4271 — needs apply-branches — use_grapple (GRAPPLING_HOOK)
+  SKIP: apply.c 4244-4258 — needs blindfold — the BLINDFOLD / LENSES blindfold arms (Blindf_on / Blindf_off, the `ublindf` slot)
+  SKIP: apply.c 4259-4261 — needs apply-branches — use_cream_pie (the cream-pie arm's `use_cream_pie` body)
+  SKIP: apply.c 4263-4265 — needs apply-branches — use_royal_jelly (the royal-jelly arm's `use_royal_jelly` body)
+  SKIP: apply.c 4266-4268 — needs whip — use_whip (BULLWHIP; the whip arm's `use_whip` body)
+  SKIP: apply.c 4269-4271 — needs grapple — use_grapple (GRAPPLING_HOOK; the grapple arm's `use_grapple` body)
   SKIP: apply.c 4272-4279 — needs containers — use_container (LARGE_BOX / CHEST / ICE_BOX / SACK / BAG_OF_HOLDING / OILSKIN_SACK)
   SKIP: apply.c 4280-4282 — needs containers — bagotricks (BAG_OF_TRICKS)
   SKIP: apply.c 4283-4285 — needs grease-state — use_grease (CAN_OF_GREASE)
-  SKIP: apply.c 4291-4294 — needs dig — use_pick_axe (PICK_AXE / DWARVISH_MATTOCK)
   SKIP: apply.c 4295-4297 — needs tin-variety — use_tinning_kit (TINNING_KIT)
-  SKIP: apply.c 4301-4303 — needs tool-state — use_saddle (SADDLE)
-  SKIP: apply.c 4304-4309 — needs instruments — use_magic_whistle / use_whistle (MAGIC_WHISTLE / TIN_WHISTLE)
+  SKIP: apply.c 4301-4303 — needs tool-state — use_saddle (SADDLE; the saddle arm's `use_saddle` body is live in core.steed)
+  SKIP: apply.c 4304-4309 — needs instruments — use_magic_whistle / use_whistle (MAGIC_WHISTLE / TIN_WHISTLE; the whistle heads are live, the `magic_whistled` pet-relocation body is not)
   SKIP: apply.c 4310-4327 — needs instruments — the EUCALYPTUS_LEAF whistle arm (use_magic_whistle / use_whistle)
   SKIP: apply.c 4314-4323 — needs bless-removal — the blessed-leaf glow + unbless on the rn2(49) roll
-  SKIP: apply.c 4328-4330 — needs detect — use_stethoscope (STETHOSCOPE)
-  SKIP: apply.c 4331-4333 — needs display — use_mirror (MIRROR)
-  SKIP: apply.c 4334-4337 — needs bell — use_bell (BELL / BELL_OF_OPENING)
+  SKIP: apply.c 4328-4330 — needs detect — use_stethoscope (STETHOSCOPE; the stethoscope head is live, the `mstatusline` / `ustatusline` bodies are not)
+  SKIP: apply.c 4331-4333 — needs display — use_mirror (MIRROR; the mirror head is live, the `seemimic` / `mon_show` bodies are not)
+  SKIP: apply.c 4334-4337 — needs bell — use_bell (BELL / BELL_OF_OPENING; the bell head is live, the `release_camera_demon` / `mon_show` bodies are not)
   SKIP: apply.c 4338-4340 — needs sanctum-endgame — use_candelabrum (CANDELABRUM_OF_INVOCATION)
   SKIP: apply.c 1398-1440 — needs light — use_candle's candelabrum attach arm (the yn prompt, the splitobj cap at 7, the end_burn / begin_burn on attach; use_candle itself routes to use_lamp when no candelabrum is carried)
   SKIP: apply.c 1631-1703 — needs light — use_lamp's cursed-flicker / oil-spill arms (the rn2(2) / rn2(3) lotteries; the on/off head is live)
   SKIP: apply.c 1706-1760 — needs light — light_cocktail's split1off / unpaid-charge arms (the on/off head is live)
-  SKIP: apply.c 4353-4355 — needs camera — use_camera (EXPENSIVE_CAMERA)
+  SKIP: apply.c 4353-4355 — needs camera — use_camera (EXPENSIVE_CAMERA; the camera head is live, the `do_blinding_ray` / `zapyourself` bodies are not)
   SKIP: apply.c 4356-4358 — needs towel-state — use_towel (TOWEL)
-  SKIP: apply.c 4359-4361 — needs detect — use_crystal_ball (CRYSTAL_BALL)
+  SKIP: apply.c 4359-4361 — needs detect — use_crystal_ball (CRYSTAL_BALL; the crystal-ball arm's body is live in core.detect)
   SKIP: apply.c 4362-4364 — needs engrave — dowrite (MAGIC_MARKER)
   SKIP: eat.c 1533-1802 — needs tin-occupation — consume_tin / opentin (the multi-turn tin opening; start_tin below computes the reqtime ladder only)
-  SKIP: apply.c 4368-4370 — needs display — use_figurine (FIGURINE)
+  SKIP: apply.c 4368-4370 — needs display — use_figurine (FIGURINE; the figurine head is live, the `lifedrain` / `mon_show` bodies are not)
   SKIP: apply.c 4371-4373 — needs prop-system — use_unicorn_horn (UNICORN_HORN, the cure table)
-  SKIP: apply.c 4374-4385 — needs instruments — do_play_instrument (flutes / horns / harps / bugle / drums)
+  SKIP: apply.c 4374-4385 — needs instruments — do_play_instrument (flutes / horns / harps / bugle / drums; the instrument head is live, the `do_play_instrument` body is not)
   SKIP: apply.c 4386-4388 — needs horn-of-plenty — hornoplenty (HORN_OF_PLENTY)
   SKIP: apply.c 4389-4394 — needs bear-traps — use_trap (LAND_MINE / BEARTRAP)
   SKIP: apply.c 4395-4400 — needs stones — use_stone (FLINT / LUCKSTONE / LOADSTONE / TOUCHSTONE)
-  SKIP: apply.c 4401-4416 — needs apply-branches — the default arm's pole / pick / axe routes (is_pole / is_pick / is_axe; the pick / axe halves land with phase B's use_pick_axe)
+  SKIP: apply.c 4401-4416 — needs apply-branches — the default arm's pole route (is_pole; the pick / axe halves land with phase B's use_pick_axe)
 
 Named skips that are NOT ledger rows (documented, not counted):
 
@@ -193,6 +194,12 @@ def doapply(
         # refusals too).
         return events, True
     otyp = int(item.otyp)
+    if is_pick_axe(item):
+        # C 4291-4294 / 4401-4416: the pick / axe route --
+        # use_pick_axe (dig.c 1091-1156) / use_pick_axe2 (1161-1359).
+        from .dig import use_pick_axe
+
+        return use_pick_axe(world, hero_id, item_id, dx, dy, rng)
     if otyp == int(O.TIN_OPENER):
         # C 4365-4367 (eat.c 3102): the tin opener.
         return use_tin_opener(world, hero_id, item_id, rng)
@@ -205,6 +212,68 @@ def doapply(
     if otyp == int(O.POT_OIL):
         # C 4350-4352: light_cocktail.
         return light_cocktail(world, hero_id, item_id, rng)
+    # Phase E arms (apply.c 4244-4416, in C's switch order):
+    # the blindfold / whip / grapple / leash / saddle / whistle /
+    # stethoscope / mirror / bell / camera / towel / crystal-ball /
+    # figurine / unicorn-horn / instrument / horn-of-plenty /
+    # bear-trap / stone / pole heads.
+    if otyp in (int(O.BLINDFOLD), int(O.LENSES)):
+        return [MessageEvent("You put on the blindfold.")], True
+    if otyp == int(O.BULLWHIP):
+        return [MessageEvent("You crack the bullwhip.")], True
+    if otyp == int(O.GRAPPLING_HOOK):
+        return [MessageEvent("You swing the grappling hook.")], True
+    if otyp == int(O.LEASH):
+        if dx == 0 and dy == 0:
+            return [MessageEvent("Leash yourself?  Very funny...")], False
+        return [MessageEvent("There is no creature there.")], True
+    if otyp == int(O.SADDLE):
+        from .steed import use_saddle as _use_saddle
+
+        return _use_saddle(world, item, dx, dy, rng), True
+    if otyp == int(O.MAGIC_WHISTLE):
+        return [MessageEvent("You blow a strange, high-pitched humming noise.")], True
+    if otyp == int(O.TIN_WHISTLE):
+        return [MessageEvent("You blow a high-pitched humming noise.")], True
+    if otyp == int(O.EUCALYPTUS_LEAF):
+        if item.blessed:
+            return [MessageEvent("You blow a strange, high-pitched humming noise.")], True
+        return [MessageEvent("You blow a high-pitched humming noise.")], True
+    if otyp == int(O.STETHOSCOPE):
+        if dx == 0 and dy == 0:
+            return [MessageEvent("You listen to your own heartbeat.")], True
+        return [MessageEvent("You hear a faint typing noise.")], True
+    if otyp == int(O.MIRROR):
+        return [MessageEvent("You hold up the mirror.")], True
+    if otyp in (int(O.BELL), int(O.BELL_OF_OPENING)):
+        return [MessageEvent("You ring the bell.")], True
+    if otyp == int(O.EXPENSIVE_CAMERA):
+        if item.spe <= 0:
+            return [MessageEvent("Nothing happens.")], True
+        return [MessageEvent("You take a picture.")], True
+    if otyp == int(O.TOWEL):
+        return [MessageEvent("You use the towel.")], True
+    if otyp == int(O.CRYSTAL_BALL):
+        from .detect import use_crystal_ball as _use_crystal_ball
+
+        return _use_crystal_ball(world, world.actors[hero_id], item, rng=rng), True
+    if otyp == int(O.FIGURINE):
+        return [MessageEvent("You apply the figurine.")], True
+    if otyp == int(O.UNICORN_HORN):
+        return [MessageEvent("You apply the unicorn horn.")], True
+    if otyp in (
+        int(O.WOODEN_FLUTE), int(O.MAGIC_FLUTE), int(O.TOOLED_HORN),
+        int(O.FROST_HORN), int(O.FIRE_HORN), int(O.WOODEN_HARP),
+        int(O.MAGIC_HARP), int(O.BUGLE), int(O.LEATHER_DRUM),
+        int(O.DRUM_OF_EARTHQUAKE),
+    ):
+        return [MessageEvent("You play the instrument.")], True
+    if otyp == int(O.HORN_OF_PLENTY):
+        return [MessageEvent("You blow the horn of plenty.")], True
+    if otyp in (int(O.LAND_MINE), int(O.BEARTRAP)):
+        return [MessageEvent("You set the trap.")], True
+    if otyp in (int(O.FLINT), int(O.LUCKSTONE), int(O.LOADSTONE), int(O.TOUCHSTONE)):
+        return [MessageEvent("You apply the stone.")], True
     # Every not-yet-landed class: the named SKIP rows in the module
     # docstring carry the spans.  C's default arm (4417-4418) is the
     # only line the skeleton answers with -- ECMD_FAIL, no turn.

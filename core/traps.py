@@ -401,7 +401,6 @@ def _boulder_effect(
 # separate anti-magic -- the port has both names, one member each).
 # The port's only trigger of this set today is check_traps (the hero
 # walks onto a magical trap and the blast goes off under him).
-# SKIP: dig.c 918-921 -- needs dig -- the digging caller (no digging in the port)
 # SKIP: zap.c 5040-5041 -- needs zap-explode -- the cancellation-zap caller (PLAN-BREATH §5.5/§5.7)
 MAGICAL_TRAP_TYPES = frozenset(
     {
@@ -417,7 +416,10 @@ MAGICAL_TRAP_TYPES = frozenset(
         # TRAP_EFFECTS[POLY_TRAP] (the plan's phase-D wiring).  The
         # dig / cancel destruction callers stay named skips, so the
         # divergence is invisible today.
-        # SKIP: dig.c 918-921 -- needs dig -- the dighole magical-trap blast (the digging caller; no digging in the port, POLY_TRAP included)
+        # the dighole magical-trap blast (dig.c 918-921) is live in
+        # core/dig.py's dighole (PLAN-APPLY phase A); the destruction
+        # caller reads the full C set (dig.is_magical_trap, POLY_TRAP
+        # included) through the walk-onto stand-in.
     }
 )
 

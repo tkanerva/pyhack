@@ -362,7 +362,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
-    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig
+    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
     bless-removal

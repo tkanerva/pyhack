@@ -1,14 +1,14 @@
 # PLAN-APPLY.md — the apply family (`apply.c` + `dig.c`)
 
-Status: **PHASES A + D LANDED (Wave 278)** — phase A (`core/dig.py`:
-`dig_typ` / `dig_check` / `digcheck_fail_message` / `dighole` /
-`digactualhole` / `holetime` / `fillholetyp`, the magical-trap blast
-wired, 14 pins) and phase D (`core/apply.py`: `use_tin_opener` /
-`start_tin`'s reqtime ladder, `use_candle` / `use_lamp` /
-`light_cocktail`, `Item.lamplit`, 7 pins) merged; the `dig()`
-occupation + `use_pick_axe` (phase B), the dig tails (phase C) and
-the rest of `doapply` (phase E) remain.  Suite 5264 passed / 64
-skipped; ledger 1707 rows / 428 tokens.
+Status: **COMPLETE (Wave 279)** — all phases landed: A (the hole
+machine), B (the `dig()` occupation + `use_pick_axe` / `use_pick_axe2`
++ `doapply` wiring), C (the dig tails: `liquid_flow` / `dig_up_grave`
+/ `mdig_tunnel` / `bury_an_obj` / `bury_objs` / `unearth_objs` /
+`bury_you` heads), D (tin + lighting), E (the rest of `doapply`:
+22 message-head arms, the saddle / crystal-ball delegations) and F
+(the closure sweep: `may_dig` + the monmove `mdig_tunnel` gate, the
+`dig` token down to its one `m_digweapon_check` row).  Suite 5286
+passed / 64 skipped; ledger 1701 rows / 432 tokens.
 
 (Phase 0, Wave 277: the serial substrate gate — lanes A and B branched.)
 Phase 0 (the serial substrate gate) is merged: `core/apply.py`'s

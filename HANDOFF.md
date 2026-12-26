@@ -13,24 +13,22 @@ still bind.
 
 ## 2. Status
 
-**THE WORK ORDER AS OF TODAY: PLAN-APPLY (the apply family, `apply.c`
-+ `dig.c`).**  The plan lives at the repo root (`PLAN-APPLY.md`).
-**Phases A + D LANDED (Wave 278)** -- phase A: `core/dig.py`'s hole
-machine (`dig_typ` / `dig_check` / `digcheck_fail_message` / `dighole`
-/ `digactualhole` / `holetime` / `fillholetyp`, the magical-trap
-blast wired, 14 pins, `Item.lamplit` for phase D); phase D:
-`core/apply.py`'s tin opener (`use_tin_opener` / `start_tin`'s
-reqtime ladder) and lighting arms (`use_candle` / `use_lamp` /
-`light_cocktail`, 7 pins).  Suite **5264 passed, 64 skipped**;
-ledger **1707 rows / 428 tokens** (8 new tokens: `dig-actual`,
-`dig-grave`, `dig-occ`, `fountain`, `liquid-flow`, `mdig-tunnel`,
-`tin-occupation`, `zap-dig`; `tin-can-opener` retired).  Phase 0
-was the plan's ONLY serial phase; phases B (the `dig()` occupation +
-`use_pick_axe`), C (the dig tails) and E (the rest of `doapply`)
-remain, phase F (the closure sweep) last.  The steed / martial /
-swallow picks below (this file's §3/§5 lists) stay VALID but are
-PARKED behind PLAN-APPLY until the user says otherwise -- they are
-the fallback queue, not the work order.
+**THE WORK ORDER AS OF TODAY: the groups 3-8 queue (PLAN-SKELETON)**
+-- PLAN-APPLY is COMPLETE (Wave 279).  All six phases landed: A
+(the hole machine), B (the `dig()` occupation + `use_pick_axe` /
+`use_pick_axe2` wired into `doapply`), C (the dig tails:
+`liquid_flow` / `dig_up_grave` / `mdig_tunnel` / `bury_an_obj` /
+`bury_objs` / `unearth_objs` / `bury_you` heads), D (tin opener +
+lighting), E (the rest of `doapply`: 22 message-head arms, the
+saddle / crystal-ball delegations), F (the closure sweep:
+`may_dig` + the monmove `mdig_tunnel` gate).  Suite **5286 passed,
+64 skipped**; ledger **1701 rows / 432 tokens** (the `dig` token
+down to its one `m_digweapon_check` row; new tokens `buried`,
+`blindfold`, `whip`, `grapple`).  The work order is now the
+§3/§5 groups 3-8 queue: the parked `hero-weapon` / `steed` /
+`martial` follow-ups and the Dec-2026 survey residuals (getpos
+window half, botl windowport/hilite, mcastu invisibility arms,
+`zap_over_floor` water / ironbars halves).
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
@@ -562,31 +560,32 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 278 landed PLAN-APPLY phases A + D
-   (`core/dig.py`'s hole machine, `core/apply.py`'s tin opener +
-   lighting arms, `Item.lamplit`): **5264 passed, 64 skipped**; mypy
-   clean; the ledger pin is **1707 rows / 428 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 279 completed PLAN-APPLY (phases
+   B + C + E + F on top of A + D): **5286 passed, 64 skipped**;
+   mypy clean; the ledger pin is **1701 rows / 432 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (CHANGES.md's Wave-277 entry is the latest), and the
-   queue in §3.  PLAN-APPLY phase 0 is the serial gate that has
-   now LANDED; the lanes run in parallel from here.
-2. **THE NEXT PICK: PLAN-APPLY phase B, then C, then E**
-   (`PLAN-APPLY.md` §3 / §7).  Phase B owns `core/dig.py` (the
-   `dig()` occupation + `use_pick_axe` / `use_pick_axe2` over
-   `You.digging`, the arm ladder: wall / door / statue / grave /
-   tree / sink / throne / altar / fountain).  Phase C owns the dig
-   tails (`bury_an_obj` / `bury_objs` / `bury_you`, `dig_up_grave`,
-   `unearth_objs`, `liquid_flow`, `mdig_tunnel`).  Phase E owns
-   `core/apply.py` (the rest of `doapply`: camera, leash, horn,
-   blessing / uncursing; the `core/lock.py:82` `apply-branches` row
-   closes there).  Phase F (the closure sweep) is single-owner,
-   last.  The (a)-(d) pick lists below stay PARKED behind PLAN-APPLY.
-   The C survey had PARKED the rank-1 `theft_petrifies` (uhitm.c
-   2147-2165; its only caller `steal_it` + the fatal tail
-   `instapetrify` unported) and the rank-2 `damageum` (4834-4884;
-   its only caller `hmonas` unported) as DEAD CODE -- they stay
-   parked until their callers land.
+   lessons (CHANGES.md's Wave-279 entry is the latest), and the
+   queue in §3.
+2. **THE NEXT PICK: the groups 3-8 queue, cheapest-first**
+   (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the parked picks
+   un-park: (a) the `hero-weapon` sub-arms (all parked -- dead
+   callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA entangled;
+   cleave / 955-958 need artifacts; the potion arm needs a full
+   `potionhit` port); (b) the `steed` token's 15 rows (dogmove /
+   monmove / zap / traps / tame / throw / scrolls / uhitm / mhitm /
+   shk arms -- verify each with the ledger before picking); (c) the
+   `martial` token's 3 rows (inside the comes-loose / container-
+   impact skip branches in `core/kick.py`); (d) the Dec-2026
+   survey residuals: getpos window half (`?` help, PICK_ONE menu,
+   auto_describe, hilite), botl windowport/hilite rows, mcastu
+   invisibility arms (castmu 220-225, cursetxt 70-77),
+   `zap_over_floor` water / ironbars halves.  The C survey had
+   PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
+   only caller `steal_it` + the fatal tail `instapetrify` unported)
+   and the rank-2 `damageum` (4834-4884; its only caller `hmonas`
+   unported) as DEAD CODE -- they stay parked until their callers
+   land.
   
    Cheapest-first picks AFTER this wave:
   

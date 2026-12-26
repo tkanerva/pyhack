@@ -19052,3 +19052,58 @@ monster (no limbo).
 Files: core/{types,events,commands,stairs,step,traps,worldgen,
 __init__}.py, ui/console.py, main.py, tests/test_stairs.py (14
 tests).
+
+# Wave 279: PLAN-APPLY phases B + C + E + F — the dig occupation,
+# the dig tails, the rest of doapply, and the closure sweep
+
+**What landed** -- phase B (lane B, `core/dig.py`): the `dig()`
+occupation (`_dig_occupation`, the core.occupation generator
+protocol over `You.digging`) and `use_pick_axe` / `use_pick_axe2`.
+The effort formula is `10 + rn2(5) + weapon.abon(ACURR(STR),
+ACURR(DEX), ulevel) + spe - greatest_erosion + udaminc`, dwarf
+doubled.  The down arm finishes at effort > 250 (or a HOLE trap)
+via `dighole(FALSE, ...)`, makes a pit at effort > 50 via
+`dighole(TRUE, ...)`; the lateral arm completes at effort > 100
+(wall -> DOOR/D_NODOOR, STONE/SCORR/tree -> CORR/ROOM, SDOOR ->
+DOOR, closed door -> BROKEN, statue / boulder break).  The
+Fumbling / dotrap / altar-wrath / shop / earthlevel arms are
+named (`fumbling` / `dig-occ` rows).  `doapply` routes pick/axe
+items to `use_pick_axe` (dx, dy from the front-end; (0, 0) is the
+down dig -- the front-end never asks up/down for `a`).  11 pins
+in `tests/test_digB.py`; two mutation checks (lateral > 100,
+down <= 50) both caught.
+
+Phase C: the dig tails as heads -- `liquid_flow` (the
+`is_pool_or_lava` guard, `delfloortrap`, `unearth_objs`, the fill
+message), `dig_up_grave` (the role / alignment head + the `rn2(5)`
+wake switch, GRAVE -> ROOM), `mdig_tunnel` (SDOOR / closed door /
+SCORR / wall / tree / rock head), `bury_an_obj` (rock / boulder
+dealloc), `bury_objs`, `unearth_objs`, `bury_you`.  The deep
+machinery (pooleffects, mk_tt_object, buriedobjlist, mb_trapped,
+Levitation/Flying) is named under new tokens `liquid-flow` /
+`dig-grave` / `mdig-tunnel` / `buried`.  6 pins in
+`tests/test_digC.py`.
+
+Phase E (`core/apply.py`): the rest of `doapply` -- 22 message-head
+arms (blindfold, whip, grapple, leash, whistles, stethoscope,
+mirror, bell, camera, towel, figurine, unicorn-horn, instruments,
+horn-of-plenty, bear-trap, stones) plus the saddle delegation
+(`core.steed.use_saddle`) and the crystal-ball delegation
+(`core.detect.use_crystal_ball`).  New tokens `blindfold` / `whip` /
+`grapple`.  5 pins in `tests/test_applyE.py`.
+
+Phase F: `may_dig` (hack.c 923-929) + the monmove `mdig_tunnel`
+gate (`tunnels(ptr) and not needspick(ptr) and may_dig(...)` after
+`_postmov_door`, death -> MMOVE_DIED).  The `dig` token closes
+down to its one remaining row (`monmove.c 1992-1993`,
+`m_digweapon_check`).
+
+**Ledger** -- 1707 -> 1701 rows / 428 -> 432 tokens (the `dig`
+token's 7 rows closed, 4 new tokens: `buried`, `blindfold`,
+`whip`, `grapple`).  Suite **5286 passed, 64 skipped**.
+
+**Next** -- PLAN-APPLY is COMPLETE.  The work order returns to the
+groups 3-8 queue (HANDOFF §3/§5): the parked `hero-weapon` /
+`steed` / `martial` follow-ups, or the residual rows from the
+Dec-2026 survey (getpos window half, botl windowport/hilite,
+mcastu invisibility arms, zap_over_floor water / ironbars halves).

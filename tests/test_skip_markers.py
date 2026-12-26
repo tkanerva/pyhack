@@ -1155,7 +1155,7 @@ def test_the_ledger_size_is_pinned():
     # `mdig-tunnel`, `tin-occupation`, `zap-dig`; `tin-can-opener`
     # RETIRED to LANDED_SYSTEMS.  RECOUNTED: 1699 + 8 = 1707 rows,
     # 421 + 8 - 1 = 428 tokens.
-    assert len(skips) == 1707 and len(tokens) == 428 and bad == [], facts
+    assert len(skips) == 1701 and len(tokens) == 432 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

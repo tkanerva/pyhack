@@ -118,11 +118,12 @@ def test_doapply_nohands_refusal_is_c_line_and_no_turn():
 def test_doapply_unknown_class_refusal_is_c_line_and_no_turn():
     """C 4417-4418: an unlanded class answers "Sorry, I don't know
     how to use that." as ECMD_FAIL (no turn), draw-free.  (Phase D
-    landed the oil lamp, so the unknown-class example is a bell --
-    the `bell` row is still a phase-E skip.)"""
+    landed the oil lamp, phase E the bell, so the unknown-class
+    example is now a wand -- the WAND_CLASS head is still a
+    phase-F row.)"""
     w = _world()
     hero = w.hero
-    bell = _give(w, hero, _carried(w, 1, int(O.BELL)))
+    bell = _give(w, hero, _carried(w, 1, int(O.WAN_STRIKING)))
     events, spent = doapply(w, hero.id, bell.id, 0, 0, SeqRng())
     assert _texts(events) == ["Sorry, I don't know how to use that."]
     assert spent is False
@@ -162,10 +163,11 @@ def test_doapply_lock_tool_routes_to_pick_lock():
 def test_step_apply_unknown_class_refuses_without_a_turn():
     """The `step` wiring: a non-lock tool reaches `doapply` and
     answers C's refusal line WITHOUT spending a turn (ECMD_FAIL) --
-    the world's clock does not advance."""
+    the world's clock does not advance.  The example is a wand
+    (phase E landed the bell)."""
     w = _world()
     hero = w.hero
-    bell = _give(w, hero, _carried(w, 1, int(O.BELL)))
+    bell = _give(w, hero, _carried(w, 1, int(O.WAN_STRIKING)))
     before = w.turn
     events = step(w, ApplyCommand(item_id=bell.id, dx=0, dy=0), SeqRng())
     assert _texts(events) == ["Sorry, I don't know how to use that."]
