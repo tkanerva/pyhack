@@ -176,12 +176,15 @@ def test_thitmonst_swallowed_egg_needs_no_dex_roll():
 
 def test_thitmonst_swallowed_potion_needs_no_dex_roll():
     """C 2321: the potion arm carries the same disjunct -- the swallowed
-    hero's potion crashes with no rnd(25) draw."""
+    hero's potion crashes with no rnd(25) draw.  Wave 283: potionhit
+    now draws its bottlename + the rn2(5) shard roll (preset 1: no
+    shard) after the dieroll; the GENERIC_POTION otyp has no switch
+    arm, so the potion is simply consumed."""
     mon = _engulfer(pos=(8, 4))
     w = _world(monsters=[mon])
     _swallowed_by(w, mon)
     potion = _mkobj(w, "player", int(ObjType.GENERIC_POTION), "potion_0")
-    events, gone = thitmonst(w, w.hero, mon, potion, SeqRng(20))
+    events, gone = thitmonst(w, w.hero, mon, potion, SeqRng(20, 0, 1))
     assert gone is True
     assert any("crashes on the Ochre jelly" in m for m in _msgs(events))
 

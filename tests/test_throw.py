@@ -2121,18 +2121,20 @@ def test_a_hit_arrow_is_used_up_by_should_mulch_missile():
 def test_a_potion_thrown_at_a_monster_crashes_and_is_gone():
     """C 2320-2323 (the object-hit half): the potion arm -- the dex
     gate ``ACURR(A_DEX) > rnd(25)`` then `potionhit`, which ALWAYS
-    uses the object up (potion.c 1623's contract).  The port applies
-    no contents (§5.6) but keeps C's line and the delobj: the bottle
-    shatters on the goblin and is gone.  The draws are C's: the
-    dieroll (13, the pinned hit at distance 1), the rnd(25) gate
-    (preset 1 < 12 -> the arm fires)."""
+    uses the object up (potion.c 1623's contract) and applies the
+    contents (the HEALING arm's do_healing: healmon to max).  The
+    draws are C's: the dieroll (13, the pinned hit at distance 1),
+    the rnd(25) gate (preset 1 < 12 -> the arm fires), then
+    potionhit's bottlename draw (preset 0 -> "bottle") and the
+    rn2(5) shard draw (preset 0 -> the shard hits).  The crash line
+    is C's ``bottlename()`` + ``body_part(HEAD)`` form."""
     w = make_world(
         monsters=(make_monster(pos=(7, 4), mdata=MONS[PM_GOBLIN], sleeping=5),),
     )
     potion = equip(w, w.hero, _item(ObjType.POT_HEALING))
-    ev = dothrow(w, "player", potion.id, 1, 0, 0, SeqRng(13, 1))
+    ev = dothrow(w, "player", potion.id, 1, 0, 0, SeqRng(13, 1, 0, 0))
     texts = _texts(ev)
-    assert "The healing crashes on the Goblin and breaks into shards." in texts
+    assert "The bottle crashes on the Goblin's head and breaks into shards." in texts
     assert potion.id not in w.items
     assert not any(isinstance(e, DamageEvent) for e in ev)
     assert_item_locations(w)

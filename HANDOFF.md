@@ -59,14 +59,32 @@ egg / mirror / hero's-egg luck arms), `breakchestlock`'s
 !rn2(2))` bonuses; the `otrp` `chest_trap` trigger stays a named
 skip (trap.c 6297).  `martial` + `comes-loose` + `container-impact`
 retired; ledger **1694 -> 1694 rows / 431 -> 428 tokens**; suite
-**5310 passed, 64 skipped**.  The groups 3-8 queue's next picks:
-the `potionhit` port itself (potions.py §5.6 -- the steed `dz`
-arm and the throw/mthrowu potion arms all wait on it), then the
-Dec-2026 survey residuals (getpos window half, botl
-windowport/hilite, mcastu invisibility arms, `zap_over_floor`
-water / ironbars halves).  Draw-order fact: a martial hero's
+**5310 passed, 64 skipped**.  Draw-order fact: a martial hero's
 `kick_range += _rnd(rng, 3)` (C 578-579) eats the FIRST preset
 before any lock / lid / dex roll.
+
+**Wave 283 LANDED** (the `potionhit` port): `potionhit` (potion.c
+1625-1928) as an effect-yielding producer in `core/potions.py` +
+`potionhit_events` driver + the POTHIT_* constants, with `healmon`
+(mon.c 4605), `mcureblindness` (muse.c 2872), `sleep_monst` /
+`paralyze_monst` (mhitm.c 1210-1246), `resist` (zap.c 6114),
+`wakeup` (mon.c 4342), `killed` / `monkilled`, and the bottle-name
+tables.  Wired into all six call sites (toss_up 1289, the steed
+`dz` arm 1592-1596, `thitmonst` 2320, `m_throw`'s hero branch 698,
+`ohitmon` 361, `thitu` 133 scatter) plus `_hmon_hitmon_potion`
+(uhitm.c 1094, the stub).  Five new `Monster` fields (`mcanmove` /
+`mfrozen` / `mconf` / `mblinded` / `mcansee`, monst.h 106-110).
+Ledger **1694 -> 1716 rows / 428 -> 435 tokens** (6 `potions` rows
+close; 22 open in potions.py; 7 new tokens: `acid`, `bhitm`,
+`healmon`, `pestilence`, `potionbreathe`, `saddle-glow`, `sleep`);
+suite **5318 passed, 64 skipped**.  C-reads caught en route:
+`wakeup` touches ONLY `msleeping` (the freeze / confusion the
+switch just set survive it); the SeqRng 0-based preset rule
+(preset 24 -> `rnd(25)` = 25, not 26).  The groups 3-8 queue's
+next picks are the Dec-2026 survey residuals (getpos window half,
+botl windowport/hilite, mcastu invisibility arms, `zap_over_floor`
+water / ironbars halves) and the `potionbreathe` vapour switch
+(potion.c 1932-2118, the `potions` token's remaining rows).
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
@@ -598,27 +616,29 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 282 (the `martial` rows):
-   **5310 passed, 64 skipped**; mypy clean; the ledger pin is
-   **1694 rows / 428 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 283 (the `potionhit` port):
+   **5318 passed, 64 skipped**; mypy clean; the ledger pin is
+   **1716 rows / 435 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (CHANGES.md's Wave-282 entry is the latest), and the
+   lessons (CHANGES.md's Wave-283 entry is the latest), and the
    queue in §3.
 2. **THE NEXT PICK: the groups 3-8 queue, cheapest-first**
    (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the parked picks
    un-park: (a) the `hero-weapon` sub-arms (all parked -- dead
    callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA entangled;
-   cleave / 955-958 need artifacts; the potion arm needs a full
-   `potionhit` port); (b) the `steed` token RETIRED (Wave 281);
+   cleave / 955-958 need artifacts; the potion arm landed with
+   `potionhit`, Wave 283); (b) the `steed` token RETIRED (Wave 281);
    (c) the `martial` token RETIRED (Wave 282 -- comes-loose + box
-   arm); (d) the `potionhit` port (potions.py §5.6 -- the steed
-   `dz` arm and the throw/mthrowu potion arms all wait on it);
-   (e) the Dec-2026
-   survey residuals: getpos window half (`?` help, PICK_ONE menu,
-   auto_describe, hilite), botl windowport/hilite rows, mcastu
+   arm); (d) the `potionhit` port LANDED (Wave 283 -- the steed `dz`
+   arm and the throw/mthrowu potion arms all live); (e) the
+   Dec-2026 survey residuals: getpos window half (`?` help, PICK_ONE
+   menu, auto_describe, hilite), botl windowport/hilite rows, mcastu
    invisibility arms (castmu 220-225, cursetxt 70-77),
-   `zap_over_floor` water / ironbars halves.  The C survey had
+   `zap_over_floor` water / ironbars halves; (f) the `potionbreathe`
+   vapour switch (potion.c 1932-2118 -- the `potions` token's
+   remaining rows, the `zap.c 5928-5932` destroy arm included).
+   The C survey had
    PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
    only caller `steal_it` + the fatal tail `instapetrify` unported)
    and the rank-2 `damageum` (4834-4884; its only caller `hmonas`
@@ -779,3 +799,5 @@ in the signature).
 **Wave 276 tooling notes.**  (1) The Tracer's draw list settles a preset budget in ONE run per fixture shape; use it BEFORE writing a preset budget.  (2) `mypy_check__run_python`'s sandbox `read_text` / `write_text` are workspace-relative and the project files are under `pyhack/` -- pass `"pyhack/..."`.  (3) A scratch probe file must be a real test (`tests/test_zz_scratch_*.py`) and goes to `/Users/topik/llm_workspace/.trash` after (`filesystem__move_file`).
 
 **Wave 277 tooling notes.**  (1) `rust__read_source_lines` is broken in this environment (it resolves a stale `/Users/topik/llama_ws` root) -- use `simplefile__read_file` with `line` / `context_before` / `context_after` for partial reads (C spans and JSON spans alike).  (2) `edit_file` matches the FIRST occurrence only: a mutation restore aimed at a duplicated line hit the wrong one; re-read the mutated region before trusting the restore.  (3) The ledger oracle's `facts` string is stale (pinned 1722 / 414); the `assert` below it is the verdict.
+
+**Wave 283 tooling notes.**  (1) `edit_file`'s `edits` array is per-call: one call edits ONE file -- a second `oldText` aimed at another file fails the whole call with no edits applied.  (2) `append_file` appends at the END of the file -- CHANGES.md's newest-first convention means the entry lands at the bottom and must be moved to the top with `edit_file`.  (3) `rust__read_source_lines` worked this session (the stale-root note above is stale) -- the C spans read fine with `context_before` / `context_after`.

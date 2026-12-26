@@ -170,13 +170,14 @@ Deliberate divergences (PLAN-THROW.md §5 + phase G's own):
   SKIP: mthrowu.c 1386-1387 — needs hero-disguise — the Upolyd-concealment arm's ``u.uundetected`` / ``U_AP_TYPE`` disjuncts (no hero disguise / undetect state; the polymorphed half landed, Wave 140)
 - **``thitu``'s specials reduce**: the acid-resistance and
   silver-sears lines (no resistances yet -- the damage itself still
-  applies), the ``potionhit`` arm (no potion contents; a potion thrown
-  at the hero lands intact), the stone-egg petrification (no
+  applies), the ``potionhit`` arm (live -- a potion thrown at the hero
+  is consumed), the stone-egg petrification (no
   stoning), the poison arm (``Item`` has no ``opoisoned``) -- all
   named, never silent.
   SKIP: mthrowu.c 123 — needs resistances — the acid-resistance "doesn't seem to hurt" line + ``monstseesu`` (the damage itself still applies)
   SKIP: mthrowu.c 126-131 — needs rock-throwers — the ``stone_missile`` + ``passes_rocks`` harmless-pass-through line (no rock throwers in the subset)
-  SKIP: mthrowu.c 133-135 — needs potions — the ``potionhit`` arm (a potion thrown at the hero lands intact)
+  (the ``potionhit`` arm, mthrowu.c 133-135, is live -- the scatter
+  case: a potion propelled by an explosion hits the hero)
   SKIP: mthrowu.c 137-142 — needs resistances — the silver-sears line + ``exercise`` (no Hate_silver read; the damage itself still applies)
   The blinding-venom arm (m_throw 755-778:
   the ``rnd(25)`` blindinc + the StatusEvent) landed with phase H
@@ -562,9 +563,10 @@ def ohitmon(
       ``!range`` landing drops
       the missile at the monster's square (357-360) and returns 1.
       SKIP: mthrowu.c 355-356 — needs vision — the ``verbose && !gm.mtarget`` miss arm (the port's ``verbose`` is C's flags.verbose and the mtarget shape always speaks through the seen arm);
-    - the potion arm (361-368): deferred -- no potion contents
-      (the thitu docstring's rule; a potion lands intact).
-      SKIP: mthrowu.c 361-368 — needs potions — the potion-hit arm (``potionhit``; a potion lands intact)
+    - the potion arm (361-368): ``potionhit`` (POTHIT_OTHER_THROW)
+      consumes the potion (the thitu docstring's rule, live).
+      (the potion-hit arm, mthrowu.c 361-368, is live -- ``potionhit``
+  consumes the potion)
     - the damage arm (369-500): the ``dmgval`` (373), the ACID_VENOM
       resistance zero (374-375), the wake (382), the splat / hit lines
       (384-401 -- C's ``hit(distant_name(...))`` shape; the EGG / the
@@ -622,9 +624,12 @@ def ohitmon(
             return True
         return False
     if otmp.oclass == int(ObjClass.POTION):
-        # C 361-368: the potion arm -- NAMED skip (no potion contents;
-        # the thitu docstring's rule).  The venom / damage arms below
-        # never see a potion.
+        # C 361-368: the potion arm -- potionhit (POTHIT_OTHER_THROW)
+        # consumes the potion; the venom / damage arms below never see
+        # one.  C's ``mtmp->msleeping = 0`` rides potionhit's wake tail.
+        from .potions import POTHIT_OTHER_THROW, potionhit_events
+
+        yield potionhit_events(world, mtmp, otmp, POTHIT_OTHER_THROW, rng)
         return True
     # C 369-500: the damage arm
     otyp = int(otmp.otyp)
@@ -1337,7 +1342,8 @@ def m_throw(
     SKIP: mthrowu.c 620-621 — needs vision — the ``clear_dknown`` head (no dknown state to clear)
     SKIP: mthrowu.c 689-693 — needs poly — the GEM_CLASS ``ucatchgem`` arm (the hero cannot catch; the unicorn polyform gate)
     SKIP: mthrowu.c 695-696 — needs hero-catch — the ``u_catch_thrown_obj`` arm (the hero cannot catch, §5.9)
-    SKIP: mthrowu.c 698-701 — needs potions — the POTION_CLASS ``potionhit`` arm (a potion lands intact)
+    (the POTION_CLASS ``potionhit`` arm, mthrowu.c 698-701, is live --
+    ``potionhit`` on the hero, POTHIT_MONST_THROW)
     SKIP: mthrowu.c 741 — needs half-damage — ``Maybe_Half_Phys(dam)`` (no half-damage rounding; the acid venom's damage already is the wldam die)
     SKIP: mthrowu.c 772-775 — needs potions — the CREAM_PIE "Yecch! / sticky" line (the port speaks the venom line for both)
     SKIP: mthrowu.c 779-785 — needs stoning — the hit EGG's ``make_stoned`` arm (no stoning machinery)
@@ -1467,6 +1473,13 @@ def m_throw(
             if world.occupation is not None:
                 yield nomul_zero(world)
             otyp = int(flyer.otyp)
+            if flyer.oclass == int(ObjClass.POTION):
+                # C 698-701: the potion arm -- potionhit on the hero,
+                # POTHIT_MONST_THROW, then break (the potion is used up)
+                from .potions import POTHIT_MONST_THROW, potionhit_events
+
+                yield potionhit_events(world, hero, flyer, POTHIT_MONST_THROW, rng)
+                break
             if otyp in (int(O.EGG), int(O.CREAM_PIE), int(O.BLINDING_VENOM)):
                 # C 704-717: the egg / pie / blinding-venom arm --
                 # tlev 8, no damage (phase H added the venom otyp)

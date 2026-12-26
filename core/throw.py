@@ -230,7 +230,7 @@ docstrings point at them):
   SKIP: dothrow.c 628-630 — needs hole-trap — the HOLE trap arm (the port's ``TrapType`` has no HOLE member)
   SKIP: dothrow.c 644-645 — needs shop-shipobj — ``ship_object`` (the landing's shop check)
   SKIP: dothrow.c 1265-1266 — needs ceiling — the ``!has_ceiling(&u.uz)`` "flies up into" arm (every port level has a ceiling)
-  SKIP: dothrow.c 1289-1290 — needs potions — ``potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)``
+  (dothrow.c 1289-1290: ``potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)`` -- live)
   SKIP: dothrow.c 1306-1314 — needs stoning — the petrifier egg arm (with the 1401-1414 ``goto petrify``)
   SKIP: dothrow.c 1346-1347 — needs poly — the ``stone_missile(obj) && passes_rocks`` harmless terms (the hero is always human)
   SKIP: dothrow.c 1351-1354 — needs artifacts — the ``artifact_hit`` roll of the damage arm
@@ -252,7 +252,7 @@ docstrings point at them):
   SKIP: dothrow.c 1551-1562 — needs stamina — the low-stamina "drops from your grasp" arm (§5.14)
 
   SKIP: dothrow.c 1591 — needs underwater — the ``!Underwater`` term of the ``toss_up(obj, rn2(5) && ...)`` call
-  SKIP: dothrow.c 1592-1596 — needs potions — the ``u.usteed`` potionhit arm (potionhit itself is unported; the steed identity is live)
+  (dothrow.c 1592-1596: the ``u.usteed`` potionhit arm -- live)
   SKIP: dothrow.c 1603-1613 — needs boomerang — the boomerang branch (``boomhit`` is unported, so ``auto_return``'s boomerang arm goes with it)
   SKIP: dothrow.c 1628-1633 — needs punishment-ball — the ``obj == uball`` range caps
   SKIP: dothrow.c 1652-1660 — needs levitation — the ``Is_airlevel || Levitation`` range recoil
@@ -363,6 +363,7 @@ from .monst import MONS, PM_NAMES
 from .monst_defs import MZ_MEDIUM
 from .monmove import _engulfing_u as engulfing_u  # C: engulfing_u (monst.h 261)
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill
+from .potions import POTHIT_HERO_THROW, potionhit_events
 from .role import (
     PM_CAVE_DWELLER,
     PM_CLERIC,
@@ -1565,9 +1566,9 @@ def _throwit_dz(
       needs no underwater state to read (NAMED SKIP: the port is never
       underwater);
     - ``dz > 0`` with a steed and a potion: ``potionhit`` on the
-      steed (the holy-water-vs-cursed-saddle arm, 1592-1596) -- NAMED
-      SKIP (``potionhit`` itself is unported), so it falls through to
-      C's own else;
+      steed (the holy-water-vs-cursed-saddle arm, 1592-1596, the
+      ``rn2(6)`` gate) -- the steed identity reads through
+      ``current_steed``; a miss falls through to C's own else;
     - else: ``hitfloor(obj, TRUE)`` (1598).
 
     ``throwit_return(TRUE)`` (1600) is folded into the return (the
@@ -1590,7 +1591,14 @@ def _throwit_dz(
             return events
         hitsroof = _rn2(rng, 5) != 0  # C: rn2(5) && !Underwater
         return toss_up(world, mon, item, hitsroof, rng)
-    # SKIP: dothrow.c 1592-1596 — needs potions — the u.usteed potionhit arm
+    # C 1592-1596: dz > 0 with a steed and a potion, rn2(6): the
+    # holy-water-vs-cursed-saddle arm (the steed identity reads
+    # through You.usteed)
+    from .steed import current_steed
+
+    steed = current_steed(world)
+    if dz > 0 and steed is not None and item.oclass == int(ObjClass.POTION) and _rn2(rng, 6):
+        return potionhit_events(world, steed, item, POTHIT_HERO_THROW, rng)
     return hitfloor(world, mon, item, True, rng)
 
 
@@ -1799,11 +1807,9 @@ def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List
 
     The arms after the line, in C's order:
 
-    - POTION_CLASS: ``potionhit`` (1289-1290) -- NAMED skip (§5.6: no
-      potion effects yet); the potion lands intact via
-      ``hitfloor(obj, False)`` where C consumes it (the hitfloor tail's
-      ``hero_breaks`` -- BRK_FROM_INV -- shatters and destroys it, C
-      642-643);
+    - POTION_CLASS: ``potionhit`` (1289-1290) -- the potion's contents
+      apply (the crash line + the hero switch); ``potionhit`` consumes
+      the bottle (its ``obfree``), so no ``hitfloor`` landing follows.
     - ``breaktest`` (1291-1336): ``breakmsg`` + ``breakobj`` (phase F)
       then C's otyp switch -- the EGG / CREAM_PIE / BLINDING_VENOM
       "You've got it all over your face!" line; the pie / venom blindinc
@@ -1863,11 +1869,10 @@ def toss_up(world: World, mon: Monster, item: Item, hitsroof: bool, rng) -> List
         )
     ]
     if item.oclass == int(ObjClass.POTION):
-        # SKIP: dothrow.c 1289-1290 — needs potions — potionhit (the potion's contents)
         # C 1289-1290: potionhit(&gy.youmonst, obj, POTHIT_HERO_THROW)
-        # -- NAMED skip (§5.6); the hitfloor tail's hero_breaks
-        # (BRK_FROM_INV, C 642-643) shatters and destroys the potion
-        return events + hitfloor(world, mon, item, False, rng)
+        # -- the potion is consumed by potionhit (its obfree), so no
+        # hitfloor landing follows (C returns from toss_up directly)
+        return events + potionhit_events(world, mon, item, POTHIT_HERO_THROW, rng)
     if breaktest(item):
         # C 1291-1336: breakmsg + breakobj, then C's otyp switch -- the
         # "all over your face" line for the egg / pie / blinding venom;
@@ -2767,22 +2772,13 @@ def _thitmonst_gen(
             return events, True
     elif item.oclass == int(ObjClass.POTION):
         # C 2320-2323: potionhit(&mon, obj, POTHIT_HERO_THROW) -- the
-        # object is ALWAYS used up (potion.c 1623's contract); the
-        # contents are NOT applied (§5.6, the potion wave), so the
-        # port destroys the bottle with C's line: C's own reads
-        # bottlename() + "crashes on <mon_nam> and breaks into
-        # shards"; the port reads item.name (PLAN-INVENT C's naming)
-        # and the target's fixture name
+        # object is ALWAYS used up (potion.c 1623's contract), contents
+        # applied by potionhit (the crash line + the switch).  The dex
+        # gate (2321) is C's; the swallowed hero's potion always lands
+        # (Wave 255).
         if guaranteed_hit or current_ability(mon, "dex") > _rnd(rng, 25):
-            # C 2321 (Wave 255): the swallowed hero's potion always lands
-            events.append(
-                MessageEvent(
-                    f"The {item.name} crashes on the {target.name} "
-                    "and breaks into shards."
-                )
-            )
-            invent.delobj(world, item.id)
             yield from _apply_now(events)
+            events += potionhit_events(world, target, item, POTHIT_HERO_THROW, rng)
             return events, True
     # C 2325-2359: the befriend / guaranteed_hit arms -- no tame dog
     # (§5.4); the guaranteed_hit arm IS the swallow's (Wave 255)

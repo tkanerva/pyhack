@@ -91,7 +91,7 @@ SKIP: uhitm.c 955-958 -- needs hero-weapon -- hmon_hitmon_weapon_melee's ustuck 
 SKIP: uhitm.c 966-1013 -- needs mon-worn-gear -- hmon_hitmon_weapon_melee's two-handed weapon-shatter arm
 SKIP: uhitm.c 1015-1034 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_hit arm
 SKIP: uhitm.c 1038-1040 -- needs artifact -- hmon_hitmon_weapon_melee's artifact_light mon_hates_light gate
-SKIP: uhitm.c 1094-1116 -- needs hero-weapon -- hmon_hitmon_potion's applied-potion effect
+(uhitm.c 1094-1116: hmon_hitmon_potion's applied-potion effect -- live)
 SKIP: uhitm.c 1142-1150 -- needs hero-weapon -- hmon_hitmon_misc_obj's EXPENSIVE_CAMERA arm (release_camera_demon unported)
 SKIP: uhitm.c 1186-1258 -- needs hero-weapon -- hmon_hitmon_misc_obj's EGG arm (stale_egg unported; the PM_PYROLISK explode tail is entangled)
 SKIP: uhitm.c 1399-1407 -- needs hero-weapon -- hmon_hitmon_do_hit's stone-missile passes_rocks arm
@@ -2846,11 +2846,35 @@ def hitum_cleave(mon: Monster, mattk: Attack) -> bool:
 
 
 def _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng) -> None:
-    """STUB (C: hmon_hitmon_potion, uhitm.c 1094-1116): the applied-potion
-    arm of hmon_hitmon_do_hit.  Needs potionhit (the potion system)."""
-    raise NotImplementedError(
-        "hmon_hitmon_potion: the applied-pot hit is not ported yet"
+    """C: hmon_hitmon_potion (uhitm.c 1094-1116): the applied-potion
+    arm of hmon_hitmon_do_hit -- a wielded potion bashing a monster.
+
+    The split / freeinv / potionhit sequence is C's (1100-1106):
+    a stack splits off one, a lone potion leaves the hand, then
+    ``potionhit(mon, obj, hmd->hand_to_hand ? POTHIT_HERO_BASH :
+    POTHIT_HERO_THROW)``.  The death read sets ``doreturn`` /
+    ``retval`` (1107-1110); the ``hittxt`` / ``mdat`` / ``dmg = 1``
+    tail (1112-1115) is the port's HitmonData shape."""
+    from .invent import freeinv
+    from .mkobj import splitobj
+    from .potions import POTHIT_HERO_BASH, POTHIT_HERO_THROW, potionhit_events
+    from .wield import setuwep
+
+    if obj.quan > 1:
+        obj = splitobj(world, obj, 1)
+    else:
+        setuwep(world, hero, None)
+    freeinv(world, hero.id, obj)
+    potionhit_events(
+        world, mon, obj, POTHIT_HERO_BASH if hmd.hand_to_hand else POTHIT_HERO_THROW, rng
     )
+    if not mon.alive:
+        hmd.doreturn = True
+        hmd.retval = False
+        return
+    hmd.hittxt = True
+    hmd.mdat = mon.mdata
+    hmd.dmg = 0 if (mon.mdata is not None and mon.mdata.pmidx == PM_SHADE) else 1
 
 
 def mhitm_really_poison(mon: Monster, mattk: Attack, hero: Monster, mhm) -> None:

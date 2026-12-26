@@ -378,6 +378,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
+    acid bhitm healmon pestilence potionbreathe saddle-glow sleep
     bless-removal
     horn-of-plenty
     bell

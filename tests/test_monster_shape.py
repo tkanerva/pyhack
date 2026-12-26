@@ -72,6 +72,11 @@ MONSTER_FIELDS = [
     "mavenge",
     "mrevived",
     "mcan",
+    "mcanmove",  # C: mtmp->mcanmove (monst.h 106 -- the potionhit freeze wave)
+    "mfrozen",  # C: mtmp->mfrozen (monst.h 107 -- the potionhit freeze wave)
+    "mconf",  # C: mtmp->mconf (monst.h 108 -- the potionhit confusion arm)
+    "mblinded",  # C: mtmp->mblinded (monst.h 109 -- the potionhit blindness arm)
+    "mcansee",  # C: mtmp->mcansee (monst.h 110 -- the potionhit blindness arm)
     "minvis",  # C: mtmp->minvis (monst.h 114 -- the mcastu DISAPPEAR wave)
     "perminvis",  # C: mtmp->perminvis (monst.h 114 -- the mcastu DISAPPEAR wave)
     "invis_blkd",  # C: mtmp->invis_blkd (monst.h 114 -- the mcastu DISAPPEAR wave)

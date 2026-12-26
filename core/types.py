@@ -2133,6 +2133,25 @@ class Monster:
     mrevived: bool = False
     # C: mtmp->mcan -- cancelled (blocks most special attacks)
     mcan: bool = False
+    # C: mtmp->mcanmove / mtmp->mfrozen (monst.h 106-107) -- the
+    # can-move flag and the freeze (paralysis / sleep) counter:
+    # paralyze_monst / sleep_monst (mhitm.c 1210-1246) set
+    # mcanmove = 0 and mfrozen = amt, and wakeup / mon_regen clear
+    # them.  The port's `sleeping` / `stuck` stand-ins stay the
+    # turn-skip counters; this pair is the C state the potionhit
+    # (potion.c 1625) SLEEPING / PARALYSIS arms read.
+    mcanmove: int = 1
+    mfrozen: int = 0
+    # C: mtmp->mconf (monst.h 108) -- the monster's confusion flag,
+    # set by the potionhit CONFUSION / BOOZE arms (potion.c 1778-1782)
+    # and cleared by wakeup.
+    mconf: bool = False
+    # C: mtmp->mblinded / mtmp->mcansee (monst.h 109-110) -- the
+    # monster's blindness counter and its can-see flag, written by
+    # the potionhit BLINDNESS arm (potion.c 1821-1830) and cleared by
+    # mcureblindness (muse.c 2872-2880).
+    mblinded: int = 0
+    mcansee: int = 1
     # C: mtmp->minvis / mtmp->perminvis (monst.h 114-115) -- the
     # monster's current invisibility and its PERMANENT (species / potion)
     # half: minvis is what the hero sees (``minvis = invis_blkd ?

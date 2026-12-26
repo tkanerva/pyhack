@@ -1,5 +1,40 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 283: the `potionhit` port (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- `potionhit` (potion.c 1625-1928) ported as an
+effect-yielding producer in `core/potions.py` (+ `potionhit_events`
+driver, the POTHIT_* constants), with the helpers `healmon` (mon.c
+4605), `mcureblindness` (muse.c 2872), `sleep_monst` / `paralyze_monst`
+(mhitm.c 1210-1246), `resist` (zap.c 6114), `wakeup` (mon.c 4342),
+`killed` / `monkilled`, and the bottle-name tables.  The three victim
+classes: the hero crash line + `Maybe_Half_Phys(rnd(2))` shard, the
+saddle lottery + `H2Opotion_dip` arm, and the monster switch
+(HEALING / EXTRA_HEALING / FULL_HEALING / RESTORE_ABILITY /
+GAIN_ABILITY do_healing, SICKNESS, CONFUSION / BOOZE, INVISIBILITY,
+SLEEPING, PARALYSIS, SPEED, BLINDNESS, WATER, OIL, ACID, POLYMORPH),
+plus the `potionbreathe` tail (named skip, the vapour switch itself)
+and the shop arm.  Wired into all six call sites: `toss_up` (1289),
+`_throwit_dz`'s steed arm (1592-1596, the `rn2(6)` gate through
+`current_steed`), `thitmonst` (2320), `m_throw`'s hero branch (698),
+`ohitmon` (361), `thitu` (133, scatter), and `_hmon_hitmon_potion`
+(uhitm.c 1094, the stub).  Five new `Monster` fields
+(`mcanmove` / `mfrozen` / `mconf` / `mblinded` / `mcansee`, monst.h
+106-110) registered in `test_monster_shape`.
+
+**Ledger** -- 1694 -> 1716 rows / 428 -> 435 tokens (6 `potions`
+rows close; 22 rows open in potions.py for the switch's named
+halves; 7 new tokens: `acid`, `bhitm`, `healmon`, `pestilence`,
+`potionbreathe`, `saddle-glow`, `sleep`; the `potions` token keeps
+its `potionbreathe` rows).
+**Suite**: 5318 passed, 64 skipped (was 5310); mypy / flake8 clean.
+8 new pins in `tests/test_potionhit283_pins.py`; THREE mutations
+CAUGHT (the healmon gate, the `mcanmove` gate -- strengthened with
+an already-frozen fixture, the `wakeup`-clears-`mconf` correction).
+Two C-reads caught en route: `wakeup` touches ONLY `msleeping`
+(the freeze / confusion the switch just set survive it), and the
+SeqRng 0-based preset rule (preset 24 -> `rnd(25)` = 25, not 26).
+
 # Wave 282: the `martial` rows (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- the `martial` token's last three rows closed:
