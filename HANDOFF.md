@@ -13,8 +13,24 @@ still bind.
 
 ## 2. Status
 
-**THE WORK ORDER AS OF TODAY: the groups 3-8 queue (PLAN-SKELETON)**
--- PLAN-APPLY is COMPLETE (Wave 279).  All six phases landed: A
+**THE WORK ORDER AS OF TODAY: PLAN-STATE** -- the state-over-time
+family (`timeout.c` + `light.c` + `bones.c`) and the save game.
+`PLAN-STATE.md` at the repo root is the plan, written after Wave 287
+from the user's pick of PLAN-SKELETON's gap-matrix row 18 ("Player
+state & status ... PARTIAL -- `timeout.c`, `light.c`, `bones.c`
+missing") with row 19 (the save subsystem) brought in beside it: the
+user's directive is a `pickle`-based save for now.  Phases: 0 (the
+timer queue + `World.timers`, the serial gate) -> A (`nh_timeout` +
+the dialogue tables) -> B (`core/light.py`) -> C (the object timers:
+burn / egg / figurine); D (`core/save.py`, the pickle save) -> E
+(`core/bones.py`) -> F (the closure sweep: 26 ledger rows over 7
+tokens).  D is independent of the rest and may be taken first.  The
+groups 3-8 queue below stays valid but is PARKED behind PLAN-STATE
+until the user re-picks.
+
+**The prior work order (now the fallback queue): the groups 3-8
+queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All
+six phases landed: A
 (the hole machine), B (the `dig()` occupation + `use_pick_axe` /
 `use_pick_axe2` wired into `doapply`), C (the dig tails:
 `liquid_flow` / `dig_up_grave` / `mdig_tunnel` / `bury_an_obj` /
@@ -235,11 +251,15 @@ interactions (Waves 251-256).
    monmove.c 1992-1993) and `apply-branches`' nine `doapply` rows
    (the spanning head rows, retouch_object / do_break_wand /
    flip_through_book / flip_coin / cream-pie / royal-jelly, the
-   pole route).  THE GROUPS 3-8 QUEUE IS THE WORK ORDER AGAIN --
-   the a)-d) candidates below stay parked, and the queue's own list
-   is the pick (Waves 280-287 have been working it: `steed`,
-   `martial`, `potions`, `potionbreathe`, the `zap_over_floor`
-   terrain arms, `displaced`, `hero-disguise` all retired).
+   pole route).  Waves 280-287 then worked the groups 3-8 queue
+   (`steed`, `martial`, `potions`, `potionbreathe`, the
+   `zap_over_floor` terrain arms, `displaced`, `hero-disguise` all
+   retired).  **THE PICK IS NOW PLAN-STATE** (`PLAN-STATE.md`):
+   PLAN-SKELETON gap-matrix row 18 -- the three group-18 files with
+   no home (`timeout.c`, `light.c`, `bones.c`) -- plus the save
+   subsystem (row 19) on the user's pickle directive.  The a)-d)
+   candidates below and the rest of the groups 3-8 queue stay valid
+   but are PARKED behind it.
 
    Read first for (a): ARCHITECTURE.md's "Suggested next steps"
    section (the queue -- cite the heading, not line numbers: the
@@ -693,10 +713,15 @@ in the signature).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
    queue in §3.
-2. **THE NEXT PICK: the groups 3-8 queue, cheapest-first**
-   (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the parked picks
-   un-park: (a) the `hero-weapon` sub-arms (all parked -- dead
-   callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA entangled;
+2. **THE NEXT PLAN: PLAN-STATE** (`PLAN-STATE.md` -- the
+   state-over-time family: `timeout.c` + `light.c` + `bones.c`, and
+   the pickle save; phase 0, the timer queue, is the serial gate and
+   phase D, `core/save.py`, may be taken first).  The groups 3-8
+   queue below is PARKED behind it.  **THE GROUPS 3-8 QUEUE,
+   cheapest-first** (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the
+   parked picks un-park: (a) the `hero-weapon` sub-arms (all parked
+   -- dead callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA
+   entangled;
    cleave / 955-958 need artifacts; the potion arm landed with
    `potionhit`, Wave 283); (b) the `steed` token RETIRED (Wave 281);
    (c) the `martial` token RETIRED (Wave 282 -- comes-loose + box
