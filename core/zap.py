@@ -185,7 +185,29 @@ docstrings point at them):
   SKIP: timeout.c 1872 — needs air-levels — the Plane of Air thunderstorm ``buzz(...)``
   SKIP: music.c 634 — needs instruments — the fire / frost horns' ``ubuzz(BZ_U_WAND(type), rn1(6, 6))``
   SKIP: muse.c 1817 — needs muse — the monster wand zap ``dobuzz(..., forcemiss=TRUE)``
-  SKIP: zap.c 3031-3036 — needs polyself — ``ubreatheu`` (the polymorphed hero's own breath; the docstring's 3030 is the ``void`` line)
+
+PLAN-ITEMS phase 0 (the group's to-do list; every span verified
+against nethack_index/symbols/zap.json) -- the ends of the beams the
+port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
+
+  SKIP: zap.c 2132-2520 -- needs weffects -- bhito / bhitpile (the object-hit tail; no object-hit machinery)
+  SKIP: zap.c 4161-4412 -- needs bhit -- boomhit / zhitm (the explosion / monster-hit tails; no bhit)
+  SKIP: zap.c 159-573 -- needs bhitm -- bhitm (the hero-hit tail; the hero-side props wait on PLAN-EQUIPMENT phase A)
+  SKIP: zap.c 2718-3155 -- needs bhitm -- zapyourself / zap_steed / lightdamage (the self-zap / steed / light-damage tails; no bhitm)
+  SKIP: zap.c 2552-2628 -- needs weffects -- zapnodir / backfire (the no-direction / backfire dispatch; no dozap)
+  SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command; no zap command)
+  SKIP: zap.c 3428-3490 -- needs weffects -- zapsetup / zapwrapup / weffects (the wand dispatch; the port's use_wand is the reduced form)
+  SKIP: zap.c 3641-3815 -- needs weffects -- zap_map (the map-wand family; no map wands)
+  SKIP: zap.c 3232-3425 -- needs weffects -- zap_updown (the up/down stair wands; no stair wands)
+  SKIP: zap.c 1252-2126 -- needs polyself -- cancel_item / cancel_monst / drain_item / poly_obj / stone_to_flesh_obj / polyuse / create_polymon / do_osshock / obj_unpolyable / obj_shudders (the transform family; no polymorph-of-object state)
+  SKIP: zap.c 883-1249 -- needs revival -- revive / revive_egg / unturn_dead / unturn_you (the revival family; no revival state)
+  SKIP: zap.c 653-859 -- needs revival -- get_obj_location / get_mon_location / get_container_location / zombie_can_dig (the revival's location probes; no revival state)
+  SKIP: zap.c 5053-5146 -- needs melt-ice -- melt_ice / start_melt_ice_timeout / melt_ice_away (the ice-melt tail; the `melt-ice` token's rows)
+  SKIP: zap.c 5550-5619 -- needs boulders -- fracture_rock / break_statue (the rock / statue breakage; no boulders state)
+  SKIP: zap.c 6113-6172 -- needs resistances -- resist (the resistance ladder; the port's rules.resists is the typed subset)
+  SKIP: zap.c 5667-5777 -- needs prop-system -- adtyp_to_prop / item_what (the prop / item-what ladders; no prop-system write half)
+  SKIP: zap.c 2538-2546 -- needs display -- do_enlightenment_effect (the enlightenment display; no enlightenment state)
+  SKIP: zap.c 6178-6436 -- needs wizard -- makewish / wishcmdassist / wish_history_add / wish_history_flush / wish_history_menu (the wish family; wizard mode only)
 """
 
 from __future__ import annotations

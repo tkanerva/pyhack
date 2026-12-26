@@ -1,9 +1,22 @@
 """Potion system: quaff() applies the potion's effect and returns events.
 
-Ported from the old potion.py.  Simplifications (documented in
-ARCHITECTURE.md): effects are keyed by an explicit PotionType, and the
-broken blessed/cursed inversion logic from the old PotionActor (which
-flipped blessed/cursed on *every* quaff unconditionally) is dropped.
+Ported from t
+PLAN-ITEMS phase 0 (the group's to-do list; every span verified
+against nethack_index/symbols/potion.json) -- the quaff ladder the
+port's reduced `quaff()` does not carry (PLAN-ITEMS phase A):
+
+  SKIP: potion.c 55-86 -- needs prop-system -- itimeout / itimeout_incr / set_itimeout / incr_itimeout (the timeout counters; no H* timeout state)
+  SKIP: potion.c 88-468 -- needs prop-system -- the make_* status writers (make_confused / make_stunned / make_sick / make_slimed / make_stoned / make_vomiting / make_blinded / toggle_blindness / make_hallucinated / make_deaf / make_glib; no status-counter state)
+  SKIP: potion.c 504-615 -- needs unaware -- drink_ok / dodrink (the #quaff command's gates; no drink command)
+  SKIP: potion.c 617-641 -- needs display -- dopotion (the dispatcher's makeknown / trycall split; no dknown naming)
+  SKIP: potion.c 645-1330 -- needs prop-system -- the 26 peffect_* arms (the port's quaff dispatches 6 otyps over the reduced PotionType axis)
+  SKIP: potion.c 1427-1458 -- needs prop-system -- healup (the heal-up tail; no heal-up state)
+  SKIP: potion.c 1487-1494 -- needs display -- bottlename (the bottle's name line; no dknown naming)
+  SKIP: potion.c 2918-2928 -- needs speed-system -- speed_up (the speed tail; no speed state)
+  SKIP: potion.c 2872-2915 -- needs splitting -- split_mon (the gremlin split; no splitting monsters)
+  SKIP: potion.c 470-500 -- needs invisibility -- self_invis_message / ghost_from_bottle (the bottle-ghost family; no bottle state)
+  SKIP: potion.c 1497-2792 -- needs prop-system -- the dip / mix half (mixtype / dodip / potion_dip / H2Opotion_dip; PLAN-ITEMS phase B)
+  SKIP: potion.c 2795-2868 -- needs wizard -- mongrantswish / djinni_from_bottle (the bottle's djinni; wizard mode only)
 """
 
 from __future__ import annotations

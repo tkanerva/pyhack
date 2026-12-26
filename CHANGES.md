@@ -1,5 +1,52 @@
 # CHANGES.md — terse change log (newest first)
 
+# PLAN-ITEMS phase 0: the ledger truth, and the `objects.c` / `write.c` homes
+
+**What landed** -- the first phase of PLAN-ITEMS (gap-matrix row 9,
+Items & objects, made DEEP; the plan added in `e00de1b`): the group's
+to-do list written into the tree as verified SKIP rows, so the
+machinery each family waits for is greppable instead of remembered.
+
+- **Every span verified** against `nethack_index/symbols/*.json`
+  (mkobj / o_init / objects / spell / write / engrave / potion / read
+  / zap) before the row was drafted -- the house rule; two plan spans
+  were wrong and the index won (`dealloc_obj_real` is 2829-2842, not
+  2829-2858; the peffect family is 26 arms, not 30).
+- **Rows opened** (comments-only marking wave -- no mutation check,
+  the house rule): `core/mkobj.py` (the timer / migration /
+  pudding-merge / item-sanity / shop-replace / objname / tree-fruit /
+  polymorph families), `core/o_init.py` (the `disco-list` discoveries
+  listing), `core/spells.py` (the spellbook / memory / menu /
+  skill / targeting families), `core/engrave.py` (the `doengrave` +
+  `read_engr_at` player-facing half), `core/scrolls.py` (the
+  `book-text` tables + the read-command residue), `core/potions.py`
+  (the quaff ladder: the itimeout four, the make_* writers, dodrink /
+  dopotion / peffects, the tails, the dip half, the djinni),
+  `core/zap.py` (the ends of the beams: bhito / bhitm / zapyourself /
+  the dispatch / the maps / the transforms / the revival / the
+  terrain / the wish), and the NEW `core/write.py` (the module's home
+  -- four `write-command` rows, no code; phase G lands `dowrite`).
+- **`core/objects.py`**: the docstring already named `src/objects.c`;
+  added the `objects_globals_init` (objects.c 31-36) NAMED DIVERGENCE
+  -- the tables ARE the data, the per-game mutable state lives in
+  `core.o_init`'s `ObjTables`.
+- **Seven new tokens** entered `KNOWN_NEED_TOKENS` in the same commit
+  (the drift tripwire's rule): `disco-list`, `spell-menu`,
+  `spell-targeting`, `book-text`, `write-command`, `item-sanity`,
+  `pudding-merge`.
+- **The pin moved** (`tests/test_skip_markers.py`): 1708 -> 1805
+  rows, 436 -> 443 tokens; the comment carries the arithmetic.
+  Suite **5370 passed, 64 skipped**; mypy / flake8 / black clean.
+- PLAN-ITEMS's status header and `done/README.md`'s row updated to
+  "PHASE 0 LANDED" in the same commit.
+
+**Tooling note** (for the next session): `mypy_check__run_python`'s
+`rename_file` is BROKEN in this sandbox (`NameError: name 'shutil' is
+not defined`), so a scratch file cannot be moved to `.trash`; the
+Phase-0 scratch probe (`tests/test_zz_scratch_counts.py`) was emptied
+instead and must be DELETED by hand (or by a session with a working
+move).
+
 # The Waves 282-285 review fix: the kill path, the stray hp writes, the
 # duplicated monster state, the two missing steam clouds
 

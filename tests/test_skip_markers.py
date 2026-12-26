@@ -1230,7 +1230,17 @@ def test_the_ledger_size_is_pinned():
     # the same file's TERRAIN_ZAPS table (Wave 285 made that 1x1 cloud
     # placement live); the token stays (monmove's gas-clouds row):
     # 1709 - 1 = 1708 rows / 436 tokens.
-    assert len(skips) == 1708 and len(tokens) == 436 and bad == [], facts
+    # PLAN-ITEMS phase 0 (the group's to-do list -- the ledger truth of
+    # gap-matrix row 9, every span verified against
+    # nethack_index/symbols/*.json): rows OPENED across the group's
+    # nine files (the new module core/write.py carries the four
+    # `write-command` home rows), and SEVEN new tokens (`disco-list`,
+    # `spell-menu`, `spell-targeting`, `book-text`, `write-command`,
+    # `item-sanity`, `pudding-merge`, all entered in
+    # KNOWN_NEED_TOKENS in the same commit): 1708 -> 1805 rows,
+    # 436 -> 443 tokens.  Comments-only marking wave -- no mutation
+    # check (the house rule).
+    assert len(skips) == 1805 and len(tokens) == 443 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

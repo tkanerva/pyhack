@@ -1,6 +1,8 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-Status: **PROPOSED — not started.**  Written after Wave 288 against
+Status: **PHASE 0 LANDED** (the ledger truth + the `objects.c` home +
+the `core/write.py` home rows; the pin moved 1708 -> 1805 rows /
+436 -> 443 tokens).  Phases P / A-J remain.  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned by
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format

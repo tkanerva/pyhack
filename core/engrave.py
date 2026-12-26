@@ -37,8 +37,32 @@ make_engr_at (C: ``guardobjects`` / exercise(A_WIS)) is not ported; the
 doengrave() / read_engr_at() player-facing half (the ``-e`` command,
 the "You feel a surge of power" path) is not ported.
 
-The engraving types (C: engrave.h DUST .. HEADSTONE, the values of the
-``type`` field) are the E_* constants below.
+
+PLAN-ITEMS phase 0 (the group's to-do list; every span verified
+against nethack_index/symbols/engrave.json) -- the player-facing half
+of engrave.c (the ``-e`` command and the read half) is not ported:
+
+  SKIP: engrave.c 961-1285 -- needs engrave -- doengrave (the ``-e`` command; no engrave command)
+  SKIP: engrave.c 1288-1515 -- needs engrave -- engrave (the engraving prompt + write; no engrave command)
+  SKIP: engrave.c 545-931 -- needs engrave -- doengrave_ctx_init / doengrave_sfx_item_WAN / doengrave_sfx_item / doengrave_ctx_verb (the engraving's context + the tool-suffix text; no engrave command)
+  SKIP: engrave.c 503-542 -- needs engrave -- u_can_engrave (the engrave gate; no engrave command)
+  SKIP: engrave.c 481-500 -- needs engrave -- stylus_ok (the stylus gate; no engrave command)
+  SKIP: engrave.c 187-229 -- needs engrave -- can_reach_floor / cant_reach_floor (the floor-reach gate; no engrave command)
+  SKIP: engrave.c 318-406 -- needs engrave -- read_engr_at (the ``"`` read half; no engrave command)
+  SKIP: engrave.c 251-316 -- needs engrave -- sengr_at / engr_can_be_felt (the felt / remembered reads; no engrave command)
+  SKIP: engrave.c 1745-1763 -- needs engrave -- see_engraving / feel_engraving (the display's see / feel halves; no engrave command)
+  SKIP: engrave.c 1786-1790 -- needs engrave -- blengr (the blind-engraving display; no engrave command)
+  SKIP: engrave.c 51-64 -- needs engrave -- random_engraving (the random engraving text; no engrave command)
+  SKIP: engrave.c 264-269 -- needs engrave -- u_wipe_engr (the player's wipe; the throw.py row's machinery)
+  SKIP: engrave.c 1688-1703 -- needs engrave -- rloc_engr (the random-square engraving; no engrave command)
+  SKIP: engrave.c 1728-1743 -- needs engrave -- disturb_grave (the grave disturbance; no graves)
+
+  NAMED DIVERGENCE (no ledger row): the save / sanity half
+  (sanitize_engravings 1519-1527, forget_engravings 1530-1543,
+  engraving_sanity_check 1545-1570, save_engravings 1572-1602,
+  rest_engravings 1605-1641, engr_stats 1647-1662) -- the pickle save
+  (PLAN-STATE phase D) is the serializer; engr_stats is wizard mode.
+
 """
 
 from __future__ import annotations

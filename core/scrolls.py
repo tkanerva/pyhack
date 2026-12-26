@@ -546,9 +546,19 @@ effect branch (plain +1 enchants, an unconfused remove curse, blank
 paper) -- and the confused remove curse spends its dice through
 `mkobj.blessorcurse`, one chance die per gated item plus a second die
 only when the flip lands (C's order).
-`_rn2()` is the C rn2() — the demo (random.Random) has no rn2, so the
-helper falls back to a 0-based `randint`; generated levels and SeqRng call
-rn2 directly.
+
+PLAN-ITEMS phase 0 (the group's to-do list; every span verified
+against nethack_index/symbols/read.json) -- the text tables and the
+read-command residue the port's `read_scroll` does not carry:
+
+  SKIP: read.c 88-312 -- needs book-text -- erode_obj_text / tshirt_text / hawaiian_motif / hawaiian_design / apron_text / candy_wrapper_text / assign_candy_wrapper (the shirt / apron / candy-wrapper text tables; no text objects)
+  SKIP: read.c 330-648 -- needs scroll-discovery -- doread's confused / blind / amnesia reader arms and the learnscrolltyp / learnscroll disclosure (the port's read_scroll is the known-item body)
+  SKIP: read.c 57-76 -- needs scroll-discovery -- learnscrolltyp / learnscroll (the disclosure bookkeeping; no scroll-discovery system)
+  SKIP: read.c 79-86 -- needs tool-state -- cap_spe (the charge cap of the recharge tail; no tool state)
+  SKIP: read.c 689-725 -- needs tool-state -- charge_ok (the recharge gate; no tool state)
+  SKIP: read.c 3112-3135 -- needs genocide -- cant_revive (the genocide-aware revival refusal; no genocide)
+  SKIP: read.c 3082-3106 -- needs getlin -- do_stinking_cloud's create_particular parse (the #create-monster / stinking-cloud text; no text prompt)
+  SKIP: read.c 3137-3409 -- needs wizard -- create_particular_parse / create_particular_creation / create_particular (the wizard #monster family; wizard mode only)
 """
 
 from __future__ import annotations

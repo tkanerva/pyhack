@@ -17,6 +17,22 @@ architecture):
 - `descr/color/material` -- per-otype, after description shuffling
 - `wand_nothing_dir` -- C: objects[WAN_NOTHING].oc_dir, randomized
 
+
+PLAN-ITEMS phase 0 (the group's to-do list; every span verified
+against nethack_index/symbols/o_init.json) -- the discoveries LIST
+(C's ``\\`` command) is not ported, and the tileset shuffle is a
+named divergence:
+
+  SKIP: o_init.c 763-873 -- needs disco-list -- dodiscovered (the \\ command's listing; no discoveries listing)
+  SKIP: o_init.c 890-1127 -- needs disco-list -- doclassdisco (the #knownclass listing; no discoveries listing)
+  SKIP: o_init.c 552-591 -- needs disco-list -- discovered_cmp / sortloot_descr (the sort keys of the listing; no discoveries listing)
+  SKIP: o_init.c 610-760 -- needs disco-list -- choose_disco_sort / disco_typename / disco_append_typename / disco_fmt_uniq / disco_output_sorted (the listing's render half; no discoveries listing)
+  SKIP: o_init.c 876-885 -- needs disco-list -- oclass_to_name (the class name of the listing header; no discoveries listing)
+  SKIP: o_init.c 1209-1220 -- needs disco-list -- get_sortdisco (the sort option of the listing; no discoveries listing)
+
+  NAMED DIVERGENCE (no ledger row): shuffle_tiles (34-50) -- the
+  tileset shuffle is ui/web/tiles.py's, not the core's.
+
 Dropped (window port, not game logic): the #known / #knownclass /
 rename_disco display commands, tile shuffling, and savefile I/O
 (savenames/restnames).

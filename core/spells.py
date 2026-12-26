@@ -40,8 +40,32 @@ Simplifications (documented, not bugs):
   demo equivalent); the C 5.0 cone-of-cold-as-explosion is kept in its
   C 3.x beam form ("a cold stream") so it shares the wand of cold's
   ZapEffect.COLD
-- the book is the power source (C: the spellbook's pages): one charge
-  per successful cast, consumed at 0
+
+PLAN-ITEMS phase 0 (the group's to-do list; every span verified
+against nethack_index/symbols/spell.json) -- what the port's
+`cast_spell` does NOT carry: the spellbook / the memory / the cast
+menu / the cast path / the 5.0 spells / the aimed-spell targeting.
+
+  SKIP: spell.c 467-641 -- needs spells -- study_book (the book study; the port's books are charge-only)
+  SKIP: spell.c 355-463 -- needs spells -- learn (the spell learning; no spell memory)
+  SKIP: spell.c 129-185 -- needs spells -- cursed_book (the cursed-book refusal; no book state)
+  SKIP: spell.c 188-207 -- needs spells -- confused_book (the confused-book refusal; no book state)
+  SKIP: spell.c 230-339 -- needs spells -- deadbook (the dead-book reading; no book state)
+  SKIP: spell.c 645-652 -- needs spells -- book_disappears (the book's disappearance; no book state)
+  SKIP: spell.c 657-665 -- needs spells -- book_substitution (the book substitution; no book state)
+  SKIP: spell.c 668-682 -- needs spells -- age_spells (the spell aging; no book state)
+  SKIP: spell.c 2339-2425 -- needs spells -- initialspell / known_spell / spell_idx / force_learn_spell / num_spells (the spell memory; the port reads you(hero).spells directly)
+  SKIP: spell.c 1762-1827 -- needs spells -- losespells (the spell loss; no spell memory)
+  SKIP: spell.c 2294-2336 -- needs spells -- spellretention (the spell retention; no spell memory)
+  SKIP: spell.c 2020-2168 -- needs spell-menu -- dovspell / dospellmenu (the cast menu; the port casts by book id)
+  SKIP: spell.c 1926-2017 -- needs spell-menu -- sortspells / spellsortmenu / spell_cmp / show_spells (the menu's sort + display; no menu)
+  SKIP: spell.c 2172-2292 -- needs spell-skill -- percent_success (the full success ladder; the port's spell_success_chance is the reduced demo form)
+  SKIP: spell.c 863-906 -- needs spell-skill -- skill_based_spellbook_id (the role skill table; no role skill state)
+  SKIP: spell.c 686-708 -- needs spells -- rejectcasting (the casting refusal; no book state)
+  SKIP: spell.c 786-829 -- needs wizard -- dowizcast / docast (the wizard cast; wizard mode only)
+  SKIP: spell.c 831-853 -- needs spells -- spelltypemnemonic (the mnemonic lookup; no book state)
+  SKIP: spell.c 951-1217 -- needs spells -- propagate_chain_lightning / cast_chain_lightning / cast_protection / spell_backfire (the 5.0 spells; the port's beam spells are the 3.x forms)
+  SKIP: spell.c 1606-1757 -- needs spell-targeting -- spell_aim_step / can_center_spell_location / display_spell_target_positions / throwspell / tport_spell (the aimed-spell targeting; the port casts straight)
 """
 
 from __future__ import annotations

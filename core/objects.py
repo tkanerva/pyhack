@@ -46,8 +46,10 @@ Adaptations (documented, not bugs):
 - `oc_dir` is overloaded in C: zap style (NODIR/IMMEDIATE/RAY) for
   wands/spells and strike mode (PIERCE/SLASH/WHACK bitmask) for
   weapons.  Both constant sets are defined; interpret per class.
-- Runtime-only fields of struct objclass (oc_uname, discovery counters)
-  are not part of the table; instances keep their own copies.
+- `objects_globals_init` (src/objects.c 31-36) is a NAMED DIVERGENCE:
+  the tables ARE the data here (module-level constants, frozen at
+  import); there is no init function to port.  The per-game mutable
+  state C initialises through it lives in core.o_init's `ObjTables`.
 """
 
 from .objects_enum import (

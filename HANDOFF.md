@@ -13,20 +13,23 @@ still bind.
 
 ## 2. Status
 
-**THE WORK ORDER AS OF TODAY: PLAN-STATE** -- the state-over-time
-family (`timeout.c` + `light.c` + `bones.c`) and the save game.
-`PLAN-STATE.md` at the repo root is the plan, written after Wave 287
-from the user's pick of PLAN-SKELETON's gap-matrix row 18 ("Player
-state & status ... PARTIAL -- `timeout.c`, `light.c`, `bones.c`
-missing") with row 19 (the save subsystem) brought in beside it: the
-user's directive is a `pickle`-based save for now.  Phases: 0 (the
-timer queue + `World.timers`, the serial gate) -> A (`nh_timeout` +
-the dialogue tables) -> B (`core/light.py`) -> C (the object timers:
-burn / egg / figurine); D (`core/save.py`, the pickle save) -> E
-(`core/bones.py`) -> F (the closure sweep: 26 ledger rows over 7
-tokens).  D is independent of the rest and may be taken first.  The
-groups 3-8 queue below stays valid but is PARKED behind PLAN-STATE
-until the user re-picks.
+**THE WORK ORDER AS OF TODAY: PLAN-ITEMS** -- gap-matrix row 9 (Items
+& objects) made DEEP (`PLAN-ITEMS.md`; added by the user in `e00de1b`
+together with `PLAN-EQUIPMENT.md`, row 10).  **Phase 0 LANDED** (the
+ledger truth: the group's to-do list written as verified SKIP rows
+across mkobj / o_init / spell / engrave / read / potion / zap, the new
+`core/write.py` home, `core/objects.py`'s `objects_globals_init`
+divergence, seven new tokens; pin 1708 -> 1805 rows / 436 -> 443;
+suite 5370 passed / 64 skipped).  **THE NEXT PICK IS PHASE P** (the
+`getlin` text question, S, no dependencies): `ui/prompts.py`'s TEXT
+question kind + `text_question` + the console / web answer paths --
+the shared prerequisite of PLAN-ITEMS phases A / C / F / G and of
+PLAN-EQUIPMENT's phase P.  After P, the plan's own order: A (the
+potion quaff ladder, L), then C / F / G / I in parallel, B after A,
+D after C, E after C, H last.  **PLAN-STATE stays the fallback**
+(its own header: phase 0 the timer queue, or phase D the pickle save
+first); PLAN-EQUIPMENT is the companion plan (shares only phase P).
+The groups 3-8 queue below stays valid but is PARKED behind these.
 
 **The prior work order (now the fallback queue): the groups 3-8
 queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All
@@ -546,6 +549,13 @@ limits, the mutation-check traps).
   probe (the Wave-263 pattern; Wave 270's
   `tests/test_uhitm270_towel_stagger_pins.py` keeps one as
   `TracingRng`).
+- **`rename_file` IS BROKEN in this sandbox** (`NameError: name
+  'shutil' is not defined` -- the helper imports shutil internally
+  but the sandbox does not inject it), so a scratch file CANNOT be
+  moved to `.trash`.  PLAN-ITEMS phase 0's scratch probe
+  (`tests/test_zz_scratch_counts.py`) was EMPTIED instead and must
+  be DELETED BY HAND (or by a session whose tooling can move files).
+  Until then, do not rely on the "move scratch to .trash" rule.
 
 - **Wave 203 note: never regex-rewrite a CALL's arguments** -- a
   pattern like `\(X\[0\], X\[1\]\)` also eats the parentheses of a
@@ -725,12 +735,11 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 288 (`core/options.py`) + its review
-   fix + the Wave-286 review fix + the **Waves 282-285 review fix**
-   (the potionhit kill path, the stray hp writes, the write-only
-   Monster fields, the two missing steam clouds): **5370 passed, 64
-   skipped**; mypy / flake8 clean; the ledger pin is **1708 rows /
-   436 tokens**.  Call
+0. **THE SUITE IS GREEN** -- PLAN-ITEMS phase 0 (the ledger truth: the
+   group's to-do list as verified SKIP rows, the new `core/write.py`
+   home, seven new tokens): **5370 passed, 64 skipped**; mypy /
+   flake8 / black clean; the ledger pin is **1805 rows / 443
+   tokens**.  (Before it: Wave 288 + the three review fixes.)  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate, then
    `mypy_check__run_mypy` -- a wave's "mypy clean" claim is only worth
    what the run says.  NOTE: `black --check` still FAILS on
@@ -741,11 +750,14 @@ in the signature).
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
    queue in §3.
-2. **THE NEXT PLAN: PLAN-STATE** (`PLAN-STATE.md` -- the
-   state-over-time family: `timeout.c` + `light.c` + `bones.c`, and
-   the pickle save; phase 0, the timer queue, is the serial gate and
-   phase D, `core/save.py`, may be taken first).  The groups 3-8
-   queue below is PARKED behind it.  **THE GROUPS 3-8 QUEUE,
+2. **THE NEXT PLAN: PLAN-ITEMS phase P** (`PLAN-ITEMS.md` -- the
+   `getlin` text question: `ui/prompts.py`'s TEXT question kind +
+   `text_question` + the console / web answer paths; S, no
+   dependencies; the shared prerequisite of PLAN-ITEMS A / C / F / G
+   and PLAN-EQUIPMENT P).  Phase 0 LANDED (the ledger truth; see §2
+   and CHANGES.md).  PLAN-STATE (`PLAN-STATE.md`) is the fallback
+   work order (its phase 0, the timer queue, or phase D, the pickle
+   save, first).  The groups 3-8 queue below is PARKED behind both.  **THE GROUPS 3-8 QUEUE,
    cheapest-first** (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the
    parked picks un-park: (a) the `hero-weapon` sub-arms (all parked
    -- dead callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA

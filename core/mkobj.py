@@ -88,6 +88,47 @@ STUBs / simplifications (documented, not bugs):
     chest's two identical potions are one stack.
   - `obj_no_longer_held`'s shop billing:
     SKIP: mkobj.c 750-826 -- needs shop -- `costly_alteration(obj, COST_DEGRD)` (the port has no `costly_alteration`; its `bill_dummy_object` / `stolen_value` halves are PLAN-SPECIAL-ROOMS phase 4c).  The reversion itself is ported whole.
+
+  PLAN-ITEMS phase 0 (the group's to-do list, every span verified
+  against nethack_index/symbols/mkobj.json):
+
+  - the object timers (C: start_corpse_timeout 1388-1432,
+    rider_revival_time 1370-1382, item_on_ice 1442-1469,
+    start_glob_timeout 1472-1491, shrink_glob 1499-1682,
+    shrinking_glob_gone 1685-1716, maybe_adjust_light 1718-1751,
+    fixup_oil 2039-2063, corpse_revive_type 2143-2155,
+    obj_attach_mid 2161-2169, get_mtraits 2215-2237,
+    obj_timer_checks 2454-2518):
+    SKIP: mkobj.c 1388-1432 -- needs timers -- start_corpse_timeout (the corpse-rot timer; no timeout.c)
+    SKIP: mkobj.c 1472-1491 -- needs timers -- start_glob_timeout (the shrinking-glob timer; no timeout.c)
+    SKIP: mkobj.c 1499-1682 -- needs timers -- shrink_glob (the glob shrinkage timer body; no timeout.c)
+    SKIP: mkobj.c 1685-1716 -- needs timers -- shrinking_glob_gone (the glob's expiry; no timeout.c)
+    SKIP: mkobj.c 2454-2518 -- needs timers -- obj_timer_checks (the per-turn timer sweep; no timeout.c)
+  - migration (C: mksobj_migr_to_species 252-265, extract_nobj
+    2610-2629, add_to_migration 2712-2732):
+    SKIP: mkobj.c 252-265 -- needs obj-migrating -- mksobj_migr_to_species (the migrating-object maker; no migrating monsters)
+    SKIP: mkobj.c 2712-2732 -- needs obj-migrating -- add_to_migration (the migration registry; no migrating monsters)
+  - the pudding merge (C: obj_absorb 3716-3769, obj_meld 3782-3829,
+    pudding_merge_message 3832-3864):
+    SKIP: mkobj.c 3716-3769 -- needs pudding-merge -- obj_absorb (the pudding merge; no puddings)
+    SKIP: mkobj.c 3782-3829 -- needs pudding-merge -- obj_meld (the pudding merge; no puddings)
+  - the sanity family (C: obj_sanity_check 2963-3043,
+    objlist_sanity 3046-3144, shop_obj_sanity 3148-3215,
+    mon_obj_sanity 3218-3261, insane_obj_bits 3263-3289,
+    insane_object 3328-3354, init_dummyobj 3361-3385,
+    check_contained 3388-3431, check_glob 3434-3458,
+    sanity_check_worn 3461-3652, where_name 3310-3324,
+    nomerge_exception 3292-3301, obj_nexto 3657-3665,
+    obj_nexto_xy 3675-3710, container_weight 2747-2753,
+    dealloc_obj_real 2829-2842, extract_nexthere 2637-2655):
+    SKIP: mkobj.c 2963-3043 -- needs item-sanity -- obj_sanity_check (the wizard sanity family; wizard mode only)
+    SKIP: mkobj.c 3046-3144 -- needs item-sanity -- objlist_sanity (the wizard sanity family; wizard mode only)
+    SKIP: mkobj.c 3461-3652 -- needs item-sanity -- sanity_check_worn (the wizard sanity family; wizard mode only)
+  - the rest:
+    SKIP: mkobj.c 640-679 -- needs shop-replace -- replace_object (the shop stock swap; no shop replacement machinery)
+    SKIP: mkobj.c 2267-2282 -- needs objname -- mk_named_object (the personal-name maker; no Item name field)
+    SKIP: mkobj.c 2005-2014 -- needs tree-fruit -- is_treefruit (the tree-fruit test; no trees)
+    SKIP: mkobj.c 1263-1295 -- needs polymorph -- stone_object_type / stone_furniture_type (the stone-to-flesh mapping; no polymorph of objects)
 """
 
 from __future__ import annotations
