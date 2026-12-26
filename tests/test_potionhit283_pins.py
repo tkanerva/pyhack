@@ -40,7 +40,9 @@ def test_hero_crash_line_and_shard_damage():
     w = make_world(hero=make_hero(hp=20, max_hp=25))
     pot = _potion(ObjType.POT_HEALING)
     w.items["pot_0"] = pot
-    ev = potionhit_events(w, w.hero, pot, POTHIT_HERO_THROW, SeqRng(0, 1))
+    # the HEALING vapour (Wave 284) adds the exercise(A_CON, TRUE)
+    # draw after the crash's rnd(2)
+    ev = potionhit_events(w, w.hero, pot, POTHIT_HERO_THROW, SeqRng(0, 1, 0))
     texts = [e.text for e in ev if hasattr(e, "text")]
     assert "The bottle crashes on your head and breaks into shards." in texts
     assert "pot_0" not in w.items  # obfree

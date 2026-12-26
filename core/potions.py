@@ -224,7 +224,7 @@ POTHIT_OTHER_THROW = 3
 #   SKIP: potion.c 1675-1676 — needs wake — the ``rn2(5) && mon->mhp > 1 && !hit_saddle`` shard-damage ``mon->mhp--``
 #   SKIP: potion.c 1680-1681 — needs display — the ``Tobjnam(obj, "evaporate")`` line (the port's naming)
 #   SKIP: potion.c 1685-1688 — needs zap-explode — the hero oil ``explode_oil`` arm (lamplit only)
-#   SKIP: potion.c 1906-1911 — needs potionbreathe — the ``potionbreathe`` tail (distance / breathless / haseyes gate)
+#   SKIP: potion.c 1910-1911 — needs display — the ``else if (obj->dknown && cansee(tx, ty))`` trycall half of the potionbreathe tail
 #   SKIP: potion.c 1913-1926 — needs shop-billing — the ``*u.ushops && obj->unpaid`` shop arm
 #   SKIP: potion.c 1823-1825 — needs monster-blind — the ``mon_perma_blind`` gate of the BLINDNESS arm
 #   SKIP: potion.c 1783-1800 — needs invisibility — the POT_INVISIBILITY arm's ``map_invisible`` / ``canspotmon`` halves
@@ -243,7 +243,6 @@ POTHIT_OTHER_THROW = 3
 #   SKIP: potion.c 1749-1758 — needs healmon — the do_healing arm's ``healmon(mon, mon->mhpmax, 0)`` + ``mcureblindness``
 #   SKIP: potion.c 1870-1883 — needs acid — the monster POT_ACID ``resists_acid`` / ``resist`` / ``monkilled`` arms
 #   SKIP: potion.c 1866-1869 — needs zap-explode — the monster POT_OIL ``explode_oil`` arm
-#   SKIP: potion.c 1932-2118 — needs potionbreathe — the ``potionbreathe`` function itself (the vapour switch)
 
 
 def _rn2(rng, n: int) -> int:
@@ -398,13 +397,222 @@ def _bottlename(world: World, rng) -> str:
     return table[_rn2(rng, len(table))]
 
 
+def _hero_form(world: World) -> Optional[object]:
+    """C: ``gy.youmonst.data`` -- the hero's PerMonst row (``None``
+    when the hero carries none, the flat-stat fixture shape)."""
+    return world.hero.mdata
+
+
+def _half_gas_damage(world: World) -> bool:
+    """C: Half_gas_damage (youprop.h 405-406) -- a wet towel worn as
+    eyewear (``ublindf`` with ``otyp == TOWEL && spe > 0``).  The port
+    has no blindfold slot (PLAN-DROP.md drops WORN_BLINDF); the worn
+    eyewear scan is the W_TOOL half, the same stand-in detect.py's
+    fund uses."""
+    from .objects_defs import W_TOOL
+
+    for item in world.hero.inventory:
+        if (
+            item.owornmask & W_TOOL
+            and item.otyp == int(ObjType.TOWEL)
+            and item.spe > 0
+        ):
+            return True
+    return False
+
+
+def _breathe_ability(world: World, item: Item, rng) -> List[Event]:
+    """C: potionbreathe 1950-1976 (RESTORE / GAIN_ABILITY).  Cursed:
+    the smell / eyes-sting ladder (breathless / haseyes, eyecount for
+    the plural).  Otherwise ``i = rn2(A_MAX)`` and walk ``ABASE(i) <
+    AMAX(i)`` raising, stopping on the first raise unless blessed."""
+    from . import mondata as _mondata
+    from .attrib import A_MAX, abase, amax, set_abase
+    from .hacklib_inflection import makeplural, vtense
+
+    hero = world.hero
+    if item.cursed:
+        if hero.mdata is not None and not _mondata.breathless(hero.mdata):
+            return [MessageEvent("Ulch!  That potion smells terrible!")]
+        if hero.mdata is not None and _mondata.haseyes(hero.mdata):
+            eyes = "eye"  # C: body_part(EYE) -- "eye" for the human hero
+            if _mondata.eyecount(hero.mdata) != 1:
+                eyes = makeplural(eyes)
+            return [MessageEvent(f"Your {eyes} {vtense(eyes, 'sting')}!")]
+        return []
+    i = _rn2(rng, A_MAX)
+    for _ in range(A_MAX):
+        if abase(hero, i) < amax(hero, i):
+            set_abase(hero, i, abase(hero, i) + 1)
+            if not item.blessed:
+                return []  # C: isdone = !(obj->blessed)
+        i = (i + 1) % A_MAX
+    return []
+
+
+def _breathe_heal(world: World, rng) -> List[Event]:
+    """C: potionbreathe 1977-2006 (FULL / EXTRA / HEALING fallthrough).
+    ``+1`` hp (the poly form's ``mh`` and the human ``uhp`` -- the
+    port's one ``hp`` field, capped at ``max_hp``), ``cureblind`` by
+    BUC (FULL always, EXTRA unless cursed, HEALING if blessed), then
+    ``exercise(A_CON, TRUE)``.  C's ``make_blinded(0L, !u.ucreamed)`` /
+    ``make_deaf`` cure-blind half has no port state (named skip)."""
+    from .attrib import A_CON, exercise
+
+    hero = world.hero
+    # SKIP: potion.c 2001-2004 — needs prop-system — the cureblind ``make_blinded(0L, !u.ucreamed)`` / ``make_deaf(0L, TRUE)`` half (no ucreamed / deaf state)
+    if hero.hp < hero.max_hp:
+        hero.hp += 1
+    return exercise(world, A_CON, True, rng)
+
+
+def potionbreathe(
+    world: World, item: Item, rng
+) -> Generator[List[Event], List[Event], None]:
+    """C: potionbreathe (potion.c 1932-2118) -- vapours inhaled by
+    the hero, or getting in his eyes.  An effect-yielding producer:
+    the exercise / nomul / you_were delegations yield their events
+    (the driver applies them before the switch resumes), the hp
+    writes are direct (C's ``u.uhp++`` / ``u.mh++`` / sickness
+    ``u.uhp -= 5`` floors -- no message, no cap dance).
+
+    ``switch (Half_gas_damage ? TOWEL : obj->otyp)``: the wet-towel
+    head prints the harmless line and breaks (the naming half --
+    ``makeknown`` / ``trycall`` at 2111-2115 -- is a named skip).
+
+    Named skips inside the switch (the ledger, anchored here):
+    - INVISIBILITY (2033-2040): the ``!Blind && !Invis`` ``kn++`` /
+      See_invisible line -- the port's hero invisibility is a
+      computed prop, not a counter.
+    - BLINDNESS (2071-2079): ``make_blinded(itimeout_incr(BlindedTimeout, rnd(5)))``
+      + the vision_clears line -- no hero blind timeout state.
+    - SPEED (2065-2070): ``incr_itimeout(&HFast, rnd(5))`` -- no hero
+      fast timeout state (the exercise(A_DEX, TRUE) IS live).
+    - WATER (2080-2091): the gremlin ``split_mon`` arm (no split_mon
+      home) -- the lycanthropy arms ARE live (you_unwere / you_were).
+    """
+    from . import mondata as _mondata
+    from .attrib import A_CON, A_DEX, exercise
+    from .hack import nomul
+    from .hacklib import is_confused
+    from .rules import apply_confusion
+    from .objects_defs import Prop
+    from .props import has_property
+    from .role import PM_HEALER, role_if
+    from .rules import is_polymorphed
+
+    hero = world.hero
+    otyp = item.otyp
+    if _half_gas_damage(world):
+        yield [MessageEvent("Some vapor passes harmlessly around you.")]
+        return
+    if otyp in (int(ObjType.POT_RESTORE_ABILITY), int(ObjType.POT_GAIN_ABILITY)):
+        yield _breathe_ability(world, item, rng)
+        return
+    if otyp in (
+        int(ObjType.POT_FULL_HEALING),
+        int(ObjType.POT_EXTRA_HEALING),
+        int(ObjType.POT_HEALING),
+    ):
+        yield _breathe_heal(world, rng)
+        return
+    if otyp == int(ObjType.POT_SICKNESS):
+        if not role_if(world, PM_HEALER):
+            if hero.hp <= 5:
+                hero.hp = 1
+            else:
+                hero.hp -= 5
+            yield exercise(world, A_CON, False, rng)
+        return
+    if otyp == int(ObjType.POT_HALLUCINATION):
+        yield [MessageEvent("You have a momentary vision.")]
+        return
+    if otyp in (int(ObjType.POT_CONFUSION), int(ObjType.POT_BOOZE)):
+        if not is_confused(hero):
+            yield [MessageEvent("You feel somewhat dizzy.")]
+        # C: make_confused(itimeout_incr(HConfusion, rnd(5)), FALSE) --
+        # the port's apply_confusion adds (max()) the absolute duration
+        yield apply_confusion(world, hero.id, _rnd(rng, 5))
+        return
+    if otyp == int(ObjType.POT_PARALYSIS):
+        if not has_property(world, hero, Prop.FREE_ACTION):
+            yield [MessageEvent("Something seems to be holding you.")]
+            yield nomul(world, -_rnd(rng, 5))
+            world.multi_reason = "frozen by a potion"
+            yield exercise(world, A_DEX, False, rng)
+        else:
+            yield [MessageEvent("You stiffen momentarily.")]
+        return
+    if otyp == int(ObjType.POT_SLEEPING):
+        if not has_property(world, hero, Prop.FREE_ACTION) and not has_property(
+            world, hero, Prop.SLEEP_RES
+        ):
+            yield [MessageEvent("You feel rather tired.")]
+            yield nomul(world, -_rnd(rng, 5))
+            world.multi_reason = "sleeping off a magical draught"
+            yield exercise(world, A_DEX, False, rng)
+        else:
+            yield [MessageEvent("You yawn.")]
+            _mondata.monstseesu(world, _mondata.M_SEEN_SLEEP)
+        return
+    if otyp == int(ObjType.POT_INVISIBILITY):
+        # SKIP: potion.c 2033-2040 — needs invisibility — the ``!Blind && !Invis`` ``kn++`` / See_invisible line (the port's hero invisibility is a computed prop, not a counter)
+        return
+    if otyp == int(ObjType.POT_SPEED):
+        if not has_property(world, hero, Prop.FAST):
+            yield [MessageEvent("Your knees seem more flexible now.")]
+        # SKIP: potion.c 2068 — needs prop-system — ``incr_itimeout(&HFast, rnd(5))`` (no hero fast timeout)
+        yield exercise(world, A_DEX, True, rng)
+        return
+    if otyp == int(ObjType.POT_BLINDNESS):
+        # SKIP: potion.c 2071-2079 — needs prop-system — ``make_blinded(itimeout_incr(BlindedTimeout, rnd(5)))`` + the vision_clears line (no hero blind timeout state)
+        return
+    if otyp == int(ObjType.POT_WATER):
+        # SKIP: potion.c 2081-2082 — needs splitting — the gremlin ``split_mon`` arm
+        from .monst_defs import LOW_PM
+        from .types import you
+        from .were import you_unwere, you_were
+
+        from .mondata_data import PM_GREMLIN
+
+        if hero.mdata is not None and hero.mdata.pmidx == PM_GREMLIN:
+            pass  # the split_mon arm (named skip above)
+        elif you(hero).ulycn >= LOW_PM:
+            if item.blessed and hero.mdata is not None and _mondata.is_were(hero.mdata):
+                yield you_unwere(world, hero.id, False, rng)
+            elif item.cursed and not is_polymorphed(hero):
+                yield you_were(world, hero.id, rng)
+        return
+    if otyp in (int(ObjType.POT_ACID), int(ObjType.POT_POLYMORPH)):
+        yield exercise(world, A_CON, False, rng)
+        return
+    # C's commented-out arm (2096-2105): GAIN_LEVEL / GAIN_ENERGY /
+    # LEVITATION / FRUIT_JUICE / MONSTER_DETECTION / OBJECT_DETECTION /
+    # OIL fall through to the naming tail -- no effect.
+    # SKIP: potion.c 2111-2115 — needs display — the naming tail (``makeknown`` when kn, else ``trycall``; the port has no dknown naming)
+    return
+
+
 def _potionhit_breathe(world: World, mon: Monster, item: Item, distance: int, rng) -> List[Event]:
     """C: the potionbreathe tail (potion.c 1906-1911) -- the hero
     inhales the vapours when close (``distance == 0`` or ``distance
     < 3`` with the DEX gate) and the hero is not breathless or has
-    eyes.  The ``potionbreathe`` function itself (1932-2118) is a
-    named skip; the tail spends its draw and prints nothing."""
-    # SKIP: potion.c 1906-1911 — needs potionbreathe — the vapour switch (1932-2118)
+    eyes; the ``else if (obj->dknown && cansee(tx, ty))`` trycall
+    half is a named skip (the port's cansee / dknown display)."""
+    from . import mondata as _mondata
+    from .attrib import A_DEX, acurr
+    from .rules import run_effects
+
+    if mon.is_hero:
+        hero = world.hero
+        # C: (!breathless(gy.youmonst.data) || haseyes(gy.youmonst.data))
+        if hero.mdata is not None and _mondata.breathless(hero.mdata) and not _mondata.haseyes(hero.mdata):
+            return []
+        if distance == 0 or (
+            distance < 3 and not _rn2(rng, (1 + acurr(hero, A_DEX)) // 2)
+        ):
+            _value, applied = run_effects(world, potionbreathe(world, item, rng), rng)
+            return applied
     return []
 
 

@@ -1,5 +1,38 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 284: the `potionbreathe` vapour switch (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- `potionbreathe` (potion.c 1932-2118) ported as
+an effect-yielding producer in `core/potions.py`, driven from
+`_potionhit_breathe` (the tail's distance / breathless / haseyes
+gate now live, the `else if (obj->dknown && cansee(tx, ty))`
+trycall half a named skip) and from `destroy.py`'s
+`maybe_destroy_item` (zap.c 5928-5932, the pack-potion destroy
+arm).  The switch: the wet-towel head (`Half_gas_damage` -- the
+W_TOOL eyewear scan, `spe > 0`), RESTORE / GAIN_ABILITY (the
+cursed smell / eyes-sting ladder + the `rn2(A_MAX)` ABASE walk
+raising while `ABASE(i) < AMAX(i)`, stopping on the first raise
+unless blessed), the FULL / EXTRA / HEALING fallthrough (+1 hp,
+`exercise(A_CON, TRUE)`), SICKNESS (−5 hp, floor 1, Healer gate),
+HALLUCINATION, CONFUSION / BOOZE (`apply_confusion` of rnd(5)),
+PARALYSIS / SLEEPING (`nomul(-rnd(5))` + `multi_reason` +
+`exercise(A_DEX, FALSE)`, the Free_action / Sleep_resistance
+gates, `monstseesu(M_SEEN_SLEEP)` on the yawn arm), SPEED (the
+knees line + `exercise(A_DEX, TRUE)`), WATER (the lycanthropy
+`you_unwere` / `you_were` arms), ACID / POLYMORPH
+(`exercise(A_CON, FALSE)`).  The pure-prop arms (INVISIBILITY /
+BLINDNESS / HFast) stay named skips (`prop-system` / `invisibility`
+/ `splitting` / `display`).
+
+**Ledger** -- 1716 -> 1718 rows / 435 -> 434 tokens (3 close, 6
+open; the `potionbreathe` token RETIRES).
+**Suite**: 5331 passed, 64 skipped (was 5318); mypy / flake8 clean.
+13 new pins in `tests/test_potionbreathe284_pins.py`; THREE
+mutations CAUGHT (the healing +1, the sickness floor 1 --
+strengthened with a low-hp fixture, the `nomul` sign).  One
+Wave-283 pin re-grounded: the hero crash-line test now budgets
+the HEALING vapour's `exercise(A_CON, TRUE)` draw.
+
 # Wave 283: the `potionhit` port (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- `potionhit` (potion.c 1625-1928) ported as an

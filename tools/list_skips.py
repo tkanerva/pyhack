@@ -110,6 +110,7 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # the map layers
     "vision": "core/vision.py",
     "display": "core/display.py",
+    "potionbreathe": "core/potions.py (the vapour switch, potion.c 1932-2118, Wave 284)",
     # containers (the contents model + #loot)
     "containers": "core/types.py Item.contents + core/pickup.py (use_container / doloot)",
     # the engraving model (Wave 222 added the wipe: wipe_engr_at /
@@ -378,7 +379,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
-    acid bhitm healmon pestilence potionbreathe saddle-glow sleep
+    acid bhitm healmon pestilence saddle-glow sleep
     bless-removal
     horn-of-plenty
     bell

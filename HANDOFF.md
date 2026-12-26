@@ -86,6 +86,31 @@ botl windowport/hilite, mcastu invisibility arms, `zap_over_floor`
 water / ironbars halves) and the `potionbreathe` vapour switch
 (potion.c 1932-2118, the `potions` token's remaining rows).
 
+**Wave 284 LANDED** (the `potionbreathe` vapour switch):
+`potionbreathe` (potion.c 1932-2118) as an effect-yielding
+producer in `core/potions.py`, driven from `_potionhit_breathe`
+(the tail's distance / breathless / haseyes gate now live) and
+from `destroy.py`'s `maybe_destroy_item` (zap.c 5928-5932, the
+pack-potion destroy arm).  The switch: the wet-towel head
+(`Half_gas_damage`, the W_TOOL eyewear scan), RESTORE / GAIN_ABILITY
+(the cursed smell / eyes-sting ladder + the `rn2(A_MAX)` ABASE
+walk), the FULL / EXTRA / HEALING fallthrough (+1 hp,
+`exercise(A_CON, TRUE)`), SICKNESS (−5 hp, floor 1, Healer gate),
+HALLUCINATION, CONFUSION / BOOZE (`apply_confusion` of rnd(5)),
+PARALYSIS / SLEEPING (`nomul(-rnd(5))` + `multi_reason` +
+`exercise(A_DEX, FALSE)`, the Free_action / Sleep_resistance
+gates), SPEED (the knees line + `exercise(A_DEX, TRUE)`), WATER
+(the lycanthropy `you_unwere` / `you_were` arms), ACID / POLYMORPH
+(`exercise(A_CON, FALSE)`).  The pure-prop arms (INVISIBILITY /
+BLINDNESS / HFast) stay named skips (`prop-system` / `invisibility`
+/ `splitting` / `display`).  The `potionbreathe` token RETIRED;
+ledger **1716 -> 1718 rows / 435 -> 434 tokens** (3 close, 6 open);
+suite **5331 passed, 64 skipped**.  THREE mutations CAUGHT (healing
++1, sickness floor 1, the `nomul` sign).  C-reads caught en route:
+the SLEEPING arm's `monstseesu(M_SEEN_SLEEP)` rides the else
+(yawn) arm, not the freeze arm; `nomul(5)` on a `multi` of 0
+clears via the guard (the sign mutation's catch).
+
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
 `check_capacity`; the lock-tool route live; 38 named SKIP rows for
@@ -616,9 +641,9 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 283 (the `potionhit` port):
-   **5318 passed, 64 skipped**; mypy clean; the ledger pin is
-   **1716 rows / 435 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 284 (the `potionbreathe` vapour
+   switch): **5331 passed, 64 skipped**; mypy clean; the ledger pin is
+   **1718 rows / 434 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
@@ -636,8 +661,9 @@ in the signature).
    menu, auto_describe, hilite), botl windowport/hilite rows, mcastu
    invisibility arms (castmu 220-225, cursetxt 70-77),
    `zap_over_floor` water / ironbars halves; (f) the `potionbreathe`
-   vapour switch (potion.c 1932-2118 -- the `potions` token's
-   remaining rows, the `zap.c 5928-5932` destroy arm included).
+   vapour switch LANDED (Wave 284 -- the `potions` token's remaining
+   rows closed; the `potionbreathe` token retired; the zap.c
+   5928-5932 destroy arm is live in `destroy.py`).
    The C survey had
    PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
    only caller `steal_it` + the fatal tail `instapetrify` unported)

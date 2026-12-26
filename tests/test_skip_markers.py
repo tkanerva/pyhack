@@ -1179,7 +1179,18 @@ def test_the_ledger_size_is_pinned():
     # pestilence, potionbreathe, saddle-glow, sleep): RECOUNTED:
     # 1694 - 6 + 22 = 1710... scanner: 1716 rows, 428 + 7 = 435
     # tokens (the `potions` token keeps its potionbreathe rows).
-    assert len(skips) == 1716 and len(tokens) == 435 and bad == [], facts
+    # Wave 284 (the potionbreathe vapour switch, potion.c 1932-2118,
+    # core/potions.py): the two `potionbreathe` rows (the module
+    # docstring 1906-1911 / 1932-2118) and destroy.py's zap.c 5928-5932
+    # docstring row CLOSE; five sub-rows open inside the switch
+    # (1910-1911 display, 2001-2004 prop-system, 2068 prop-system,
+    # 2071-2079 prop-system, 2081-2082 splitting, 2111-2115 display)
+    # and the `potionbreathe` token RETIRES: 1716 - 3 + 6 = 1719?
+    # scanner: 1718 rows, 435 - 1 = 434 tokens (the module docstring
+    # row 1910-1911 was a re-token of the closed 1906-1911 row, not a
+    # net gain, and one of the six sub-rows re-tokenised the closed
+    # 1932-2118 row's span).
+    assert len(skips) == 1718 and len(tokens) == 434 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

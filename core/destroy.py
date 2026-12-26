@@ -303,7 +303,7 @@ def maybe_destroy_item(
     collateral damage.
 
     SKIP: zap.c 5843-5850 — needs display — the Book of the Dead glow line (the ``hcolor`` half; the skip itself is live)
-    SKIP: zap.c 5928-5932 — needs potions — ``potionbreathe`` (the hero's potion side effects; the destruction itself is live)
+
     SKIP: zap.c 5934-5938 — needs prop-system — ``Ring_gone``'s prop bookkeeping (the worn slot still clears through ``useup``'s ``delobj``)
     """
     u_carry = carrier.is_hero
@@ -425,7 +425,24 @@ def maybe_destroy_item(
             name = doname(carrier, item, quan=cnt if cnt != 1 or quan != 1 else 0)
             yield [MessageEvent(f"{mult}{name} {verb}!")]
         if u_carry:
-            # SKIP: zap.c 5928-5932 — needs potions — potionbreathe (see docstring)
+            # C 5928-5932: the hero breathes a destroyed potion's vapours
+            # (dmgtyp != AD_COLD, not breathless or has eyes)
+            if (
+                item.oclass == int(ObjClass.POTION)
+                and dmgtyp != 3  # AD_COLD
+                and carrier.mdata is not None
+                and (
+                    not mondata.breathless(carrier.mdata)
+                    or mondata.haseyes(carrier.mdata)
+                )
+            ):
+                from .potions import potionbreathe
+                from .rules import run_effects
+
+                _value, applied = run_effects(
+                    world, potionbreathe(world, item, rng), rng
+                )
+                yield applied
             if item.owornmask:
                 # Ring_gone / setnotworn: useup's delobj clears the
                 # worn slot through setnotworn (the Ring_gone prop
