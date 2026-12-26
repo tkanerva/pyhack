@@ -553,64 +553,64 @@ def ohitmon(
     shots: int = 0,
 ) -> Generator[List[Event], List[Event], bool]:
     """C: ohitmon (mthrowu.c 320-502): an object launched by someone
-    other than the player attacks a monster; RETURNS C's boolean --
-    1 when the object has STOPPED (hit, or its range used up and it
-    dropped at the monster's square), 0 when it keeps going (a miss
-    with range left).
+      other than the player attacks a monster; RETURNS C's boolean --
+      1 when the object has STOPPED (hit, or its range used up and it
+      dropped at the monster's square), 0 when it keeps going (a miss
+      with range left).
 
-    An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
-    PLAN-MHITM-PURE.md phase 4): it yields the line/state-change intent
-    batches and the driver (``core.rules.run_effects``) applies them
-    before the producer resumes -- so the ``mtmp.alive`` reads below a
-    damage yield see the applied state.  The item movement
-    (``drop_throw``'s delobj / place_object / stackobj) stays a direct
-    write through the single writers: the module's item-movement
-    channel, named in the module docstring.
+      An EFFECT-YIELDING PRODUCER (the mhitm generator protocol,
+      PLAN-MHITM-PURE.md phase 4): it yields the line/state-change intent
+      batches and the driver (``core.rules.run_effects``) applies them
+      before the producer resumes -- so the ``mtmp.alive`` reads below a
+      damage yield see the applied state.  The item movement
+      (``drop_throw``'s delobj / place_object / stackobj) stays a direct
+      write through the single writers: the module's item-movement
+      channel, named in the module docstring.
 
-    The live subset, in C's order:
+      The live subset, in C's order:
 
-    - the to-hit (340-350): ``5 + find_mac(mtmp) + omon_adj(mtmp,
-      otmp, FALSE)``.  ``thrower`` is the missile's owner (C's
-      ``mon`` at the m_throw call site) -- the landing's level reader
-      and the damage source.
-      SKIP: mthrowu.c 331 — needs marcher — the ``mon_launcher`` read (the ``gm.marcher`` global of the hero's own throwing path; the port has no marcher state)
-      SKIP: mthrowu.c 334-338 — needs vision — the ``gn.notonhead`` / ``ismimic`` / ``vis`` / ``observe_object`` heads (no worms, no mimic, no per-actor knowledge state -- the module's vision divergence)
-      SKIP: mthrowu.c 344-346 — needs marcher — the m_lev to-hit bonus (the ``gm.mtarget``-gated marcher arm; dead -- the monster-target callers never set it)
-      SKIP: mthrowu.c 347-348 — needs artifacts — the launcher ``spec_abon`` bonus (the same marcher arm)
-    - the miss arm (350-360): the miss line (352-355: C's
-      ``distant_name`` + ``miss`` shape -- "The dagger misses the
-      Goblin."; C's ``gm.mesg_given`` once-per-flight gate reduces to
-      always-speaking, the module's message-state divergence); a
-      ``!range`` landing drops
-      the missile at the monster's square (357-360) and returns 1.
-      SKIP: mthrowu.c 355-356 — needs vision — the ``verbose && !gm.mtarget`` miss arm (the port's ``verbose`` is C's flags.verbose and the mtarget shape always speaks through the seen arm);
-    - the potion arm (361-368): ``potionhit`` (POTHIT_OTHER_THROW)
-      consumes the potion (the thitu docstring's rule, live).
-      (the potion-hit arm, mthrowu.c 361-368, is live -- ``potionhit``
-  consumes the potion)
-    - the damage arm (369-500): the ``dmgval`` (373), the ACID_VENOM
-      resistance zero (374-375), the wake (382), the splat / hit lines
-      (384-401 -- C's ``hit(distant_name(...))`` shape; the EGG / the
-      ``exclam`` punctuation ride the port's plain hit line), the
-      silver-sear line
-      (418-432, the flesh shape through the standing "its" reduction),
-      the ACID_VENOM "burns" line (433-443), the damage application
-      (452-466: the choke
-      point's ``apply_damage`` -- C's own death line is the port's
-      "☠️ <name> dies!" tail), the blinding arm (470-489: the
-      ``can_blnd`` reduces to the target's own blind state, the
-      ``rnd(25) + 20`` blindinc rides the StatusEvent, the 127 clamp
-      is the choke point's), and the landing (494-500:
-      ``drop_throw`` at the monster's square).
-      SKIP: mthrowu.c 370-371 — needs rock-throwers — the ``harmless`` rock gate (``stone_missile`` + ``passes_rocks``; no rock throwers in the subset, the gate reads dead)
-      SKIP: mthrowu.c 383 — needs sound-effects — the ``Soundeffect(se_splat_egg)`` (§5.1's no-op)
-      SKIP: mthrowu.c 444-449 — needs stoning — the petrifying-egg arm (no stoning machinery, the thitu docstring's rule)
-      SKIP: mthrowu.c 495-498 — needs rolling-boulders — the ``range == -1`` re-free arm (the rolling-boulder dead code -- the port always returns 1).
+      - the to-hit (340-350): ``5 + find_mac(mtmp) + omon_adj(mtmp,
+        otmp, FALSE)``.  ``thrower`` is the missile's owner (C's
+        ``mon`` at the m_throw call site) -- the landing's level reader
+        and the damage source.
+        SKIP: mthrowu.c 331 — needs marcher — the ``mon_launcher`` read (the ``gm.marcher`` global of the hero's own throwing path; the port has no marcher state)
+        SKIP: mthrowu.c 334-338 — needs vision — the ``gn.notonhead`` / ``ismimic`` / ``vis`` / ``observe_object`` heads (no worms, no mimic, no per-actor knowledge state -- the module's vision divergence)
+        SKIP: mthrowu.c 344-346 — needs marcher — the m_lev to-hit bonus (the ``gm.mtarget``-gated marcher arm; dead -- the monster-target callers never set it)
+        SKIP: mthrowu.c 347-348 — needs artifacts — the launcher ``spec_abon`` bonus (the same marcher arm)
+      - the miss arm (350-360): the miss line (352-355: C's
+        ``distant_name`` + ``miss`` shape -- "The dagger misses the
+        Goblin."; C's ``gm.mesg_given`` once-per-flight gate reduces to
+        always-speaking, the module's message-state divergence); a
+        ``!range`` landing drops
+        the missile at the monster's square (357-360) and returns 1.
+        SKIP: mthrowu.c 355-356 — needs vision — the ``verbose && !gm.mtarget`` miss arm (the port's ``verbose`` is C's flags.verbose and the mtarget shape always speaks through the seen arm);
+      - the potion arm (361-368): ``potionhit`` (POTHIT_OTHER_THROW)
+        consumes the potion (the thitu docstring's rule, live).
+        (the potion-hit arm, mthrowu.c 361-368, is live -- ``potionhit``
+    consumes the potion)
+      - the damage arm (369-500): the ``dmgval`` (373), the ACID_VENOM
+        resistance zero (374-375), the wake (382), the splat / hit lines
+        (384-401 -- C's ``hit(distant_name(...))`` shape; the EGG / the
+        ``exclam`` punctuation ride the port's plain hit line), the
+        silver-sear line
+        (418-432, the flesh shape through the standing "its" reduction),
+        the ACID_VENOM "burns" line (433-443), the damage application
+        (452-466: the choke
+        point's ``apply_damage`` -- C's own death line is the port's
+        "☠️ <name> dies!" tail), the blinding arm (470-489: the
+        ``can_blnd`` reduces to the target's own blind state, the
+        ``rnd(25) + 20`` blindinc rides the StatusEvent, the 127 clamp
+        is the choke point's), and the landing (494-500:
+        ``drop_throw`` at the monster's square).
+        SKIP: mthrowu.c 370-371 — needs rock-throwers — the ``harmless`` rock gate (``stone_missile`` + ``passes_rocks``; no rock throwers in the subset, the gate reads dead)
+        SKIP: mthrowu.c 383 — needs sound-effects — the ``Soundeffect(se_splat_egg)`` (§5.1's no-op)
+        SKIP: mthrowu.c 444-449 — needs stoning — the petrifying-egg arm (no stoning machinery, the thitu docstring's rule)
+        SKIP: mthrowu.c 495-498 — needs rolling-boulders — the ``range == -1`` re-free arm (the rolling-boulder dead code -- the port always returns 1).
 
-    The ``Soundeffect`` (383) is §5.1's no-op.
+      The ``Soundeffect`` (383) is §5.1's no-op.
 
-    ``shot`` / ``shots`` are the volley numbers of C's ``gm.m_shot``
-    global (§5.12's value rule), read by ``mshot_xname``."""
+      ``shot`` / ``shots`` are the volley numbers of C's ``gm.m_shot``
+      global (§5.12's value rule), read by ``mshot_xname``."""
     assert mtmp.mdata is not None, (
         "ohitmon: the target has no PerMonst row (the flat-stat demo "
         "monsters never carry a missile path)"

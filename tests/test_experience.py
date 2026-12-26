@@ -559,9 +559,7 @@ def test_hero_death_grants_no_xp():
     polymorph wave's decision-6 arm rehumanizes a form-death at 1 hp
     instead of dying; the human death arm is unchanged, and this test
     pins the no-XP half through the form-death path)."""
-    w = make_world(
-        hero=make_hero_poly(hp=25), monsters=[demo_goblin()]
-    )
+    w = make_world(hero=make_hero_poly(hp=25), monsters=[demo_goblin()])
     apply_damage(w, "player", 25, DamageType.MELEE, "m_0")
     # the form-death rehumanized at 1 hp (decision 6), but the XP
     # ledger is the hero's own and stays empty either way.

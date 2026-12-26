@@ -2183,7 +2183,10 @@ def set_apparxy(world: World, mon: Monster, rng) -> None:
     - 2266-2267: the memory is stored.
     """
     from .invent import money_cnt  # local import: invent imports no cycle
-    from .props import hero_displaced, hero_invis  # local import: props imports no cycle
+    from .props import (
+        hero_displaced,
+        hero_invis,
+    )  # local import: props imports no cycle
 
     hero = world.hero
     mx, my = mon.mux, mon.muy
@@ -2255,9 +2258,10 @@ def _hero_disguised(world: World) -> bool:
     from .types import you
 
     hero = world.hero
-    return is_obj_mappear(
-        hero.m_ap_type, hero.mappearance, int(ObjType.STRANGE_OBJECT)
-    ) or you(hero).uundetected
+    return (
+        is_obj_mappear(hero.m_ap_type, hero.mappearance, int(ObjType.STRANGE_OBJECT))
+        or you(hero).uundetected
+    )
 
 
 def _hero_gold_disguised(world: World, mon: Monster) -> bool:
@@ -2327,7 +2331,9 @@ def _appr_computation(world: World, mon: Monster, rng) -> Tuple[int, bool]:
             and not (mon.mdata is not None and perceives(mon.mdata))
             and _rn2(rng, 11)
         )  # C 1868: rn2(11) TRUTHY -> appr 0 (ten in eleven)
-        or _hero_disguised(world)  # C 1869: is_obj_mappear(STRANGE_OBJECT) / u.uundetected
+        or _hero_disguised(
+            world
+        )  # C 1869: is_obj_mappear(STRANGE_OBJECT) / u.uundetected
         or _hero_gold_disguised(world, mon)  # C 1870: GOLD_PIECE and !likes_gold(ptr)
         or (mon.mpeaceful and not mon.isshk)  # C 1871
         or (
@@ -2886,7 +2892,12 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     from .mondata import needspick, tunnels
 
     ptr = mon.mdata
-    if ptr is not None and tunnels(ptr) and not needspick(ptr) and may_dig(world, mon.pos):
+    if (
+        ptr is not None
+        and tunnels(ptr)
+        and not needspick(ptr)
+        and may_dig(world, mon.pos)
+    ):
         if mdig_tunnel(world, mon.id, rng):
             return MMOVE_DIED, events
     # C 1662-1690: the postmov pickup tail -- the meat arms first, then
@@ -2899,43 +2910,41 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     return MMOVE_MOVED, events
 
 
-def mcalcmove(
-    mon: Monster, rng, m_moving: bool = True, world=None
-) -> int:
+def mcalcmove(mon: Monster, rng, m_moving: bool = True, world=None) -> int:
     """C: mcalcmove (src/mon.c 1126-1168) -- the movement points a
-        monster earns for one round.
+    monster earns for one round.
 
-        The ``mspeed`` arms (1138-1146, Wave 227) are live: a slowed
-        monster loses 1/3 of its speed below NORMAL_SPEED (``(2*m + 1)//3``
-        -- C's ``+1`` keeps a speed-1 slowster walking) and 2/3 above
-        (``4 + m//3``), a hasted one gains 1/3 (``(4*m + 2)//3`` -- C's
-        ``+2`` keeps a speed-1 haste from being a no-op).  ``Monster.mspeed``
-        is what ``core.worn.mon_adjust_speed`` writes (worn.c 487-564) and
-        ``core.worn.extra_pref`` reads, so the state now changes how far a
-        monster walks.  The steed gallop arm (1148-1153, Wave 281) is live
-        too: when ``world`` is given and the monster is the hero's steed
-        with ``You.ugallop`` turns left, ``mmove`` scales by 4/3 or 5/3
-        (C's ``rn2(2) ? 4 : 5`` -- the coin drawn BEFORE the m_moving
-        rounding, so a galloping steed's rounding die follows it).  C's
-        ``svc.context.mv`` gate (TRUE only between a move command and the
-        next command's reset) reads as TRUE at both port call sites --
-        the end-of-round refill and the worm's growth check both run in
-        the hero's move phase -- a documented divergence: the port's
-        refill runs once per hero turn, not just after moves, so the arm
-        fires on every turn while ``ugallop`` lasts.  Without a world the
-        arm is a no-op (the flat-stat test callers).
+    The ``mspeed`` arms (1138-1146, Wave 227) are live: a slowed
+    monster loses 1/3 of its speed below NORMAL_SPEED (``(2*m + 1)//3``
+    -- C's ``+1`` keeps a speed-1 slowster walking) and 2/3 above
+    (``4 + m//3``), a hasted one gains 1/3 (``(4*m + 2)//3`` -- C's
+    ``+2`` keeps a speed-1 haste from being a no-op).  ``Monster.mspeed``
+    is what ``core.worn.mon_adjust_speed`` writes (worn.c 487-564) and
+    ``core.worn.extra_pref`` reads, so the state now changes how far a
+    monster walks.  The steed gallop arm (1148-1153, Wave 281) is live
+    too: when ``world`` is given and the monster is the hero's steed
+    with ``You.ugallop`` turns left, ``mmove`` scales by 4/3 or 5/3
+    (C's ``rn2(2) ? 4 : 5`` -- the coin drawn BEFORE the m_moving
+    rounding, so a galloping steed's rounding die follows it).  C's
+    ``svc.context.mv`` gate (TRUE only between a move command and the
+    next command's reset) reads as TRUE at both port call sites --
+    the end-of-round refill and the worm's growth check both run in
+    the hero's move phase -- a documented divergence: the port's
+    refill runs once per hero turn, not just after moves, so the arm
+    fires on every turn while ``ugallop`` lasts.  Without a world the
+    arm is a no-op (the flat-stat test callers).
 
-        The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
-        rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
-        the remainder survives on a ``rn2(12) < mmove_adj`` draw).  A
-        speed of 12+ is already a multiple of 12, so the draw is spent
-        anyway (the port keeps C's unconditional draw -- the tripwire for
-        the draw-order tests); a flat-stat demo monster (mdata None) has no
-        table speed and earns nothing (the refill loop skips it -- C's
-        every monster carries a mons[] row).
+    The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
+    rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
+    the remainder survives on a ``rn2(12) < mmove_adj`` draw).  A
+    speed of 12+ is already a multiple of 12, so the draw is spent
+    anyway (the port keeps C's unconditional draw -- the tripwire for
+    the draw-order tests); a flat-stat demo monster (mdata None) has no
+    table speed and earns nothing (the refill loop skips it -- C's
+    every monster carries a mons[] row).
 
-        One rng draw when ``m_moving`` and the monster has a table row
-        (two when the gallop arm fires -- the coin, then the rounding).
+    One rng draw when ``m_moving`` and the monster has a table row
+    (two when the gallop arm fires -- the coin, then the rounding).
     """
     if mon.mdata is None:
         # the flat-stat demo model: no table speed, and NO draw (C's

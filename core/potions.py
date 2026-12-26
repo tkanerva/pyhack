@@ -375,10 +375,30 @@ def _wakeup(mon: Monster, via_attack: bool) -> None:
 # table by index, the same shape as the other ROLL_FROM tables).
 _BOTTLENAMES = ("bottle", "phial", "flagon", "carafe", "flask", "jar", "vial")
 _HBOTTLENAMES = (
-    "jug", "pitcher", "barrel", "tin", "bag", "box", "glass", "beaker",
-    "tumbler", "vase", "flowerpot", "pan", "thingy", "mug", "teacup",
-    "teapot", "keg", "bucket", "thermos", "amphora", "wineskin", "parcel",
-    "bowl", "ampoule",
+    "jug",
+    "pitcher",
+    "barrel",
+    "tin",
+    "bag",
+    "box",
+    "glass",
+    "beaker",
+    "tumbler",
+    "vase",
+    "flowerpot",
+    "pan",
+    "thingy",
+    "mug",
+    "teacup",
+    "teapot",
+    "keg",
+    "bucket",
+    "thermos",
+    "amphora",
+    "wineskin",
+    "parcel",
+    "bowl",
+    "ampoule",
 )
 
 
@@ -397,11 +417,7 @@ def _half_gas_damage(world: World) -> bool:
     from .objects_defs import W_TOOL
 
     for item in world.hero.inventory:
-        if (
-            item.owornmask & W_TOOL
-            and item.otyp == int(ObjType.TOWEL)
-            and item.spe > 0
-        ):
+        if item.owornmask & W_TOOL and item.otyp == int(ObjType.TOWEL) and item.spe > 0:
             return True
     return False
 

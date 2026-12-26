@@ -1601,7 +1601,12 @@ def _throwit_dz(
     from .steed import current_steed
 
     steed = current_steed(world)
-    if dz > 0 and steed is not None and item.oclass == int(ObjClass.POTION) and _rn2(rng, 6):
+    if (
+        dz > 0
+        and steed is not None
+        and item.oclass == int(ObjClass.POTION)
+        and _rn2(rng, 6)
+    ):
         return potionhit_events(world, steed, item, POTHIT_HERO_THROW, rng)
     return hitfloor(world, mon, item, True, rng)
 

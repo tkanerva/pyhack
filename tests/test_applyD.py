@@ -97,9 +97,7 @@ def test_light_cocktail_toggle():
     events, spent = apply.light_cocktail(w, "player", oil.id, rng=SeqRng())
     assert spent is True
     assert oil.lamplit is True
-    assert events == [
-        MessageEvent("You light potion.  It gives off a dim light.")
-    ]
+    assert events == [MessageEvent("You light potion.  It gives off a dim light.")]
     events, spent = apply.light_cocktail(w, "player", oil.id, rng=SeqRng())
     assert spent is True
     assert oil.lamplit is False

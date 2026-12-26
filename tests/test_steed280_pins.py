@@ -191,7 +191,9 @@ def test_engulf_never_targets_the_hero_steed():
         w, mhitm.mattackm(w, trapper, pony, SeqRng()), SeqRng()
     )
     assert pony.hp == 30
-    assert not any("engulf" in t.lower() or "enclose" in t.lower() for t in _texts(events))
+    assert not any(
+        "engulf" in t.lower() or "enclose" in t.lower() for t in _texts(events)
+    )
 
 
 # ------------------------------------------------------------

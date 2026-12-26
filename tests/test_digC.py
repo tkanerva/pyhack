@@ -109,17 +109,25 @@ def test_bury_an_obj_rock_boulder_dealloc():
     material (dealloced); other items are buried (not dealloced)."""
     w = _hero_world()
     rock = Item(
-        id="rock", otype=coarse_otype(int(O.ROCK)), name="rock",
-        otyp=int(O.ROCK), oclass=int(OBJECTS[int(O.ROCK)].oclass),
-        pos=(5, 4), lev=1,
+        id="rock",
+        otype=coarse_otype(int(O.ROCK)),
+        name="rock",
+        otyp=int(O.ROCK),
+        oclass=int(OBJECTS[int(O.ROCK)].oclass),
+        pos=(5, 4),
+        lev=1,
     )
     w.items["rock"] = rock
     assert dig.bury_an_obj(w, rock) is True
     assert "rock" not in w.items
     dagger = Item(
-        id="dag", otype=ObjectType.WEAPON, name="dagger",
-        otyp=int(O.DAGGER), oclass=int(OBJECTS[int(O.DAGGER)].oclass),
-        pos=(5, 4), lev=1,
+        id="dag",
+        otype=ObjectType.WEAPON,
+        name="dagger",
+        otyp=int(O.DAGGER),
+        oclass=int(OBJECTS[int(O.DAGGER)].oclass),
+        pos=(5, 4),
+        lev=1,
     )
     w.items["dag"] = dagger
     assert dig.bury_an_obj(w, dagger) is False
@@ -131,13 +139,20 @@ def test_bury_objs_buries_floor_items_only():
     square; carried items stay."""
     w = _hero_world()
     floor_item = Item(
-        id="fi", otype=coarse_otype(int(O.DAGGER)), name="dagger",
-        otyp=int(O.DAGGER), oclass=int(OBJECTS[int(O.DAGGER)].oclass),
-        pos=(5, 4), lev=1,
+        id="fi",
+        otype=coarse_otype(int(O.DAGGER)),
+        name="dagger",
+        otyp=int(O.DAGGER),
+        oclass=int(OBJECTS[int(O.DAGGER)].oclass),
+        pos=(5, 4),
+        lev=1,
     )
     carried = Item(
-        id="ci", otype=coarse_otype(int(O.DAGGER)), name="dagger",
-        otyp=int(O.DAGGER), oclass=int(OBJECTS[int(O.DAGGER)].oclass),
+        id="ci",
+        otype=coarse_otype(int(O.DAGGER)),
+        name="dagger",
+        otyp=int(O.DAGGER),
+        oclass=int(OBJECTS[int(O.DAGGER)].oclass),
         carrier="player",
     )
     w.items["fi"] = floor_item

@@ -456,8 +456,7 @@ def test_zap_over_floor_cold_freezes_a_pool():
     assert w.map.tile_at((6, 4)).typ == TerrainType.ICE
     assert rangemod == -3
     assert any(
-        isinstance(e, MessageEvent) and "water freezes" in e.text
-        for e in events
+        isinstance(e, MessageEvent) and "water freezes" in e.text for e in events
     )
 
 
@@ -515,9 +514,7 @@ def test_zap_over_floor_acid_corrodes_ironbars():
     )
     assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
     assert rangemod == -3
-    assert any(
-        isinstance(e, MessageEvent) and "corrode away" in e.text for e in events
-    )
+    assert any(isinstance(e, MessageEvent) and "corrode away" in e.text for e in events)
 
 
 def test_zap_over_floor_poison_gas_places_a_cloud():
@@ -535,7 +532,5 @@ def test_zap_over_floor_poison_gas_places_a_cloud():
         _zap.zap_over_floor(w, (6, 4), _zap.ZT_POISON_GAS, SeqRng(0)),
         SeqRng(),
     )
-    clouds = [
-        reg for reg in w.regions if (6, 4) in reg.squares and reg.damage == 8
-    ]
+    clouds = [reg for reg in w.regions if (6, 4) in reg.squares and reg.damage == 8]
     assert len(clouds) == 1

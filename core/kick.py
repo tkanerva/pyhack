@@ -1122,9 +1122,7 @@ def _kick_object(
             if is_blind(hero):
                 events.append(MessageEvent("It doesn't come loose."))
             else:
-                events.append(
-                    MessageEvent(f"The {item.name} doesn't come loose.")
-                )
+                events.append(MessageEvent(f"The {item.name} doesn't come loose."))
             if not _rnl(rng, 3) or _martial(world):
                 return events
             return events + kick_ouch(world, rng)

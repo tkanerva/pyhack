@@ -567,10 +567,12 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
 
             events: List[Event] = []
             if hero_displaced(world):
-                events = [MessageEvent(
-                    f"Your displaced image doesn't fool {_mon_nam(mon)}!"
-                )]
-            _value, attack_events = run_effects(world, mattacku(world, mon.id, rng), rng)
+                events = [
+                    MessageEvent(f"Your displaced image doesn't fool {_mon_nam(mon)}!")
+                ]
+            _value, attack_events = run_effects(
+                world, mattacku(world, mon.id, rng), rng
+            )
             return 0, events + attack_events
         # C 204: strchr(u.urooms, temple) -- the HERO is inside the
         # priest's temple (C's u.urooms string has no port state; the

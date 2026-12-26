@@ -17,7 +17,9 @@ from conftest import SeqRng, equip, make_hero, make_world
 def _item(otyp, hero_id="player", **kw):
     return Item(
         id=f"it_{otyp}",
-        otype=__import__("core.mkobj", fromlist=["coarse_otype"]).coarse_otype(int(otyp)),
+        otype=__import__("core.mkobj", fromlist=["coarse_otype"]).coarse_otype(
+            int(otyp)
+        ),
         name=f"item {otyp}",
         otyp=int(otyp),
         oclass=int(OBJECTS[int(otyp)].oclass),

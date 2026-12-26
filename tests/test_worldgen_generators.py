@@ -157,8 +157,7 @@ def test_generated_world_is_playable(generator):
         assert w.map.rooms, "a generated level has rooms"
     else:
         assert w.map.rooms == [], (
-            "a cavern holds no room records (C: join_map_cleanup, "
-            "mkmap.c 246-255)"
+            "a cavern holds no room records (C: join_map_cleanup, " "mkmap.c 246-255)"
         )
     assert w.map.is_walkable(w.hero.pos)
     assert w.stairs, "a generated level has staircases"

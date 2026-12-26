@@ -69,9 +69,7 @@ def _floor_item(id, name, otyp, oclass, pos=(7, 4), owt=10, **kw):
 
 def _chest(id="chest_0", olocked=True, owt=10, contents=()):
     """A floor chest at (7, 4) with the given lock state."""
-    chest = _floor_item(
-        id, "chest", ObjType.CHEST.value, ObjClass.TOOL.value, owt=owt
-    )
+    chest = _floor_item(id, "chest", ObjType.CHEST.value, ObjClass.TOOL.value, owt=owt)
     chest.olocked = olocked
     chest.contents = list(contents)
     return chest
@@ -87,8 +85,9 @@ def test_comes_loose_fails_on_a_bad_dex_roll():
     hero's DEX is 12, so a 19 fails: "The dagger doesn't come
     loose." and the `(!rn2(3) || martial())` return (preset 0) is
     res 1 -- the item stays put."""
-    dagger = _floor_item("dagger_0", "dagger", ObjType.DAGGER.value,
-                         ObjClass.WEAPON.value)
+    dagger = _floor_item(
+        "dagger_0", "dagger", ObjType.DAGGER.value, ObjClass.WEAPON.value
+    )
     w = _world(items=[dagger], tiles={(7, 4): Tile(typ=TerrainType.STONE)})
     events = dokick(w, "player", 1, 0, SeqRng(19, 0))
     assert _messages(events) == [
@@ -101,8 +100,9 @@ def test_comes_loose_fails_on_a_bad_dex_roll():
 def test_comes_loose_succeeds_on_a_good_dex_roll():
     """C 616: a 0 dexterity roll beats ACURR(A_DEX) 12 -- the item
     comes loose and lands on the hero's square."""
-    dagger = _floor_item("dagger_0", "dagger", ObjType.DAGGER.value,
-                         ObjClass.WEAPON.value)
+    dagger = _floor_item(
+        "dagger_0", "dagger", ObjType.DAGGER.value, ObjClass.WEAPON.value
+    )
     w = _world(items=[dagger], tiles={(7, 4): Tile(typ=TerrainType.STONE)})
     events = dokick(w, "player", 1, 0, SeqRng(0, 0, 0, 0))
     assert _messages(events) == [
@@ -117,10 +117,12 @@ def test_comes_loose_martial_skips_the_dex_draw():
     NO rn2(20): the range bonus eats the first preset (0), the next
     preset (19, which would fail a non-martial hero's dex roll) is
     never consumed, and the branch succeeds."""
-    dagger = _floor_item("dagger_0", "dagger", ObjType.DAGGER.value,
-                         ObjClass.WEAPON.value)
-    w = _world(hero=_boots_hero(), items=[dagger],
-               tiles={(7, 4): Tile(typ=TerrainType.STONE)})
+    dagger = _floor_item(
+        "dagger_0", "dagger", ObjType.DAGGER.value, ObjClass.WEAPON.value
+    )
+    w = _world(
+        hero=_boots_hero(), items=[dagger], tiles={(7, 4): Tile(typ=TerrainType.STONE)}
+    )
     events = dokick(w, "player", 1, 0, SeqRng(0, 19, 0, 0))
     assert _messages(events) == [
         "You kick the dagger.",
@@ -206,8 +208,7 @@ def test_container_impact_dmg_cracks_an_egg():
     """C 444-456: an egg inside a kicked box cracks on `!rn2(3)` --
     "You hear a muffled cracking." -- and leaves the box (the heavy
     chest's range < 2 return keeps the lid roll from firing)."""
-    egg = _floor_item("egg_0", "egg", ObjType.EGG.value,
-                      ObjClass.FOOD.value, pos=None)
+    egg = _floor_item("egg_0", "egg", ObjType.EGG.value, ObjClass.FOOD.value, pos=None)
     chest = _chest(olocked=False, owt=300, contents=["egg_0"])
     w = _world(items=[chest, egg])
     events = dokick(w, "player", 1, 0, SeqRng(0, 2))

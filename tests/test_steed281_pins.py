@@ -216,9 +216,7 @@ def test_gold_detect_steed_carried_gold_keeps_the_sweep_going():
     add_scroll(w, s)
     events, detected = gold_detect(w, w.hero, s)
     assert detected == 1
-    assert _texts(events) == [
-        "You feel interested in your pony's financial situation."
-    ]
+    assert _texts(events) == ["You feel interested in your pony's financial situation."]
     assert s.id not in w.items  # strange_feeling used the scroll up
 
 
@@ -234,9 +232,7 @@ def test_gold_detect_steed_carried_gold_wild_steed_says_the():
     add_scroll(w, s)
     events, detected = gold_detect(w, w.hero, s)
     assert detected == 1
-    assert _texts(events) == [
-        "You feel interested in the pony's financial situation."
-    ]
+    assert _texts(events) == ["You feel interested in the pony's financial situation."]
 
 
 def test_gold_detect_hero_is_a_gold_golem():
@@ -270,6 +266,4 @@ def test_gold_detect_steed_gold_beats_the_poor_line_but_not_the_pack():
     add_scroll(w, s)
     events, detected = gold_detect(w, w.hero, s)
     assert detected == 1
-    assert _texts(events) == [
-        "You feel worried about your future financial situation."
-    ]
+    assert _texts(events) == ["You feel worried about your future financial situation."]

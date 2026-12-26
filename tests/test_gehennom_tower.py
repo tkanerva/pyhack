@@ -442,9 +442,7 @@ def test_tower3_objects_and_traps():
         ("LOCK_PICK", (22, 6)),
         ("LONG_SWORD", (20, 8)),
     ]
-    traps = sorted(
-        ((t.trap_type, t.pos) for t in w.traps.values()), key=lambda p: p[1]
-    )
+    traps = sorted(((t.trap_type, t.pos) for t in w.traps.values()), key=lambda p: p[1])
     assert traps == [
         (TrapType.TRAPDOOR, (20, 8)),
         (TrapType.SPIKED_PIT, (22, 6)),

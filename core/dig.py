@@ -287,9 +287,7 @@ def dig_typ(item: Optional[Item], world: World, pos: Pos) -> int:
     `world.map.flags.arboreal`."""
     from .weapon import is_axe, is_pick
 
-    if not _isok(world, pos) or item is None or not (
-        is_pick(item) or is_axe(item)
-    ):
+    if not _isok(world, pos) or item is None or not (is_pick(item) or is_axe(item)):
         return DIGTYP_UNDIGGABLE
     typ = _tile(world, pos).typ
     if is_axe(item):
@@ -311,9 +309,7 @@ def dig_typ(item: Optional[Item], world: World, pos: Pos) -> int:
         return DIGTYP_DOOR
     if is_tree(typ):
         return DIGTYP_UNDIGGABLE  # pick vs tree
-    if is_obstructed(typ) and (
-        not world.map.flags.arboreal or is_wall(typ)
-    ):
+    if is_obstructed(typ) and (not world.map.flags.arboreal or is_wall(typ)):
         return DIGTYP_ROCK
     return DIGTYP_UNDIGGABLE
 
@@ -388,7 +384,9 @@ def digcheck_fail_message(
     from .throw import surface as _surface
     from .weapon import is_axe
 
-    verb = "chop" if (madeby == "you" and item is not None and is_axe(item)) else "dig in"
+    verb = (
+        "chop" if (madeby == "you" and item is not None and is_axe(item)) else "dig in"
+    )
     if result == DIGCHECK_FAIL_AIRLEVEL:
         return [MessageEvent(f"You cannot {verb} thin air.")]
     if result == DIGCHECK_FAIL_ALTAR:
@@ -406,11 +404,7 @@ def digcheck_fail_message(
         DIGCHECK_FAIL_TOOHARD,
         DIGCHECK_FAIL_UNDESTROYABLETRAP,
     ):
-        return [
-            MessageEvent(
-                f"The {_surface(world, pos)} here is too hard to {verb}."
-            )
-        ]
+        return [MessageEvent(f"The {_surface(world, pos)} here is too hard to {verb}.")]
     if result == DIGCHECK_FAIL_WATERLEVEL:
         return [MessageEvent("The water splashes and subsides.")]
     return []
@@ -604,9 +598,7 @@ def dighole(
         DIGCHECK_FAIL_CANTDIG,
         DIGCHECK_FAIL_TOOHARD,
     )
-    if (
-        trap is not None and (undestroyable_trap(trap.trap_type) or nohole)
-    ) or (
+    if (trap is not None and (undestroyable_trap(trap.trap_type) or nohole)) or (
         is_obstructed(old_typ)
         and old_typ != TerrainType.SDOOR
         and (tile.wall_info & W_NONDIGGABLE) != 0
@@ -720,8 +712,7 @@ def may_dig(world: World, pos: Pos) -> bool:
 
     tile = _tile(world, pos)
     return not (
-        (is_stwall(tile.typ) or is_tree(tile.typ))
-        and (tile.wall_info & W_NONDIGGABLE)
+        (is_stwall(tile.typ) or is_tree(tile.typ)) and (tile.wall_info & W_NONDIGGABLE)
     )
 
 
@@ -760,7 +751,9 @@ def _effort_increment(world: World, item: Item, rng) -> int:
     increment = (
         10
         + rng.randint(0, 4)  # rn2(5)
-        + _weapon_abon(_hero_ability(world, A_STR), _hero_ability(world, A_DEX), you(hero).ulevel)
+        + _weapon_abon(
+            _hero_ability(world, A_STR), _hero_ability(world, A_DEX), you(hero).ulevel
+        )
         + item.spe
         - greatest_erosion(item)
         + 0  # u.udaminc -- no field in the port
@@ -816,14 +809,20 @@ def _dig_occupation(
             # target; lateral: target not adjacent), or the dig
             # belongs to another level (the port's DigInfo has no
             # level field, so the level check is a named skip).
-            if you(hero).uswallow or item is None or not (
-                is_pick(item) or is_axe(item)
+            if (
+                you(hero).uswallow
+                or item is None
+                or not (is_pick(item) or is_axe(item))
             ):
                 return ev
             if down:
                 if hero.pos != pos:
                     return ev
-            elif abs(pos[0] - hero.pos[0]) > 1 or abs(pos[1] - hero.pos[1]) > 1 or pos == hero.pos:
+            elif (
+                abs(pos[0] - hero.pos[0]) > 1
+                or abs(pos[1] - hero.pos[1]) > 1
+                or pos == hero.pos
+            ):
                 return ev
             # C 317-335: the down check (dig_check on the hero's
             # square) and the lateral tree / rock `may_dig` guard.
@@ -861,10 +860,7 @@ def _dig_occupation(
                     return ev
                 if digging.effort <= 50 or (
                     trap is not None
-                    and (
-                        trap.trap_type == TrapType.TRAPDOOR
-                        or is_pit(trap.trap_type)
-                    )
+                    and (trap.trap_type == TrapType.TRAPDOOR or is_pit(trap.trap_type))
                 ):
                     continue  # C: return 1 -- still busy
                 if trap is not None and (
@@ -925,7 +921,9 @@ def _dig_occupation(
                     else:
                         tile.typ = TerrainType.CORR
                         tile.door_mask = DoorMask(0)
-                        ev.append(MessageEvent("You succeed in cutting away some rock."))
+                        ev.append(
+                            MessageEvent("You succeed in cutting away some rock.")
+                        )
                 elif is_wall(tile.typ):
                     # C 488-501: the shopedge add_damage arm is a
                     # named skip (in_rooms / shopdig unported); the
@@ -962,9 +960,7 @@ def _dig_occupation(
             # message (the gd.did_dig_msg global, mirrored here).
             if not did_dig_msg:
                 target = dig_typ(item, world, pos)
-                if target in (
-                    DIGTYP_UNDIGGABLE,
-                ) or (
+                if target in (DIGTYP_UNDIGGABLE,) or (
                     target == DIGTYP_ROCK and not is_obstructed(tile.typ)
                 ):
                     return ev  # statue or boulder got taken
@@ -1018,9 +1014,7 @@ def use_pick_axe(
         # can't dig while entangled in a web." (the res==0 form).
         verb = "dig" if is_pick(item) else "chop"
         return [
-            MessageEvent(
-                f"Unfortunately, you can't {verb} while entangled in a web."
-            )
+            MessageEvent(f"Unfortunately, you can't {verb} while entangled in a web.")
         ], False
     # C 1101-1109: not wielded -> wield it, then re-apply next turn.
     if _wielded_item(world, hero_id) is not item:
@@ -1094,15 +1088,10 @@ def use_pick_axe2(
             ):
                 # C 1328-1335: an axe merely scratches the surface.
                 return [
-                    MessageEvent(
-                        f"{item.name} merely scratches the surface."
-                    )
+                    MessageEvent(f"{item.name} merely scratches the surface.")
                 ], True
         # start / continue downward digging (C 1336-1356)
-        if (
-            digging.pos != hero.pos
-            or not digging.down
-        ):
+        if digging.pos != hero.pos or not digging.down:
             digging.chew = False
             digging.down = True
             digging.warned = False
@@ -1131,9 +1120,7 @@ def use_pick_axe2(
         tile = _tile(world, (rx, ry))
         if trap is not None and trap.trap_type == TrapType.WEB:
             # C 1210-1220: entangled in the web.
-            return [
-                MessageEvent(f"{item.name} becomes entangled in the web.")
-            ], True
+            return [MessageEvent(f"{item.name} becomes entangled in the web.")], True
         if tile.typ == TerrainType.IRONBARS:
             return [MessageEvent("Clang!")], True
         if tile.typ in (TerrainType.WATER, TerrainType.POOL):
@@ -1151,9 +1138,7 @@ def use_pick_axe2(
             if not ispick:
                 # C 1239-1248: sparks fly (the vibrate lottery is a
                 # named skip -- the message answers).
-                return [
-                    MessageEvent(f"Sparks fly as you whack the {what}.")
-                ], True
+                return [MessageEvent(f"Sparks fly as you whack the {what}.")], True
             return [MessageEvent(f"You can't reach the {what}.")], True
         return [MessageEvent(f"You swing {item.name} through thin air.")], True
     # a real target: start / continue the occupation (C 1275-1312)
@@ -1215,9 +1200,7 @@ def liquid_flow(
     events: List[Event] = []
     if fillmsg:
         events.append(
-            MessageEvent(
-                fillmsg % ("lava" if typ == TerrainType.LAVAPOOL else "water")
-            )
+            MessageEvent(fillmsg % ("lava" if typ == TerrainType.LAVAPOOL else "water"))
         )
     return events
 
@@ -1247,9 +1230,7 @@ def dig_up_grave(
     elif role_if(world, PM_NAMES.index("samurai")):
         events.append(MessageEvent("You disturb the honorable dead!"))
     else:
-        events.append(
-            MessageEvent("You have violated the sanctity of this grave!")
-        )
+        events.append(MessageEvent("You have violated the sanctity of this grave!"))
     what_happens = rng.randint(0, 4)  # rn2(5)
     if what_happens in (0, 1):
         events.append(MessageEvent("You unearth a corpse."))

@@ -237,7 +237,9 @@ def doapply(
         return [MessageEvent("You blow a high-pitched humming noise.")], True
     if otyp == int(O.EUCALYPTUS_LEAF):
         if item.blessed:
-            return [MessageEvent("You blow a strange, high-pitched humming noise.")], True
+            return [
+                MessageEvent("You blow a strange, high-pitched humming noise.")
+            ], True
         return [MessageEvent("You blow a high-pitched humming noise.")], True
     if otyp == int(O.STETHOSCOPE):
         if dx == 0 and dy == 0:
@@ -262,9 +264,15 @@ def doapply(
     if otyp == int(O.UNICORN_HORN):
         return [MessageEvent("You apply the unicorn horn.")], True
     if otyp in (
-        int(O.WOODEN_FLUTE), int(O.MAGIC_FLUTE), int(O.TOOLED_HORN),
-        int(O.FROST_HORN), int(O.FIRE_HORN), int(O.WOODEN_HARP),
-        int(O.MAGIC_HARP), int(O.BUGLE), int(O.LEATHER_DRUM),
+        int(O.WOODEN_FLUTE),
+        int(O.MAGIC_FLUTE),
+        int(O.TOOLED_HORN),
+        int(O.FROST_HORN),
+        int(O.FIRE_HORN),
+        int(O.WOODEN_HARP),
+        int(O.MAGIC_HARP),
+        int(O.BUGLE),
+        int(O.LEATHER_DRUM),
         int(O.DRUM_OF_EARTHQUAKE),
     ):
         return [MessageEvent("You play the instrument.")], True
@@ -283,8 +291,7 @@ def doapply(
 def _carrying(world: World, hero_id: str, otyp: int) -> bool:
     """C: carrying(otyp) -- the hero carries an item of this otyp."""
     return any(
-        it.carrier == hero_id and int(it.otyp) == otyp
-        for it in world.items.values()
+        it.carrier == hero_id and int(it.otyp) == otyp for it in world.items.values()
     )
 
 
@@ -353,9 +360,7 @@ def start_tin(world: World, hero_id: str, tin: Item, rng) -> tuple:
     return [MessageEvent("It is not so easy to open this tin.")], reqtime
 
 
-def use_tin_opener(
-    world: World, hero_id: str, item_id: str, rng=None
-) -> tuple:
+def use_tin_opener(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
     """C: eat.c 3102-3132 -- `use_tin_opener(obj)`.
 
     The live subset: no tin carried -> "You have no tin to open."
@@ -384,7 +389,9 @@ def use_candle(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
     candelabrum carried (or one at spe == 7) it routes to
     `use_lamp`; the candelabrum attach arm is a named skip."""
     if you(world.actors[hero_id]).uswallow:
-        return [MessageEvent("You have no elbow room."), ], False
+        return [
+            MessageEvent("You have no elbow room."),
+        ], False
     return use_lamp(world, hero_id, item_id, rng)
 
 
@@ -407,7 +414,9 @@ def use_lamp(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
             return [MessageEvent("Your lamp is now off.")], True
         if int(item.otyp) == int(O.BRASS_LANTERN):
             return [MessageEvent("Your lantern is now off.")], True
-        return [MessageEvent(f"You snuff out {item.name}."), ], True
+        return [
+            MessageEvent(f"You snuff out {item.name}."),
+        ], True
     # no-oil refusal
     if (not _is_candle(item) and item.age == 0) or (
         int(item.otyp) == int(O.MAGIC_LAMP) and item.spe == 0
@@ -421,12 +430,14 @@ def use_lamp(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
     if int(item.otyp) == int(O.BRASS_LANTERN):
         return [MessageEvent("Your lantern is now on.")], True
     # a candle: C's flame line
-    return [MessageEvent(f"{item.name} flame{'s' if item.quan == 1 else ''} burns brightly!")], True
+    return [
+        MessageEvent(
+            f"{item.name} flame{'s' if item.quan == 1 else ''} burns brightly!"
+        )
+    ], True
 
 
-def light_cocktail(
-    world: World, hero_id: str, item_id: str, rng=None
-) -> tuple:
+def light_cocktail(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
     """C: apply.c 1705-1760 -- `light_cocktail(&obj)`: light a
     potion of oil (or snuff a lit one).
 

@@ -172,9 +172,7 @@ def test_fillholetyp_lava_wins_only_on_rn2():
         def randint(self, a, b):
             return a + (self._values.pop(0) % (b - a + 1))
 
-    assert (
-        dig.fillholetyp(w, (5, 4), False, WidthRng(2)) == TerrainType.LAVAPOOL
-    )
+    assert dig.fillholetyp(w, (5, 4), False, WidthRng(2)) == TerrainType.LAVAPOOL
     assert dig.fillholetyp(w, (5, 4), False, WidthRng(0)) == TerrainType.ROOM
 
 
@@ -206,8 +204,5 @@ def test_digcheck_fail_message_passing_is_empty():
     w = _hero_world()
     assert dig.digcheck_fail_message(w, dig.DIGCHECK_PASSED, "you", (5, 4)) == []
     assert (
-        dig.digcheck_fail_message(
-            w, dig.DIGCHECK_PASSED_PITONLY, "you", (5, 4)
-        )
-        == []
+        dig.digcheck_fail_message(w, dig.DIGCHECK_PASSED_PITONLY, "you", (5, 4)) == []
     )

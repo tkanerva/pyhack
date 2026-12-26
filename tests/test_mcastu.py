@@ -348,7 +348,9 @@ def test_castmu_displaced_hero_off_the_memory_spell_at_the_displaced_image():
     )
     assert result == 1
     texts = [e.text for e in events if isinstance(e, MessageEvent)]
-    assert any(t.endswith("casts a spell at your displaced image!") for t in texts), texts
+    assert any(
+        t.endswith("casts a spell at your displaced image!") for t in texts
+    ), texts
 
 
 def test_castmu_invisible_hero_off_the_memory_spell_near_you():
@@ -1207,9 +1209,7 @@ def test_mcast_spell_summon_mons_displaced_hero_reads_the_displaced_image():
     mon.mux, mon.muy = (w.hero.pos[0] + 1, w.hero.pos[1])
     rng = Rng(b"nasty-disp-0")
     _, events = _drive(w, mcastu._mcast_summon_mons(w, mon, rng), rng)
-    assert [e.text for e in events] == [
-        "A monster appears by your displaced image!"
-    ]
+    assert [e.text for e in events] == ["A monster appears by your displaced image!"]
 
 
 def test_mcast_spell_summon_mons_is_silent_when_nothing_is_created():

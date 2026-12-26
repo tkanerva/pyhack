@@ -370,9 +370,10 @@ def _disguise_misdirected(world: "World", mon: "Monster") -> bool:
     from .types import you
 
     hero = world.hero
-    return is_obj_mappear(
-        hero.m_ap_type, hero.mappearance, int(ObjType.STRANGE_OBJECT)
-    ) or you(hero).uundetected
+    return (
+        is_obj_mappear(hero.m_ap_type, hero.mappearance, int(ObjType.STRANGE_OBJECT))
+        or you(hero).uundetected
+    )
 
 
 def _displaced_misdirected(world: "World", mon: "Monster") -> bool:
@@ -1548,7 +1549,9 @@ def _mcast_summon_mons(
     if _invis_misdirected(world, mon):
         yield [MessageEvent(f"{mappear} {'at' if one else 'around'} a spot near you!")]
     elif _displaced_misdirected(world, mon):
-        yield [MessageEvent(f"{mappear} {'by' if one else 'around'} your displaced image!")]
+        yield [
+            MessageEvent(f"{mappear} {'by' if one else 'around'} your displaced image!")
+        ]
     else:
         yield [MessageEvent(f"{mappear} from nowhere!")]
 
