@@ -7,6 +7,15 @@ own wave, C spans verified against the symbol index
 (`nethack_index/symbols/timeout.json`, `light.json`, `bones.json`,
 `save.json`, `restore.json`) before any code is written.
 
+**Divergence policy (the user's directive, this session): the port
+does NOT need to be 100 % compatible with C NetHack.**  A deliberate,
+user-visible divergence is legitimate — as long as it is written down
+(here and in the module docstring) and the PLAYER IS TOLD.  The house
+rule "C is ground truth" governs the semantics of a branch that IS
+ported; it is not a ban on refusing a C-legal action for a
+Python-native reason.  The first instance is the save game below: C
+saves a running occupation, the port refuses the save and says so.
+
 ## 1. Why
 
 PLAN-SKELETON's gap matrix, rows 18 and 19 — the pick:
@@ -75,7 +84,8 @@ serializer ... the C binary `sfbase.c`/`sfstruct.c` field layer is
   blocker in a live `World`.
 
 The save record is therefore `(world, rng)` + a version tag, and the
-one decision to take is the occupation (phase D, §3).
+one decision to take is the occupation — taken below (phase D, §3):
+refuse the save while an occupation runs, and tell the player.
 
 ## 3. The phases
 
@@ -216,16 +226,28 @@ def restore_game(blob) -> tuple[World, object]: ...
 
 - **`SAVE_VERSION`** is the EDITLEVEL analogue: a mismatch refuses
   loudly (`ValueError`) rather than loading a half-shaped World.
-- **The occupation** (the one blocker the probe found).  C saves it
-  (`go.occupation` is an enum + the `svc.context` structs); the
-  port's occupation is a generator FRAME (core/occupation.py's
-  docstring), which cannot be pickled.  DECISION: `World.__getstate__`
-  drops `occupation` (and, belt-and-braces, the two `getpos`
-  callbacks), so a mid-meal save restores with no occupation — a
-  NAMED divergence carrying a `save-format` row ("a generator frame
-  cannot be pickled; C's save_occupations resumes it").  Refusing
-  the save while `world.occupation is not None` is rejected: C lets
-  you save at any time.
+- **The occupation** (the one blocker the probe found; the decision
+  is the user's, under the divergence policy above).  C saves the
+  occupation (`go.occupation` is an enum + the `svc.context` structs)
+  and resumes it after the load; the port's occupation is a generator
+  FRAME (`core/occupation.py`'s docstring), which cannot be pickled.
+  DECISION: **`save_game` refuses while `world.occupation is not
+  None`** — no partial state, no resumed meal, no silently dropped
+  occupation — and the refusal is announced: C's own phrasing, e.g.
+  "You cannot save the game while you are eating the food ration."
+  (`Occupation.text` is the context string the status line already
+  shows).  The player simply has to be unoccupied: the occupation
+  ends on its next tick or its interruption, and the same save then
+  succeeds.  The refusal is a `SaveRefused(Exception)` carrying the
+  message (`core/save.py`): the front-end prints `str(exc)` and writes
+  NO file.  It is pinned as a refusal, not as a fault.  This is a
+  deliberate divergence from C (documented here; a `save-format` ledger
+  row in `core/save.py`'s docstring records it).  Consequences:
+  `occupation` never needs to be picklable and no `World.__getstate__`
+  hack is needed for it; the two `getpos` callbacks
+  (`GetposState.getvalid` / `hilitefunc`) are closures, so
+  `__getstate__` drops those two (belt-and-braces — they are installed
+  only for the duration of a prompt, which never spans a save).
 - **No C save/restore functions are ported.**  The pickle IS the
   serializer and Python keeps the object graph's references, so
   `save_timers` / `restore_timers` (2667-2728), `save_light_sources`
@@ -245,7 +267,9 @@ def restore_game(blob) -> tuple[World, object]: ...
 - Pins (`tests/test_save.py`): the round-trip identity (turn, actors,
   items, levels); the SAME-NEXT-EVENTS pin (both halves step once
   and agree); the rng continues; the version mismatch raises; the
-  mid-occupation save restores with `occupation is None`.
+  mid-occupation save REFUSES with the player-facing line (and writes
+  nothing); the same save then succeeds once the occupation ends;
+  the `getpos` callbacks survive being dropped.
 
 ### Phase E — `core/bones.py` (M)
 
@@ -293,6 +317,12 @@ status header → commit.  A scratch probe is a real test file
 
 ## 5. C-fidelity reminders that bind this plan
 
+- **Compatibility is not 100 % — C is ground truth for the semantics
+  of a branch that IS ported.**  A deliberate divergence is allowed
+  if it is documented AND the player is told (the divergence policy,
+  top of this file).  The save-vs-occupation refusal is the first:
+  refuse the C-legal save, and print the reason.  Never a silent
+  difference; never a crash-like refusal.
 - Read every span from the symbol index first — never the C file
   whole (`timeout.c` is 2.8k lines, `burn_object` alone is 300).
 - The timer queue is ORDERED BY `when` with a LIFO tie rule
