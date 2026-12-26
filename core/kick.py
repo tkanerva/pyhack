@@ -107,12 +107,16 @@ branch; every C span read against the clone, Wave 104):
     rescue, the block draw's rn2(martial() ? 5 : 3) modulus, the
     object's + rnd(3) range, the Thump rescue, kick_dumb's success
     term and kick_door's + ACURR(A_DEX) bonus are all C's now.  The
-    three rows below stay open: they live inside branches the
-    standing machinery rows already cover (the comes-loose and
-    container-impact arms re-tokenise to `martial`):
-    SKIP: dokick.c 616 -- needs martial -- the "comes loose" rescue from the dexterity roll (inside the comes-loose skip branch)
-    SKIP: dokick.c 657 -- needs martial -- the box-lock break bonus roll (inside the container-impact skip branch)
-    SKIP: dokick.c 665 -- needs martial -- the lid-slam bonus roll (inside the container-impact skip branch)
+    comes-loose branch (615-647) and the box arm (650-676) LANDED
+    Wave 282 -- the `martial` token is retired: the dexterity roll's
+    martial rescue (616), the box-lock break bonus (657) and the
+    lid-slam bonus (665) are live, with `container_impact_dmg` and
+    `breakchestlock` (the !destroyit arm).  What stays open around
+    them:
+    SKIP: dokick.c 634-638 -- needs shop-billing -- the costly addtobill / no_charge half of the comes-loose success
+    SKIP: dokick.c 642 -- needs zombies -- impact_disturbs_zombies on the comes-loose landing
+    SKIP: trap.c 6297 -- needs chest-trap -- the trapped-box trigger (LEG, FALSE) on a kicked box's lock break / lid slam
+    SKIP: dokick.c 457-485 -- needs shop-billing -- container_impact_dmg's costly / insider billing tail
   - kick_monster's remaining arms (mimicry, polymorph, clumsy state, passive; the anger of C 152 landed in Wave 144):
     SKIP: dokick.c 154-160 -- needs levitation -- the wild miss on a verysmall non-flyer
     SKIP: dokick.c 170-172 -- needs hidden-monster -- the reveal's map_invisible / newsym display pair
@@ -147,8 +151,6 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 595-596 -- needs artifact-immovable -- the Mjollnir range = 1
     SKIP: dokick.c 607-609 -- needs shop-billing -- find_objowner / costly_spot / costly_adjacent
     SKIP: dokick.c 612-613 -- needs gold-doname -- the isgold ? doname : singular(...) name of "You kick %s."
-    SKIP: dokick.c 615-647 -- needs comes-loose -- the IS_OBSTRUCTED / closed_door branch (the generators never place an object there)
-    SKIP: dokick.c 650-676 -- needs container-impact -- the box-break-open (container_impact_dmg, breakchestlock, chest_trap)
     SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks on a fragile object
     SKIP: dokick.c 696-709 -- needs gold-scatter -- the gold scatter CALL SITE ("Thwwpingg!", scatter, newsym); no generated floor holds a coin, and the helper ghitm IS ported below
     SKIP: dokick.c 710-713 -- needs gold-scatter -- the >300-coin Thump fallback
@@ -221,15 +223,25 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Generator, List, Optional, Tuple, Union
 
-from .attrib import A_DEX, A_STR, exercise
+from .attrib import A_DEX, A_STR, acurr, change_luck, exercise
 from .bhit import BhitType, bhit, closed_door
 from .detect import find_trap
+from .destroy import obj_resists
 from .drop import flooreffects
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import is_blind
-from .invent import addinv, currency, inv_weight, money_cnt, stackobj, weight_cap
+from .invent import (
+    addinv,
+    currency,
+    delobj,
+    inv_weight,
+    money_cnt,
+    stackobj,
+    useup,
+    weight_cap,
+)
 from .mklev import cvt_sdoor_to_door
-from .mkobj import place_object, splitobj, weight
+from .mkobj import is_container, place_object, splitobj, weight
 from .mondata import (
     attacktype,
     bigmonst,
@@ -261,7 +273,7 @@ from .weapon import Skill, Skills, abon, use_skill
 
 if TYPE_CHECKING:
     from .monst_defs import Attack
-from .objects import OBJECTS, ObjType, W_ARMF
+from .objects import OBJECTS, Material, ObjClass, ObjType, W_ARMF
 from .rules import current_ability
 from .throw import thitmonst
 from .worn import find_mac
@@ -952,6 +964,64 @@ def kick_monster(
 # ============================================================
 
 
+def _breakchestlock(box: Item) -> None:
+    """C: lock.c#breakchestlock(box, FALSE) -- the !destroyit arm:
+    the lock breaks, the box is marked broken and its lock state
+    known.  (The destroyit arm is #force's, not the kick's.)"""
+    box.olocked = False
+    box.obroken = True
+    box.lknown = True
+
+
+def _container_impact_dmg(
+    world: World, box: Item, pos: Pos, rng
+) -> List[Event]:
+    """C: dokick.c#container_impact_dmg -- a kicked box's contents
+    take the impact: glass shatters (1-in-100 `obj_resists` lottery),
+    eggs crack (1 in 3), a mirror costs 2 luck, a hero's egg 1.
+    Only normal containers (not bags of holding) with contents.
+
+    SKIP: dokick.c 457-485 -- needs shop-billing -- the costly /
+    insider billing tail (stolen_value, make_angry_shk, the "owe"
+    line) -- a kicked box in a shop is rare; the contents damage
+    itself is live."""
+    if not is_container(box) or not box.contents:
+        return []
+    if box.otyp == int(ObjType.BAG_OF_HOLDING):
+        return []
+    events: List[Event] = []
+    wchange = False
+    for child_id in list(box.contents):
+        child = world.items.get(child_id)
+        if child is None:
+            continue
+        result = None
+        if (
+            OBJECTS[child.otyp].material == Material.GLASS
+            and child.oclass != int(ObjClass.GEM)
+            and not obj_resists(world, child, 33, 100, rng)
+        ):
+            result = "shatter"
+        elif child.otyp == int(ObjType.EGG) and not _rnl(rng, 3):
+            result = "cracking"
+        if result is None:
+            continue
+        if child.otyp == int(ObjType.MIRROR):
+            change_luck(world.hero, -2)
+        if child.otyp == int(ObjType.EGG) and child.spe and child.corpsenm >= 0:
+            change_luck(world.hero, -1)
+        events.append(MessageEvent(f"You hear a muffled {result}."))
+        if child.quan > 1:
+            useup(world, world.hero.id, child)
+        else:
+            delobj(world, child.id)
+        box.cknown = False
+        wchange = True
+    if wchange:
+        box.owt = weight(world, box)
+    return events
+
+
 def _kick_object(
     world: World, hero: Monster, pos: Pos, dx: int, dy: int, rng
 ) -> List[Event]:
@@ -976,8 +1046,6 @@ def _kick_object(
     SKIP: dokick.c 595-596 -- needs artifact-immovable -- Mjollnir
     SKIP: dokick.c 607-609 -- needs shop-billing -- costly / find_objowner
     SKIP: dokick.c 612-613 -- needs gold-doname -- the isgold name of "You kick %s."
-    SKIP: dokick.c 615-647 -- needs comes-loose -- the blocked-square branch
-    SKIP: dokick.c 650-676 -- needs container-impact -- the box-break-open
     SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks
     SKIP: dokick.c 696-713 -- needs gold-scatter -- the gold scatter and its >300-coin Thump fallback
     SKIP: dokick.c 717-719 -- needs ice-slide -- the "Whee!" slide line
@@ -1041,11 +1109,73 @@ def _kick_object(
     # SKIP: dokick.c 607-609 -- needs shop-billing -- find_objowner / costly
 
     events: List[Event] = [MessageEvent(f"You kick the {item.name}.")]
-    # C's IS_OBSTRUCTED(x, y) / closed_door(x, y) "comes loose"
-    # branch -- the port's generators never place an object on a
-    # blocked square:
-    # SKIP: dokick.c 615-647 -- needs comes-loose -- the blocked-square branch
-    # SKIP: dokick.c 650-676 -- needs container-impact -- the box-break-open
+    # C 615-647: the blocked-square "comes loose" branch.  The
+    # fail test's `!martial() &&` draws the dexterity roll only for a
+    # non-martial hero (C's `&&` short-circuit); the return is
+    # `(!rn2(3) || martial())` -- res 1 (DONE) on a 0 die or a
+    # martial hero, else dokick's kick_ouch.
+    if is_obstructed(world.map.tile_at(pos).typ) or closed_door(world, pos):
+        if (
+            (not _martial(world) and _rnl(rng, 20) > acurr(hero, A_DEX))
+            or is_obstructed(world.map.tile_at(hero.pos).typ)
+            or closed_door(world, hero.pos)
+        ):
+            if is_blind(hero):
+                events.append(MessageEvent("It doesn't come loose."))
+            else:
+                events.append(
+                    MessageEvent(f"The {item.name} doesn't come loose.")
+                )
+            if not _rnl(rng, 3) or _martial(world):
+                return events
+            return events + kick_ouch(world, rng)
+        if is_blind(hero):
+            events.append(MessageEvent("It comes loose."))
+        else:
+            events.append(MessageEvent(f"The {item.name} comes loose."))
+        item.pos = None  # C: obj_extract_self
+        # SKIP: dokick.c 634-638 -- needs shop-billing -- the costly
+        # addtobill / no_charge half of the comes-loose success
+        if not flooreffects(world, item, hero.pos[0], hero.pos[1], "fall"):
+            place_object(world, item, hero.pos, world.lev, rng)
+            # SKIP: dokick.c 642 -- needs zombies -- impact_disturbs_zombies
+            stackobj(world, item)
+        return events
+    # C 650-676: a box gets a chance of breaking open.  `otrp` is
+    # captured BEFORE container_impact_dmg (C reads it before the
+    # call, then re-reads the flag after -- the trap is one-shot).
+    if item.otyp in (int(ObjType.LARGE_BOX), int(ObjType.CHEST)):
+        otrp = item.otrapped
+        if kick_range < 2:
+            events.append(MessageEvent("THUD!"))
+        events += _container_impact_dmg(world, item, pos, rng)
+        if item.olocked:
+            # C 657: `!rn2(5) || (martial() && !rn2(2))` -- the
+            # martial bonus draws only when the plain roll misses
+            # (and only for a martial hero).
+            if not _rnl(rng, 5) or (_martial(world) and not _rnl(rng, 2)):
+                events.append(MessageEvent("You break open the lock!"))
+                _breakchestlock(item)  # C 659: breakchestlock(box, FALSE)
+                if otrp:
+                    # SKIP: trap.c 6297 -- needs chest-trap -- the
+                    # trapped-box trigger (LEG, FALSE)
+                    pass
+                return events
+        else:
+            # C 665: `!rn2(3) || (martial() && !rn2(2))`
+            if not _rnl(rng, 3) or (_martial(world) and not _rnl(rng, 2)):
+                events.append(
+                    MessageEvent("The lid slams open, then falls shut.")
+                )
+                item.lknown = True
+                if otrp:
+                    # SKIP: trap.c 6297 -- needs chest-trap -- the
+                    # trapped-box trigger (LEG, FALSE)
+                    pass
+                return events
+        if kick_range < 2:
+            return events
+        # else fall through to hero_breaks / the flight below
     # SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks
 
     if kick_range < 2:

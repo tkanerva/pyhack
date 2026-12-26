@@ -1,5 +1,35 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 282: the `martial` rows (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- the `martial` token's last three rows closed:
+the comes-loose branch (dokick.c 615-647: a floor item on a
+blocked square -- the `!martial() && rn2(20) > ACURR(A_DEX)` fail
+test, the blind / named messages, the `(!rn2(3) || martial())`
+return, the success extract + flooreffects / place_object /
+stackobj landing on the hero's square) and the box arm (650-676:
+the THUD! for range < 2, `container_impact_dmg` (glass shatter /
+egg crack, mirror -2 luck, hero's egg -1), the lock arm's
+`!rn2(5) || (martial() && !rn2(2))` with `breakchestlock`'s
+!destroyit arm (olocked=0, obroken=1, lknown=1 -- `Item.obroken`
+added) and the lid-slam arm's `!rn2(3) || (martial() && !rn2(2))`
+with lknown=1).  The `otrp` `chest_trap` trigger stays a named
+skip (trap.c 6297 -- `chest_trap` itself unported); the costly /
+insider billing tails re-tokenised to `shop-billing`, the
+comes-loose landing's `impact_disturbs_zombies` to `zombies`.
+
+**Ledger** -- 1694 -> 1694 rows / 431 -> 428 tokens (5 rows out:
+the three `martial` + `comes-loose` + `container-impact`; 5 in:
+four module-docstring rows + one in `_container_impact_dmg`;
+`martial`, `comes-loose`, `container-impact` retire to
+LANDED_SYSTEMS / out of KNOWN_NEED_TOKENS).
+**Suite**: 5310 passed, 64 skipped (was 5301); mypy / flake8 clean.
+9 new pins in `tests/test_martial282_pins.py`; THREE mutations
+CAUGHT (the lock-arm bonus, the lid-arm bonus, the comes-loose
+`!martial()` guard).  A draw-order catch: a martial hero's
+`kick_range += _rnd(rng, 3)` (C 578-579) eats the FIRST preset
+before any lock / lid / dex roll.
+
 # Wave 281: the `steed` sweep, part 2 (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- three `steed` rows closed and the token retired:

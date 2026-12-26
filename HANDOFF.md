@@ -47,14 +47,26 @@ the steed onto the trap), `gold_detect`'s steedgold ladder
 `setvoice`, throw's dz>0 potionhit -> `potions`, start/end_engulf
 halves -> `display`, the VIASITTING half -> the new `sit` token);
 the `steed` token RETIRED to LANDED_SYSTEMS; ledger **1696 -> 1694
-rows / 432 -> 431 tokens**; suite **5301 passed, 64 skipped**.  The
-groups 3-8 queue's next picks: the `martial` token's 3 rows (inside
-kick.py's comes-loose / container-impact skip branches, dokick.c
-615-647 / 650-676), then the `potionhit` port itself (potions.py
-§5.6 -- the steed `dz` arm and the throw/mthrowu potion arms all
-wait on it), then the Dec-2026 survey residuals (getpos window half,
-botl windowport/hilite, mcastu invisibility arms, `zap_over_floor`
-water / ironbars halves).
+rows / 432 -> 431 tokens**; suite **5301 passed, 64 skipped**.
+
+**Wave 282 LANDED** (the `martial` rows): the comes-loose branch
+(dokick.c 615-647) and the box arm (650-676) ported -- the
+`!martial() && rn2(20) > ACURR(A_DEX)` fail test, the
+`(!rn2(3) || martial())` return, `container_impact_dmg` (glass /
+egg / mirror / hero's-egg luck arms), `breakchestlock`'s
+!destroyit arm (new `Item.obroken`), the lock `!rn2(5) ||
+(martial() && !rn2(2))` and lid `!rn2(3) || (martial() &&
+!rn2(2))` bonuses; the `otrp` `chest_trap` trigger stays a named
+skip (trap.c 6297).  `martial` + `comes-loose` + `container-impact`
+retired; ledger **1694 -> 1694 rows / 431 -> 428 tokens**; suite
+**5310 passed, 64 skipped**.  The groups 3-8 queue's next picks:
+the `potionhit` port itself (potions.py §5.6 -- the steed `dz`
+arm and the throw/mthrowu potion arms all wait on it), then the
+Dec-2026 survey residuals (getpos window half, botl
+windowport/hilite, mcastu invisibility arms, `zap_over_floor`
+water / ironbars halves).  Draw-order fact: a martial hero's
+`kick_range += _rnd(rng, 3)` (C 578-579) eats the FIRST preset
+before any lock / lid / dex roll.
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
@@ -586,12 +598,12 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 279 completed PLAN-APPLY (phases
-   B + C + E + F on top of A + D): **5286 passed, 64 skipped**;
-   mypy clean; the ledger pin is **1701 rows / 432 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 282 (the `martial` rows):
+   **5310 passed, 64 skipped**; mypy clean; the ledger pin is
+   **1694 rows / 428 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (CHANGES.md's Wave-279 entry is the latest), and the
+   lessons (CHANGES.md's Wave-282 entry is the latest), and the
    queue in §3.
 2. **THE NEXT PICK: the groups 3-8 queue, cheapest-first**
    (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the parked picks
@@ -599,10 +611,10 @@ in the signature).
    callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA entangled;
    cleave / 955-958 need artifacts; the potion arm needs a full
    `potionhit` port); (b) the `steed` token RETIRED (Wave 281);
-   (c) the `martial` token's 3 rows (inside the comes-loose /
-   container-impact skip branches in `core/kick.py`); (d) the
-   `potionhit` port (potions.py §5.6 -- the steed `dz` arm and the
-   throw/mthrowu potion arms all wait on it); (e) the Dec-2026
+   (c) the `martial` token RETIRED (Wave 282 -- comes-loose + box
+   arm); (d) the `potionhit` port (potions.py §5.6 -- the steed
+   `dz` arm and the throw/mthrowu potion arms all wait on it);
+   (e) the Dec-2026
    survey residuals: getpos window half (`?` help, PICK_ONE menu,
    auto_describe, hilite), botl windowport/hilite rows, mcastu
    invisibility arms (castmu 220-225, cursetxt 70-77),

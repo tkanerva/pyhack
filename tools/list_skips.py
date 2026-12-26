@@ -290,6 +290,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # closed the LAST TWO `umconf-drain` rows, so the token left
     # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit)
     "umconf-drain": "core/uhitm.py (nohandglow / _resists_spbook + the _hmon_hitmon 1911-1918 arm) + core/scrolls.py (the charge writer)",
+    # the martial() bonus (Wave 282: the last three `martial` rows
+    # closed -- the comes-loose dexterity rescue (616), the box-lock
+    # break bonus (657) and the lid-slam bonus (665), with
+    # container_impact_dmg + breakchestlock landed; the token left
+    # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit)
+    "martial": "core/kick.py (_martial + the comes-loose / box arms, container_impact_dmg / breakchestlock)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -309,8 +315,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
     caitiff cancellation candles ceiling cham chest-trap
-    cloud cold comes-loose commands command-queue conf-erode-flip
-    conflict container-impact containers corpse corpse-look corpses
+    cloud cold commands command-queue conf-erode-flip
+    conflict containers corpse corpse-look corpses
     conduct credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig
     discovery disease-state
@@ -334,7 +340,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects level-specific-nocorpse luck m2-greedy mail makemon map-display
     mapseen
-    marcher martial mb_trapped mdefend
+    marcher mb_trapped mdefend
     proto-registry
     orc-vs-elf role
     menu message-gating mfrozen migration

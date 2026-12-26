@@ -1165,7 +1165,14 @@ def test_the_ledger_size_is_pinned():
     # row is gone, so it retires to LANDED_SYSTEMS in the same commit
     # and `steed-gallop-context` goes with it.  RECOUNTED: 1696 - 2 =
     # 1694 rows, 432 - 2 + 1 = 431 tokens.
-    assert len(skips) == 1694 and len(tokens) == 431 and bad == [], facts
+    # Wave 282 (the `martial` rows): the comes-loose branch (615-647)
+    # and the box arm (650-676) LANDED -- the three `martial` rows
+    # (616 / 657 / 665) close and the `comes-loose` /
+    # `container-impact` tokens retire with their last rows, replaced
+    # by four `shop-billing` / `zombies` / `chest-trap` rows + one
+    # `shop-billing` row in _container_impact_dmg: RECOUNTED: 1694 - 5
+    # + 5 = 1694 rows, 431 - 3 = 428 tokens.
+    assert len(skips) == 1694 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

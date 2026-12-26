@@ -1362,6 +1362,9 @@ class Item:
     # a container's state (C: obj->olocked / obj->otrapped / broken)
     olocked: bool = False
     otrapped: bool = False
+    # C: obj->obroken -- a broken-open box (breakchestlock sets it
+    # with olocked=0, lknown=1).
+    obroken: bool = False
     broken: bool = False
     # C: obj->lamplit -- the item is currently burning (apply.c
     # use_lamp / use_candle / light_cocktail toggle it; the burn
