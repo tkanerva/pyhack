@@ -1,5 +1,60 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 277: PLAN-APPLY phase 0 — the doapply skeleton, You.digging,
+# is_pick_axe
+
+**What landed** -- the apply family's serial substrate gate (the
+work order from the Wave-276 hand-off; the plan's §7 lanes A and B
+may branch from this commit).  `core/apply.py` is the new
+dispatcher skeleton: `doapply(world, hero_id, item_id, dx, dy, rng,
+confirm)` as a producer returning `(events, spent_turn)` -- the
+ECMD verdict as a bool, the `KickCommand.confirm` precedent.  The
+head is C's verified read (apply.c 4214-4426, symbol-index span,
+read SPAN BY SPAN -- never whole): the `nohands` refusal
+(4220-4223, "aren't able to use or apply tools in your current
+form.", ECMD_OK), the SILENT `check_capacity` refusal (4224-4225,
+`near_capacity >= EXT_ENCUMBER`, no message).  The checklist and
+plan draft's "nolimbs / stung / helpless arms" do not exist in C's
+head -- the verified read shows only those two gates.  The
+lock-tool branch (4286-4290) is LIVE through `core.lock.pick_lock`
+(`step` now routes every `ApplyCommand` through `doapply`; the
+ECMD_OK early-outs return before the clock); every other class
+answers C's default refusal (4417-4418, "Sorry, I don't know how
+to use that.", ECMD_FAIL) and carries a named SKIP row -- 38 rows
+in the module docstring, one per class with C's span.  `is_pick_axe`
+(apply.c 4413: `is_pick(obj) || is_axe(obj)` over the two live
+`core.weapon` predicates) is wired into `core/dogmove`'s "keep this
+digging tool" arm (dogmove.c 86) as its first caller.
+
+**The `u.utool` correction** -- C has NO `u.utool` and NO
+`World.digting` field anywhere (grep-verified across the whole
+clone).  The multi-turn dig state is `svc.context.digging`
+(include/context.h 31-37, `struct dig_info`: effort / level / pos /
+lastdigtime / down, chew, warned, quiet), which `use_pick_axe2`
+(dig.c 1282-1356) reads and writes directly.  The port files it as
+`You.digging` (the `DigInfo` dataclass, C-shaped zeroed default:
+`pos=None`), in both YOU_FIELDS lists -- phase B's `use_pick_axe2`
+/ `dig` occupation writes it.
+
+**Ledger** -- 38 rows opened, 8 new tokens (`tin-can-opener`,
+`camera`, `bless-removal`, `horn-of-plenty`, `light`, `bell`,
+`stones`, `detect`); `leash` / `apply-branches` / `dig` already
+stood.  No row closed; the `core/lock.py:82` `apply-branches` row
+stays open until phase E.  1661 -> 1699 rows, 413 -> 421 tokens
+(scanner-verified).  `doapply` draws nothing -- every phase-0 path
+is draw-free, empty-SeqRng pinned.
+
+**Pins + mutation** -- 10 new pins in
+`tests/test_apply0_skeleton.py` (is_pick_axe at the oclass/subtyp
+boundary, the nohands + default refusals as die-free C lines, the
+lock route through `doapply` + `step`, the `DigInfo` round-trip,
+the dogmove keep arm).  THREE mutations CAUGHT: the default-arm
+message neutered (2 pins fail), the `is_axe` half dropped (the
+axe pin), the `nohands` gate disabled (the refusal pin); restores
+read-back-verified (one restore first hit the wrong `return [], False`
+-- the guard's -- and was caught by re-reading the file).
+Suite **5243 passed, 64 skipped**; mypy / flake8 / black clean.
+
 # Wave 276: the mounted kick (dokick.c 1273-1280) + two draw-stream
 # fidelity fixes
 

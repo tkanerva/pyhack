@@ -45,6 +45,7 @@ from .commands import (
     WieldCommand,
     ZapCommand,
 )
+from .apply import doapply
 from .detect import autosearch, dosearch
 from .hack import nomul, unmul
 from .ball import drag_ball, move_bc, punished
@@ -66,7 +67,6 @@ from .hacklib import (
 )
 from .hunger import eat_food, tick_hunger
 from .kick import dokick
-from .lock import pick_lock
 from .mhitu import mattacku
 from .mondata import is_hider, ranged_attk
 from .monmove import (
@@ -343,14 +343,21 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
                 _bits, _kick = run_effects(world, _kick, rng)
             events += process_events(world, _kick, rng)
         elif isinstance(cmd, ApplyCommand):
-            # C: 'a' -> doapply -> pick_lock (src/lock.c; PLAN-KICK.md
-            # phase B) -- the lock-tool branch: the command turn starts
-            # the picklock occupation (the eat pattern) and the state
-            # changes are applied by core.lock / the occupation, as
-            # core.doors does (there is no damage event here)
-            events += pick_lock(
+            # C: 'a' -> doapply (src/apply.c 4214-4426; PLAN-APPLY phase
+            # 0) -- the dispatcher skeleton: the lock-tool branch
+            # (apply.c 4286-4290) routes through core.lock.pick_lock
+            # (the picklock occupation, the eat pattern); every other
+            # class answers C's default refusal ("Sorry, I don't know
+            # how to use that.") until its phase lands.  doapply's
+            # ECMD_OK early-outs (nohands / check_capacity) spend NO
+            # turn -- the KickCommand.confirm precedent: return before
+            # the clock.
+            _apply_events, _spent = doapply(
                 world, "player", cmd.item_id, cmd.dx, cmd.dy, rng, cmd.confirm
             )
+            if not _spent:
+                return events + _apply_events  # C: ECMD_OK / ECMD_FAIL
+            events += _apply_events
         elif isinstance(cmd, PrayCommand):
             events += do_pray(world)
         elif isinstance(cmd, OfferCommand):

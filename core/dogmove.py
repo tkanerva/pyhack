@@ -203,6 +203,7 @@ from .types import (
     is_pool,
     you,
 )
+from .apply import is_pick_axe
 from .weapon import is_pick
 
 # C: dogmove.c 10-12 -- the starvation constants (dog_hunger's arms).
@@ -909,8 +910,10 @@ def droppables(mon: Monster) -> Optional[Item]:
             unihorn = wep
     for obj in mon.inventory:
         otyp = int(obj.otyp)
-        if otyp in (int(O.DWARVISH_MATTOCK), int(O.PICK_AXE)):
+        if is_pick_axe(obj):
             # C 71-89: the mattock arm's shield gate + the pick arm
+            # (the two otyp literals are core.apply.is_pick_axe's
+            # verdict, PLAN-APPLY phase 0: is_pick || is_axe)
             if otyp == int(O.DWARVISH_MATTOCK):
                 from .worn import which_armor  # local import: worn reads no cycle
 

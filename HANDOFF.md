@@ -14,36 +14,38 @@ still bind.
 ## 2. Status
 
 **THE WORK ORDER AS OF TODAY: PLAN-APPLY (the apply family, `apply.c`
-+ `dig.c`).**  The plan lives at the repo root (`PLAN-APPLY.md`);
-phase 0 (the substrate gate: the `doapply` dispatcher skeleton, the
-`You.utool` state, `is_pick_axe`, the D/E ledger tokens) is written up
-as a branch checklist at `done/CHECKLIST-APPLY-PHASE-0.md` and has NOT
-started.  Phase 0 is the plan's ONLY serial phase; after it merges,
-lanes A and B run in parallel per PLAN-APPLY §7 (two work trees, the
-file-ownership map, no shared test files).  The steed / martial /
-swallow picks below (this file's §3/§5 lists) stay VALID but are
-PARKED behind PLAN-APPLY until the user says otherwise -- they are
-the fallback queue, not the work order.
++ `dig.c`).**  The plan lives at the repo root (`PLAN-APPLY.md`).
+**Phase 0 LANDED (Wave 277)** -- `core/apply.py`'s `doapply`
+skeleton, `You.digging` (C's `svc.context.digging`, NOT the plan
+draft's `u.utool` / `World.digting` -- C has neither field), and
+`is_pick_axe` wired into `core/dogmove`.  The phase-0 checklist is
+`done/CHECKLIST-APPLY-PHASE-0.md` (all items done; see CHANGES.md's
+Wave-277 entry).  Phase 0 was the plan's ONLY serial phase: lanes A
+and B may now branch off this commit per PLAN-APPLY §7 (two work
+trees, the file-ownership map, no shared test files; phase F last).
+The steed / martial / swallow picks below (this file's §3/§5 lists)
+stay VALID but are PARKED behind PLAN-APPLY until the user says
+otherwise -- they are the fallback queue, not the work order.
 
-**Wave 276 (the mounted kick) LANDED.**  The §5 pick (b)'s steed
-follow-up: C's dokick `u.usteed` arm (dokick.c 1273-1280) -- the
-mounted hero's kick is C's "Kick your steed?" yn_function (default
-'y'): yes = "You kick <steed>." + `kick_steed()` (the live Wave-202
-port), no = C's ECMD_OK (the direction keystroke cancelled, NO turn
--- `step` skips the clock for it).  The yn answer rides in a new
-`KickCommand.confirm` field (default True); the console asks its own
-one-line question while mounted, the web port the shared ladder (the
-new `prompts.YN` want + `Question.payload`).  3 rows CLOSED
-(`dokick.c 1273-1280 -- needs steed` x3); the `steed` token keeps
-its other 15 rows: ledger **1664 -> 1661 rows / 413 tokens**.  11
-new pins in `tests/test_kick276_steed_pins.py`; THREE mutations
-CAUGHT, restores read-back-verified.  Suite **5233 passed, 64
-skipped**; mypy / flake8 / black clean.  TWO draw-stream fidelity
-fixes came with it (CHANGES.md's Wave-276 entry carries the detail):
-`steed.landing_spot`'s tie-break coin was INVERTED vs C (steed.c
-543's `!rn2(viable)`), and `kick._rnd` was an off-by-one that could
-never answer 1 -- both fixed, 22 pins re-grounded (test_kick +
-test_martial_pins + test_steed).
+**Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
+`doapply` skeleton (the verified head: `nohands` + silent
+`check_capacity`; the lock-tool route live; 38 named SKIP rows for
+the unlanded classes), `You.digging` (C's `svc.context.digging`,
+context.h 31-37), `is_pick_axe` (`is_pick || is_axe`) wired into
+`core/dogmove`, eight new ledger tokens.  Suite **5243 passed, 64
+skipped**; mypy / flake8 / black clean; ledger **1661 -> 1699 rows
+/ 413 -> 421 tokens**.  10 new pins in
+`tests/test_apply0_skeleton.py`; THREE mutations CAUGHT (the
+default-arm message, the `is_axe` half, the `nohands` gate).
+CHANGES.md's Wave-277 entry carries the detail, incl. the
+`u.utool` correction and the "no stung / helpless arms in C's head"
+verification.
+
+**Wave 276 (the mounted kick) LANDED** (archived in CHANGES.md):
+dokick.c 1273-1280, ledger 1664 -> 1661 rows / 413 tokens; suite
+5233 passed, 64 skipped; TWO draw-stream fidelity fixes
+(`steed.landing_spot`'s inverted tie-break coin, `kick._rnd`'s
+off-by-one), 22 pins re-grounded.
 
 **The Waves 268-275 status blocks are archived to
 `done/HANDOFF-status-272-275.md`** (those waves are DONE -- read
@@ -103,9 +105,14 @@ interactions (Waves 251-256).
       `mkinvokearea`, or the phase-10 leftovers.
 
    **THE PICK IS MADE: PLAN-APPLY** (`PLAN-APPLY.md`; its phase-0
-   checklist is `done/CHECKLIST-APPLY-PHASE-0.md`).  The a)-d)
-   candidates below stay parked until the PLAN-APPLY queue (phases
-   0 → {A,B,D,E} → F) is empty or the user re-picks.
+   checklist is `done/CHECKLIST-APPLY-PHASE-0.md`, DONE in Wave
+   277).  The a)-d) candidates below stay parked until the
+   PLAN-APPLY queue (phases {A,B,D,E} → F) is empty or the user
+   re-picks.  **Next pick: phase A (lane B, `core/dig.py`'s
+   `dig` / `dig_check` / `digactualhole` / `dighole` / `holetime`)
+   and phase C or D (lane A) in parallel per PLAN-APPLY §7.**
+   Phase A's `dighole` magical-trap blast arm (dig.c 918-921)
+   closes the `core/traps.py` rows only in phase F.
 
    Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
    `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
@@ -162,33 +169,37 @@ interactions (Waves 251-256).
 
 ## 4. Key discoveries (lessons that still bind)
 
-**Wave 276 (the mounted kick) lessons**
+**Wave 277 (PLAN-APPLY phase 0) lessons**
 
-- **The Tracer's draw list is the ONLY reliable preset budget**: the
-  die-position math in the re-ground trial-and-error burned ~6
-  rounds; ONE Tracer run per fixture shape settles it.  The kick's
-  draw order for a monster kick is: rn2(4) block coin, rn2(3) block
-  coin (when the first wins), rnd(dmg) die, exercise rn2(19) -- the
+- **A plan draft's C claims are hypotheses, verified SPAN BY SPAN**
+  (Wave 277: the checklist's "nolimbs / stung / helpless arms" do
+  not exist in C's `doapply` head; `u.utool` / `World.digting` do
+  not exist anywhere -- the state is `svc.context.digging`,
+  context.h 31-37).  Grep the whole clone for a named field before
+  filing it.
+- **The drift tripwire requires known == used tokens EXACTLY** --
+  registering a token with no row fails it.  Phase 0 minted one
+  SKIP row per new token, including the three standing-looking
+  ones (`bell` / `stones` / `detect`) the skeleton's rows needed.
+- **`edit_file` matches the FIRST occurrence** -- a restore edit
+  aimed at the default-arm `return [], False` hit the guard's
+  identical line instead; re-read the file before trusting a
+  restore (the Wave-181 lesson, re-confirmed).
+
+**Wave 276 (the mounted kick) lessons (archived in CHANGES.md)**
+
+- The Tracer's draw list settles a preset budget in ONE run; the
   block coin is drawn UNCONDITIONALLY at its position (C's leftmost
   `&&` term).
-- **`SeqRng` returns presets VERBATIM and the 0-based adapters add
-  their own +1 / +off** -- a 1-based C die is fed the 0-BASED preset
-  (rnd(2) = 2 is preset 1, NOT 2; rnd(5) = 5 is preset 4).  A pin
-  draft that feeds the 1-based value is wrong by one.
+- **`SeqRng` presets are 0-BASED** (rnd(2) = 2 is preset 1); a
+  0-based adapter answering `randint(1, n)` is an off-by-one (the
+  house rule is `_rnl(rng, n) + 1`).
 - **C's `kick_steed` lottery reads the POST-decrement mtame** -- a
-  1-tame steed hits C's `!mtame` short-circuit and ALWAYS throws
-  (no lottery draw at all); a galloping steed needs mtame >= 2.
-- **A 0-based draw adapter that answers `randint(1, n)` is an
-  off-by-one** (it can never answer 1, while C's `rnd(n)` can) --
-  the house rule is `_rnl(rng, n) + 1` (the steed.py / detect.py
-  precedent).  Pins that ABSORBED such an adapter must be re-grounded
-  when it is fixed (this wave: 22 pins).
+  1-tame steed always throws (no lottery draw); galloping needs
+  mtame >= 2.
 - **The yn answer of a two-keystroke command rides in the COMMAND
-  field** (`KickCommand.confirm`), because the direction is typed
-  ahead of the prompt; the web port carries the direction through a
-  multi-question ladder in `Question.payload` (the new `prompts.YN`
-  want).  C's yn_function ESC is the DEFAULT 'y', NOT a cancel
-  (ynchars carry no ESC).
+  field** (`KickCommand.confirm`); C's yn_function ESC is the
+  DEFAULT 'y', NOT a cancel.
 
 **The Waves 200-275 lesson blocks are archived to
 `done/HANDOFF-lessons-*.md` / `done/HANDOFF-status-*.md`** (read
@@ -546,43 +557,29 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 276 landed the mounted kick
-   (dokick.c 1273-1280; 3 steed rows closed) + the two draw-stream
-   fidelity fixes (the landing_spot tie-break coin, the kick `_rnd`
-   off-by-one): **5233 passed, 64 skipped**; mypy / flake8 / black
-   clean; the ledger pin is **1661 rows / 413 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 277 landed PLAN-APPLY phase 0
+   (the `doapply` skeleton, `You.digging`, `is_pick_axe`):
+   **5243 passed, 64 skipped**; mypy / flake8 / black clean; the
+   ledger pin is **1699 rows / 421 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (CHANGES.md's Wave-276 entry is the latest), and the
-   queue in §3.
-   Group 3 is COMPLETE; group 4 is DONE except its window half; the
-   `roles` sweep, the `justpicked` state, the movement multiplier,
-   the crystal-ball parity wave, the hero-invisibility state (Wave
-   232), the hero-position memory (Wave 233), the mhitm elemental
-   trio (Wave 238), the mhitm slow / tlpt pair + the "avoids harm."
-   message (Wave 239), the curs arm (Wave 240), the poly arm /
-   mon_poly (Wave 241), the slim arm (Wave 242), the dren arm
-   (Wave 243), the stoning arm's mhitu half + `do_stone_u` + the
-   Stoned state (Wave 244), the brain-eating arm (Wave 245), the
-   gold-stealing arm (Wave 246), the digestion arm (Wave 247), the
-   seduction-arm family (Wave 248), the `martial()` kick family
-   (Wave 249), the swallow system (Wave 250), the swallowed-hero
-   interactions parts 1-6 (Waves 251-256) are DONE.  **The `mhitm-ad`
-   family is COMPLETE** (all 40 arms + the dispatch landed).
-2. **THE NEXT PLAN: PLAN-APPLY** (the apply family -- `PLAN-APPLY.md`,
-   phase-0 checklist `done/CHECKLIST-APPLY-PHASE-0.md`; run phase 0
-   first, it is the serial gate).  The (a)-(d) pick lists below are
-   PARKED behind it.
-   **Wave 276 (the mounted kick) LANDED** -- dokick.c 1273-1280
-   (the "Kick your steed?" yn + `kick_steed` wiring through
-   `KickCommand.confirm` / the console / the web YN ladder); ledger
-   1661 rows / 413 tokens (CHANGES.md's Wave-276 entry carries the
-   detail, incl. the two draw-stream fidelity fixes and the
-   Tracer-budget lesson).  The C survey had PARKED the rank-1
-   `theft_petrifies` (uhitm.c 2147-2165; its only caller `steal_it`
-   + the fatal tail `instapetrify` unported) and the rank-2
-   `damageum` (4834-4884; its only caller `hmonas` unported) as DEAD
-   CODE -- they stay parked until their callers land.
+   lessons (CHANGES.md's Wave-277 entry is the latest), and the
+   queue in §3.  PLAN-APPLY phase 0 is the serial gate that has
+   now LANDED; the lanes run in parallel from here.
+2. **THE NEXT PICK: PLAN-APPLY phases A and C/D in parallel**
+   (`PLAN-APPLY.md` §3 / §7).  Lane B owns `core/dig.py` (phase A:
+   `dig` / `dig_check` / `digactualhole` / `dighole` / `holetime`;
+   phase B: `use_pick_axe` / `use_pick_axe2` over `You.digging`).
+   Lane A owns `core/apply.py` (phase D: tin opener + lighting;
+   phase E: the rest of `doapply` -- the `core/lock.py:82`
+   `apply-branches` row closes there).  Phase F (the closure sweep)
+   is single-owner, last.  The (a)-(d) pick lists below stay PARKED
+   behind PLAN-APPLY.
+   The C survey had PARKED the rank-1 `theft_petrifies` (uhitm.c
+   2147-2165; its only caller `steal_it` + the fatal tail
+   `instapetrify` unported) and the rank-2 `damageum` (4834-4884;
+   its only caller `hmonas` unported) as DEAD CODE -- they stay
+   parked until their callers land.
   
    Cheapest-first picks AFTER this wave:
   
@@ -624,24 +621,21 @@ in the signature).
           swallowed-monster rows in mhitm.py).  Do NOT re-survey the
           parked hero-weapon arms -- the Dec-2026 survey + Wave 275
           verified every one (see CHANGES.md).
-   (b) THE `steed` / `martial` follow-ups.  Wave 276 closed the
-       dokick steed query (3 rows); the `steed` token keeps 15 rows
-       (the dogmove / monmove / zap / traps / tame / throw / scrolls /
-       uhitm / mhitm / shk arms -- `done/HANDOFF-followups-200-204.md`
-       carries the per-module list, though its steed rows are now
-       STALE where a wave already landed them: verify each with the
-       ledger before picking).  The `martial` token's 3 rows all live
-       inside the comes-loose / container-impact skip branches (the
-       kick.py docstring) -- they land with those arms, not alone.
+   (b) THE `steed` / `martial` follow-ups (PARKED behind PLAN-APPLY).
+       Wave 276 closed the dokick steed query (3 rows); the `steed`
+       token keeps 15 rows (the dogmove / monmove / zap / traps / tame
+       / throw / scrolls / uhitm / mhitm / shk arms -- verify each
+       with the ledger before picking).  The `martial` token's 3 rows
+       all live inside the comes-loose / container-impact skip
+       branches (the kick.py docstring) -- they land with those arms,
+       not alone.
    (c) The swallow-adjacent rows (the `swallow` token retired at Wave
        257; what stands are the `swallowed-monster` rows -- mhitm.py's
        gulpmm shared-square death re-place and its twin).
-   (d) **THE NEXT WAVE'S PICK**: (b)'s next-cheapest steed arm --
-       the zap intercept (zap.c 4973-4975, the steed takes the beam
-       through `goto buzzmonst`) or the mhitm AT_ENGL arm (mhitm.c
-       520-523) -- or a fresh survey of the `swallow`-token rows.
-       Do NOT re-survey the parked hero-weapon arms (the Dec-2026
-       survey + Wave 275 verified every one).
+   (d) **THE NEXT WAVE'S PICK (PLAN-APPLY, not this list)**: phase A
+       (lane B, `core/dig.py`) + phase C or D (lane A) in parallel
+       per PLAN-APPLY §7.  Do NOT re-survey the parked hero-weapon
+       arms (the Dec-2026 survey + Wave 275 verified every one).
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with
@@ -738,4 +732,6 @@ in the signature).
    double-apply without reading a single callee.  (The scratch file
    goes to `.trash` after: `test_zz_scratch_w263{,b}.py`.)
 
-**Wave 276 tooling notes.**  (1) The re-ground trial-and-error for the `_rnd` off-by-one burned ~6 rounds because the die-position math was guessed -- the Tracer's draw list (the Wave-263 pattern) settles it in ONE run per fixture shape; use it BEFORE writing a preset budget, not after.  (2) `mypy_check__run_python`'s sandbox `read_text` / `write_text` are workspace-relative and the project files are under `pyhack/` -- pass `"pyhack/..."`.  (3) A scratch probe file must be a real test (`tests/test_zz_scratch_*.py`) and goes to `/Users/topik/llm_workspace/.trash` after (the delete tool refuses without confirmation; `filesystem__move_file` CAN move it out).
+**Wave 276 tooling notes.**  (1) The Tracer's draw list settles a preset budget in ONE run per fixture shape; use it BEFORE writing a preset budget.  (2) `mypy_check__run_python`'s sandbox `read_text` / `write_text` are workspace-relative and the project files are under `pyhack/` -- pass `"pyhack/..."`.  (3) A scratch probe file must be a real test (`tests/test_zz_scratch_*.py`) and goes to `/Users/topik/llm_workspace/.trash` after (`filesystem__move_file`).
+
+**Wave 277 tooling notes.**  (1) `rust__read_source_lines` is broken in this environment (it resolves a stale `/Users/topik/llama_ws` root) -- use `simplefile__read_file` with `line` / `context_before` / `context_after` for partial reads (C spans and JSON spans alike).  (2) `edit_file` matches the FIRST occurrence only: a mutation restore aimed at a duplicated line hit the wrong one; re-read the mutated region before trusting the restore.  (3) The ledger oracle's `facts` string is stale (pinned 1722 / 414); the `assert` below it is the verdict.

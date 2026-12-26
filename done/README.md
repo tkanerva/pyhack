@@ -283,7 +283,11 @@ Named skips that are **not** residue: the `src/vault.c` guard and
 
 ---
 
-# What is still open (the 11 plans left in the repo root)
+# What is still open (the 12 plans left in the repo root)
+
+| **PLAN-APPLY.md** | **phase 0 LANDED (Wave 277) — the serial substrate gate** (`core/apply.py`'s `doapply` skeleton: the verified head (apply.c 4220-4225: `nohands` + silent `check_capacity`), the lock-tool branch live through `core.lock.pick_lock`, every other class a named SKIP row; `You.digging` (C's `svc.context.digging`, context.h 31-37 — the plan's `u.utool` / `World.digting` names do not exist in C); `is_pick_axe` (`is_pick \|\| is_axe`, apply.c 4413) wired into `core/dogmove`'s keep arm; eight new ledger tokens: `tin-can-opener`, `camera`, `bless-removal`, `horn-of-plenty`, `light`, `bell`, `stones`, `detect`; 10 pins in `tests/test_apply0_skeleton.py`; suite 5243 passed / 64 skipped, ledger 1699 rows / 421 tokens) | phases A/B (lane B: `core/dig.py` — `dig` / `dig_check` / `dighole`, then `use_pick_axe` / `use_pick_axe2`), C (lane A: the dig tails), D (lane A: tin opener + lighting), E (lane A: the rest of `doapply`), F (lane B, last: the closure sweep — monmove ×5, traps ×2, muse, mthrowu, dogmove) run in parallel per PLAN-APPLY §7 from the phase-0 merge; the `core/lock.py:82` `apply-branches` row stays open until phase E |
+
+## The open-plan table
 
 Ordered by "how much of it is already there". Each row names the concrete
 residue, verified against the code, not just against the plan headers

@@ -1826,6 +1826,39 @@ class You:
     # swallower regurgitates (gulpmu computes it, decrements it per
     # attack, and the 0 tail expels the hero).
     uswldtim: int = 0
+    # C: svc.context.digging (include/context.h 31-37, struct dig_info)
+    # -- the multi-turn dig state the pick-axe occupation reads: the
+    # target square and whether the dig goes downward, the effort spent,
+    # and the warned / quiet / chew flags.  PLAN-APPLY.md's phase-0
+    # draft named this `u.utool` (and a `World.digting`); C has NO such
+    # field -- the dig_info is a save-file context, and use_pick_axe2
+    # (dig.c 1282-1356) reads and writes it directly.  The port keeps
+    # it on the You extra (all-state-in-the-World; the hero is the only
+    # digger).  `pos` is None when no dig is in progress (C's zeroed
+    # struct); `down` is the dig.c 1337-1356 downward arm's flag.
+    digging: "DigInfo" = field(default_factory=lambda: DigInfo())
+
+
+@dataclass
+class DigInfo:
+    """C: struct dig_info (include/context.h 31-37) -- `svc.context.digging`.
+
+    The multi-turn pick-axe state: `pos` is the target square (None when
+    no dig is in progress), `down` marks a downward dig, `effort` is the
+    work spent on the current target, `lastdigtime` is the move counter
+    of the last dig tick, and `chew` / `warned` / `quiet` are the
+    use_pick_axe2 / dig message flags (dig.c 1282-1356, 1288-1310).
+    Written by PLAN-APPLY phase B (core/dig.py's use_pick_axe2 / dig
+    occupation); filed now so the phase-0 dispatcher skeleton has a
+    home for the state."""
+
+    pos: Optional[Pos] = None
+    down: bool = False
+    effort: int = 0
+    lastdigtime: int = 0
+    chew: bool = False
+    warned: bool = False
+    quiet: bool = False
 
 
 @dataclass

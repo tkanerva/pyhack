@@ -1128,7 +1128,21 @@ def test_the_ledger_size_is_pinned():
     # stand-in, the stagger-verb ladder rides the line).  The
     # `mon-stun` token does NOT retire (its dogmove / monmove / kick /
     # uhitm rows stand): 1665 - 1 = 1664 rows / 413 tokens.
-    assert len(skips) == 1661 and len(tokens) == 413 and bad == [], facts
+    # Wave 276 (the mounted kick) CLOSED the three `dokick.c 1273-1280`
+    # steed rows: 1664 - 3 = 1661 rows / 413 tokens.
+    # Wave 277 (PLAN-APPLY phase 0 -- the doapply skeleton,
+    # core/apply.py, You.digging, is_pick_axe wired into dogmove):
+    # THIRTY-EIGHT rows OPENED in core/apply.py's docstring ledger
+    # (the doapply head + every not-yet-landed class, C's verified
+    # spans from apply.c 4214-4426; the lock-tool branch is live and
+    # mints no row).  EIGHT NEW tokens: `tin-can-opener`, `camera`,
+    # `bless-removal`, `horn-of-plenty`, `light` (PLAN-APPLY §2's
+    # final token list) plus `bell`, `stones`, `detect` (the
+    # skeleton's use_bell / use_stone / use_stethoscope rows);
+    # `leash` / `apply-branches` / `dig` already stood.  No row
+    # closed.  RECOUNTED by the scanner: 1661 + 38 = 1699 rows,
+    # 413 + 8 = 421 tokens.
+    assert len(skips) == 1699 and len(tokens) == 421 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

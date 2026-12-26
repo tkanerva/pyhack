@@ -318,6 +318,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
     kicked kicked-location kickstr kill-bookkeeping killed knockback
     kops lamp-state large-stacks leash leprechauns level-system
+    light
     levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects level-specific-nocorpse luck m2-greedy mail makemon map-display
@@ -356,8 +357,14 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stamina stashed-gold statue-trap steed steed-gallop-context stoning strategy
     stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
-    towel-state
+    tin-can-opener towel-state
     tight-squeeze timers tin-variety tool-state tools+leashes towns
+    camera
+    bless-removal
+    horn-of-plenty
+    bell
+    stones
+    detect
     track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
     uball udaminc ugolemeffects uhitinc uinwater unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin

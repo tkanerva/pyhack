@@ -1,7 +1,14 @@
 # PLAN-APPLY.md — the apply family (`apply.c` + `dig.c`)
 
-Status: **PROPOSED — not started.** Written after Wave 276 (suite
-5233 passed / 64 skipped; ledger 1661 rows / 413 tokens).
+Status: **PHASE 0 LANDED (Wave 277) — lanes A and B may branch.**
+Phase 0 (the serial substrate gate) is merged: `core/apply.py`'s
+`doapply` skeleton (the verified head, the lock-tool route live,
+38 ledger rows for the unlanded classes), `You.digging`
+(`svc.context.digging`, context.h 31-37 — C has no `u.utool` /
+`digting`), `is_pick_axe` wired into `core/dogmove`, the eight new
+ledger tokens. Suite 5243 passed / 64 skipped; ledger 1699 rows /
+421 tokens. Phases A/B/D/E run in parallel per §7 from here;
+phase F stays last.
 Format follows PLAN-KICK / PLAN-THROW / PLAN-SEARCH: phases, each
 phase its own wave, C spans verified against the symbol index
 (`nethack_index/symbols/apply.c.json`, `.../dig.c.json`) before any
