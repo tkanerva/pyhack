@@ -222,7 +222,7 @@ docstrings point at them):
   SKIP: dothrow.c 399-404 — needs sling — the ``uslinging()`` branch of the rock / flint / glass-gem ladder (the port maps any ROCK to omisc)
   SKIP: dothrow.c 455-462 — needs beliefs — find_launcher's ``bknown`` arms (the port skips any cursed item; no blessed bookkeeping)
   SKIP: dothrow.c 475-477 — needs artifacts — dofire's ``uwep_Throw_and_Return`` opening (the 506-509 arm)
-  SKIP: dothrow.c 511-528 — needs options — the ``flags.autoquiver`` off branch (the polearm / bullwhip apply, the fireassist swap re-queue)
+  SKIP: dothrow.c 511-528 — needs command-queue — the ``flags.autoquiver`` off branch (the polearm / bullwhip apply, the fireassist swap re-queue; the option read itself is core.options)
   SKIP: dothrow.c 557-580 — needs command-queue — the fireassist arms (the swap / wield re-queue, the ``use_pole`` arm)
   SKIP: dothrow.c 593 — needs mon-moving — endmultishot's ``svc.context.mon_moving`` half (the hero acts, not the dungeon)
   SKIP: dothrow.c 610 — needs water — the ``u.uinwater`` term of hitfloor's IS_SOFT early-out
@@ -363,6 +363,7 @@ from .monst import MONS, PM_NAMES
 from .monst_defs import MZ_MEDIUM
 from .monmove import _engulfing_u as engulfing_u  # C: engulfing_u (monst.h 261)
 from .objects import OBJECTS, Material, ObjClass, ObjType, Skill
+from .options import get_option
 from .potions import POTHIT_HERO_THROW, potionhit_events
 from .role import (
     PM_CAVE_DWELLER,
@@ -582,13 +583,14 @@ def _dofire_gen(
     - ``obj = uquiver`` (501).  C's throw-and-return opening
       (506-509, the wielded aklys / Mjollnir over ammo) is phase H's
       and is named, not ported;
-    - no quiver: ``autoquiver`` fills it and the "You ready: X."
-      feedback line (529-540); C's ``flags.autoquiver`` off branch
-      (511-528 -- the polearm / bullwhip apply, the fireassist swap
-      re-queue) is out: the port has no option system, no polearm and
-      no command queue (PLAN-THROW.md §3.14 -- a fireassist that
-      cannot re-queue REPORTS, it does not do), so the empty-quiver
-      branch always runs the autoquiver;
+    - no quiver: when ``flags.autoquiver`` is on (core.options)
+      ``autoquiver`` fills it and the "You ready: X." feedback
+      line (529-540); with the option off, C's 511-528 branch
+      (the polearm / bullwhip apply, the fireassist swap re-queue)
+      is still out -- the port has no polearm and no command
+      queue (PLAN-THROW.md §3.14 -- a fireassist that cannot
+      re-queue REPORTS, it does not do), so the off branch keeps
+      the ``f<letter>`` prompt as its answer;
     - still nothing: the console's ``f<letter>`` spelling answers
       C's doquiver_core fallback (543-555 -- the console resolves the
       item, readying it through ``doquiver_core``, and the throw
@@ -622,8 +624,10 @@ def _dofire_gen(
     events: List[Event] = []
     obj = which_armor(world, mon, W_QUIVER)
     if obj is None:
-        # C 529-540: the autoquiver fills the quiver
-        autoquiver(world, mon)
+        # C 511: flags.autoquiver gates the refill (core.options)
+        if get_option(world, "autoquiver"):
+            # C 529-540: the autoquiver fills the quiver
+            autoquiver(world, mon)
         obj = which_armor(world, mon, W_QUIVER)
         if obj is not None:
             # C's prinv feedback (535), "less verbose": C clears the

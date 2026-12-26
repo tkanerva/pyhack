@@ -1517,6 +1517,9 @@ def test_f_with_an_empty_quiver_autoquivers():
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
     equip(w, w.hero, _item(ObjType.BOW), wield=True)
     arrows = equip(w, w.hero, _item(ObjType.ARROW, quan=3))
+    from core.options import set_option
+
+    set_option(w, "autoquiver")  # C's default is OFF (optlist.h 196)
     ev = dofire(w, "player", None, 1, 0, 0, SeqRng(3))
     texts = _texts(ev)
     assert texts[0] == "You ready the 3 arrows."
@@ -1592,6 +1595,9 @@ def test_f_with_arrows_but_no_bow_is_the_by_hand_throw():
     pins for `t`, reached through `f` this time."""
     w = make_world(map=make_map(width=16, walls=((13, 4),)))
     arrows = equip(w, w.hero, _item(ObjType.ARROW))
+    from core.options import set_option
+
+    set_option(w, "autoquiver")  # C's default is OFF (optlist.h 196)
     ev = dofire(w, "player", None, 1, 0, 0, SeqRng())
     texts = _texts(ev)
     assert texts[0] == "You ready the arrow."

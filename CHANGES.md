@@ -1,5 +1,48 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 288: `core/options.py` — the option table + rc parser skeleton
+
+**What landed** — the home for src/options.c (PLAN-SKELETON Wave 7's
+`core/options.py` pick): `OptionsState` hung off `World.options`, a
+boolean option table (`autoquiver` / `fireassist` / `discover` /
+`autopickup` / `pickup` / `pickup_thrown` / `pickup_stolen` /
+`mention_walls` / `mention_decor` / `lit_corridor` / `mention_map`,
+with C's optlist.h defaults), `set_option` / `get_option`, the
+`paranoia[]` table + `parse_paranoia` (bare-value reset, `+` / `-`
+augment, `!` / `no` negation, `none` / `all` whole-mask words,
+min-length prefix match) and `parse_config` (`OPTIONS=name`,
+`OPTIONS=!name`, `OPTIONS=paranoid_confirm:<value>`).  Three
+read-sites wired:
+
+- `core/invent.allow_category` (pickup.c 527-529): the
+  `ParanoidAutoAll` gate (flag.h 584) -- with no menu filter active,
+  'A' is accepted exactly when the bit is set;
+- `core/throw.dofire` (dothrow.c 511): `flags.autoquiver` gates the
+  refill (default OFF, optlist.h 196) -- two pre-existing pins
+  re-grounded to set the option, plus a new off-branch pin (the C
+  538 refusal with ammo in the pack);
+- `core/botl.weapon_status` / `armor_status` (botl.c 481-615): the
+  BL_WEAPON / BL_ARMOR strings (no-weapon / Dual-weps / joust /
+  aklys / sword / the P_QUARTERSTAFF / P_MORNING_STAR / P_POLEARMS /
+  P_UNICORN_HORN shortenings / `2H-` prefix / space-to-dash; armor
+  naked / single-piece names / the G/C/A/U/H/B/S letter code / the
+  MC `+` hint).  The `helm_simple_name` and artifact halves stay
+  named divergences (the port has no artifacts).
+
+Also wired: `core/u_init`'s `discover` kit (u_init.c 1383-1384,
+`flags.explore` via `get_option`) and the tut-1 `nh.parse_config`
+lines (the level program has no World to write into -- a named
+divergence).  The `options` token RETIRED; the botl hilite rows
+re-tokenised to `status-hilite` / `status-updates`; the full
+`allopt` table is the new `options-table` token.
+
+**Ledger** — 1709 -> 1708 rows / 433 -> 436 tokens (the `options`
+token retired; `options-table`, `windowport`, `status-hilite`,
+`status-updates` entered).  **Suite**: 5358 passed, 64 skipped
+(was 5348); mypy / flake8 clean.  THREE mutations CAUGHT (the
+`dofire` autoquiver gate, the `allow_category` ParanoidAutoAll gate,
+the `weapon_status` `2H-` capitalisation).
+
 # Wave 287: the hero disguise (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- the hero-disguise state: `You.uundetected`

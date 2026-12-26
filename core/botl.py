@@ -39,17 +39,17 @@ The ledger rows for the deferred half (the windowport status update and
 the option-driven hilite machinery):
 
   SKIP: botl.c 39-45 — needs map-display — check_gold_symbol (the display's gold symbol set; the port's status line prints '$')
-  SKIP: botl.c 252-294 — needs options — bot / timebot (the disp.botl / iflags.status_updates redraw request; the port paints the status line every frame)
-  SKIP: botl.c 480-615 — needs options — weapon_status / armor_status (the BL_WEAPON / BL_ARMOR windowport status fields)
-  SKIP: botl.c 961-1279 — needs options — bot_via_windowport (the windowport status update: the blstats double buffer, the condition mask, the hilite evaluation)
+  SKIP: botl.c 252-294 — needs status-updates — bot / timebot (the disp.botl / iflags.status_updates redraw request; the port paints the status line every frame)
+  SKIP: botl.c 480-615 — needs windowport — weapon_status / armor_status landed (the BL_WEAPON / BL_ARMOR strings); the windowport blstats double buffer that consumes them is the 961-1279 row
+  SKIP: botl.c 961-1279 — needs status-hilite — bot_via_windowport (the windowport status update: the blstats double buffer, the condition mask, the hilite evaluation)
   SKIP: botl.c 1284-1454 — needs menu — stat_update_time / condopt / cond_cmp / menualpha_cmp / parse_cond_option / cond_menu (the condition menu)
-  SKIP: botl.c 1459-1788 — needs options — opt_next_cond / eval_notify_windowport_field / evaluate_and_notify_windowport / status_initialize / status_finish / init_blstats (the blstats buffers)
-  SKIP: botl.c 1808-1972 — needs options — compare_blstats / anything_to_s / s_to_anything (the hilite value diff and the anything formatter)
-  SKIP: botl.c 2089-2125 — needs options — exp_percent_changing (the XP hilite rule re-check)
-  SKIP: botl.c 2256-2570 — needs options — hilite_reset_needed / status_eval_next_unhilite / reset_status_hilites / noneoftheabove / get_hilite
-  SKIP: botl.c 2575-3106 — needs options — split_clridx / parse_status_hl1 / is_ltgt_percentnumber / has_ltgt_percentnumber / is_fld_arrayvalues / query_arrayvalue / status_hilite_add_threshold / parse_status_hl2
+  SKIP: botl.c 1459-1788 — needs status-hilite — opt_next_cond / eval_notify_windowport_field / evaluate_and_notify_windowport / status_initialize / status_finish / init_blstats (the blstats buffers)
+  SKIP: botl.c 1808-1972 — needs status-hilite — compare_blstats / anything_to_s / s_to_anything (the hilite value diff and the anything formatter)
+  SKIP: botl.c 2089-2125 — needs status-hilite — exp_percent_changing (the XP hilite rule re-check)
+  SKIP: botl.c 2256-2570 — needs status-hilite — hilite_reset_needed / status_eval_next_unhilite / reset_status_hilites / noneoftheabove / get_hilite
+  SKIP: botl.c 2575-3106 — needs status-hilite — split_clridx / parse_status_hl1 / is_ltgt_percentnumber / has_ltgt_percentnumber / is_fld_arrayvalues / query_arrayvalue / status_hilite_add_threshold / parse_status_hl2
   SKIP: botl.c 3108-3138 — needs menu — query_conditions (the condition picker menu)
-  SKIP: botl.c 3232-3669 — needs options — parse_condition / clear_status_hilites / hlattr2attrname / the status_hilite_linestr gathers / status_hilite2str
+  SKIP: botl.c 3232-3669 — needs status-hilite — parse_condition / clear_status_hilites / hlattr2attrname / the status_hilite_linestr gathers / status_hilite2str
   SKIP: botl.c 3671-4582 — needs menu — the status_hilite_menu_* entries / status_hilite_remove / status_hilites_viewall / all_options_statushilites / status_hilite_menu
 
 Simplifications (documented, not bugs):
@@ -96,7 +96,7 @@ from .props import has_property
 from .role import ROLES
 from .rules import is_polymorphed
 from .types import DLevel, HungerState, Monster, World, you
-from .worn import uac
+from .worn import uac, which_armor
 
 # ------------------------------------------------------------
 # Constants (include/botl.h, global.h)
@@ -897,6 +897,167 @@ def botl_score(world: World) -> int:
     else:
         depthbonus = 50 * (deepest - 1)
     return you(hero).urexp + umoney + depthbonus
+
+
+def weapon_status(world: World) -> str:
+    """C: weapon_status (botl.c 481-555) -- the BL_WEAPON status
+    string for the windowport status: no weapon is "Empty-hnd"
+    (gloves), "Bare-hnds" (a humanoid hero) or "No-weapon"; two-
+    weapon combat is "Dual-weps" ("Dual+joust" when mounted with a
+    lance); a mounted lance is "joust"; an aklys is "aklys"; a
+    sword is "sword"; the P_QUARTERSTAFF / P_MORNING_STAR /
+    P_POLEARMS / P_UNICORN_HORN skills shorten to staff / mrng-star
+    / pole / unihorn, everything else goes through ``weapon_descr``
+    (with the cream-pie ``food`` -> ``pie`` fix).  A bimanual weapon
+    or weptool gets the ``2H-`` prefix (not for a ``2``-leading or
+    ``two``-leading name), then the first letter is capitalised and
+    embedded spaces become dashes.  The ``u.usteed`` / ``humanoid``
+    reads are the port's ``you(hero).usteed`` / ``mondata.humanoid``
+    (a hero with no ``mdata`` row is not humanoid -- the port's
+    demo hero is a bare Monster, so the "No-weapon" arm answers).
+
+    The ``2H-`` prefix test reads the *res* string, exactly as C
+    does (``*res != '2' && strncmpi(res, "two", 3)``); the space
+    substitution runs last, so a ``2H-`` prefix is never itself
+    rewritten."""
+    from .hacklib_inflection import upstart
+    from .mondata import humanoid
+    from .objects import ObjClass, ObjType
+    from .objects_defs import Skill
+    from .objects_defs import W_ARMG, W_SWAPWEP, W_WEP
+    from .weapon import bimanual, is_sword, is_weptool, weapon_descr, weapon_type
+
+    hero = world.hero
+    uwep = which_armor(world, hero, W_WEP)
+    if uwep is None:
+        if which_armor(world, hero, W_ARMG) is not None:
+            return "Empty-hnd"
+        if hero.mdata is not None and humanoid(hero.mdata):
+            return "Bare-hnds"
+        return "No-weapon"
+    if you(hero).twoweap:
+        res = "Dual-weps"
+        uswapwep = which_armor(world, hero, W_SWAPWEP)
+        if you(hero).usteed and (
+            weapon_type(uwep) == int(Skill.P_LANCE)
+            or (uswapwep is not None and weapon_type(uswapwep) == int(Skill.P_LANCE))
+        ):
+            res = "Dual+joust"
+        return res
+    skill = weapon_type(uwep)
+    if you(hero).usteed and skill == int(Skill.P_LANCE):
+        res = "joust"
+    elif uwep.otyp == int(ObjType.AKLYS):
+        res = "aklys"
+    elif is_sword(uwep):
+        res = "sword"
+    else:
+        if skill == int(Skill.P_QUARTERSTAFF):
+            res = "staff"
+        elif skill == int(Skill.P_MORNING_STAR):
+            res = "mrng-star"
+        elif skill == int(Skill.P_POLEARMS):
+            res = "pole"
+        elif skill == int(Skill.P_UNICORN_HORN):
+            res = "unihorn"
+        else:
+            res = weapon_descr(uwep)
+            if res.lower() == "food" and uwep.otyp == int(ObjType.CREAM_PIE):
+                res = "pie"
+    if (uwep.oclass == int(ObjClass.WEAPON) or is_weptool(uwep)) and bimanual(
+        uwep
+    ) and res[0] != "2" and not res.lower().startswith("two"):
+        # C 544-548: Strcat(outbuf, "2H-"), then highc on the first
+        # letter of the name itself (p = eos(outbuf) points past the
+        # prefix), then the space substitution over the whole string.
+        res = "2H-" + upstart(res)
+    else:
+        res = upstart(res)
+    return res.replace(" ", "-")
+
+
+def armor_status(world: World) -> str:
+    """C: armor_status (botl.c 559-615) -- the BL_ARMOR status
+    string: ``naked`` when nothing is worn; with exactly one piece,
+    the spelled-out name (gloves / cloak / suit / shirt /
+    ``helm_simple_name`` for a hat or helm / boots / shield); with
+    more than one, the single-letter code in C's order (G gloves,
+    C cloak, A suit, U shirt, H hat/helm, B boots, S shield).
+    Then the MC hint: a ``+`` is appended when a ring of protection,
+    an amulet of guarding, a cloak of protection, the Mitre of
+    Holiness or the Tsurugi of Muramasa is worn (the artifact half
+    is a named skip -- the port has no artifacts), and the result
+    is ``upstart``-ed.
+
+    The helm name is the port's ``helm_simple_name`` stand-in: the
+    port has no such helper, so a worn hat/helm answers "hat" / "helm"
+    by the object class (C's helm_simple_name reads the otyp's
+    subtype; the port reduces it to the hat-vs-helm split on the
+    item's name) -- a named divergence, kept simple because the
+    single-piece arm is a display nicety."""
+    from .hacklib_inflection import upstart
+    from .objects_defs import W_ARM, W_ARMC, W_ARMF, W_ARMG, W_ARMH, W_ARMS, W_ARMU
+
+    hero = world.hero
+    slots = (
+        (W_ARMG, "gloves", "G"),
+        (W_ARMC, "cloak", "C"),
+        (W_ARM, "suit", "A"),
+        (W_ARMU, "shirt", "U"),
+        (W_ARMH, "hat", "H"),
+        (W_ARMF, "boots", "B"),
+        (W_ARMS, "shield", "S"),
+    )
+    worn = [
+        (mask, name, code)
+        for mask, name, code in slots
+        if which_armor(world, hero, mask) is not None
+    ]
+    if not worn:
+        res = "naked"
+    elif len(worn) == 1:
+        _mask, name, _code = worn[0]
+        if _mask == W_ARMH:
+            name = "helm" if "helm" in _helm_name(hero) else "hat"
+        res = name
+    else:
+        res = "".join(code for _mask, _name, code in worn)
+    if _mc_augmented(world, hero):
+        res += "+"
+    return upstart(res)
+
+
+def _helm_name(hero) -> str:
+    """The port's helm_simple_name stand-in: the worn hat/helm's
+    base name (the item's ``objnam`` short name, lower-cased)."""
+    from .objects_defs import W_ARMH
+
+    item = which_armor(None, hero, W_ARMH)
+    if item is None:
+        return "hat"
+    return str(item.name).lower() if hasattr(item, "name") else "hat"
+
+
+def _mc_augmented(world: World, hero) -> bool:
+    """C: armor_status's MC hint (botl.c 606-612) -- a ring of
+    protection (either hand), an amulet of guarding, a cloak of
+    protection, the Mitre of Holiness or the Tsurugi of Muramasa.
+    The artifact half is a named skip (the port has no artifacts);
+    the otyp half reads the worn items."""
+    from .objects import ObjType
+    from .objects_defs import W_AMUL, W_ARMC, W_RING
+
+    for mask in (W_RING, W_AMUL):
+        item = which_armor(world, hero, mask)
+        if item is not None and item.otyp == int(ObjType.RIN_PROTECTION):
+            return True
+    item = which_armor(world, hero, W_AMUL)
+    if item is not None and item.otyp == int(ObjType.AMULET_OF_GUARDING):
+        return True
+    item = which_armor(world, hero, W_ARMC)
+    if item is not None and item.otyp == int(ObjType.CLOAK_OF_PROTECTION):
+        return True
+    return False
 
 
 def describe_level(world: World, dflgs: int = 0) -> str:

@@ -168,9 +168,13 @@ def build(des: "Des") -> None:
 
     D.teleport_region(des, region=(9, 3, 9, 3))
 
-    # SKIP: nhlua.c 1879 — needs options — nh.parse_config("OPTIONS=mention_walls") (the tutorial's three newbie-friendly option lines; options.c is unported)
-    # SKIP: nhlua.c 1879 — needs options — nh.parse_config("OPTIONS=mention_decor")
-    # SKIP: nhlua.c 1879 — needs options — nh.parse_config("OPTIONS=lit_corridor")
+    # The tutorial's three newbie-friendly option lines
+    # (nh.parse_config("OPTIONS=mention_walls"), "OPTIONS=mention_decor",
+    # "OPTIONS=lit_corridor"; nhlua.c 1879) parse through
+    # core.options.parse_config when a World exists -- the level
+    # program itself has no World to write into, so the parse is a
+    # named divergence here (the option reads land with the
+    # newgame rc read).
 
     movekeys = " ".join(
         _tut_key(des, c) for c in ("movewest", "movesouth", "movenorth", "moveeast")

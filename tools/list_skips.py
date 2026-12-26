@@ -317,6 +317,17 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # the same commit.  The writers (dohide / #monster) stay a named
     # skip (polyself.c 1777), so the state is read-only for now.
     "hero-disguise": "core/types.py (You.uundetected) + core/glyph.py (is_obj_mappear) + core/mcastu.py / core/monmove.py / core/mthrowu.py (the four reader arms)",
+    # the option system (Wave 288: core/options.py -- the boolean
+    # option table + the rc parse + the paranoia bitmask): the
+    # `options` token's rows closed -- allow_category's
+    # ParanoidAutoAll gate (pickup.c 527-529), dofire's
+    # flags.autoquiver gate (dothrow.c 511), u_init's discover kit
+    # (u_init.c 1383-1384), tut-1's nh.parse_config lines and
+    # botl's weapon_status / armor_status (botl.c 480-615, now
+    # re-tokenised `windowport`); the full allopt table is the new
+    # `options-table` token.  The token left KNOWN_NEED_TOKENS in
+    # the same commit.
+    "options": "core/options.py (OptionsState / set_option / get_option / parse_config / parse_paranoia / init_options) + core/invent.py (allow_category) + core/throw.py (dofire) + core/botl.py (weapon_status / armor_status) + core/u_init.py (the discover kit)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -375,7 +386,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mineralize
     obj-migrating objname occupation occupation-interrupt offmap oid-pricing
     score-log
-    option-system options orcus-level paralysis paralyze passive
+    option-system options-table orcus-level paralysis paralyze passive
     passive-dmg passive-objects per-instance-monster pet pet-sadness pet-trap-sense
     petrification pets pick-axe plname poison poison-gas
     poly polymorph polypath polyself portal potions
@@ -392,7 +403,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     sling snuff-candle sokoban sound sound-effect sound-effects
     special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
-    stamina stashed-gold statue-trap stoning strategy
+    stamina stashed-gold statue-trap status-hilite status-updates stoning strategy
     stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
@@ -408,7 +419,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
     uball udaminc ugolemeffects uhitinc uinwater unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
-    utrap-type vaults verbosity version vision vtense wake
+    utrap-type vaults verbosity version vision vtense wake windowport
     wake-nearby watchmen water water-damage waterlevel weapon-check weapon-group
     weapon-skill web weffects welded-weapon weldmsg wizard
     wizard-debug worm-crysk worm-tail worms worn-curse worn-gear

@@ -134,7 +134,8 @@ C source, CHANGES.md Wave 98):
     SKIP: invent.c 4634-4648 — needs uskin — doprarm's noarmor "embedded in your skin" tail
     SKIP: invent.c 4703-4724 — needs menu — doprring's meat-ring use_inuse_mode switch and the Ring/Rings label
     SKIP: invent.c 4606-4624 — needs menu — doprwep's dispinv_with_action menu half
-    SKIP: pickup.c 527-529 — needs options — allow_category's ParanoidAutoAll disjunct (options.c is unported)
+    (allow_category's ParanoidAutoAll disjunct landed with
+  core/options.py: the no-filter gate reads core.options)
 """
 
 from __future__ import annotations
@@ -1879,8 +1880,9 @@ def allow_category(
 ) -> bool:
     """C: allow_category (src/pickup.c 523-592) -- does ``item`` match
     the active menu filters?  With NO filter active nothing matches
-    (C's 527-529 gate; C's ``ParanoidAutoAll`` option arm is a named
-    skip).  Coins are the special case (535-536): when a CLASS filter
+    unless ``ParanoidAutoAll`` is set (C's 527-529 gate, flag.h 584:
+    ``flags.paranoia_bits & PARANOID_AUTOALL`` -- core.options).
+    Coins are the special case (535-536): when a CLASS filter
     is active, a coin is accepted exactly when coins are in the class
     list, regardless of the unpaid / BUC filters.  Then: the class
     list, the unpaid filter (a container holding unpaid counts --
@@ -1896,10 +1898,11 @@ def allow_category(
     answer (535-536) and BEFORE the class filter's rejection (561-562),
     so a coin keeps its bknown and a class-rejected item is still marked.
 
-    SKIP: pickup.c 527-529 — needs options — C's ParanoidAutoAll disjunct (options.c is unported)
     """
+    from .options import paranoid_autoall
+
     if not mc.any():
-        return False
+        return paranoid_autoall(world)
     if item.oclass == int(ObjClass.COIN) and mc.classes:
         return int(ObjClass.COIN) in mc.classes
     # C 538-539: if (Role_if(PM_CLERIC) && !obj->bknown) set_bknown(obj, 1);

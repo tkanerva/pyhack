@@ -1207,7 +1207,17 @@ def test_the_ledger_size_is_pinned():
     # 1386-1387 rows (module docstring + the m_lined_up docstring):
     # 1713 - 4 = 1709 rows, and the `hero-disguise` token RETIRES:
     # 434 - 1 = 433.
-    assert len(skips) == 1709 and len(tokens) == 433 and bad == [], facts
+    # Wave 288 (core/options.py -- the option table + rc parser
+    # skeleton): the `options` token's rows close -- invent's two
+    # ParanoidAutoAll rows, throw's dothrow.c 511-528 row (re-tokenised
+    # to `command-queue`), u_init's discover row, tut-1's three
+    # nh.parse_config rows, botl's 480-615 weapon/armor row
+    # (re-tokenised to `windowport`) and botl's eight hilite rows
+    # (re-tokenised to `status-hilite` / `status-updates`) -- and
+    # the token RETIRES (433 - 1), four new tokens entering
+    # (`options-table`, `windowport`, `status-hilite`,
+    # `status-updates`): 1709 - 1 = 1708 rows, 433 + 3 = 436 tokens.
+    assert len(skips) == 1708 and len(tokens) == 436 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

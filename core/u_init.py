@@ -48,7 +48,7 @@ Ledger rows for what src/u_init.c still defers:
   SKIP: u_init.c 943-1036 — needs newgame — u_init_misc (the hero-state zeroing and the newgame-only fields: ublesscnt / ualignbase / nv_range / uhantedness / max_rank_sz)
   SKIP: u_init.c 746-752 — needs objname — the Samurai Japanese_item_name pre-discovery loop
   SKIP: u_init.c 1296-1297 — needs spells — initialspell(obj) (the starting spellbook is not memorised)
-  SKIP: u_init.c 1383-1384 — needs options — the ``discover`` (wizard-mode) wand-of-wishing kit
+  (the ``discover`` wand-of-wishing kit reads core.options.get_option)
 
 Documented divergences (not ledger rows):
 
@@ -1424,8 +1424,12 @@ def u_init_inventory_attrs(world: World, rng) -> List:
     u_init_role(world, rng)
     u_init_race(world, rng)
 
-    # C: if (discover) ini_inv(Wishing) -- the ledger row above (the
-    # wizard-mode "discover everything" option does not exist yet)
+    # C: if (discover) ini_inv(Wishing) -- flags.explore, read
+    # through core.options (the wizard-mode discover-everything flag)
+    from .options import get_option
+
+    if get_option(world, "discover"):
+        ini_inv(world, rng, WISHING)
     if you(hero).umoney0:
         ini_inv(world, rng, MONEY)
     you(hero).umoney0 = you(hero).umoney0 + hidden_gold(world, hero, True)

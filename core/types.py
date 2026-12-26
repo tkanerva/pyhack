@@ -2648,6 +2648,13 @@ class World:
     # core.pickup.autopick reads it on every after-a-move / stair-
     # landing hook (phase F, Wave 40).
     autopickup: bool = True
+    # C: the flags / iflags / paranoia_bits state (options.c): the
+    # wired option subset lives in core.options.OptionsState, hung
+    # off the World here (None until core.options.init_options runs;
+    # the lazy default is the optlist.h defaults).  The annotation is
+    # a string to keep types.py free of an options import (options
+    # imports World from here).
+    options: object = None  # type: ignore[assignment]
     # C: flags.pickup_types -- the class glyphs that autopickup takes,
     # default "$" (gold only; options.c's own default -- "all" would
     # be the empty string).  The match is C's `strchr(otypes,
