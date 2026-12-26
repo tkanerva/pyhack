@@ -88,7 +88,8 @@ SKIP: mhitm.c 768-790 -- needs reflection -- gazemm's medusa mon_reflects ladder
 SKIP: mhitm.c 791-797 -- needs archon -- gazemm's archon blinding-radiance arm (no archon row in the demo)
   NAMED DIVERGENCE (Wave 257): the gulpmm position swap (900-907) is display bookkeeping only (C's own comment: "needed to keep the display correct") and the port has no display grid; C 909-911's gm.mswallower window IS live (the _gulpmm site below).
 SKIP: mhitm.c 513-519 -- needs shade -- the AT_ENGL Shade-futility arm (no shades)
-SKIP: mhitm.c 520-523 -- needs steed -- the AT_ENGL u.usteed arm (no steeds)
+# (Wave 280) mhitm.c 520-523: the AT_ENGL u.usteed arm is LIVE -- a
+# steed is never engulfed (strike = 0, no to-hit draw).
 SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- no trapped-monster state beyond the ``stuck`` stand-in the ``mtrapped`` gate reads)
 SKIP: mhitm.c 875-890 -- needs poly -- the vampirshifter newcham arm (no polymorph)
 SKIP: mhitm.c 870-873 -- needs lit-object -- the flaming snuff loop (no lit objects in packs)
@@ -203,7 +204,7 @@ from .monst import (
 )
 from .objects import OBJECTS, Material, W_ARMC, W_ARMF, W_ARMG, W_ARMH
 from .rules import resists
-from .types import DamageType, Monster, Pos, TerrainType, World, is_obstructed
+from .types import DamageType, Monster, Pos, TerrainType, World, is_obstructed, you
 from .vision import can_see
 from .worn import ERODE_CORRODE, which_armor
 
@@ -1448,8 +1449,12 @@ def mattackm(
             res[i] = yield from _gazemm(world, magr, mdef, mattk, events, rng)
         elif aatyp == AT_ENGL:
             # C 510-536: the engulf attempt (Wave 64: the live subset
-            # -- the shade / steed arms stay dead; the engulfing_u arm
-            # landed in Wave 251)
+            # -- the shade arm stays dead; the engulfing_u arm landed
+            # in Wave 251; the u.usteed arm landed in Wave 280)
+            # C 518-521: a steed is never engulfed -- strike = 0, NO
+            # to-hit draw (the distance gate does not run either)
+            if you(world.hero).usteed is not None and mdef.id == you(world.hero).usteed:
+                continue
             # C 522-524: the D distance gate
             if distmin(magr.pos, mdef.pos) > 1:
                 continue

@@ -249,11 +249,12 @@ The C globals this port reads differently (documented divergences):
     readers need.  mthrowu's `mux`/`muy` reads are the standing
     divergence (the module docstring there).
   - `Sokoban` (the boulder arm of mon_would_take_item) is constantly
-    False; `u.usteed` is unrepresentable (no steeds), so that can_carry
-    arm is dead; the huge-stack `LARGEST_INT` clamp of can_carry is
-    dead (the port's quan is an int).
+    False; the huge-stack `LARGEST_INT` clamp of can_carry is
+    dead (the port's quan is an int).  The `u.usteed` arm of can_carry
+    (mon.c 2036-2037) is LIVE (Wave 253: a mounted steed picks up
+    nothing, "to avoid shop abuse"; the can_carry docstring carries
+    the arm).
   SKIP: monmove.c 1024 — needs sokoban — the ``!Sokoban`` gate of mon_would_take_item
-  SKIP: mon.c 2036-2037 — needs steed — the ``u.usteed`` arm of can_carry
   SKIP: mon.c 2009-2011 — needs large-stacks — the ``LARGEST_INT`` stack clamp of can_carry (the port's quan is an int)
   - `rn2` is threaded explicitly: the search takes the turn's rng as a
     parameter (C's `rn2` global is the moveloop's stream).

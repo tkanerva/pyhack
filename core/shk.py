@@ -2018,7 +2018,9 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
         a following, unpaid keeper more than 4 squares from the hero is
         left to the generic m_move), the ANGRY-sees-hero arm (4973-4979),
         the GDIST < 3 rest rule (4998-5004 -- the Invis / u.usteed disjunct
-        dead, no invisibility / steeds), and the move_special call
+        (4982) is LIVE (Wave 280): riding makes ``avoid = FALSE``, the
+        port's standing value, so the disjunct is a gate, not a state
+        write), and the move_special call
         (5009-5010).  The door-stance logic (4985-4996: uondoor / badinv /
         satdoor / the pick-axe park) and after_shk_move (5011-5012) are
         NAMED SKIPS -- see the module docstring; the keeper's avoid stays
@@ -2028,7 +2030,6 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
     SKIP: shk.c 4919 -- needs conflict -- the Conflict / resist_conflict disjunct (no conflict)
     SKIP: shk.c 4920-4921 -- needs displaced -- the "displaced image doesn't fool" Displaced line (no displaced images)
     SKIP: shk.c 4925-4954 -- needs follow-msg -- the chase lines + gf.followmsg + rn2(9) rile roll (no draw is spent)
-    SKIP: shk.c 4982 -- needs steed -- the Invis / u.usteed avoid disjunct (no invisibility, no steeds)
     SKIP: shk.c 4985-4996 -- needs door-stance -- the uondoor / badinv / satdoor / avoid block (avoid stays FALSE)
     SKIP: shk.c 5011-5012 -- needs after-shk-move -- after_shk_move's bill_p sentinel reset (no bill_p in the dict bill)
     """

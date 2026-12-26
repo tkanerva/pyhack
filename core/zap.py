@@ -1789,7 +1789,9 @@ def _buzz_hero(
     the caller flips dx/dy and the beam keeps walking from the hero's
     square.
 
-    - the steed intercept (C 4973-4975) is a named skip (no riding);
+    - the steed intercept (C 4973-4975, Wave 280) is LIVE: a mounted
+      hero's steed takes the hit through the monster path (the `!rn2(3)`
+      coin; `mon_reflects` is never ported, so no reflection gate);
     - `zap_hit(uac(hero), 0)` -- the COMPUTED AC (worn.uac, never the
       body `hero.ac`; the PLAN-BREATH §6 trap).  C's roll is
       UNCONDITIONAL on the hero's square (4976: `!forcemiss &&
@@ -1809,7 +1811,6 @@ def _buzz_hero(
       at the end of the square: the die is rolled at C's call site and
       handed to `zap.flashburn`, which blinds the hero (Wave 222).
 
-    SKIP: zap.c 4973-4975 — needs steed — the ``u.usteed`` intercept (the steed takes the hit through ``goto buzzmonst``)
     SKIP: zap.c 4984-4985 — needs display — the Blind "For some reason you are not affected." reflection line
     """
     events: List[Event] = []
@@ -1819,6 +1820,30 @@ def _buzz_hero(
     # 5005 after stop_occupation; the port does both, as C's stream
     # order has them.
     yield nomul_zero(world)
+    # C 4973-4975 (Wave 280): the steed intercept -- a mounted hero's
+    # steed takes the hit through `goto buzzmonst` (the monster path:
+    # zap_hit(find_mac(steed)) + ZAP_EFFECTS + the _hit_line, range -= 2
+    # through the monster).  C's `mon_reflects(u.usteed, (char *) 0)`
+    # gate is never ported (no monster reflection), so the intercept is
+    # the `!rn2(3)` coin alone; the `hit` answer is True (the beam
+    # passes through, C 4977's range -= 2 rides the caller's hit arm).
+    steed_id = you(hero).usteed
+    if steed_id is not None and not _rn2(rng, 3):
+        steed = world.actors.get(steed_id)
+        if steed is not None and not steed.is_hero:
+            if not forcemiss and zap_hit(find_mac(world, steed), 0, rng):
+                yield from ZAP_EFFECTS[spec.effect](world, caster, steed, spec, rng)
+                yield [_hit_line(world, caster, steed, btype, rng)]
+            else:
+                yield [_miss_line(world, btype, steed, rng)]
+            # C 5004-5005: stop_occupation + the closing nomul(0) run
+            # on every hero square of the beam (the intercept keeps them)
+            if world.occupation is not None:
+                from .occupation import stop_occupation
+
+                yield stop_occupation(world)
+            yield nomul_zero(world)
+            return True, False
     hit = not forcemiss and zap_hit(uac(world, hero), 0, rng)
     if hit:
         events.append(MessageEvent(f"The {flash_str(btype, hero, rng)} hits you!"))

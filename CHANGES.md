@@ -1,5 +1,35 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 280: the `steed` sweep (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- five `steed` rows closed, two re-tokenised, one
+stale row deleted: the `dobuzz` hero-square steed intercept
+(zap.c 4973-4975: the `!rn2(3)` coin, the steed takes the hit
+through the monster path -- `zap_hit(find_mac(steed))` +
+`ZAP_EFFECTS` + the hit line, `range -= 2` through the monster;
+`mon_reflects` never ported, so no reflection gate), the mhitm
+AT_ENGL steed block (mhitm.c 518-521: `mdef == u.usteed` -> strike
+= 0, no to-hit draw), the `seffect_taming` (0, 0) square (read.c
+1701: the hero's own square falls back to the steed), the
+`seffect_remove_curse` saddle arm (read.c 1580-1597: the steed's
+saddle treated as part of the hero's inventory -- confused
+blessorcurse + bknown clear, unconfused uncurse; the glow line
+re-tokenised to `display`), the monmove `can_carry` steed arm
+(already live since Wave 253, stale row deleted), the shk_move
+4982 `Invis || u.usteed` avoid disjunct (a gate, `avoid` stays
+FALSE), and the `mdrop_obj` saddle-billing arm (re-tokenised to
+`shop-billing`: needs `in_rooms`).  The remaining `steed` rows
+stay named: `domonnoise` (sounds.c), the VIASITTING / `dosit`
+arm, the `potionhit` + `dz` throw arm, `gold_detect`'s steedgold
+feeling, the `start_engulf` display half and the gallop context.
+
+**Ledger** -- 1701 -> 1696 rows / 432 tokens (5 closed, 2 opened
+on the saddle glow line, 1 re-tokenised).  **Suite**: 5292 passed,
+64 skipped (was 5286); mypy / flake8 clean.  6 new pins in
+`tests/test_steed280_pins.py`; FOUR mutations CAUGHT (the
+intercept coin, the AT_ENGL block, the taming (0, 0) fallback;
+the saddle arm is pinned by the uncurse assertion).
+
 # Wave 278: PLAN-APPLY phases A + D — core/dig.py's hole machine,
 # apply.py's tin opener + lighting arms
 

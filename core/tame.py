@@ -274,9 +274,10 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
     y inner (C's i / j loops), the `isok` gate the map's bounds; C's
     `m_at` never answers the hero, so every port `monster_at` hit is
     filtered with `is_hero` (the standing lesson) -- and the hero's own
-    square (i == 0, j == 0) is scanned too, which is vacuous without
-    the steed arm:
-    SKIP: read.c 1701 — needs steed — the `u.usteed` reader of the (0, 0) square (no steeds)
+    square (i == 0, j == 0) is scanned too: C's `|| (!i && !j &&
+    (mtmp = u.usteed) != 0)` reads the steed there (Wave 280, LIVE:
+    the port's `monster_at` answers the hero on that square, so the
+    walk falls back to `you(mon).usteed` when it does).
 
     The tail (1710-1719): no result -- "Nothing interesting happens."
     with no candidate, "Nothing interesting seems to happen." with one
@@ -326,8 +327,15 @@ def seffect_taming(world: World, mon: Monster, scroll, rng) -> List[Event]:
                 continue  # C: isok
             mtmp = world.monster_at(pos)
             if mtmp is None or mtmp.is_hero:
-                continue  # C: m_at answers monsters only (and the hero
-                # stands on his own square -- the steed arm is the skip)
+                # C 1700-1701: m_at answers monsters only; on the hero's
+                # own square (i == 0, j == 0) the steed is the candidate
+                if i == 0 and j == 0 and you(mon).usteed is not None:
+                    steed = world.actors.get(you(mon).usteed or "")
+                    if steed is None or steed.is_hero:
+                        continue
+                    mtmp = steed
+                else:
+                    continue
             candidates += 1
             # C 1703-1706: maybe_tame's pline stream (C's setmangry
             # anger lines -- Wave 144) rides the walk's event stream

@@ -28,7 +28,16 @@ down to its one `m_digweapon_check` row; new tokens `buried`,
 §3/§5 groups 3-8 queue: the parked `hero-weapon` / `steed` /
 `martial` follow-ups and the Dec-2026 survey residuals (getpos
 window half, botl windowport/hilite, mcastu invisibility arms,
-`zap_over_floor` water / ironbars halves).
+`zap_over_floor` water / ironbars halves).  **Wave 280 LANDED** (the
+`steed` sweep): five `steed` rows closed (the `dobuzz` hero-square
+intercept zap.c 4973-4975, the mhitm AT_ENGL steed block, the
+taming (0, 0) square, the remove-curse saddle arm, the `can_carry`
+stale row) + two re-tokenised (saddle glow -> `display`, saddle-
+billing -> `shop-billing`); ledger **1701 -> 1696 rows / 432
+tokens**; suite **5292 passed, 64 skipped**.  The `steed` token
+keeps 8 rows: `domonnoise` (sounds.c), the VIASITTING / `dosit`
+arm, the `potionhit` + `dz` throw arm, `gold_detect`'s steedgold
+feeling, the `start_engulf` display half, the gallop context.
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent

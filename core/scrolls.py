@@ -381,7 +381,7 @@ SKIP: read.c 1515-1579 -- needs quiver -- seffect_remove_curse's uswapwep / uqui
 SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm (the port has no leash)
 SKIP: read.c 1554-1569 -- needs shop-billing -- the shop water repricing arms (alter_cost / costly_alteration)
 SKIP: read.c 1575-1576 -- needs scroll-discovery -- the learnscrolltyp(SCR_REMOVE_CURSE) bookkeeping
-SKIP: read.c 1581-1597 -- needs steed -- the steed-saddle BUC arms (no steed)
+SKIP: read.c 1589-1595 -- needs display -- the steed-saddle glow line (Yobjnam2 / hcolor("amber"); the bknown write rides it)
 SKIP: read.c 1601-1604 -- needs utrap-type -- seffect_remove_curse's buried-ball clasp tail (buried_ball_to_freedom; no TT_BURIEDBALL state)
 SKIP: read.c 1605-1605 -- needs display -- seffect_remove_curse's update_inventory() (invent.c 2822-2851; the renderer redraws every frame)
 SKIP: read.c 1621-1621 -- needs scroll-discovery -- seffect_create_monster's gk.known = TRUE on a sighting
@@ -1320,7 +1320,12 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
       1837-1852) -- for a cursed item; the `learnscrolltyp` bookkeeping
       (1575-1576) a named skip (no scroll discovery).
 
-    The saddle/steed arm (1580-1597) and the buried-ball clasp tail
+    The saddle/steed arm (1580-1597) is LIVE (Wave 280): the steed's
+    saddle is treated as part of the hero's inventory -- a confused
+    reading blessorcurse's it (mkobj.c 1856-1869) and clears bknown;
+    an unconfused one uncurse's a cursed saddle.  The glow line
+    ("Your <saddle> glows amber.") stays a named `display` row (C's
+    Yobjnam2 / hcolor rendering); the buried-ball clasp tail
     (1601-1604) and `update_inventory` (1605) are named skips; the
     `Punished` arm (1599-1600) IS live: the port calls
     ``unpunish()`` (read.c 3066-3078, Wave 203).
@@ -1329,7 +1334,7 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
     SKIP: read.c 1553-1553 -- needs leash -- the in-use-leash wornmask arm
     SKIP: read.c 1554-1569 -- needs shop-billing -- the shop water repricing arms
     SKIP: read.c 1575-1576 -- needs scroll-discovery -- the learnscrolltyp(SCR_REMOVE_CURSE) bookkeeping
-    SKIP: read.c 1581-1597 -- needs steed -- the steed-saddle BUC arms
+    SKIP: read.c 1589-1595 -- needs display -- the steed-saddle glow line (Yobjnam2 / hcolor("amber"); the bknown write rides it)
     SKIP: read.c 1601-1604 -- needs utrap-type -- seffect_remove_curse's buried-ball clasp tail (buried_ball_to_freedom; no TT_BURIEDBALL state)
     SKIP: read.c 1605-1605 -- needs display -- update_inventory() (invent.c 2822-2851; the renderer redraws every frame)
     """
@@ -1374,6 +1379,24 @@ def _seffect_remove_curse(world: World, mon: Monster, scroll: Item, rng) -> List
             # C 1567-1570: uncurse(), silent; the learnscrolltyp half
             # (1575-1576) a named skip
             mkobj.uncurse(item)
+    # C 1580-1597 (Wave 280): the steed's saddle, treated as part of
+    # the hero's inventory.  Confused: blessorcurse + the unconditional
+    # bknown clear; unconfused: uncurse a cursed saddle.  The glow
+    # line (1589-1595) is the `display` row above; the bknown write
+    # rides the glow branch, so it stays with the row.
+    if you(mon).usteed is not None:
+        from .objects import W_SADDLE as _W_SADDLE
+        from .worn import which_armor as _which_armor
+
+        steed = world.actors.get(you(mon).usteed or "")
+        if steed is not None and not steed.is_hero:
+            saddle = _which_armor(world, steed, _W_SADDLE)
+            if saddle is not None:
+                if confused:
+                    mkobj.blessorcurse(rng, saddle, 2)
+                    saddle.bknown = False
+                elif saddle.cursed:
+                    mkobj.uncurse(saddle)
     # C 1599-1600: a non-confused reading ends the punishment
     if ball.punished(world) and not confused:
         unpunish(world, mon)

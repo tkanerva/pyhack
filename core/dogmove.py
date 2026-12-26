@@ -968,7 +968,7 @@ def mdrop_obj(world: World, mon: Monster, item: Item, verbosely: bool) -> List[E
     The `distant_name` pre-call (823) is the standing doname
     divergence -- the port reads the item's own name.
 
-    SKIP: steal.c 828-833 — needs steed — the saddle-billing no_charge arm (no steed saddles)
+    SKIP: steal.c 828-833 — needs shop-billing — the saddle-billing no_charge arm (worn W_SADDLE + tame + !unpaid + costly_spot + the hero in the same shop: no in_rooms helper yet)
     """
     from .drop import flooreffects
     from .invent import freeinv, stackobj
