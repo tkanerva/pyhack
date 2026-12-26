@@ -1,5 +1,30 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 281: the `steed` sweep, part 2 (the groups 3-8 queue, PLAN-SKELETON)
+
+**What landed** -- three `steed` rows closed and the token retired:
+the gallop arm (mon.c 1148-1153: `mcalcmove` gains a `world`
+parameter; a steed with `You.ugallop` left scales `mmove` by 4/3 or
+5/3 -- C's `rn2(2) ? 4 : 5` coin drawn BEFORE the m_moving rounding;
+`svc.context.mv` reads TRUE at both port call sites, the refill and
+the worm's growth check, a documented divergence), the poly-trap
+verbbuf (trap.c 2462-2479: riding, the hero leads the steed onto the
+trap -- "You lead the <name> onto a polymorph trap!"; the VIASITTING
+half re-tokenised to the new `sit` token, `dosit` still unported),
+and `gold_detect`'s steedgold ladder (detect.c 351-400: a steed
+carrier sets `steedgold` and the sweep continues; the feeling reads
+the hero's gold-golem form, the pack, then the steed's financial
+situation -- YOUR for a tame steed, THE for a wild one).  Four more
+rows re-tokenised: dogmove's forced domonnoise -> `setvoice`, throw's
+dz>0 potionhit arm -> `potions`, start/end_engulf's tmp_at halves ->
+`display`.
+
+**Ledger** -- 1696 -> 1694 rows / 432 -> 431 tokens (2 closed, 5
+re-tokenised, `steed` and `steed-gallop-context` out, `sit` in).
+**Suite**: 5301 passed, 64 skipped (was 5292); mypy / flake8 clean.
+9 new pins in `tests/test_steed281_pins.py`; THREE mutations CAUGHT
+(the gallop gate, the steedgold write, the poly-trap steed branch).
+
 # Wave 280: the `steed` sweep (the groups 3-8 queue, PLAN-SKELETON)
 
 **What landed** -- five `steed` rows closed, two re-tokenised, one

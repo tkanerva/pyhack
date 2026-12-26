@@ -1155,7 +1155,17 @@ def test_the_ledger_size_is_pinned():
     # `mdig-tunnel`, `tin-occupation`, `zap-dig`; `tin-can-opener`
     # RETIRED to LANDED_SYSTEMS.  RECOUNTED: 1699 + 8 = 1707 rows,
     # 421 + 8 - 1 = 428 tokens.
-    assert len(skips) == 1696 and len(tokens) == 432 and bad == [], facts
+    # Wave 281 (the `steed` sweep, part 2): TWO rows CLOSED -- the
+    # gallop arm (mon.c 1148-1153, mcalcmove's world-gated arm) and
+    # gold_detect's steedgold (detect.c 351-400, the steed-carrier /
+    # gold-golem / feeling ladder) -- and FIVE re-tokenised (dogmove's
+    # forced domonnoise -> setvoice, throw's dz>0 potionhit -> potions,
+    # start/end_engulf's display halves -> display, the poly-trap
+    # VIASITTING half -> the NEW token `sit`): the `steed` token's last
+    # row is gone, so it retires to LANDED_SYSTEMS in the same commit
+    # and `steed-gallop-context` goes with it.  RECOUNTED: 1696 - 2 =
+    # 1694 rows, 432 - 2 + 1 = 431 tokens.
+    assert len(skips) == 1694 and len(tokens) == 431 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

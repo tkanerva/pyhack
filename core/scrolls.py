@@ -416,7 +416,7 @@ SKIP: detect.c 69-134 -- needs map-display -- C's map browsing helpers (unconstr
 SKIP: detect.c 955-990 -- needs map-display -- display_trap_map (trap_detect's map half; sense_trap's seen+glyph half IS ported in core.detect)
 SKIP: detect.c 1032-1077 -- needs chest-trap -- trap_detect's chest / buried / door trap arms (detect_obj_traps; no chest / door trap memory -- the findone arms' skip)
 SKIP: potion.c 1461-1476 -- needs beginner-option -- strange_feeling's flags.beginner generic line and the dknown trycall (the scroll-discovery rows carry the call)
-SKIP: detect.c 351-400 -- needs steed -- gold_detect's steed / steedgold arms and the gold golem's self-reading (no steed / polymorphed-hero state)
+
 SKIP: detect.c 1371-1444 -- needs map-display -- show_map_spot / do_mapping's display tail (room_discovered #overview memory 1417-1418; unconstrain_map / browse_map / map_redisplay / flush_screen -- the port's renderer reads the memory)
 SKIP: read.c 2147-2149 -- needs map-display -- seffect_magic_mapping's notice_mon_off / notice_mon_on pair around do_mapping (display-side bookkeeping; the port has no monster-on-map display state)
 SKIP: read.c 2157-2189 -- needs mail -- seffect_mail (no mail / quest-mail system)

@@ -209,6 +209,13 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # commit; `invisibility` still has live rows (the hero-Invis ones).
     "mspeed": "core/worn.py (mon_adjust_speed) + core/monmove.py (mcalcmove's MSLOW / MFAST arms)",
     "minvis+mspeed": "core/monmove.py (searches_for_item's invisibility / speed arms) + core/worn.py (mon_set_minvis / mon_adjust_speed)",
+    # the steed system (Wave 202 core/steed.py; Wave 281 closed the last
+    # `steed` rows: the gallop arm mon.c 1148-1153, the poly-trap
+    # verbbuf trap.c 2462-2479, gold_detect's steedgold detect.c
+    # 351-400; the rest re-tokenised -- dogmove's forced domonnoise to
+    # setvoice, throw's dz>0 potionhit to potions, start/end_engulf's
+    # display halves to display, the VIASITTING half to the new `sit`)
+    "steed": "core/steed.py (mount_steed / doride / kick_steed / dismount_steed) + core/monmove.py (the gallop arm) + core/traps.py (the poly-trap verbbuf) + core/detect.py (gold_detect's steedgold)",
     # the hero-position memory (Wave 233: Monster.mux / Monster.muy +
     # core.monmove.set_apparxy + the should_see test; Wave 235: the
     # mthrowu URETREATING roll with You.ux0 / uy0).  The LAST
@@ -358,11 +365,11 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     sling snuff-candle sokoban sound sound-effect sound-effects
     special-levels special-rooms special-stock speed-system spell-skill spells splitting
     spot-effects
-    stamina stashed-gold statue-trap steed steed-gallop-context stoning strategy
+    stamina stashed-gold statue-trap stoning strategy
     stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
-    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple
+    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
     bless-removal

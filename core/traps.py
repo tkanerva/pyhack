@@ -285,8 +285,11 @@ def _poly_trap_effect(
     """C: trapeffect_poly_trap (trap.c 2456-2528).
 
     The hero arm (2461-2499): C's ``seetrap`` (the port's trigger tail
-    already wrote the knowledge), the "step onto a polymorph trap!"
-    line, then the three-arm ladder -- the iron-shoes arm (no iron
+    already wrote the knowledge), the verbbuf line -- "step onto" on
+    foot, "lead {The X} onto" while riding (the steed arm, Wave 281;
+    the port has no given-name / Hallucination state, so the article is
+    always THE and SUPPRESS_SADDLE is a display no-op), then the
+    three-arm ladder -- the iron-shoes arm (no iron
     shoes in the port, a NAMED SKIP), the ``Antimagic || Unchanging``
     arm ("You feel momentarily different."; the trap is NOT removed --
     the port's Antimagic reads ``Prop.ANTIMAGIC`` through the worn /
@@ -310,7 +313,7 @@ def _poly_trap_effect(
     NAMED SKIPS with their C spans:
     SKIP: trap.c 2481-2488 -- needs iron-shoes -- the hero's iron-shoes arm (no iron shoes / kicking boots in the port)
     SKIP: trap.c 2503-2518 -- needs iron-shoes -- the monster's iron-shoes re-equip arm
-    SKIP: trap.c 2462-2479 -- needs steed -- the VIASITTING / steed verbbuf arms (no steed, no sitting)
+    SKIP: trap.c 2472-2473 -- needs sit -- the VIASITTING verbbuf arm (dosit sets the flag; sit.c is unported)
     """
     a = world.actors[actor_id]
     if a.is_hero:
@@ -323,8 +326,17 @@ def _poly_trap_effect(
             # the plan's §1.7 gate (C's polyself picks polyok rows only;
             # a hand-built fixture hero carries a !polyok row)
             return
-        # C 2493-2499: the line, the deltrap BEFORE the poly, polyself
-        yield [MessageEvent("You step onto a polymorph trap!")]
+        # C 2474-2479: the verbbuf -- riding leads the steed onto the
+        # trap, on foot the hero steps onto it
+        from .types import you  # local import: the rider state
+
+        steed_id = you(a).usteed
+        if steed_id is not None:
+            steed = world.actors[steed_id]
+            yield [MessageEvent(f"You lead the {steed.name} onto a polymorph trap!")]
+        else:
+            yield [MessageEvent("You step onto a polymorph trap!")]
+        # C 2493-2499: the deltrap BEFORE the poly, polyself
         yield [TrapDestroyedEvent(trap.id)]
         yield [MessageEvent("You feel a change coming over you.")]
         yield list(polyself(world, actor_id, rng))

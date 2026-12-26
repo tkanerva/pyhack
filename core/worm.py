@@ -317,7 +317,7 @@ def worm_move(world: "World", worm: "Monster", rng) -> None:
         else:
             from .monmove import mcalcmove  # local import: no cycle
 
-            mmove = mcalcmove(worm, rng, False)
+            mmove = mcalcmove(worm, rng, False, world)
             incr = rng.rn1(10, 2)  # 2..12
             incr = (incr * NORMAL_SPEED) // max(mmove, 1)
             slot.growtime = world.turn + incr

@@ -528,8 +528,8 @@ def pet_ranged_attk(
     `rn2(4)` and the cansee / haseyes gate); and the MMOVE_DONE tail
     (964-965 -- the pet spent its move).  The `forced` domonnoise arm
     (966-967) is a named skip (the forced caller -- cmd.c 947's steed --
-    is dead; no steed; the module docstring carries the ``needs steed``
-    and ``needs setvoice`` rows).
+    is dead; domonnoise itself is the module docstring's ``needs
+    setvoice`` row).
 
     The clock is `world.turn` (C's svm.moves)."""
     from .monmove import MMOVE_DIED, MMOVE_DONE, MMOVE_NOTHING  # local
@@ -588,8 +588,9 @@ def pet_ranged_attk(
         # of its move
         if mstatus != M_ATTK_MISS:
             return MMOVE_DONE, events
-    # SKIP: dogmove.c 966-967 — needs steed — the forced domonnoise arm
-    # (the forced caller, cmd.c 947's steed, is dead)
+    # SKIP: dogmove.c 966-967 — needs setvoice — the forced domonnoise arm
+    # (the forced caller, cmd.c 947's steed, is dead; domonnoise itself is
+    # the sounds.c 678-1244 row above)
     return MMOVE_NOTHING, events
 
 

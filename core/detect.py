@@ -133,7 +133,8 @@ STUBs of the group (named, never silently skipped):
     walk reads Trap.seen.
   - the steed arms (u.usteed), the gold golem's self-reading
     (gy.youmonst == PM_GOLD_GOLEM / findgold on the hero's pack) and
-    the steedgold feeling arm: no steed / polymorphed-hero state.
+    the steedgold feeling arm: LANDED Wave 281 (gold_detect reads
+    ``you(hero).usteed`` and the hero's own ``mdata.pmidx``).
   - C's gk.known / trycall sighting bookkeeping: no such global in the
     port (the scroll-discovery system's own rows carry it).
 
@@ -215,7 +216,7 @@ from .glyph import glyph_is_cmap, glyph_is_object, glyph_to_objclass
 from .hacklib import an, is_blind, is_confused, is_hallucinating
 from .display import SVALL, glyph_is_trap
 from .mklev import cvt_sdoor_to_door
-from .mondata import hides_under, is_hider
+from .mondata import PM_GOLD_GOLEM, hides_under, is_hider
 from .monst import monname
 from .events import DiscoveryEvent
 from .objects import ObjType, W_TOOL
@@ -1369,9 +1370,11 @@ def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     per-object map_object(temp, 1) gold-location walk + browse_map +
     map_redisplay) is the named skip above -- the next display.docrt()
     paints the gold squares from the real floor items.  The steed /
-    gold-golem arms (351-352, 361-362, 389-390, 394-400) are named
-    skips (no steed / polymorphed-hero state); the steedgold feeling
-    arm therefore never fires here.
+    gold-golem arms (351-352, 361-362, 389-390, 394-400) landed in
+    Wave 281: a steed-carried find sets ``steedgold`` and the sweep
+    continues (a non-steed carrier still stops it), and the feeling
+    ladder reads the hero's own gold-golem form (``mdata.pmidx``),
+    then the pack, then the steed's financial situation.
 
     The rng is deliberately NOT drawn: C's only draw is the fake
     gold pile's ``rnd(10)`` (442) inside the outgoldmap display walk
@@ -1388,11 +1391,22 @@ def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     clear_stale_map(world, coin)
 
     # C 347-369: gold carried by monsters (findgold on the pack, or a
-    # container holding coin-class gold through o_in)
+    # container holding coin-class gold through o_in) -- a steed find
+    # sets steedgold and the sweep CONTINUES (351-352, 361-362); a
+    # non-steed find sets gk.known and jumps to outgoldmap (the port's
+    # no-display equivalent: return 0 at once)
+    from .types import you
+
+    steed_id = you(hero).usteed
+    steedgold = False
     for m in _live_monsters(world):
-        if _monster_carries(world, m, coin):
-            # C's steed arm (351-352) -- named skip
-            return [], 0
+        if _monster_carries(world, m, coin) or (
+            m.mdata is not None and m.mdata.pmidx == PM_GOLD_GOLEM
+        ):
+            if m.id == steed_id:
+                steedgold = True
+            else:
+                return [], 0
 
     # C 372-382: gold objects on the floor (the hero's own square does
     # NOT stop the sweep -- C only jumps to outgoldmap, the port's
@@ -1401,11 +1415,21 @@ def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
         if object_in_class(world, it, coin) is not None:
             return [], 0
 
-    # C 384-406: nothing found on the floor or on a monster -- adjust
-    # the message for the hero's own gold (the gold-golem / steedgold
-    # arms are named skips)
+    # C 384-406: nothing found on the floor or on a monster -- the
+    # feeling ladder: the hero's own gold-golem form (389-390), the
+    # hero's pack (391), the steed's financial situation (394-400),
+    # else materially poor
     from .invent import hidden_gold, money_cnt
 
+    if hero.mdata is not None and hero.mdata.pmidx == PM_GOLD_GOLEM:
+        from .objnam import currency as _currency
+
+        return (
+            strange_feeling(
+                world, mon, sobj, f"You feel like a million {_currency(2)}!"
+            ),
+            1,
+        )
     if money_cnt(hero) or hidden_gold(world, hero, True):
         # C: "You feel worried about your future financial situation."
         return (
@@ -1414,6 +1438,24 @@ def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
                 mon,
                 sobj,
                 "You feel worried about your future financial situation.",
+            ),
+            1,
+        )
+    if steedgold and steed_id is not None:
+        # C 394-400: the steed's financial situation -- the article is
+        # YOUR for a tame steed, THE otherwise; the port has no
+        # given-name / Hallucination state, so x_monnam's article
+        # stands and SUPPRESS_SADDLE is a display no-op
+        from .hacklib_inflection import s_suffix
+
+        steed = world.actors[steed_id]
+        article = "your" if steed.mtame else "the"
+        return (
+            strange_feeling(
+                world,
+                mon,
+                sobj,
+                f"You feel interested in {s_suffix(f'{article} {steed.name}')} financial situation.",
             ),
             1,
         )

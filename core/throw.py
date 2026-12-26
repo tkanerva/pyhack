@@ -252,7 +252,7 @@ docstrings point at them):
   SKIP: dothrow.c 1551-1562 — needs stamina — the low-stamina "drops from your grasp" arm (§5.14)
 
   SKIP: dothrow.c 1591 — needs underwater — the ``!Underwater`` term of the ``toss_up(obj, rn2(5) && ...)`` call
-  SKIP: dothrow.c 1592-1596 — needs steed — the ``u.usteed`` potionhit arm
+  SKIP: dothrow.c 1592-1596 — needs potions — the ``u.usteed`` potionhit arm (potionhit itself is unported; the steed identity is live)
   SKIP: dothrow.c 1603-1613 — needs boomerang — the boomerang branch (``boomhit`` is unported, so ``auto_return``'s boomerang arm goes with it)
   SKIP: dothrow.c 1628-1633 — needs punishment-ball — the ``obj == uball`` range caps
   SKIP: dothrow.c 1652-1660 — needs levitation — the ``Is_airlevel || Levitation`` range recoil
@@ -1566,7 +1566,8 @@ def _throwit_dz(
       underwater);
     - ``dz > 0`` with a steed and a potion: ``potionhit`` on the
       steed (the holy-water-vs-cursed-saddle arm, 1592-1596) -- NAMED
-      SKIP, no steed exists, so it falls through to C's own else;
+      SKIP (``potionhit`` itself is unported), so it falls through to
+      C's own else;
     - else: ``hitfloor(obj, TRUE)`` (1598).
 
     ``throwit_return(TRUE)`` (1600) is folded into the return (the
@@ -1589,7 +1590,7 @@ def _throwit_dz(
             return events
         hitsroof = _rn2(rng, 5) != 0  # C: rn2(5) && !Underwater
         return toss_up(world, mon, item, hitsroof, rng)
-    # SKIP: dothrow.c 1592-1596 — needs steed — the u.usteed potionhit arm
+    # SKIP: dothrow.c 1592-1596 — needs potions — the u.usteed potionhit arm
     return hitfloor(world, mon, item, True, rng)
 
 

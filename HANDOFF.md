@@ -39,6 +39,23 @@ keeps 8 rows: `domonnoise` (sounds.c), the VIASITTING / `dosit`
 arm, the `potionhit` + `dz` throw arm, `gold_detect`'s steedgold
 feeling, the `start_engulf` display half, the gallop context.
 
+**Wave 281 LANDED** (the `steed` sweep, part 2): three rows closed
+-- the gallop arm (mon.c 1148-1153, `mcalcmove`'s new `world`
+parameter), the poly-trap verbbuf (trap.c 2462-2479: riding leads
+the steed onto the trap), `gold_detect`'s steedgold ladder
+(detect.c 351-400) -- and five re-tokenised (domonnoise ->
+`setvoice`, throw's dz>0 potionhit -> `potions`, start/end_engulf
+halves -> `display`, the VIASITTING half -> the new `sit` token);
+the `steed` token RETIRED to LANDED_SYSTEMS; ledger **1696 -> 1694
+rows / 432 -> 431 tokens**; suite **5301 passed, 64 skipped**.  The
+groups 3-8 queue's next picks: the `martial` token's 3 rows (inside
+kick.py's comes-loose / container-impact skip branches, dokick.c
+615-647 / 650-676), then the `potionhit` port itself (potions.py
+§5.6 -- the steed `dz` arm and the throw/mthrowu potion arms all
+wait on it), then the Dec-2026 survey residuals (getpos window half,
+botl windowport/hilite, mcastu invisibility arms, `zap_over_floor`
+water / ironbars halves).
+
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
 `check_capacity`; the lock-tool route live; 38 named SKIP rows for
@@ -581,11 +598,11 @@ in the signature).
    un-park: (a) the `hero-weapon` sub-arms (all parked -- dead
    callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA entangled;
    cleave / 955-958 need artifacts; the potion arm needs a full
-   `potionhit` port); (b) the `steed` token's 15 rows (dogmove /
-   monmove / zap / traps / tame / throw / scrolls / uhitm / mhitm /
-   shk arms -- verify each with the ledger before picking); (c) the
-   `martial` token's 3 rows (inside the comes-loose / container-
-   impact skip branches in `core/kick.py`); (d) the Dec-2026
+   `potionhit` port); (b) the `steed` token RETIRED (Wave 281);
+   (c) the `martial` token's 3 rows (inside the comes-loose /
+   container-impact skip branches in `core/kick.py`); (d) the
+   `potionhit` port (potions.py §5.6 -- the steed `dz` arm and the
+   throw/mthrowu potion arms all wait on it); (e) the Dec-2026
    survey residuals: getpos window half (`?` help, PICK_ONE menu,
    auto_describe, hilite), botl windowport/hilite rows, mcastu
    invisibility arms (castmu 220-225, cursetxt 70-77),

@@ -139,8 +139,8 @@ SKIP: uhitm.c 2147-2165 -- needs hero-weapon -- theft_petrifies' theft-petrifyin
 SKIP: uhitm.c 3103-3119 -- needs hero-weapon -- mhitm_really_poison's poisoned-weapon application (paired with hmon_hitmon_poison)
 SKIP: uhitm.c 4834-4884 -- needs hero-weapon -- damageum's hero damage application (the monster-hits-you side lives in core.mhitu)
 SKIP: uhitm.c 4890-4928 -- needs hero-weapon -- explum's explosion-on-hit effect
-SKIP: uhitm.c 4930-4946 -- needs steed -- start_engulf's tmp_at display half (the message half landed with gulpum, Wave 250)
-SKIP: uhitm.c 4948-4955 -- needs steed -- end_engulf's tmp_at display half (paired with start_engulf)
+SKIP: uhitm.c 4930-4946 -- needs display -- start_engulf's tmp_at display half (the message half landed with gulpum, Wave 250)
+SKIP: uhitm.c 4948-4955 -- needs display -- end_engulf's tmp_at display half (paired with start_engulf)
 SKIP: uhitm.c 4984-4987 -- needs lit-object -- gulpum's snuff_lit inventory loops (the port has no lit objects)
 SKIP: uhitm.c 4989-5008 -- needs cham -- gulpum's vampshifter newcham arm (the port carries no per-monster cham field)
 SKIP: uhitm.c 5016-5017 -- needs conduct -- gulpum's eating_conducts call (the port has no conduct system)

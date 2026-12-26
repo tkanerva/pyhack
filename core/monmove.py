@@ -2857,7 +2857,9 @@ def mmove(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     return MMOVE_MOVED, events
 
 
-def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
+def mcalcmove(
+    mon: Monster, rng, m_moving: bool = True, world=None
+) -> int:
     """C: mcalcmove (src/mon.c 1126-1168) -- the movement points a
         monster earns for one round.
 
@@ -2868,10 +2870,18 @@ def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
         ``+2`` keeps a speed-1 haste from being a no-op).  ``Monster.mspeed``
         is what ``core.worn.mon_adjust_speed`` writes (worn.c 487-564) and
         ``core.worn.extra_pref`` reads, so the state now changes how far a
-        monster walks.  The steed gallop arm (1148-1153) needs C's
-        ``svc.context.mv`` flag (the mcalcmove caller context -- no port
-        state); the port's only caller passes ``m_moving=True``, so the
-        arm stays a named skip.
+        monster walks.  The steed gallop arm (1148-1153, Wave 281) is live
+        too: when ``world`` is given and the monster is the hero's steed
+        with ``You.ugallop`` turns left, ``mmove`` scales by 4/3 or 5/3
+        (C's ``rn2(2) ? 4 : 5`` -- the coin drawn BEFORE the m_moving
+        rounding, so a galloping steed's rounding die follows it).  C's
+        ``svc.context.mv`` gate (TRUE only between a move command and the
+        next command's reset) reads as TRUE at both port call sites --
+        the end-of-round refill and the worm's growth check both run in
+        the hero's move phase -- a documented divergence: the port's
+        refill runs once per hero turn, not just after moves, so the arm
+        fires on every turn while ``ugallop`` lasts.  Without a world the
+        arm is a no-op (the flat-stat test callers).
 
         The ``m_moving`` arm (1155-1166) IS ported: the speed is randomly
         rounded to a multiple of NORMAL_SPEED (``mmove_adj = mmove % 12``;
@@ -2882,9 +2892,8 @@ def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
         table speed and earns nothing (the refill loop skips it -- C's
         every monster carries a mons[] row).
 
-        One rng draw when ``m_moving`` and the monster has a table row.
-
-    SKIP: mon.c 1148-1153 — needs steed-gallop-context — the steed gallop arm's ``svc.context.mv`` gate (the port's mcalcmove callers do not model C's movement-context flag; the arm is unreachable)
+        One rng draw when ``m_moving`` and the monster has a table row
+        (two when the gallop arm fires -- the coin, then the rounding).
     """
     if mon.mdata is None:
         # the flat-stat demo model: no table speed, and NO draw (C's
@@ -2898,6 +2907,13 @@ def mcalcmove(mon: Monster, rng, m_moving: bool = True) -> int:
     elif mon.mspeed == MFAST:
         # C 1146: the +2 keeps a speed-1 monster's haste from being a no-op
         mmove = (4 * mmove + 2) // 3
+    if world is not None:
+        # C 1148-1153: the gallop arm -- the steed, mid-gallop, on the
+        # hero's move; the coin scales mmove by 4/3 or 5/3 BEFORE the
+        # m_moving rounding below
+        hero = world.hero
+        if mon.id == you(hero).usteed and you(hero).ugallop:
+            mmove = ((4 if _rn2(rng, 2) else 5) * mmove) // 3
     if m_moving:
         # C 1162-1165: the random rounding
         mmove_adj = mmove % NORMAL_SPEED
@@ -2927,7 +2943,7 @@ def refill_movement(world: World, rng) -> None:
             # C's fmon NEVER holds the player (the standing monster_at
             # lesson); the flat-stat demo monsters keep their model
             continue
-        mon.movement += mcalcmove(mon, rng, True)  # C 235: fmon walk
+        mon.movement += mcalcmove(mon, rng, True, world)  # C 235: fmon walk
 
 
 def _covetous_intruder(world: World, mon: Monster) -> Optional[Monster]:
