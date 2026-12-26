@@ -219,17 +219,27 @@ interactions (Waves 251-256).
       the makemaz protofile registry, makemaz's production caller,
       `mkinvokearea`, or the phase-10 leftovers.
 
-   **THE PICK IS MADE: PLAN-APPLY** (`PLAN-APPLY.md`; its phase-0
-   checklist is `done/CHECKLIST-APPLY-PHASE-0.md`, DONE in Wave
-   277).  The a)-d) candidates below stay parked until the
-   PLAN-APPLY queue (phases {A,B,D,E} → F) is empty or the user
-   re-picks.  **Next pick: phase A (lane B, `core/dig.py`'s
-   `dig` / `dig_check` / `digactualhole` / `dighole` / `holetime`)
-   and phase C or D (lane A) in parallel per PLAN-APPLY §7.**
-   Phase A's `dighole` magical-trap blast arm (dig.c 918-921)
-   closes the `core/traps.py` rows only in phase F.
+   **PLAN-APPLY IS COMPLETE (Wave 279)** -- all six phases landed
+   (see `PLAN-APPLY.md`'s status header: phase 0 in Wave 277, A + D
+   in Wave 278, B + C + E + F in Wave 279): `core/dig.py` (the hole
+   machine, the `dig()` occupation / `use_pick_axe`, the bury /
+   liquid_flow / mdig_tunnel tails) and `core/apply.py` (`doapply`'s
+   class ladder, the tin / lighting arms, the 22 message-head arms),
+   with the phase-F closure sweep (`may_dig` + monmove's
+   `mdig_tunnel` gate).  What the plan leaves is named skips only,
+   not lanes: the `dig` token's ONE row (`m_digweapon_check`,
+   monmove.c 1992-1993) and `apply-branches`' nine `doapply` rows
+   (the spanning head rows, retouch_object / do_break_wand /
+   flip_through_book / flip_coin / cream-pie / royal-jelly, the
+   pole route).  THE GROUPS 3-8 QUEUE IS THE WORK ORDER AGAIN --
+   the a)-d) candidates below stay parked, and the queue's own list
+   is the pick (Waves 280-287 have been working it: `steed`,
+   `martial`, `potions`, `potionbreathe`, the `zap_over_floor`
+   terrain arms, `displaced`, `hero-disguise` all retired).
 
-   Read first for (a): ARCHITECTURE.md 742-955 (the queue), and
+   Read first for (a): ARCHITECTURE.md's "Suggested next steps"
+   section (the queue -- cite the heading, not line numbers: the
+   numbers rot every wave), and
    `core/priest.py` (`do_pray` / `do_offer`'s refusals; the STANDING
    `pray-system` token), `core/worn.py` / `core/weapon.py` (the stub
    lists in their docstrings), `core/rings.py` +
@@ -771,10 +781,9 @@ in the signature).
    (c) The swallow-adjacent rows (the `swallow` token retired at Wave
        257; what stands are the `swallowed-monster` rows -- mhitm.py's
        gulpmm shared-square death re-place and its twin).
-   (d) **THE NEXT WAVE'S PICK (PLAN-APPLY, not this list)**: phase A
-       (lane B, `core/dig.py`) + phase C or D (lane A) in parallel
-       per PLAN-APPLY §7.  Do NOT re-survey the parked hero-weapon
-       arms (the Dec-2026 survey + Wave 275 verified every one).
+   (d) (none -- PLAN-APPLY was the pick here and is COMPLETE, Wave
+       279; the pick is the groups 3-8 queue, see §2 / the list
+       above.)
 
    Run the standing gates (mypy -> pyflakes -> black -> pytest ->
    whole-suite, mutation-check every new pin, recount the ledger with

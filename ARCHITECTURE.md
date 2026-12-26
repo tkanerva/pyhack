@@ -64,8 +64,9 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          find_trap / cvt_sdoor_to_door subset)
         +-- doors                  (doors.py: the lock.c doopen / doclose subset)
         +-- keys                   (lock.py: the lock.c pick_lock / picklock
-        |                          subset -- the doapply `a` lock tools;
-        |                          kick.py is the dokick half, PLAN-KICK.md)
+        |                          subset -- the `a` lock tools doapply
+        |                          routes; kick.py is the dokick half,
+        |                          PLAN-KICK.md)
         +-- vision                 (vision.py: the vision.c port)
         +-- display                (display.py: what the hero remembers
         |                          of the map, the display.c port; the
@@ -110,6 +111,18 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          pri_move)
         +-- engrave                (engrave.py: the engrave.c subset)
         +-- kick                   (kick.py: dokick / ghitm)
+        +-- apply                  (apply.py: doapply -- the apply.c tool
+        |                          dispatcher: the nohands / capacity
+        |                          head, the class ladder, the lock-tool
+        |                          route, the tin / lighting arms and
+        |                          the 22 message-head arms;
+        |                          PLAN-APPLY.md, phases 0-F landed)
+        +-- dig                    (dig.py: the dig.c port -- dig_typ /
+        |                          dig_check / digactualhole / dighole /
+        |                          holetime, the dig() occupation
+        |                          (use_pick_axe / use_pick_axe2), the
+        |                          bury / liquid_flow / mdig_tunnel
+        |                          tails; PLAN-APPLY.md, phases A-C)
 ```
 
 `ui/web/` is the second front-end: the same `step()` behind a small
