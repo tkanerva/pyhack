@@ -274,6 +274,11 @@ def _rn2(rng, n: int) -> int:
     return rng.randint(0, n - 1)
 
 
+def _rnd(rng, n: int) -> int:
+    """C's rnd(n): 1..n (the 0-based adapter: ``_rn2(n) + 1``)."""
+    return _rn2(rng, n) + 1
+
+
 # C: dobuzz's `range = rn1(7, 7)` (3.x: `7 + rnd(7)`) -- 8..14
 BEAM_RANGE_BASE = 7
 BEAM_RANGE_RND = 7
@@ -775,8 +780,8 @@ def _zap_poison_gas(
     wand or spell): resists_poison / defended break BEFORE d(nd,6),
     then plain d(nd, 6) damage.  C's 1x1 gas cloud (dobuzz's
     deferred gas arm) is a named divergence -- PLAN-BREATH.md §5.5.
-
-    SKIP: zap.c 5350-5356 — needs gas-clouds — the 1x1 gas cloud placement (``create_gas_cloud(x, y, 1, 8)``) of zap_over_floor's ZT_POISON_GAS arm
+    (The `zap_over_floor` ZT_POISON_GAS arm's own 1x1 cloud, zap.c
+    5350-5356, is LIVE in `zap_over_floor`.)
     """
     # the caster id (decision 4)
     events, _dmg, _res = _emit_damage(
@@ -1155,9 +1160,10 @@ TERRAIN_ZAPS: Dict[int, str] = {
     # damgtype digit (fltyp % 10) -> the named deferral
     ZT_FIRE: (
         "LIVE (Wave 285): ice melt (5187-5188), pool evaporation -> "
-        "pit with rangemod -3 (5189-5242), fountain steam with "
-        "rangemod -1 (5243-5249) -- the melt_ice / dryup tails are "
-        "named skips (melt-ice / waterlevel)"
+        "pit with rangemod -3 + the rnd(5) steam cloud (5189-5242), "
+        "fountain steam with rangemod -1 + the rnd(3) cloud "
+        "(5243-5249) -- the melt_ice / dryup tails are named skips "
+        "(melt-ice / waterlevel)"
     ),
     ZT_COLD: (
         "LIVE (Wave 285): pool / lava / lavawall freezing with the "
@@ -1277,15 +1283,32 @@ def zap_over_floor(
             recalc_block_point(world, pos)
             yield [MessageEvent("The ice crackles and melts.")]
         # C 5189-5242: fire over water evaporates it (POOL -> pit,
-        # rangemod -3; the steam cloud + the pit-trigger tail below)
+        # rangemod -3).  C's `create_gas_cloud(x, y, rnd(5), 0)` steam
+        # cloud is LIVE (`rnd(5)` = 1..5 squares, no damage); the
+        # pit-trigger tail below stays the waterlevel row.
         elif is_pool(tile.typ):
+            from .region import create_gas_cloud
+
+            _, cloud_events = create_gas_cloud(
+                world, pos[0], pos[1], _rnd(rng, 5), 0, rng
+            )
+            if cloud_events:
+                yield cloud_events
             tile.typ = TerrainType.ROOM
             recalc_block_point(world, pos)
             rangemod -= 3
             yield [MessageEvent("The water evaporates.")]
         # C 5243-5249: fire over a fountain makes steam and dries it up
-        # (rangemod -1; the dryup() rn2(3) gate is a named skip below)
+        # (`create_gas_cloud(x, y, rnd(3), 0)` = 1..3 squares, no
+        # damage; rangemod -1; the dryup() rn2(3) gate is a named skip)
         elif tile.typ == TerrainType.FOUNTAIN:
+            from .region import create_gas_cloud
+
+            _, cloud_events = create_gas_cloud(
+                world, pos[0], pos[1], _rnd(rng, 3), 0, rng
+            )
+            if cloud_events:
+                yield cloud_events
             tile.typ = TerrainType.ROOM
             recalc_block_point(world, pos)
             rangemod -= 1

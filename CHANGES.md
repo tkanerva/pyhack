@@ -1,5 +1,88 @@
 # CHANGES.md — terse change log (newest first)
 
+# The Waves 282-285 review fix: the kill path, the stray hp writes, the
+# duplicated monster state, the two missing steam clouds
+
+**What landed** -- the eight findings of the review of Waves 282-285
+(`2be296e` / `360fb85` / `eccf73d` / `12faf2c`):
+
+- **the kill path never ran (`core/potions.py`)**: `_killed` /
+  `_monkilled` called `apply_damage(..., amount=0)`, which
+  `apply_damage` REFUSES (`if not target.alive or amount <= 0:
+  return []`), so the DeathEvent, the `mvitals[].died` counter, the
+  kill XP and the death hook were all skipped and the monster merely
+  got `alive = False`.  Both helpers are GONE: the acid arm now
+  yields its damage as a `DamageEvent`, whose `source` carries C's
+  pick (the hero's id for `killed` / xkilled, `""` for `monkilled`),
+  so the death is `apply_damage`'s.
+- **the four stray hp writes** -- C's `mon->mhp--` (shard, 1675),
+  `mon->mhp /= 2` (sickness, 1773), `mon->mhp -= d(...)` (acid, 1876)
+  and `_resist`'s dead `mon.hp -= damage` -- are `DamageEvent`
+  intents now (the halving is `amount = hp - hp // 2`); `_resist` is a
+  pure predicate again, and its C `damage` / `tell` parameters go
+  (every potionhit caller passes 0 / NOTELL, the port does not carry
+  dead parameters).
+- **the monster fixtures had no PerMonst row** (`make_monster` never
+  sets `mdata`): `test_monster_acid_arm_damages_and_kills` asserted
+  `mon.hp <= 2` on a 2-hp fixture whose arm never ran (`resists_acid`
+  / `_resist` / `d(1,8)` are all behind the `mdata is not None`
+  gate) -- a vacuous pass, and the resist presets it documented were
+  never consumed.  New `_goblin()` helper (the row included), a
+  falsifiable assertion (`hp == 0`, `alive is False`, a DeathEvent in
+  the stream), corrected budgets (0-based: `rn2(5) == 0` is the NO-shard
+  arm) and a new BLINDNESS pin.
+- **the five write-only Monster fields are gone** (`mcanmove` /
+  `mfrozen` / `mconf` / `mblinded` / `mcansee`, `core/types.py`): no
+  reader outside `core.potions`, nothing ticked them down, so a
+  potion-frozen monster read as "can move" to the rest of the core.
+  The potionhit arms write the port's standing stand-ins (`stuck`,
+  `confused`, `blind`) -- the fields steed.py / monmove.py / hacklib
+  already read: `_sleep_monst` / `_paralyze_monst` / `_mcureblindness`
+  / the BLINDNESS and CONFUSION arms.  The three contradictory
+  docstrings (types.py "wakeup clears them", potions.py "wakeup
+  touches ONLY msleeping", monmove.py "no mcanmove/mfrozen pair") now
+  agree, and the five entries leave `test_monster_shape`'s
+  MONSTER_FIELDS.
+- **the two C `rnd()` draws Wave 285 dropped** (`core/zap.py`): the
+  fire arm's steam clouds -- `create_gas_cloud(x, y, rnd(5), 0)` over
+  a POOL (zap.c 5200) and `rnd(3)` over a FOUNTAIN (5244) -- are LIVE
+  (`_rnd` added beside `_rn2`), drawn before the tile write as C does
+  them.  The stale `SKIP: zap.c 5350-5356 -- needs gas-clouds` row in
+  `_zap_poison_gas`'s docstring (it contradicted the same file's
+  TERRAIN_ZAPS table, which Wave 285 made LIVE) is deleted.
+- **`_hmon_hitmon_potion` was untyped and dropped its stream**
+  (`core/uhitm.py`): fully annotated and a generator now -- it
+  `yield from potionhit(...)` instead of calling `potionhit_events`
+  and discarding the result, so the crash line / damage / death reach
+  the event stream like every other arm of `_hmon_hitmon_do_hit`.
+- **`distance` is C's `distu`** (`core/potions.py`): 0 for a hero
+  victim (C's own `if (isyou)`), else `hacklib.dist2` -- C's distu IS
+  the SQUARED Euclidean distance (hack.h 1548), which is why C's
+  `distance < 3` means "an adjacent square".  The port's `mon.is_hero`
+  narrowing of the tail is recorded as a divergence (it keeps the
+  `distance < 3` DEX gate unreachable -- no draw moves).
+- **the loose ends** (`core/potions.py`, `core/kick.py`): dead
+  `_hero_form` deleted, `_d` merged into `_dice`, the unused `verbos`
+  / `tell` / `pos` parameters dropped, the two dead `if otrp: pass`
+  blocks and their now-unused `otrp` local removed (the SKIP row stays,
+  one per branch), the redundant `useup` / `delobj` fork collapsed to
+  one `useup` call (`invent.useup` already takes the lone-item
+  `delobj` path), and `apply_damage` / `delobj` leave the imports.
+
+**Pins** -- 2 new: `tests/test_potionhit283_pins.py`'s BLINDNESS arm
+(the `64 + rn2(32) + rn2(32) * !resist` ladder into ``blind``) and
+`tests/test_zap.py::test_zap_over_floor_fire_steams_a_fountain`; the
+pool pin gained the steam-cloud assertion and the `SeqRng` budget its
+new `rnd(5)` + ttl draws.  TWO mutations CAUGHT (the CONFUSION arm's
+`confused = 1` neutered, the pool's `create_gas_cloud` call removed).
+
+**Ledger** -- ONE row CLOSED (the stale `zap.c 5350-5356` gas-clouds
+row; the token stands -- monmove's): **1709 -> 1708 rows / 436
+tokens**.
+**Suite**: 5370 passed, 64 skipped (was 5368); mypy / flake8 clean.
+(black was NOT run wholesale: the review's item 9 is still open --
+the touched files carry the Waves 282-285 formatting drift.)
+
 # The Wave-288 review fix: the mypy error, the two option defaults, the
 # `helm_simple_name` call and `weapon_descr`'s class-name table
 

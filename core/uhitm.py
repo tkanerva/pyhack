@@ -293,7 +293,7 @@ from .objects_defs import W_ARMC, W_ARMF, W_ARMG, W_ARMH, Prop
 from .objnam import corpse_xname, cxname, simpleonames, the
 from .props import has_property, hero_invis
 from .rules import apply_stun, current_ability, run_effects
-from .types import DamageType, Monster, World, you
+from .types import DamageType, Item, Monster, World, you
 from .vision import can_see
 from .monst_defs import MapAppearance, PM_FLOATING_EYE
 from .worn import (
@@ -1079,7 +1079,7 @@ def _hmon_hitmon_do_hit(
     if oclass == int(ObjClass.WEAPON) or is_weptool(obj) or oclass == int(ObjClass.GEM):
         _hmon_hitmon_weapon(world, hero, hmd, mon, obj, rng, events)
     elif oclass == int(ObjClass.POTION):
-        _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng)
+        yield from _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng)
     else:
         if hmd.mdat is not None and hmd.mdat.pmidx == PM_SHADE and not shade_aware(obj):
             hmd.dmg = 0
@@ -2845,7 +2845,9 @@ def hitum_cleave(mon: Monster, mattk: Attack) -> bool:
     raise NotImplementedError("hitum_cleave: cleaving is not ported yet")
 
 
-def _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng) -> None:
+def _hmon_hitmon_potion(
+    world: World, hero: Monster, hmd: HitmonData, mon: Monster, obj: Item, rng
+) -> Generator[List[Event], List[Event], None]:
     """C: hmon_hitmon_potion (uhitm.c 1094-1116): the applied-potion
     arm of hmon_hitmon_do_hit -- a wielded potion bashing a monster.
 
@@ -2854,10 +2856,17 @@ def _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng) -> None:
     ``potionhit(mon, obj, hmd->hand_to_hand ? POTHIT_HERO_BASH :
     POTHIT_HERO_THROW)``.  The death read sets ``doreturn`` /
     ``retval`` (1107-1110); the ``hittxt`` / ``mdat`` / ``dmg = 1``
-    tail (1112-1115) is the port's HitmonData shape."""
+    tail (1112-1115) is the port's HitmonData shape.
+
+    ``potionhit`` is YIELDED FROM, not driven through
+    ``potionhit_events``: the arm sits inside a producer, so its
+    intents leave through the caller's driver like every other arm of
+    ``_hmon_hitmon_do_hit`` -- the crash line, the damage and the
+    death reach the event stream, and the ``mon.alive`` read below
+    sees the applied kill."""
     from .invent import freeinv
     from .mkobj import splitobj
-    from .potions import POTHIT_HERO_BASH, POTHIT_HERO_THROW, potionhit_events
+    from .potions import POTHIT_HERO_BASH, POTHIT_HERO_THROW, potionhit
     from .wield import setuwep
 
     if obj.quan > 1:
@@ -2865,8 +2874,12 @@ def _hmon_hitmon_potion(world, hero, hmd, mon, obj, rng) -> None:
     else:
         setuwep(world, hero, None)
     freeinv(world, hero.id, obj)
-    potionhit_events(
-        world, mon, obj, POTHIT_HERO_BASH if hmd.hand_to_hand else POTHIT_HERO_THROW, rng
+    yield from potionhit(
+        world,
+        mon,
+        obj,
+        POTHIT_HERO_BASH if hmd.hand_to_hand else POTHIT_HERO_THROW,
+        rng,
     )
     if not mon.alive:
         hmd.doreturn = True

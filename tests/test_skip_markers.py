@@ -1224,7 +1224,13 @@ def test_the_ledger_size_is_pinned():
     # a one-line wiring job and gets the row it should always have had).
     # The token already stands (potions x2, worn x1): 1708 + 1 = 1709
     # rows / 436 tokens.
-    assert len(skips) == 1709 and len(tokens) == 436 and bad == [], facts
+    # The Waves 282-285 review fix: ONE row CLOSED -- the
+    # `SKIP: zap.c 5350-5356 -- needs gas-clouds` row in
+    # core/zap.py's `_zap_poison_gas` docstring, which contradicted
+    # the same file's TERRAIN_ZAPS table (Wave 285 made that 1x1 cloud
+    # placement live); the token stays (monmove's gas-clouds row):
+    # 1709 - 1 = 1708 rows / 436 tokens.
+    assert len(skips) == 1708 and len(tokens) == 436 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

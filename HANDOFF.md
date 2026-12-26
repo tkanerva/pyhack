@@ -726,12 +726,18 @@ in the signature).
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
 0. **THE SUITE IS GREEN** -- Wave 288 (`core/options.py`) + its review
-   fix + the Wave-286 review fix: **5368 passed, 64 skipped**; mypy
-   clean (235 files); flake8 / black clean; the ledger pin is
-   **1709 rows / 436 tokens**.  Call
+   fix + the Wave-286 review fix + the **Waves 282-285 review fix**
+   (the potionhit kill path, the stray hp writes, the write-only
+   Monster fields, the two missing steam clouds): **5370 passed, 64
+   skipped**; mypy / flake8 clean; the ledger pin is **1708 rows /
+   436 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate, then
    `mypy_check__run_mypy` -- a wave's "mypy clean" claim is only worth
-   what the run says.
+   what the run says.  NOTE: `black --check` still FAILS on
+   `core/potions.py` / `core/kick.py` / `core/uhitm.py` / `tests/
+   test_zap.py` -- the Waves 282-285 formatting drift the review
+   flagged as item 9 (deliberately not fixed in the review-fix
+   commit); run black on a file the next time a wave touches it.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
    queue in §3.

@@ -17,7 +17,7 @@ from .items import cancel_items
 from .objects import ObjType
 from .objects_defs import ObjClass
 from .polymorph import can_polymorph, polyself
-from .rules import apply_confusion, apply_damage, heal, put_to_sleep
+from .rules import apply_confusion, heal, put_to_sleep
 from .types import DamageType, Item, Monster, ObjectType, PotionType, World
 
 # The C potion rows the port's quaff dispatches.  A table-known otyp
@@ -255,13 +255,6 @@ def _rnd(rng, n: int) -> int:
     return _rn2(rng, n) + 1
 
 
-def _d(rng, n: int, x: int) -> int:
-    """C ``d(n, x)``: the sum of ``n`` dice of ``x`` sides (1..x each)."""
-    if n <= 0 or x <= 0:
-        return 0
-    return sum(rng.randint(1, x) for _ in range(n))
-
-
 def _healmon(world: World, mon: Monster, amt: int, overheal: int = 0) -> int:
     """C: healmon (mon.c 4605-4623) -- the monster-side heal.
 
@@ -280,57 +273,60 @@ def _healmon(world: World, mon: Monster, amt: int, overheal: int = 0) -> int:
     return mon.hp - oldhp
 
 
-def _mcureblindness(mon: Monster, verbos: bool) -> None:
-    """C: mcureblindness (muse.c 2872-2880) -- restore sight."""
-    if not mon.mcansee:
-        mon.mcansee = 1
-        mon.mblinded = 0
-        # C's verbos + haseyes line ("X can see again.") rides the
-        # display half (named skip, potion.c 1727-1903's family).
+def _mcureblindness(mon: Monster) -> None:
+    """C: mcureblindness (muse.c 2872-2880) -- restore sight.
+
+    The port folds C's ``mcansee`` / ``mblinded`` pair into the one
+    ``Monster.blind`` counter (C's ``if (!mon->mcansee)`` is
+    ``blind > 0`` here).  C's ``verbos && haseyes(mon->data)`` "X can
+    see again." line rides the display half (named skip, potion.c
+    1727-1903's family)."""
+    if mon.blind:
+        mon.blind = 0
 
 
-def _resist(world: World, mon: Monster, oclass: int, damage: int, tell: bool, rng) -> bool:
-    """C: resist (zap.c 6114-6170) -- the mr lottery.
+def _resist(mon: Monster, rng) -> bool:
+    """C: resist (zap.c 6114-6170) -- the mr lottery, in the
+    ``POTION_CLASS`` call shape every potionhit site uses (C passes
+    ``POTION_CLASS, 0, NOTELL``): ``alev`` POTION_CLASS's 6, ``dlev``
+    the monster's level capped at 50 / floored at 1, resisted when
+    ``rn2(100 + alev - dlev) < mon->data->mr``.
 
-    ``alev`` from the oclass (POTION_CLASS 6, WAND_CLASS 12, TOOL /
-    WEAPON 10, SCROLL 9, RING 5, else ``u.ulevel``); ``dlev`` the
-    monster's level capped at 50 / floored at 1.  Resisted when
-    ``rn2(100 + alev - dlev) < mon->data->mr``.  On resist the damage
-    halves (``(damage + 1) // 2``) and applies.  The ``tell`` /
-    ``shieldeff_mon`` display half is a named skip."""
+    C's ``damage`` parameter is 0 at every call site, so its halving
+    arm (``(damage + 1) / 2``) never fires here and the port does not
+    carry it; the ``tell`` / ``shieldeff_mon`` display half is a named
+    skip.  A flat-stat fixture (``mdata is None``) has no ``mr`` row
+    to read, so the lottery is not drawn and the answer is "not
+    resisted" -- the port does not dereference a PerMonst C assumes."""
     if mon.mdata is None:
         return False
-    alev = 6  # POTION_CLASS (the only oclass potionhit passes)
+    alev = 6  # POTION_CLASS
     dlev = mon.m_lev
     if dlev > 50:
         dlev = 50
     elif dlev < 1:
         dlev = 1
-    resisted = _rn2(rng, 100 + alev - dlev) < mon.mdata.mr
-    if resisted:
-        damage = (damage + 1) // 2
-    if damage:
-        mon.hp -= damage
-    return resisted
+    return _rn2(rng, 100 + alev - dlev) < mon.mdata.mr
 
 
-def _sleep_monst(world: World, mon: Monster, amt: int, how: int, rng) -> bool:
+def _sleep_monst(mon: Monster, amt: int, how: int, rng) -> bool:
     """C: sleep_monst (mhitm.c 1223-1246) -- return 1 if affected.
 
     ``resists_sleep`` / ``defended(AD_SLEE)`` / ``resist(how)`` gates,
-    then the mcanmove freeze: ``mfrozen = min(amt + mfrozen, 127)``
-    and ``mcanmove = 0``."""
+    then the freeze: ``mfrozen = min(amt + mfrozen, 127)`` and
+    ``mcanmove = 0``.  The port's single freeze counter is
+    ``Monster.stuck`` -- the standing mcanmove / mfrozen stand-in (0
+    is "can move", a positive value is the frozen turns) -- so C's
+    ``amt += mon->mfrozen`` adds nothing under the ``mcanmove`` gate."""
     from . import mondata as _mondata
 
     if mon.mdata is not None and _mondata.resists_sleep(mon.mdata):
         return False
-    if how >= 0 and _resist(world, mon, how, 0, False, rng):
+    if how >= 0 and _resist(mon, rng):
         return False
-    if mon.mcanmove:
-        amt += mon.mfrozen
+    if mon.stuck == 0:  # C: mon->mcanmove
         if amt > 0:
-            mon.mcanmove = 0
-            mon.mfrozen = min(amt, 127)
+            mon.stuck = min(amt, 127)  # C: mcanmove = 0, mfrozen = amt
         else:
             mon.sleeping = 1
         return True
@@ -338,11 +334,12 @@ def _sleep_monst(world: World, mon: Monster, amt: int, how: int, rng) -> bool:
 
 
 def _paralyze_monst(mon: Monster, amt: int) -> None:
-    """C: paralyze_monst (mhitm.c 1210-1219) -- the freeze."""
+    """C: paralyze_monst (mhitm.c 1210-1219) -- the freeze (C's
+    ``mcanmove = 0`` / ``mfrozen = amt`` pair is the port's one
+    ``stuck`` counter)."""
     if amt > 127:
         amt = 127
-    mon.mcanmove = 0
-    mon.mfrozen = amt
+    mon.stuck = amt  # C: mcanmove = 0, mfrozen = amt
     mon.meating = 0
     # C's ``mstrategy &= ~STRAT_WAITFORU`` rides the strategy half
     # (named skip, potion.c 1727-1903's family).
@@ -354,29 +351,23 @@ def _wakeup(mon: Monster, via_attack: bool) -> None:
     Reduced to the port's state: ``sleeping = 0`` (the C clear reads
     through ``finish_meating`` / ``seemimic`` / ``growl`` /
     ``setmangry`` -- named skip, potion.c 1727-1903's family).  C's
-    wakeup touches ONLY ``msleeping``: the freeze (``mcanmove`` /
-    ``mfrozen``) and the confusion (``mconf``) the switch just set
-    survive it."""
+    wakeup touches ONLY ``msleeping``: the freeze (the port's ``stuck``
+    stand-in for mcanmove / mfrozen) and the confusion (``confused``)
+    the switch just set survive it."""
     mon.sleeping = 0
     if via_attack:
         mon.mpeaceful = False
         mon.mavenge = True
 
 
-def _killed(world: World, mon: Monster, rng) -> None:
-    """C: killed (mon.c 3477) -- the monster dies (the port's
-    apply_damage death path, message=False: the caller speaks)."""
-    if mon.alive and mon.hp <= 0:
-        apply_damage(world, mon.id, 0, DamageType.MELEE, "", message=False, rng=rng)
-        mon.alive = False
-
-
-def _monkilled(world: World, mon: Monster, rng) -> None:
-    """C: monkilled (mon.c 3382) -- the monster dies (the port's
-    apply_damage death path, message=False: the caller speaks)."""
-    if mon.alive and mon.hp <= 0:
-        apply_damage(world, mon.id, 0, DamageType.MELEE, "", message=False, rng=rng)
-        mon.alive = False
+# C's ``killed`` (mon.c 3477) and ``monkilled`` (mon.c 3382) have no
+# home of their own here any more: the death is not a call but the
+# DamageEvent intent's apply_damage, whose ``source`` carries C's
+# pick -- the hero's id for ``killed`` (xkilled, the hero's kill), the
+# empty string for ``monkilled`` (no kill credit).  (The old pair
+# called ``apply_damage(..., amount=0)``, which apply_damage refuses,
+# so the kill path -- the DeathEvent, the mvitals counter, the kill XP
+# and the death hook -- never ran.)
 
 
 # C: potion.c 1478-1485 -- the bottle-name tables (ROLL_FROM picks a
@@ -395,12 +386,6 @@ def _bottlename(world: World, rng) -> str:
     """C: bottlename (potion.c 1488-1494) -- a random bottle name."""
     table = _HBOTTLENAMES if world.hero.hallucinating else _BOTTLENAMES
     return table[_rn2(rng, len(table))]
-
-
-def _hero_form(world: World) -> Optional[object]:
-    """C: ``gy.youmonst.data`` -- the hero's PerMonst row (``None``
-    when the hero carries none, the flat-stat fixture shape)."""
-    return world.hero.mdata
 
 
 def _half_gas_damage(world: World) -> bool:
@@ -593,12 +578,27 @@ def potionbreathe(
     return
 
 
-def _potionhit_breathe(world: World, mon: Monster, item: Item, distance: int, rng) -> List[Event]:
+def _potionhit_breathe(
+    world: World, mon: Monster, item: Item, distance: int, rng
+) -> List[Event]:
     """C: the potionbreathe tail (potion.c 1906-1911) -- the hero
-    inhales the vapours when close (``distance == 0`` or ``distance
-    < 3`` with the DEX gate) and the hero is not breathless or has
-    eyes; the ``else if (obj->dknown && cansee(tx, ty))`` trycall
-    half is a named skip (the port's cansee / dknown display)."""
+    inhales the vapours when close (``distance == 0`` or ``distance <
+    3`` with the DEX gate) and the hero is not breathless or has eyes;
+    the ``else if (obj->dknown && cansee(tx, ty))`` trycall half is a
+    named skip (the port's cansee / dknown display).
+
+    ``distance`` is C's ``distu(tx, ty)``: 0 for a hero victim (C's own
+    ``if (isyou) distance = 0``), else the hero-to-victim distance.
+
+    DIVERGENCE (recorded, not a row): C runs this tail for ANY victim
+    -- a potion that breaks on a monster one or two squares away can
+    reach the hero.  The port's ``mon.is_hero`` guard narrows the tail
+    to the hero victim, so the ``distance == 0`` disjunct (C's own
+    hero value) is the one that fires and the ``distance < 3`` DEX
+    ``rn2`` gate cannot be reached until the monster-victim path
+    opens.  The gate keeps C's shape, and it is draw-free on every
+    path the port can walk: ``distance == 0`` short-circuits the
+    ``or``, and a monster victim returns before the test."""
     from . import mondata as _mondata
     from .attrib import A_DEX, acurr
     from .rules import run_effects
@@ -606,7 +606,11 @@ def _potionhit_breathe(world: World, mon: Monster, item: Item, distance: int, rn
     if mon.is_hero:
         hero = world.hero
         # C: (!breathless(gy.youmonst.data) || haseyes(gy.youmonst.data))
-        if hero.mdata is not None and _mondata.breathless(hero.mdata) and not _mondata.haseyes(hero.mdata):
+        if (
+            hero.mdata is not None
+            and _mondata.breathless(hero.mdata)
+            and not _mondata.haseyes(hero.mdata)
+        ):
             return []
         if distance == 0 or (
             distance < 3 and not _rn2(rng, (1 + acurr(hero, A_DEX)) // 2)
@@ -626,7 +630,15 @@ def potionhit(
     applies them before the switch resumes.  ``how`` is a POTHIT_*
     constant (BASH 0, HERO_THROW 1, MONST_THROW 2, OTHER_THROW 3);
     ``your_fault = (how <= POTHIT_HERO_THROW)`` (1) gates the
-    ``angermon`` wake and the ``killed`` / ``monkilled`` death pick.
+    ``angermon`` wake and C's ``killed`` / ``monkilled`` death pick
+    (the damage intents' ``source``: the hero's id for C's ``killed``,
+    the empty string for ``monkilled``).
+
+    Every hp change is a ``DamageEvent`` intent -- C's ``mon->mhp--`` /
+    ``mon->mhp /= 2`` / ``mon->mhp -= d(...)`` -- so the death rides
+    ``rules.apply_damage`` (its ``DeathEvent``, the mvitals kill
+    counter, the kill XP and the death hook all live there, and the
+    switch's ``mon.alive`` read below sees the applied answer).
 
     The three victim classes, in C's order:
 
@@ -650,9 +662,15 @@ def potionhit(
     isyou = mon.is_hero
     your_fault = how <= 1  # POTHIT_HERO_THROW
     tx, ty = mon.pos
-    # C: distance = distu(tx, ty) -- the port reads 0 (same-square;
-    # the potionbreathe gate's distance == 0 arm always fires).
-    distance = 0
+    # C 1634-1635 / 1652: ``distance = distu(tx, ty)`` for a monster
+    # victim, and 0 for the hero (C sets it inside its ``if (isyou)``
+    # arm).  C's ``distu`` is the SQUARED Euclidean distance
+    # (hack.h 1548 -> dist2), the reading the port's other distu call
+    # sites use (core.hacklib.dist2) -- which is why C's ``distance <
+    # 3`` test means "an adjacent square".
+    from .hacklib import dist2
+
+    distance = 0 if isyou else dist2(mon.pos, world.hero.pos)
     hit_saddle = False
     saddle = None
     if not isyou:
@@ -673,17 +691,44 @@ def potionhit(
         # C 1653-1674: the crash line (cansee gate -- the port speaks
         # unconditionally; the display half is a named skip)
         if hit_saddle and saddle is not None:
-            yield [MessageEvent(f"The {botlnam} crashes on the {mon.name}'s saddle and breaks into shards.")]
+            yield [
+                MessageEvent(
+                    f"The {botlnam} crashes on the {mon.name}'s saddle "
+                    "and breaks into shards."
+                )
+            ]
         elif mon.mdata is not None and _mondata.has_head(mon.mdata):
-            yield [MessageEvent(f"The {botlnam} crashes on the {mon.name}'s head and breaks into shards.")]
+            yield [
+                MessageEvent(
+                    f"The {botlnam} crashes on the {mon.name}'s head "
+                    "and breaks into shards."
+                )
+            ]
         else:
-            yield [MessageEvent(f"The {botlnam} crashes on the {mon.name} and breaks into shards.")]
-        # C 1675-1676: the shard damage
+            yield [
+                MessageEvent(
+                    f"The {botlnam} crashes on the {mon.name} "
+                    "and breaks into shards."
+                )
+            ]
+        # C 1675-1676: the shard damage -- C's ``mon->mhp--`` rides a
+        # DamageEvent intent (apply_damage is the only hp writer).  The
+        # source stays empty: C's shard is not a kill credit, and the
+        # ``mon->mhp > 1`` gate keeps it non-lethal in any case.
         if _rn2(rng, 5) and mon.hp > 1 and not hit_saddle:
-            mon.hp -= 1
+            yield [
+                DamageEvent(
+                    target=mon.id,
+                    amount=1,
+                    damage_type=DamageType.MELEE,
+                    source="",
+                )
+            ]
     else:
         # C 1633-1641: the hero crash line + losehp
-        yield [MessageEvent(f"The {botlnam} crashes on your head and breaks into shards.")]
+        yield [
+            MessageEvent(f"The {botlnam} crashes on your head and breaks into shards.")
+        ]
         # C's losehp(Maybe_Half_Phys(rnd(2))) -- Maybe_Half_Phys is
         # the half-damage token; the port's apply_damage shape
         yield [
@@ -742,16 +787,30 @@ def potionhit(
             if mon.mdata is not None and mon.hp < mon.max_hp:
                 _healmon(world, mon, mon.max_hp, 0)
             if cureblind:
-                _mcureblindness(mon, True)
+                _mcureblindness(mon)
             angermon = False
         elif otyp == int(ObjType.POT_SICKNESS):
-            # C 1759-1777: the illness arm
+            # C 1759-1777: the illness arm.  C's ``mon->mhp /= 2`` is a
+            # DamageEvent intent: the amount is the half that comes
+            # off (hp - hp // 2), and the ``mon->mhp > 2`` gate keeps
+            # the result >= 1, so the halve never kills.
             if mon.mdata is not None and mon.hp > 2:
-                mon.hp //= 2
+                yield [
+                    DamageEvent(
+                        target=mon.id,
+                        amount=mon.hp - mon.hp // 2,
+                        damage_type=DamageType.MELEE,
+                        source="",
+                    )
+                ]
         elif otyp in (int(ObjType.POT_CONFUSION), int(ObjType.POT_BOOZE)):
-            # C 1778-1782: the confusion arm (resist gate)
-            if not _resist(world, mon, int(ObjClass.POTION), 0, False, rng):
-                mon.mconf = True
+            # C 1778-1782: the confusion arm (resist gate).  C's bare
+            # ``mon->mconf = TRUE`` is the port's ``confused`` counter
+            # -- the one ``hacklib.is_confused`` reads (the direct-write
+            # idiom eat.py's ``mconf = 0`` / scrolls.py's ``mconf = 1``
+            # use).
+            if not _resist(mon, rng):
+                mon.confused = 1
         elif otyp == int(ObjType.POT_INVISIBILITY):
             # C 1783-1801: the invisibility arm (map_invisible /
             # canspotmon halves named)
@@ -767,11 +826,13 @@ def potionhit(
                 yield [MessageEvent(f"The {mon.name} appears!")]
         elif otyp == int(ObjType.POT_SLEEPING):
             # C 1802-1807: the sleep arm
-            if _sleep_monst(world, mon, _rnd(rng, 12), int(ObjClass.POTION), rng):
+            if _sleep_monst(mon, _rnd(rng, 12), int(ObjClass.POTION), rng):
                 yield [MessageEvent(f"The {mon.name} falls asleep.")]
         elif otyp == int(ObjType.POT_PARALYSIS):
-            # C 1809-1815: the paralysis arm
-            if mon.mcanmove:
+            # C 1809-1815: the paralysis arm -- C's ``mon->mcanmove``
+            # gate is the port's ``stuck == 0`` (the same field the
+            # freeze writes)
+            if mon.stuck == 0:
                 _paralyze_monst(mon, _rnd(rng, 25))
         elif otyp == int(ObjType.POT_SPEED):
             # C 1817-1820: the speed arm
@@ -781,12 +842,18 @@ def potionhit(
             yield mon_adjust_speed(world, mon, 1)
         elif otyp == int(ObjType.POT_BLINDNESS):
             # C 1821-1830: the blindness arm (the mon_perma_blind gate
-            # is a named skip -- the port has no perma-blind state)
+            # is a named skip -- the port has no perma-blind state).
+            # C's ``mblinded`` / ``mcansee`` pair is the port's one
+            # ``blind`` counter (``hacklib.is_blind``).  C's draw order
+            # kept: the first rn2(32), the second rn2(32), then the
+            # resist lottery (C's ``rn2(32) * !resist(...)``).
             if mon.mdata is not None and _mondata.haseyes(mon.mdata):
-                btmp = 64 + _rn2(rng, 32) + _rn2(rng, 32) * (not _resist(world, mon, int(ObjClass.POTION), 0, False, rng))
-                btmp += mon.mblinded
-                mon.mblinded = min(btmp, 127)
-                mon.mcansee = 0
+                btmp = 64 + _rn2(rng, 32)
+                extra = _rn2(rng, 32)
+                if not _resist(mon, rng):
+                    btmp += extra
+                btmp += mon.blind
+                mon.blind = min(btmp, 127)
         elif otyp == int(ObjType.POT_WATER):
             # C 1831-1864: the water arm (hates_blessings / gremlin /
             # iron golem halves named)
@@ -795,14 +862,28 @@ def potionhit(
             # C 1866-1869: the oil arm
             pass
         elif otyp == int(ObjType.POT_ACID):
-            # C 1870-1883: the acid arm
-            if mon.mdata is not None and not _mondata.resists_acid(mon.mdata) and not _resist(world, mon, int(ObjClass.POTION), 0, False, rng):
-                mon.hp -= _d(rng, 2 if item.cursed else 1, 4 if item.blessed else 8)
-                if mon.hp <= 0:
-                    if your_fault:
-                        _killed(world, mon, rng)
-                    else:
-                        _monkilled(world, mon, rng)
+            # C 1870-1883: the acid arm -- the resists_acid + resist
+            # gates, then C's ``mon->mhp -= d(...)`` as a DamageEvent
+            # intent.  The death rides apply_damage's kill path, and
+            # C's ``killed`` / ``monkilled`` pick is the intent's
+            # source: the hero's id when your_fault (C's ``killed`` ->
+            # xkilled, the hero's kill), the empty string otherwise
+            # (C's ``monkilled``, no kill credit).
+            if (
+                mon.mdata is not None
+                and not _mondata.resists_acid(mon.mdata)
+                and not _resist(mon, rng)
+            ):
+                yield [
+                    DamageEvent(
+                        target=mon.id,
+                        amount=_dice(
+                            rng, 2 if item.cursed else 1, 4 if item.blessed else 8
+                        ),
+                        damage_type=DamageType.ACID,
+                        source=world.hero.id if your_fault else "",
+                    )
+                ]
         elif otyp == int(ObjType.POT_POLYMORPH):
             # C 1885-1886: the bhitm arm (named skip)
             pass

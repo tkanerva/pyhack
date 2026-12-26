@@ -391,20 +391,53 @@ def test_zap_over_floor_fire_melts_ice():
 def test_zap_over_floor_fire_evaporizes_a_pool():
     """zap.c 5189-5242: fire over a POOL evaporates it -- the tile
     becomes ROOM (the pit write is the named waterlevel tail) and the
-    range drops by 3."""
+    range drops by 3.  C's steam cloud is live: `create_gas_cloud(x, y,
+    rnd(5), 0)` (5200), drawn BEFORE the tile write, as C does it.
+
+    Draws: the rnd(5) (preset 0 -> cloudsize 1, which breaks the grow
+    loop at once), then create_gas_cloud's ttl rn1(3, 4) (preset 0 ->
+    4 turns)."""
     from core import zap as _zap
     from core.types import TerrainType
     from core.rules import run_effects
 
     w = _terrain_world(typ=TerrainType.POOL)
     rangemod, events = run_effects(
-        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_FIRE, SeqRng()), SeqRng()
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_FIRE, SeqRng(0, 0)), SeqRng()
     )
     assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
     assert rangemod == -3
+    # the harmless steam cloud is on the square (damage 0)
+    steam = [reg for reg in w.regions if (6, 4) in reg.squares]
+    assert len(steam) == 1 and steam[0].damage == 0
     assert any(
-        isinstance(e, MessageEvent) and "water evaporates" in e.text
-        for e in events
+        isinstance(e, MessageEvent) and "water evaporates" in e.text for e in events
+    )
+
+
+def test_zap_over_floor_fire_steams_a_fountain():
+    """zap.c 5243-5249: fire over a FOUNTAIN makes steam and dries it
+    up -- the tile becomes ROOM, the range drops by 1, and the steam is
+    C's `create_gas_cloud(x, y, rnd(3), 0)` (5244) with the message
+    after it.
+
+    Draws: the rnd(3) (preset 0 -> cloudsize 1, which breaks the grow
+    loop at once), then create_gas_cloud's ttl rn1(3, 4) (preset 0 ->
+    4 turns)."""
+    from core import zap as _zap
+    from core.types import TerrainType
+    from core.rules import run_effects
+
+    w = _terrain_world(typ=TerrainType.FOUNTAIN)
+    rangemod, events = run_effects(
+        w, _zap.zap_over_floor(w, (6, 4), _zap.ZT_FIRE, SeqRng(0, 0)), SeqRng()
+    )
+    assert w.map.tile_at((6, 4)).typ == TerrainType.ROOM
+    assert rangemod == -1
+    steam = [reg for reg in w.regions if (6, 4) in reg.squares]
+    assert len(steam) == 1 and steam[0].damage == 0
+    assert any(
+        isinstance(e, MessageEvent) and "Steam billows" in e.text for e in events
     )
 
 

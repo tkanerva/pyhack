@@ -233,7 +233,6 @@ from .hacklib import is_blind
 from .invent import (
     addinv,
     currency,
-    delobj,
     inv_weight,
     money_cnt,
     stackobj,
@@ -973,9 +972,7 @@ def _breakchestlock(box: Item) -> None:
     box.lknown = True
 
 
-def _container_impact_dmg(
-    world: World, box: Item, pos: Pos, rng
-) -> List[Event]:
+def _container_impact_dmg(world: World, box: Item, rng) -> List[Event]:
     """C: dokick.c#container_impact_dmg -- a kicked box's contents
     take the impact: glass shatters (1-in-100 `obj_resists` lottery),
     eggs crack (1 in 3), a mirror costs 2 luck, a hero's egg 1.
@@ -1011,10 +1008,12 @@ def _container_impact_dmg(
         if child.otyp == int(ObjType.EGG) and child.spe and child.corpsenm >= 0:
             change_luck(world.hero, -1)
         events.append(MessageEvent(f"You hear a muffled {result}."))
-        if child.quan > 1:
-            useup(world, world.hero.id, child)
-        else:
-            delobj(world, child.id)
+        # C 463-468: `if (otmp->quan > 1L) useup(otmp); else {
+        # obj_extract_self(otmp); obfree(otmp, 0); }` -- the port's
+        # useup takes the lone-item delobj path itself (invent.useup
+        # -> useupall -> delobj, which deletes from wherever the item
+        # is), so ONE call covers both C arms.
+        useup(world, world.hero.id, child)
         box.cknown = False
         wchange = True
     if wchange:
@@ -1141,14 +1140,15 @@ def _kick_object(
             # SKIP: dokick.c 642 -- needs zombies -- impact_disturbs_zombies
             stackobj(world, item)
         return events
-    # C 650-676: a box gets a chance of breaking open.  `otrp` is
-    # captured BEFORE container_impact_dmg (C reads it before the
-    # call, then re-reads the flag after -- the trap is one-shot).
+    # C 650-676: a box gets a chance of breaking open.  C captures
+    # ``otrp = obj->otrapped`` BEFORE container_impact_dmg and
+    # re-reads the flag after (the trap is one-shot); the trigger
+    # itself is the trap.c 6297 named skip below, so the port has no
+    # use for the captured copy.
     if item.otyp in (int(ObjType.LARGE_BOX), int(ObjType.CHEST)):
-        otrp = item.otrapped
         if kick_range < 2:
             events.append(MessageEvent("THUD!"))
-        events += _container_impact_dmg(world, item, pos, rng)
+        events += _container_impact_dmg(world, item, rng)
         if item.olocked:
             # C 657: `!rn2(5) || (martial() && !rn2(2))` -- the
             # martial bonus draws only when the plain roll misses
@@ -1156,22 +1156,16 @@ def _kick_object(
             if not _rnl(rng, 5) or (_martial(world) and not _rnl(rng, 2)):
                 events.append(MessageEvent("You break open the lock!"))
                 _breakchestlock(item)  # C 659: breakchestlock(box, FALSE)
-                if otrp:
-                    # SKIP: trap.c 6297 -- needs chest-trap -- the
-                    # trapped-box trigger (LEG, FALSE)
-                    pass
+                # SKIP: trap.c 6297 -- needs chest-trap -- the trapped-box
+                # trigger (LEG, FALSE) on the lock break
                 return events
         else:
             # C 665: `!rn2(3) || (martial() && !rn2(2))`
             if not _rnl(rng, 3) or (_martial(world) and not _rnl(rng, 2)):
-                events.append(
-                    MessageEvent("The lid slams open, then falls shut.")
-                )
+                events.append(MessageEvent("The lid slams open, then falls shut."))
                 item.lknown = True
-                if otrp:
-                    # SKIP: trap.c 6297 -- needs chest-trap -- the
-                    # trapped-box trigger (LEG, FALSE)
-                    pass
+                # SKIP: trap.c 6297 -- needs chest-trap -- the trapped-box
+                # trigger (LEG, FALSE) on the lid slam
                 return events
         if kick_range < 2:
             return events
