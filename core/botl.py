@@ -96,7 +96,7 @@ from .props import has_property
 from .role import ROLES
 from .rules import is_polymorphed
 from .types import DLevel, HungerState, Monster, World, you
-from .worn import uac, which_armor
+from .worn import hard_helmet, uac, which_armor
 
 # ------------------------------------------------------------
 # Constants (include/botl.h, global.h)
@@ -964,9 +964,12 @@ def weapon_status(world: World) -> str:
             res = weapon_descr(uwep)
             if res.lower() == "food" and uwep.otyp == int(ObjType.CREAM_PIE):
                 res = "pie"
-    if (uwep.oclass == int(ObjClass.WEAPON) or is_weptool(uwep)) and bimanual(
-        uwep
-    ) and res[0] != "2" and not res.lower().startswith("two"):
+    if (
+        (uwep.oclass == int(ObjClass.WEAPON) or is_weptool(uwep))
+        and bimanual(uwep)
+        and res[0] != "2"
+        and not res.lower().startswith("two")
+    ):
         # C 544-548: Strcat(outbuf, "2H-"), then highc on the first
         # letter of the name itself (p = eos(outbuf) points past the
         # prefix), then the space substitution over the whole string.
@@ -989,12 +992,12 @@ def armor_status(world: World) -> str:
     is a named skip -- the port has no artifacts), and the result
     is ``upstart``-ed.
 
-    The helm name is the port's ``helm_simple_name`` stand-in: the
-    port has no such helper, so a worn hat/helm answers "hat" / "helm"
-    by the object class (C's helm_simple_name reads the otyp's
-    subtype; the port reduces it to the hat-vs-helm split on the
-    item's name) -- a named divergence, kept simple because the
-    single-piece arm is a display nicety."""
+    The single helm is a hat or a helm by ``helm_simple_name`` (C 574),
+    which is ``hard_helmet``'s answer -- ``!hard_helmet(helmet) ? "hat"
+    : "helm"`` (objnam.c 5547-5562), the same helper the port already
+    uses elsewhere (core.worn.hard_helmet); the item's NAME is not the
+    test (an elven leather helm is a "hat" to C, a dwarvish iron helm a
+    "helm")."""
     from .hacklib_inflection import upstart
     from .objects_defs import W_ARM, W_ARMC, W_ARMF, W_ARMG, W_ARMH, W_ARMS, W_ARMU
 
@@ -1018,7 +1021,10 @@ def armor_status(world: World) -> str:
     elif len(worn) == 1:
         _mask, name, _code = worn[0]
         if _mask == W_ARMH:
-            name = "helm" if "helm" in _helm_name(hero) else "hat"
+            # C 574: helm_simple_name(uarmh) -- hat vs helm is
+            # hard_helmet's verdict, not the item's name.
+            hat = which_armor(world, hero, W_ARMH)
+            name = "helm" if hard_helmet(hat) else "hat"
         res = name
     else:
         res = "".join(code for _mask, _name, code in worn)
@@ -1027,27 +1033,18 @@ def armor_status(world: World) -> str:
     return upstart(res)
 
 
-def _helm_name(hero) -> str:
-    """The port's helm_simple_name stand-in: the worn hat/helm's
-    base name (the item's ``objnam`` short name, lower-cased)."""
-    from .objects_defs import W_ARMH
-
-    item = which_armor(None, hero, W_ARMH)
-    if item is None:
-        return "hat"
-    return str(item.name).lower() if hasattr(item, "name") else "hat"
-
-
 def _mc_augmented(world: World, hero) -> bool:
     """C: armor_status's MC hint (botl.c 606-612) -- a ring of
     protection (either hand), an amulet of guarding, a cloak of
     protection, the Mitre of Holiness or the Tsurugi of Muramasa.
     The artifact half is a named skip (the port has no artifacts);
-    the otyp half reads the worn items."""
+    the otyp half reads the worn items.  C tests ``uright`` and
+    ``uleft`` separately (two rings; both slots must be read), so the
+    scan is per-slot rather than over the combined W_RING mask."""
     from .objects import ObjType
-    from .objects_defs import W_AMUL, W_ARMC, W_RING
+    from .objects_defs import W_AMUL, W_ARMC, W_RINGL, W_RINGR
 
-    for mask in (W_RING, W_AMUL):
+    for mask in (W_RINGL, W_RINGR):
         item = which_armor(world, hero, mask)
         if item is not None and item.otyp == int(ObjType.RIN_PROTECTION):
             return True

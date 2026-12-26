@@ -32,8 +32,10 @@ Lua -> Python notes:
     from the DEFAULT key bindings; the port carries the default table
     (``_ECKEY_DEFAULTS``) as a frozen constant -- the live command
     binding system is the phase-9+ gap (named SKIP rows below).
-  - ``nh.parse_config`` (nhlua.c 1879) -- options.c is unported: the
-    three newbie-friendly option lines are named SKIPs.
+  - ``nh.parse_config`` (nhlua.c 1879) -- ``core.options.parse_config``
+    landed in Wave 288, but the level program has no World to write
+    into (the option reads land with the newgame rc read): the three
+    newbie-friendly option lines are a named divergence, not a SKIP.
   - ``des.trap``'s ``victim`` / ``spider_on_web`` fields have no field
     on the port's Trap record (des.trap stores type / pos / seen only)
     -- C's create_trap consumers are the phase-4 gap, named at the
@@ -173,8 +175,8 @@ def build(des: "Des") -> None:
     # "OPTIONS=lit_corridor"; nhlua.c 1879) parse through
     # core.options.parse_config when a World exists -- the level
     # program itself has no World to write into, so the parse is a
-    # named divergence here (the option reads land with the
-    # newgame rc read).
+    # named divergence here (the option reads land with the newgame
+    # rc read).
 
     movekeys = " ".join(
         _tut_key(des, c) for c in ("movewest", "movesouth", "movenorth", "moveeast")

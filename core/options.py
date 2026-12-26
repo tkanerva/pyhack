@@ -1,30 +1,31 @@
 """The option system: the skeleton of src/options.c.
 
-C's options.c is ~9500 lines: a 238-entry ``allopt`` table
+C's options.c is ~10k lines: a 238-entry ``allopt`` table
 (include/optlist.h) whose ``optfn_*`` handlers each own one option,
 plus the ``paranoia`` sub-table, the rc-file / environment parsing
 machinery, the interactive option menus and the ``status_hilite``
 parser.  This module is the home for the *shared* skeleton those
 handlers sit on:
 
-- the boolean option table -- ``Option`` rows for the options this
-  wave wires, each carrying C's ``opt_in`` / ``opt_out`` default
-  (optlist.h's ``Off`` / ``On`` second field), its storage field on
-  ``World`` and its C handler's ``do_set`` behaviour;
+- the boolean option table -- ``_BOOL_OPTIONS`` maps an option name to
+  its storage attribute on ``OptionsState`` and to C's ``initval``
+  (optlist.h's ``Off`` / ``On``: the ``opt_in`` rows default off, the
+  ``opt_out`` rows on -- ``initoptions`` copies ``initval`` into every
+  ``addr``, options.c 7186-7189);
 - ``set_option`` / ``get_option`` -- C's ``process_option`` do_set /
-  get_val pair (options.c 2965-3028 is the paranoia handler's form,
-  3316-3342 the pickup_types form);
-- the ``paranoia`` table (options.c 149-182) and
-  ``paranoid_confirm`` (options.c 2888-3028): the bitmask parse --
-  a bare value resets, ``+`` / ``-`` augment, ``!`` / ``no`` negate
-  a token, ``none`` / ``all`` are the whole-mask words;
-- ``parse_config`` -- the rc line ``OPTIONS=name:value`` /
-  ``OPTIONS=!name`` subset (options.c 10181's ``discover`` read and
-  the tut-1 nhlua.c 1879 ``nh.parse_config`` lines), which writes
-  into the same table;
-- ``init_options`` (options.c 7188: ``flags.paranoia_bits =
-  PARANOID_PRAY | PARANOID_SWIM | PARANOID_TRAP``) -- the defaults
-  the rc file then augments.
+  get_val pair, reduced to the boolean case (``optfn_boolean``);
+- the ``paranoia`` table (options.c 136-181) and
+  ``optfn_paranoid_confirmation`` (options.c 2827-3052): the bitmask
+  parse -- a bare value resets, ``+`` / ``-`` augment, ``!`` / ``no``
+  negate a token, ``none`` / ``all`` are the whole-mask words;
+- ``parse_config`` -- one rc ``OPTIONS=...`` line (C's
+  ``cnf_line_OPTIONS``, cfgfiles.c 606-613, hands the text to
+  ``parseoptions``, options.c 488-692), which writes into the same
+  table;
+- ``init_options`` (C's ``initoptions``, options.c 7093-7210: the
+  ``initval`` copy at 7186-7189 and ``flags.paranoia_bits =
+  PARANOID_PRAY | PARANOID_SWIM | PARANOID_TRAP`` at 7194) -- the
+  defaults the rc file then augments.
 
 The state lives on ``World``: ``world.options`` is an
 ``OptionsState`` (the ``flags.*`` / ``iflags.*`` / ``paranoia_bits``
@@ -39,9 +40,9 @@ Ledger rows for what this skeleton still defers:
 
   SKIP: options.c 60-90 — needs options-table — the full allopt table (optlist.h's 238 entries; this wave wires the boolean subset the read-sites use)
   SKIP: options.c 3327-3402 — needs options-table — optfn_pickup_types' value parse (the class-glyph string: the port keeps pickup_types on World, written directly)
-  SKIP: options.c 5960-6020 — needs menu — the interactive paranoia menu (do_paranoia_menu; the rc parse is wired)
-  SKIP: options.c 10080-10250 — needs options-table — parse_config's full dispatcher (the option-name lookup + the per-handler do_set; this wave wires the boolean / paranoia / discover subset)
-  SKIP: options.c 7188-7240 — needs options-table — init_options' remaining defaults (the symbol sets, inv_order, pickup_burden, sortloot)
+  SKIP: options.c 5960-6020 — needs menu — the interactive paranoia menu (handler_paranoid_confirmation; the rc parse is wired)
+  SKIP: options.c 488-692 — needs options-table — parseoptions' full dispatcher (the option-name lookup, the alias pass and the per-handler do_set; this wave wires the boolean / paranoia subset)
+  SKIP: options.c 7093-7210 — needs options-table — initoptions' remaining defaults (the symbol sets, inv_order, pickup_burden, sortloot)
 
 Simplifications (documented, not bugs):
 
@@ -56,8 +57,22 @@ Simplifications (documented, not bugs):
 - ``pickup_types`` / ``autopickup`` stay ``World`` fields (the
   pickup wave's existing contract); ``set_option("pickup", ...)``
   writes ``world.autopickup`` and ``set_option("autopickup", ...)``
-  writes the same field (C's ``optfn_autopickup`` sets
-  ``flags.pickup``; the two names are aliases in C).
+  writes the same field (C's ``autopickup`` row is the one that owns
+  ``flags.pickup``, optlist.h 190-192 -- "pickup" is the port's short
+  spelling of the same field, not a C option name);
+- ``discover`` is NOT an allopt entry in C: ``discover`` is
+  ``#define discover flags.explore`` (flag.h 33), set by
+  ``set_playmode`` (options.c 10173-10191) and read by u_init.c 1383;
+  the port accepts it through the same table because that is how
+  ``core.u_init`` reads it (``get_option(world, "discover")``) -- a
+  named divergence;
+- the option is ``paranoid_confirmation`` in this C (optlist.h 566,
+  alias ``prayconfirm``); the port accepts the older 3.6 spelling
+  ``paranoid_confirm`` as well as C's own name (the tests and the
+  doc/Guidebook text use the short one);
+- ``parse_config`` parses one option per line: no comma-separated
+  list, no ``set_in_*`` phase restrictions and no duplicate detection
+  (all of ``parseoptions``, options.c 488-692).
 """
 
 from __future__ import annotations
@@ -102,9 +117,9 @@ class ParanoiaEntry:
     syn_min_len: int = 0
 
 
-# C's paranoia[] (options.c 149-182), in table order.  The first
-# eight entries use the (flagmask, argname, argMinLen, synonym,
-# synMinLen) shape; the last two are the whole-mask words.
+# C's paranoia[] (options.c 136-181), in table order.  The first
+# thirteen entries use the (flagmask, argname, argMinLen, synonym,
+# synMinLen, explain) shape; the last two are the whole-mask words.
 PARANOIA: Tuple[ParanoiaEntry, ...] = (
     ParanoiaEntry(PARANOID_CONFIRM, "Confirm", 1, "Paranoia", 2),
     ParanoiaEntry(PARANOID_QUIT, "quit", 1, "explore", 2),
@@ -141,9 +156,12 @@ def parse_paranoia(value: str, current_bits: int) -> Tuple[int, Optional[str]]:
     A bare value resets all bits first, then sets the named ones;
     a leading ``+`` keeps the existing bits and sets, ``-`` keeps
     and clears.  Each space-separated token may be ``!``-negated or
-    ``no``-prefixed (``nofoo`` == ``!foo``; the ``no`` prefix is
-    only taken when the third character is neither ``n`` nor the
-    end of the token, so ``none`` / ``nope`` keep their shape).
+    ``no``-prefixed (``nofoo`` == ``!foo``).  C's own test for the
+    ``no`` prefix is mis-parenthesised (``lowc(op[2] != 'n'
+    && lowc(op[2]) != '\0')``, options.c 2980-2981, which reads a
+    *character* as a boolean); the port writes what C meant -- a third
+    character exists and is not ``n``, so ``none`` / ``nope`` keep
+    their shape.
     ``none`` clears all (a no-op under ``+`` / ``-``), ``all`` sets
     all bits.
 
@@ -172,7 +190,7 @@ def parse_paranoia(value: str, current_bits: int) -> Tuple[int, Optional[str]]:
             len(token) >= 3
             and token[0].lower() == "n"
             and token[1].lower() == "o"
-            and token[2].lower() not in ("n",)
+            and token[2].lower() != "n"
         ):
             tok_negated = True
             token = token[2:]
@@ -209,8 +227,8 @@ class OptionsState:
     autoquiver: bool = False  # optlist.h 196: opt_in, Off
     fireassist: bool = True  # optlist.h 315: opt_out, On
     discover: bool = False  # flags.explore (flag.h 32); off by default
-    pickup_thrown: bool = False  # optlist.h 589: opt_out, Off
-    pickup_stolen: bool = False  # optlist.h 586: opt_out, Off
+    pickup_thrown: bool = True  # optlist.h 589: opt_out, On
+    pickup_stolen: bool = True  # optlist.h 586: opt_out, On
     mention_walls: bool = False  # optlist.h 440: opt_in, Off
     mention_decor: bool = False  # optlist.h 434: opt_in, Off
     lit_corridor: bool = False  # optlist.h 423: opt_in, Off
@@ -227,8 +245,8 @@ _BOOL_OPTIONS: Dict[str, Tuple[str, bool]] = {
     "discover": ("discover", False),  # flags.explore
     "autopickup": ("autopickup", False),  # opt_in, Off -- World field
     "pickup": ("autopickup", False),  # alias of autopickup
-    "pickup_thrown": ("pickup_thrown", False),  # opt_out, Off
-    "pickup_stolen": ("pickup_stolen", False),  # opt_out, Off
+    "pickup_thrown": ("pickup_thrown", True),  # opt_out, On
+    "pickup_stolen": ("pickup_stolen", True),  # opt_out, On
     "mention_walls": ("mention_walls", False),  # opt_in, Off
     "mention_decor": ("mention_decor", False),  # opt_in, Off
     "lit_corridor": ("lit_corridor", False),  # opt_in, Off
@@ -237,11 +255,12 @@ _BOOL_OPTIONS: Dict[str, Tuple[str, bool]] = {
 
 
 def _options_state(world: World) -> OptionsState:
-    """The world's option state, created lazily on first use."""
-    state = getattr(world, "options", None)
+    """The world's option state, created lazily on first use (with the
+    ``optlist.h`` defaults until ``init_options`` runs)."""
+    state = world.options
     if state is None:
         state = OptionsState()
-        world.options = state  # type: ignore[attr-defined]
+        world.options = state
     return state
 
 
@@ -254,7 +273,7 @@ def init_options(world: World) -> OptionsState:
     inv_order / pickup_burden / sortloot defaults stay named skips
     (the module docstring)."""
     state = OptionsState()
-    world.options = state  # type: ignore[attr-defined]
+    world.options = state
     world.autopickup = False  # C: autopickup opt_in, Off (optlist.h 190)
     return state
 
@@ -300,30 +319,48 @@ def paranoid_autoall(world: World) -> bool:
     return paranoid(world, PARANOID_AUTOALL)
 
 
+def _split_value(text: str) -> Tuple[str, str, str]:
+    """C: ``length_without_val`` / ``string_for_opt`` (options.c
+    6753-6784, 6679-6715) -- an option string may carry its value
+    after a ``:`` or an ``=`` ("might have a colon or equals sign and
+    arbitrary value appended").  Returns ``(name, separator, value)``
+    with separator "" when there is no value at all."""
+    for i, char in enumerate(text):
+        if char in ":=":
+            tail = i + 1
+            return text[:i], char, text[tail:]
+    return text, "", ""
+
+
+# C's option name is ``paranoid_confirmation`` (optlist.h 566, alias
+# ``prayconfirm``); the 3.6 spelling ``paranoid_confirm`` is accepted
+# too (the module docstring's named divergence).
+_PARANOIA_NAMES = ("paranoid_confirm", "paranoid_confirmation")
+
+
 def parse_config(world: World, line: str) -> List[str]:
-    """C: parse_config (options.c 10080-10250) -- one rc line:
-    ``OPTIONS=name:value``, ``OPTIONS=!name`` or ``OPTIONS=name``
-    (the bare form sets a boolean).  The ``paranoid_confirm``
-    handler takes its value through ``parse_paranoia``; booleans
-    take the ``!`` prefix as negation.  Returns the config errors
-    (C's ``config_error_add`` strings); an empty list is a clean
-    parse.  Unknown names are errors, not silences."""
+    """C: one rc ``OPTIONS=...`` line -- ``cnf_line_OPTIONS``
+    (cfgfiles.c 606-613), which hands the text to ``parseoptions``
+    (options.c 488-692).  The subset wired here: ``OPTIONS=name`` and
+    ``OPTIONS=!name`` for a boolean, ``OPTIONS=name:value`` for
+    ``paranoid_confirmation`` (its value goes through
+    ``parse_paranoia``).  A value may follow a ``:`` or an ``=``, as
+    in C (``_split_value``).  Returns the config errors (C's
+    ``config_error_add`` strings); an empty list is a clean parse.
+    Unknown names are errors, not silences."""
     errors: List[str] = []
     text = line.strip()
-    if not text.upper().startswith("OPTIONS="):
+    pfx = len("OPTIONS=")
+    if text[:pfx].upper() != "OPTIONS=":
         return errors
-    n = len("OPTIONS=")
-    rest = text[n:]
+    rest = text[pfx:]
     if not rest:
         return errors
     negated = rest.startswith("!")
     if negated:
         rest = rest[1:]
-    name, sep, value = rest.partition(":")
-    if sep and "=" in value:
-        n, _eq, v = rest.partition("=")
-        name, value = n, v
-    if name == "paranoid_confirm":
+    name, sep, value = _split_value(rest)
+    if name in _PARANOIA_NAMES:
         if negated:
             if value:
                 errors.append("!%s does not accept a value" % name)

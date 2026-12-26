@@ -693,6 +693,29 @@ def test_stubs_raise():
             pass
 
 
+def test_weapon_descr_falls_back_to_the_class_name():
+    """C: weapon_descr (weapon.c 86-142) -- the P_NONE arm's fallback is
+    ``def_oc_syms[oclass].name`` (drawing.c 24-29), the PLURAL class
+    noun, run through ``makesingular``.  The table starts with C's
+    "random class" placeholder, so FOOD_CLASS is 7: reading it one slot
+    short turns a wielded cream pie into a "potion" and breaks
+    ``weapon_status``'s C 538-539 ``"food"`` -> ``"pie"`` test."""
+    from core.weapon import weapon_descr
+
+    assert weapon_descr(obj("CREAM_PIE")) == "food"
+    assert weapon_descr(obj("POT_HEALING")) == "potion"
+    assert weapon_descr(obj("SCR_ENCHANT_ARMOR")) == "scroll"
+    assert weapon_descr(obj("SPE_DIG")) == "spellbook"
+    assert weapon_descr(obj("WAN_LIGHT")) == "wand"
+    assert weapon_descr(obj("SACK")) == "tool"
+    # the otyps C names outright keep their own name (104-107)
+    assert weapon_descr(obj("CORPSE")) == OBJECTS[int(O.CORPSE)].name
+    assert weapon_descr(obj("BOULDER")) == OBJECTS[int(O.BOULDER)].name
+    assert weapon_descr(obj("TOWEL")) == OBJECTS[int(O.TOWEL)].name
+    # a glob avoids the class name altogether (108)
+    assert weapon_descr(obj("POT_HEALING", globby=True)) == "glob"
+
+
 # ------------------------------------------------------------
 # structural contracts and the module self-check
 # ------------------------------------------------------------

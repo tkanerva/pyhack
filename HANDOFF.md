@@ -162,6 +162,25 @@ capitalisation).  The next pick is the `dohide` / `#monster`
 writer for the `uundetected` state (polyself.c 1777) or the
 `menu` machinery for the getpos `?` help / PICK_ONE rows.
 
+**The Wave-288 review fix LANDED** (CHANGES.md carries the detail):
+the two mypy errors in `parse_config` (the `n` name reused for a
+str) and its dead `=` branch -- replaced by a `_split_value` that
+splits on `:` OR `=`, as C does; `pickup_thrown` / `pickup_stolen`
+defaults flipped to On (their `optlist.h` rows are `opt_out`, On);
+`armor_status`'s hat-vs-helm answer now calls the ported
+`core.worn.hard_helmet` (`helm_simple_name`, objnam.c 5547-5562)
+instead of sniffing the item's name, and `_mc_augmented` reads the
+two ring slots separately; `core/weapon.py`'s `_OC_NAMES`
+(`weapon_descr`'s class-name fallback) was off by one -- no slot for
+C's "random class" placeholder -- so FOOD read the POTION name and
+`weapon_status`'s cream-pie arm could never fire (a wielded pie was
+"Potion"); `World.options` is now `Optional[OptionsState]` through
+the `TYPE_CHECKING` block (no `type: ignore`), and the stale
+tut1 / types / options docstrings + three `options.c` SKIP spans are
+corrected.  Ledger unchanged (**1709 rows / 436 tokens**); suite
+**5359 -> 5368 passed, 64 skipped** (9 new pins); mypy clean;
+flake8 / black clean.
+
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
 `check_capacity`; the lock-tool route live; 38 named SKIP rows for
@@ -706,12 +725,13 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 288 (`core/options.py`) + the
-   Wave-286 review fix: **5359 passed, 64 skipped**; the ledger pin
-   is **1709 rows / 436 tokens**.  (`mypy` currently reports TWO
-   errors in `core/options.py` 324-325 -- the `n` name reused for a
-   str after the `len()` int; not the review fix's.)  Call
-   `mypy_check__run_pytest` (no paths) first as the cheap gate.
+0. **THE SUITE IS GREEN** -- Wave 288 (`core/options.py`) + its review
+   fix + the Wave-286 review fix: **5368 passed, 64 skipped**; mypy
+   clean (235 files); flake8 / black clean; the ledger pin is
+   **1709 rows / 436 tokens**.  Call
+   `mypy_check__run_pytest` (no paths) first as the cheap gate, then
+   `mypy_check__run_mypy` -- a wave's "mypy clean" claim is only worth
+   what the run says.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the
    queue in §3.

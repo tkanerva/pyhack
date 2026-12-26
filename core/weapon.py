@@ -290,25 +290,34 @@ _ODD_SKILL_NAMES: Tuple[str, ...] = (
 # indexed by martial_bonus() (C: barehands_or_martial)
 _BAREHANDS_OR_MARTIAL = ("bare handed combat", "martial arts")
 
-# defsym.h OBJCLASS_PARSE, singular names (C: def_oc_syms[].name)
+# The object-class names -- C's ``def_oc_syms[].name`` (drawing.c 24-29,
+# built from defsym.h's OBJCLASS_DRAWING rows).  Three things the wave-288
+# review had to fix here: the table's index 0 is C's "random class"
+# placeholder (so FOOD is 7, not 6), the field is the PLURAL ``name``
+# ("weapons" / "rocks" / "large stones" -- ``weapon_descr`` runs
+# ``makesingular`` over it, exactly as C does), and ILLOBJ's name is
+# "illegal objects".  Before the fix a wielded cream pie described itself
+# as a "potion" (FOOD_CLASS read one slot short), which is what broke
+# ``weapon_status``'s C 538-539 "food" -> "pie" test.
 _OC_NAMES: Tuple[str, ...] = (
-    "strange object",
-    "weapon",
-    "armor",
-    "ring",
-    "amulet",
-    "tool",
-    "food",
-    "potion",
-    "scroll",
-    "spell book",
-    "wand",
-    "coin",
-    "gem",
-    "large rock",
-    "iron ball",
-    "iron chain",
-    "venom",
+    "",  # 0: C's placeholder for the "random class"
+    "illegal objects",  # 1 ILLOBJ_CLASS
+    "weapons",  # 2 WEAPON_CLASS
+    "armor",  # 3 ARMOR_CLASS
+    "rings",  # 4 RING_CLASS
+    "amulets",  # 5 AMULET_CLASS
+    "tools",  # 6 TOOL_CLASS
+    "food",  # 7 FOOD_CLASS
+    "potions",  # 8 POTION_CLASS
+    "scrolls",  # 9 SCROLL_CLASS
+    "spellbooks",  # 10 SPBOOK_CLASS
+    "wands",  # 11 WAND_CLASS
+    "coins",  # 12 COIN_CLASS
+    "rocks",  # 13 GEM_CLASS
+    "large stones",  # 14 ROCK_CLASS
+    "iron balls",  # 15 BALL_CLASS
+    "chains",  # 16 CHAIN_CLASS
+    "venoms",  # 17 VENOM_CLASS
 )
 
 

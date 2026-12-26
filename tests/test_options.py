@@ -11,10 +11,27 @@ from core.botl import armor_status, weapon_status
 from core.invent import MenuClasses, allow_category
 from core.objects import OBJECTS, ObjClass, ObjType
 from core.types import ObjectType
-from core.objects_defs import W_ARM, W_ARMG
+from core.objects_defs import (
+    W_AMUL,
+    W_ARM,
+    W_ARMC,
+    W_ARMF,
+    W_ARMH,
+    W_ARMG,
+    W_ARMS,
+    W_ARMU,
+    W_RINGL,
+    W_RINGR,
+    W_SWAPWEP,
+)
 from core.options import (
     PARANOID_AUTOALL,
+    PARANOID_BREAKWAND,
+    PARANOID_CONFIRM,
+    PARANOID_EATING,
+    PARANOID_HIT,
     PARANOID_PRAY,
+    PARANOID_REMOVE,
     PARANOID_SWIM,
     PARANOID_TRAP,
     DEFAULT_PARANOIA_BITS,
@@ -27,14 +44,16 @@ from core.options import (
     paranoid_autoall,
     set_option,
 )
-from core.types import Item
-from conftest import equip, make_world
-
+from core.types import Item, you
+from conftest import equip, make_hero, make_world
 
 _COARSE = {
     int(ObjClass.WEAPON): ObjectType.WEAPON,
     int(ObjClass.ARMOR): ObjectType.ARMOR,
+    int(ObjClass.RING): ObjectType.RING,
+    int(ObjClass.AMULET): ObjectType.AMULET,
     int(ObjClass.TOOL): ObjectType.TOOL,
+    int(ObjClass.FOOD): ObjectType.FOOD,
 }
 _ids = iter(range(1, 10**6))
 
@@ -140,6 +159,185 @@ def test_allow_category_paranoid_autoall_gate():
     w.options = OptionsState(paranoia_bits=PARANOID_AUTOALL)
     assert paranoid_autoall(w)
     assert allow_category(w, sword, MenuClasses())
+
+
+def _wear(w, otyp: ObjType, mask: int) -> Item:
+    """Carry `otyp` and put it in the worn slot `mask`."""
+    item = equip(w, w.hero, _item(otyp))
+    item.owornmask = mask
+    return item
+
+
+def test_init_options_pickup_thrown_and_stolen_default_on():
+    """optlist.h 586-591: pickup_stolen / pickup_thrown are `opt_out`
+    rows, whose initval is On -- initoptions copies initval into the
+    addr (options.c 7186-7189).  The two are the ONLY wired booleans
+    whose default is On besides fireassist."""
+    w = make_world()
+    state = init_options(w)
+    assert state.pickup_thrown is True
+    assert state.pickup_stolen is True
+    assert get_option(w, "pickup_thrown") is True
+    assert get_option(w, "pickup_stolen") is True
+    assert set_option(w, "pickup_thrown", False)
+    assert get_option(w, "pickup_thrown") is False
+    assert get_option(w, "pickup_stolen") is True  # the two are separate
+
+
+def test_weapon_status_joust_aklys_and_the_skill_shortenings():
+    """botl.c 507-541: a mounted lance is "joust"; an aklys keeps its
+    own name; the four skill shortenings (staff / mrng-star / pole /
+    unihorn) and the cream pie's "food" -> "pie" fix."""
+    # the mounted lance (507-509); unmounted it is just its skill name
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.LANCE), wield=True)
+    assert weapon_status(w) == "Lance"
+    you(w.hero).usteed = "steed_0"
+    assert weapon_status(w) == "Joust"
+    # aklys (510-515)
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.AKLYS), wield=True)
+    assert weapon_status(w) == "Aklys"
+    # the four shortenings (522-534); three of the four are bimanual
+    # (objects.h's `bi` field: quarterstaff, halberd, unicorn horn), so
+    # they take C's 2H- prefix as well (544-546)
+    for otyp, expected in (
+        (ObjType.QUARTERSTAFF, "2H-Staff"),
+        (ObjType.MORNING_STAR, "Mrng-star"),
+        (ObjType.HALBERD, "2H-Pole"),
+        (ObjType.UNICORN_HORN, "2H-Unihorn"),
+    ):
+        w = make_world()
+        equip(w, w.hero, _item(otyp), wield=True)
+        assert weapon_status(w) == expected, otyp.name
+    # the cream pie's "food" -> "pie" fix (538-539)
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.CREAM_PIE), wield=True)
+    assert weapon_status(w) == "Pie"
+
+
+def test_weapon_status_dual_wielding_and_dual_joust():
+    """botl.c 492-499: two-weapon combat is "Dual-weps", and
+    "Dual+joust" when mounted with a lance in EITHER hand (the swap
+    weapon counts: ``weapon_type(uswapwep) == P_LANCE``)."""
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.SHORT_SWORD), wield=True)
+    equip(w, w.hero, _item(ObjType.DAGGER))
+    you(w.hero).twoweap = True
+    assert weapon_status(w) == "Dual-weps"
+    # a mounted hero with the lance as the ALTERNATE weapon
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.SHORT_SWORD), wield=True)
+    swap = equip(w, w.hero, _item(ObjType.LANCE))
+    swap.owornmask = int(W_SWAPWEP)
+    you(w.hero).twoweap = True
+    you(w.hero).usteed = "steed_0"
+    assert weapon_status(w) == "Dual+joust"
+    # the same pair on foot: no joust
+    w = make_world()
+    equip(w, w.hero, _item(ObjType.SHORT_SWORD), wield=True)
+    swap = equip(w, w.hero, _item(ObjType.LANCE))
+    swap.owornmask = int(W_SWAPWEP)
+    you(w.hero).twoweap = True
+    assert weapon_status(w) == "Dual-weps"
+
+
+def test_weapon_status_a_nonhumanoid_hero_is_no_weapon():
+    """botl.c 486-491: the three no-weapon answers -- "Empty-hnd"
+    (gloves), "Bare-hnds" (a humanoid hero) and "No-weapon" for a hero
+    that is neither."""
+    w = make_world(hero=make_hero(mdata=None))
+    assert weapon_status(w) == "No-weapon"
+
+
+def test_armor_status_single_piece_names_and_the_hat_helm_split():
+    """botl.c 569-577: one piece is spelled out; a lone helmet is
+    helm_simple_name's answer, which is ``hard_helmet`` (objnam.c
+    5547-5562) and NOT the item's name -- a leather helm is a "hat",
+    an iron helm a "helm"."""
+    for otyp, mask, expected in (
+        (ObjType.LEATHER_CLOAK, W_ARMC, "Cloak"),
+        (ObjType.CHAIN_MAIL, W_ARM, "Suit"),
+        (ObjType.HAWAIIAN_SHIRT, W_ARMU, "Shirt"),
+        (ObjType.LOW_BOOTS, W_ARMF, "Boots"),
+        (ObjType.SMALL_SHIELD, W_ARMS, "Shield"),
+        (ObjType.ELVEN_LEATHER_HELM, W_ARMH, "Hat"),
+        (ObjType.FEDORA, W_ARMH, "Hat"),
+        (ObjType.DWARVISH_IRON_HELM, W_ARMH, "Helm"),
+    ):
+        w = make_world()
+        _wear(w, otyp, mask)
+        assert armor_status(w) == expected, otyp.name
+
+
+def test_armor_status_mc_plus_reads_both_ring_slots():
+    """botl.c 606-612: the `+` MC hint comes from a ring of protection
+    in EITHER hand (C reads uright and uleft separately), an amulet of
+    guarding or a cloak of protection.  Two pieces of armor so the
+    letters (not the spelled-out single name) are what is under test."""
+    w = make_world()
+    _wear(w, ObjType.LEATHER_CLOAK, W_ARMC)
+    _wear(w, ObjType.LOW_BOOTS, W_ARMF)
+    assert armor_status(w) == "CB"
+    _wear(w, ObjType.RIN_PROTECTION, W_RINGR)
+    assert armor_status(w) == "CB+"
+    # an unrelated ring on the LEFT hand must not mask the right-hand one
+    w = make_world()
+    _wear(w, ObjType.LEATHER_CLOAK, W_ARMC)
+    _wear(w, ObjType.LOW_BOOTS, W_ARMF)
+    _wear(w, ObjType.RIN_TELEPORTATION, W_RINGL)
+    _wear(w, ObjType.RIN_PROTECTION, W_RINGR)
+    assert armor_status(w) == "CB+"
+    # and a ring of protection on the LEFT hand answers on its own
+    w = make_world()
+    _wear(w, ObjType.LEATHER_CLOAK, W_ARMC)
+    _wear(w, ObjType.LOW_BOOTS, W_ARMF)
+    _wear(w, ObjType.RIN_PROTECTION, W_RINGL)
+    assert armor_status(w) == "CB+"
+    # the amulet of guarding (608)
+    w = make_world()
+    _wear(w, ObjType.LEATHER_CLOAK, W_ARMC)
+    _wear(w, ObjType.LOW_BOOTS, W_ARMF)
+    _wear(w, ObjType.AMULET_OF_GUARDING, W_AMUL)
+    assert armor_status(w) == "CB+"
+    # the cloak of protection (609) -- also the single-piece spelling
+    w = make_world()
+    _wear(w, ObjType.CLOAK_OF_PROTECTION, W_ARMC)
+    assert armor_status(w) == "Cloak+"
+
+
+def test_parse_paranoia_synonyms_and_the_attack_precedence():
+    """options.c 136-181: every row's synonym matches as well as its
+    argname (hit / break-wand / continue / move-trap / Takeoff /
+    autoselect-all / Paranoia), case-insensitively; and "a" is
+    "attack", which comes first in the table."""
+    assert parse_paranoia("hit", 0) == (PARANOID_HIT, None)
+    assert parse_paranoia("break-wand", 0) == (PARANOID_BREAKWAND, None)
+    assert parse_paranoia("continue", 0) == (PARANOID_EATING, None)
+    assert parse_paranoia("Move-Trap", 0) == (PARANOID_TRAP, None)
+    assert parse_paranoia("takeoff", 0) == (PARANOID_REMOVE, None)
+    assert parse_paranoia("autoselect-all", 0) == (PARANOID_AUTOALL, None)
+    assert parse_paranoia("paranoia", 0) == (PARANOID_CONFIRM, None)
+    assert parse_paranoia("a", 0) == (PARANOID_HIT, None)  # not Autoall
+
+
+def test_parse_config_value_separators_and_the_c_option_name():
+    """C splits an option's value at ':' OR '=' (options.c 6771-6784),
+    and the option is ``paranoid_confirmation`` in this clone (optlist.h
+    566); the 3.6 spelling ``paranoid_confirm`` is accepted too."""
+    w = make_world()
+    assert parse_config(w, "OPTIONS=paranoid_confirm=all") == []
+    assert paranoid(w, PARANOID_PRAY) and paranoid(w, PARANOID_TRAP)
+    assert parse_config(w, "OPTIONS=paranoid_confirmation:pray") == []
+    assert paranoid(w, PARANOID_PRAY)
+    assert not paranoid(w, PARANOID_TRAP)  # a bare value resets first
+    # a boolean takes no value; an unknown name is an error
+    assert parse_config(w, "OPTIONS=autoquiver:true") == [
+        "autoquiver does not accept a value"
+    ]
+    assert parse_config(w, "OPTIONS=nope:x") == ["Unknown option 'nope'"]
+    # a line that is not an OPTIONS= line is not this parser's business
+    assert parse_config(w, "HACKOPTIONS=autoquiver") == []
 
 
 def test_dofire_autoquiver_off_keeps_the_quiver_empty():

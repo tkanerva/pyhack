@@ -1,5 +1,80 @@
 # CHANGES.md — terse change log (newest first)
 
+# The Wave-288 review fix: the mypy error, the two option defaults, the
+# `helm_simple_name` call and `weapon_descr`'s class-name table
+
+**What landed** — the findings from the review of Wave 288 (`daeee10`,
+`core/options.py`):
+
+- `core/options.py`'s `parse_config` reused `n` (the `len("OPTIONS=")`
+  **int**) for the `str` from `rest.partition("=")` — TWO mypy errors,
+  and Wave 288's "mypy clean" claim was false.  The block was dead as
+  well: `partition(":")` had already consumed the `:`, so that branch
+  could only fire for `OPTIONS=a:b=c` (and then produced the name
+  "a:b").  Replaced by a `_split_value` helper that splits at
+  whichever of `:` / `=` comes first — C's own rule
+  (`length_without_val` / `string_for_opt`, options.c 6753-6784), so
+  `OPTIONS=paranoid_confirm=all` parses now.
+- `pickup_thrown` / `pickup_stolen` defaulted OFF.  Both are `opt_out`
+  rows whose `initval` is **On** (optlist.h 586-591) — which is what
+  `initoptions` copies into the addr (options.c 7186-7189); the comment
+  even read "opt_out, Off" for a row whose field is On.  Flipped in
+  `OptionsState` and `_BOOL_OPTIONS`.
+- `core/botl.py`'s `armor_status` answered the lone-hat name by testing
+  whether the item's *name* contains "helm".  C's `helm_simple_name`
+  is `!hard_helmet(helmet) ? "hat" : "helm"` (objnam.c 5547-5562) —
+  and `core.worn.hard_helmet` has been in the tree for waves.  The
+  `_helm_name` stand-in is deleted: a leather helm is a "hat" and an
+  iron helm a "helm", as C has it.  `_mc_augmented` now reads the two
+  ring slots separately (C reads `uright` and `uleft`; scanning the
+  combined `W_RING` mask returned the first ring in inventory order,
+  which could hide a right-hand ring of protection).
+- `core/weapon.py`'s `_OC_NAMES` — the `weapon_descr` class-name
+  fallback — was off by one (no slot for C's "random class"
+  placeholder at index 0, so FOOD_CLASS read the POTION name) and held
+  singular, partly wrong strings instead of `def_oc_syms[].name`
+  (drawing.c 24-29: the PLURAL noun, "weapons" / "rocks" / "large
+  stones"), which `weapon_descr` runs through `makesingular`.  Effect:
+  a wielded cream pie described itself as a "potion", so
+  `weapon_status`'s C 538-539 `"food"` -> `"pie"` arm never fired and
+  the BL_WEAPON string was "Potion".  Found by the new `weapon_status`
+  pin; table and a `weapon_descr` pin both fixed here.
+- Docstrings: `core/levels/tut1.py` still said "options.c is unported
+  ... named SKIPs" (the same commit retired those rows);
+  `core/types.py`'s `World.options` was annotated `object` with a
+  `# type: ignore[assignment]` and a comment claiming the annotation
+  was "a string" — now `Optional[OptionsState]` through the existing
+  `TYPE_CHECKING` block, which also removes the two
+  `# type: ignore[attr-defined]` from `core/options.py`; the
+  `World.autopickup` comment claimed "default ON" for a C default that
+  is Off (optlist.h 190 — `init_options` writes the C value, the World
+  default stays True for the demo worlds).  `core/options.py`'s own
+  module docstring: the "`Option` rows ... carrying its storage field"
+  paragraph described a type that does not exist; `paranoia[]` is at
+  options.c 136-181 (thirteen flagmask rows, not eight); `parse_config`
+  cited the window-colour parser's lines instead of `cnf_line_OPTIONS`
+  -> `parseoptions` (cfgfiles.c 606-613, options.c 488-692);
+  `init_options` is C's `initoptions` (options.c 7093-7210);
+  `paranoid_confirm` is the 3.6 spelling (this C's option is
+  `paranoid_confirmation`, optlist.h 566 — both accepted now);
+  `discover` is a `flag.h` macro, not an allopt row; and the `no`
+  prefix predicate now records that C's own test is mis-parenthesised
+  (options.c 2980-2981).  The three `options.c` SKIP rows' spans follow
+  the clone's real line numbers again (same 5 rows, same tokens).
+
+**Pins** — 9 new: 8 in `tests/test_options.py` (the two rebuilt
+booleans; `weapon_status`'s joust / aklys / four shortenings /
+cream-pie arms, the dual-wield pair and the "No-weapon" arm;
+`armor_status`'s eight single-piece names incl. the hat-vs-helm split,
+and the `+` MC hint over both ring slots / the amulet / the cloak; the
+`paranoia[]` synonyms and `"a"` -> attack precedence;
+`parse_config`'s two separators and C's option name) and 1 in
+`tests/test_weapon.py` (`weapon_descr`'s class-name fallback).
+
+**Ledger** — no row or token moved: **1709 rows / 436 tokens**.
+**Suite**: 5368 passed, 64 skipped (was 5359); **mypy clean** (235
+files), flake8 and black clean.
+
 # The Wave-286 review fix: two false docstrings, the keeper's
 # `shkname`, and the cloak-of-displacement pin
 
