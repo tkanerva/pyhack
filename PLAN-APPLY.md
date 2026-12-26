@@ -1,6 +1,16 @@
 # PLAN-APPLY.md — the apply family (`apply.c` + `dig.c`)
 
-Status: **PHASE 0 LANDED (Wave 277) — lanes A and B may branch.**
+Status: **PHASES A + D LANDED (Wave 278)** — phase A (`core/dig.py`:
+`dig_typ` / `dig_check` / `digcheck_fail_message` / `dighole` /
+`digactualhole` / `holetime` / `fillholetyp`, the magical-trap blast
+wired, 14 pins) and phase D (`core/apply.py`: `use_tin_opener` /
+`start_tin`'s reqtime ladder, `use_candle` / `use_lamp` /
+`light_cocktail`, `Item.lamplit`, 7 pins) merged; the `dig()`
+occupation + `use_pick_axe` (phase B), the dig tails (phase C) and
+the rest of `doapply` (phase E) remain.  Suite 5264 passed / 64
+skipped; ledger 1707 rows / 428 tokens.
+
+(Phase 0, Wave 277: the serial substrate gate — lanes A and B branched.)
 Phase 0 (the serial substrate gate) is merged: `core/apply.py`'s
 `doapply` skeleton (the verified head, the lock-tool route live,
 38 ledger rows for the unlanded classes), `You.digging`

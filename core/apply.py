@@ -72,14 +72,14 @@ behind the new tokens, phase F closes the standing rows):
   SKIP: apply.c 4331-4333 — needs display — use_mirror (MIRROR)
   SKIP: apply.c 4334-4337 — needs bell — use_bell (BELL / BELL_OF_OPENING)
   SKIP: apply.c 4338-4340 — needs sanctum-endgame — use_candelabrum (CANDELABRUM_OF_INVOCATION)
-  SKIP: apply.c 4341-4344 — needs light — use_candle (WAX_CANDLE / TALLOW_CANDLE)
-  SKIP: apply.c 4345-4349 — needs light — use_lamp (OIL_LAMP / MAGIC_LAMP / BRASS_LANTERN)
-  SKIP: apply.c 4350-4352 — needs light — light_cocktail (POT_OIL)
+  SKIP: apply.c 1398-1440 — needs light — use_candle's candelabrum attach arm (the yn prompt, the splitobj cap at 7, the end_burn / begin_burn on attach; use_candle itself routes to use_lamp when no candelabrum is carried)
+  SKIP: apply.c 1631-1703 — needs light — use_lamp's cursed-flicker / oil-spill arms (the rn2(2) / rn2(3) lotteries; the on/off head is live)
+  SKIP: apply.c 1706-1760 — needs light — light_cocktail's split1off / unpaid-charge arms (the on/off head is live)
   SKIP: apply.c 4353-4355 — needs camera — use_camera (EXPENSIVE_CAMERA)
   SKIP: apply.c 4356-4358 — needs towel-state — use_towel (TOWEL)
   SKIP: apply.c 4359-4361 — needs detect — use_crystal_ball (CRYSTAL_BALL)
   SKIP: apply.c 4362-4364 — needs engrave — dowrite (MAGIC_MARKER)
-  SKIP: apply.c 4365-4367 — needs tin-can-opener — use_tin_opener (TIN_OPENER)
+  SKIP: eat.c 1533-1802 — needs tin-occupation — consume_tin / opentin (the multi-turn tin opening; start_tin below computes the reqtime ladder only)
   SKIP: apply.c 4368-4370 — needs display — use_figurine (FIGURINE)
   SKIP: apply.c 4371-4373 — needs prop-system — use_unicorn_horn (UNICORN_HORN, the cure table)
   SKIP: apply.c 4374-4385 — needs instruments — do_play_instrument (flutes / horns / harps / bugle / drums)
@@ -100,14 +100,25 @@ Named skips that are NOT ledger rows (documented, not counted):
 
 from __future__ import annotations
 
+from .attrib import acurr
 from .events import MessageEvent
 from .invent import EXT_ENCUMBER, near_capacity
+from .items import wielded_of
 from .lock import LOCK_TOOL_OTYPS, pick_lock
-from .mondata import nohands
-from .types import World
+from .mondata import metallivorous, nohands
+from .objects import O
+from .types import Item, World, you
 from .weapon import is_axe, is_pick
 
-__all__ = ["doapply", "is_pick_axe"]
+__all__ = [
+    "doapply",
+    "is_pick_axe",
+    "use_tin_opener",
+    "start_tin",
+    "use_candle",
+    "use_lamp",
+    "light_cocktail",
+]
 
 
 def is_pick_axe(item) -> bool:
@@ -181,7 +192,183 @@ def doapply(
         # (the ApplyCommand house rule: a turn is spent on the
         # refusals too).
         return events, True
+    otyp = int(item.otyp)
+    if otyp == int(O.TIN_OPENER):
+        # C 4365-4367 (eat.c 3102): the tin opener.
+        return use_tin_opener(world, hero_id, item_id, rng)
+    if otyp in (int(O.WAX_CANDLE), int(O.TALLOW_CANDLE)):
+        # C 4341-4344: use_candle -> use_lamp.
+        return use_candle(world, hero_id, item_id, rng)
+    if otyp in (int(O.OIL_LAMP), int(O.MAGIC_LAMP), int(O.BRASS_LANTERN)):
+        # C 4345-4349: use_lamp.
+        return use_lamp(world, hero_id, item_id, rng)
+    if otyp == int(O.POT_OIL):
+        # C 4350-4352: light_cocktail.
+        return light_cocktail(world, hero_id, item_id, rng)
     # Every not-yet-landed class: the named SKIP rows in the module
     # docstring carry the spans.  C's default arm (4417-4418) is the
     # only line the skeleton answers with -- ECMD_FAIL, no turn.
     return [MessageEvent("Sorry, I don't know how to use that.")], False
+
+
+def _carrying(world: World, hero_id: str, otyp: int) -> bool:
+    """C: carrying(otyp) -- the hero carries an item of this otyp."""
+    return any(
+        it.carrier == hero_id and int(it.otyp) == otyp
+        for it in world.items.values()
+    )
+
+
+def _find_carried(world: World, hero_id: str, otyp: int):
+    """The first carried item of `otyp`, or None."""
+    for it in world.items.values():
+        if it.carrier == hero_id and int(it.otyp) == otyp:
+            return it
+    return None
+
+
+def start_tin(world: World, hero_id: str, tin: Item, rng) -> tuple:
+    """C: eat.c 1727-1802 -- `start_tin(otmp)`: the reqtime ladder.
+
+    Pure compute + message: returns `(events, reqtime)` where
+    `reqtime` is the C `svc.context.tin.reqtime` (0 = immediate
+    `consume_tin`, the `opentin` occupation is a named skip).
+
+    The ladder, in C's order: metallivorous -> 0 (the "bite right
+    into" line); `cantwield` (nohands / verysmall) -> the refusal
+    (reqtime -1, no occupation); a blessed tin -> `rn2(2)` (0 =
+    "opens like magic", 1 = "seems easy to open"); a wielded
+    TIN_OPENER -> `rn2(cursed ? 3 : blessed ? 1 : 2)`; a wielded
+    dagger / athame -> 3; a wielded pick / axe -> 6; no opener ->
+    `rn1(1 + 500 / (DEX + ACURRSTR), 10)` (the Glib arm is a named
+    skip -- the port has no Glib)."""
+    hero = world.actors[hero_id]
+    if hero.mdata is not None and metallivorous(hero.mdata):
+        return [MessageEvent("You bite right into the metal tin...")], 0
+    if hero.mdata is not None and nohands(hero.mdata):
+        return [MessageEvent("You cannot handle the tin properly to open it.")], -1
+    if tin.blessed:
+        if rng.randint(0, 1) == 0:
+            return [MessageEvent("The tin opens like magic!")], 0
+        return [MessageEvent("The tin seems easy to open.")], 1
+    uwep = wielded_of(world, hero_id)
+    if uwep is not None:
+        if int(uwep.otyp) == int(O.TIN_OPENER):
+            width = 3 if uwep.cursed else (1 if uwep.blessed else 2)
+            return (
+                [MessageEvent(f"Using {uwep.name} you try to open the tin.")],
+                rng.randint(0, width - 1),
+            )
+        if int(uwep.otyp) in (
+            int(O.DAGGER),
+            int(O.SILVER_DAGGER),
+            int(O.ELVEN_DAGGER),
+            int(O.ORCISH_DAGGER),
+            int(O.ATHAME),
+            int(O.KNIFE),
+            int(O.STILETTO),
+            int(O.CRYSKNIFE),
+        ):
+            return (
+                [MessageEvent(f"Using {uwep.name} you try to open the tin.")],
+                3,
+            )
+        if int(uwep.otyp) in (int(O.PICK_AXE), int(O.AXE)):
+            return (
+                [MessageEvent(f"Using {uwep.name} you try to open the tin.")],
+                6,
+            )
+    # no_opener: rn1(1 + 500 / (DEX + ACURRSTR), 10)
+    dex = acurr(hero, 3)  # A_DEX
+    reqtime = rng.randint(10, 10 + 1 + 500 // max(1, dex))
+    return [MessageEvent("It is not so easy to open this tin.")], reqtime
+
+
+def use_tin_opener(
+    world: World, hero_id: str, item_id: str, rng=None
+) -> tuple:
+    """C: eat.c 3102-3132 -- `use_tin_opener(obj)`.
+
+    The live subset: no tin carried -> "You have no tin to open."
+    (ECMD_OK, no turn); the wield check (the port answers the
+    `wield_tool` half through `wielded_of` -- an unwielded opener
+    costs the turn, C's `res = ECMD_TIME`); then `start_tin` on
+    the first carried TIN.  The getobj prompt and the `opentin`
+    occupation are named skips (`tin-occupation`).  Returns
+    `(events, spent_turn)`."""
+    if not _carrying(world, hero_id, int(O.TIN)):
+        return [MessageEvent("You have no tin to open.")], False
+    tin = _find_carried(world, hero_id, int(O.TIN))
+    if tin is None:
+        return [MessageEvent("You have no tin to open.")], False
+    events, _reqtime = start_tin(world, hero_id, tin, rng)
+    return events, True
+
+
+def _is_candle(item: Item) -> bool:
+    """C: Is_candle(obj) -- a wax / tallow candle."""
+    return int(item.otyp) in (int(O.WAX_CANDLE), int(O.TALLOW_CANDLE))
+
+
+def use_candle(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
+    """C: apply.c 1389-1440 -- `use_candle(&obj)`: with no
+    candelabrum carried (or one at spe == 7) it routes to
+    `use_lamp`; the candelabrum attach arm is a named skip."""
+    if you(world.actors[hero_id]).uswallow:
+        return [MessageEvent("You have no elbow room."), ], False
+    return use_lamp(world, hero_id, item_id, rng)
+
+
+def use_lamp(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
+    """C: apply.c 1630-1703 -- `use_lamp(obj)`: light / snuff a
+    lamp, lantern or candle.
+
+    Live: the lamplit toggle (the on / off lines), the Underwater
+    refusal (constant False in the port -- named), the no-oil
+    refusal (`age == 0` for a non-candle, `spe == 0` for a magic
+    lamp).  The cursed-flicker / oil-spill lotteries are named
+    skips (the `light` rows).  Returns `(events, spent_turn)` --
+    a turn is spent on every path (C's `res` default)."""
+    item = world.items.get(item_id)
+    if item is None or item.carrier != hero_id:
+        return [], False
+    if item.lamplit:
+        item.lamplit = False  # C's end_burn(obj, TRUE)
+        if int(item.otyp) in (int(O.OIL_LAMP), int(O.MAGIC_LAMP)):
+            return [MessageEvent("Your lamp is now off.")], True
+        if int(item.otyp) == int(O.BRASS_LANTERN):
+            return [MessageEvent("Your lantern is now off.")], True
+        return [MessageEvent(f"You snuff out {item.name}."), ], True
+    # no-oil refusal
+    if (not _is_candle(item) and item.age == 0) or (
+        int(item.otyp) == int(O.MAGIC_LAMP) and item.spe == 0
+    ):
+        if int(item.otyp) == int(O.BRASS_LANTERN):
+            return [MessageEvent("Your lantern is out of power.")], True
+        return [MessageEvent(f"This {item.name} has no oil.")], True
+    item.lamplit = True
+    if int(item.otyp) in (int(O.OIL_LAMP), int(O.MAGIC_LAMP)):
+        return [MessageEvent("Your lamp is now on.")], True
+    if int(item.otyp) == int(O.BRASS_LANTERN):
+        return [MessageEvent("Your lantern is now on.")], True
+    # a candle: C's flame line
+    return [MessageEvent(f"{item.name} flame{'s' if item.quan == 1 else ''} burns brightly!")], True
+
+
+def light_cocktail(
+    world: World, hero_id: str, item_id: str, rng=None
+) -> tuple:
+    """C: apply.c 1705-1760 -- `light_cocktail(&obj)`: light a
+    potion of oil (or snuff a lit one).
+
+    Live: the lamplit toggle (the "You snuff the lit potion." /
+    "You light potion." lines).  The split1off and unpaid-charge
+    arms are named skips (`light` rows)."""
+    item = world.items.get(item_id)
+    if item is None or item.carrier != hero_id:
+        return [], False
+    if item.lamplit:
+        item.lamplit = False
+        return [MessageEvent("You snuff the lit potion.")], True
+    item.lamplit = True
+    return [MessageEvent("You light potion.  It gives off a dim light.")], True

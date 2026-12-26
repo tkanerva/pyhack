@@ -1363,6 +1363,11 @@ class Item:
     olocked: bool = False
     otrapped: bool = False
     broken: bool = False
+    # C: obj->lamplit -- the item is currently burning (apply.c
+    # use_lamp / use_candle / light_cocktail toggle it; the burn
+    # timer itself is the timeout.c machinery, a named skip -- the
+    # port keeps the on/off state, not the countdown).
+    lamplit: bool = False
     # C: obj->age (a corpse's / egg's / lamp's clock; written where C
     # writes it, read nowhere yet -- there is no timeout.c) and
     # obj->recharged (the wand / ring recharge counter)

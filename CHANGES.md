@@ -1,5 +1,65 @@
 # CHANGES.md — terse change log (newest first)
 
+# Wave 278: PLAN-APPLY phases A + D — core/dig.py's hole machine,
+# apply.py's tin opener + lighting arms
+
+**What landed** -- phase A (lane B, `core/dig.py`, NEW): the hole
+machine, read span by span from dig.c (the symbol index is stale
+for this file -- the `dig` occupation is dig.c 299-568, `dig_check`
+206-252, `digactualhole` 639-829, `dighole` 884-1024).  `dig_typ`
+(the pick / axe ladder, `pick_can_reach` with the `bimanual` /
+`Flying` halves), `dig_check` (the 14-result enum, C's order:
+stairs / throne / altar / W_NONDIGGABLE / undestroyable / hardfloor
+/ boulder / BY_OBJECT), `digcheck_fail_message`, `holetime`
+(`(250 - effort) // 20`, the shop gate), `fillholetyp` (the 3x3
+liquid count, `pool_cnt //= 3` when not `fill_if_any`, the
+`rn2(count + 1)` gates), `maketrap` / `deltrap`, `digactualhole`
+(the head + message ladder; the PIT / HOLE post-trap tail is a
+named `dig-actual` row) and `dighole` (the `nohole` head, the
+**magical-trap blast** dig.c 918-921 -- `20 + d(3, 6)` through
+`scrolls.explode_generic`, the trap deleted, POLY_TRAP included
+via the full C `is_magical_trap` set), the pool / lava slosh,
+the drawbridge / boulder / grave / DRAWBRIDGE_UP arms (named
+skips), and the final `fillholetyp` + `digactualhole(PIT or HOLE)`
+tail.  `dighole` and `digactualhole` are effect-yielding
+producers (the mhitm / trap protocol, `run_effects`).
+
+Phase D (lane A, `core/apply.py`): `use_tin_opener` (eat.c 3102)
++ `start_tin`'s reqtime ladder (eat.c 1727-1802: metallivorous 0,
+blessed `rn2(2)`, wielded TIN_OPENER `rn2(cursed ? 3 : blessed ?
+1 : 2)`, dagger 3, pick / axe 6, no-opener `rn1(1 + 500 // DEX,
+10)`; the `opentin` / `consume_tin` occupation is a named
+`tin-occupation` row), `use_candle` (the candelabrum attach arm
+a named `light` row), `use_lamp` (the lamplit toggle + the no-oil
+refusal; the cursed-flicker / oil-spill lotteries named) and
+`light_cocktail` (the potion-of-oil toggle).  `Item.lamplit`
+landed in `core/types.py`.  `doapply` routes TIN_OPENER / candle /
+lamp / POT_OIL now.
+
+**Ledger** -- 8 rows opened in core/dig.py (the `dig()` occupation,
+`use_pick_axe`, `furniture_handled`, `digactualhole`'s tail,
+`liquid_flow`, `dig_up_grave`, `mdig_tunnel`, `zap_dig`) and 4 in
+core/apply.py (the use_candle candelabrum arm, use_lamp's flicker
+arms, light_cocktail's split arms, the eat.c tin-occupation row);
+3 rows closed (apply.c 4345-4349 use_lamp, 4350-4352
+light_cocktail, 4365-4367 use_tin_opener).  8 NEW tokens:
+`dig-actual`, `dig-grave`, `dig-occ`, `fountain`, `liquid-flow`,
+`mdig-tunnel`, `tin-occupation`, `zap-dig`; `tin-can-opener`
+retired to LANDED_SYSTEMS.  1699 -> 1707 rows, 421 -> 428 tokens
+(scanner-verified).
+
+**Pins + mutation** -- 14 pins in `tests/test_digA.py` (dig_typ
+pick / axe, dig_check throne / hardfloor, the magical-trap blast
+at the `hero.hp == 1` boundary, `fillholetyp`'s lava width via a
+width-aware rng, `holetime`, the trap predicates) and 7 in
+`tests/test_applyD.py` (the tin ladder, the lamp on/off + no-oil,
+the cocktail toggle, the `doapply` routes).  Two phase-0 pins
+re-grounded (the oil lamp is no longer the "unknown class"
+example -- a bell is).  Mutations CAUGHT: the blast `+1` (the hero
+dies at 30 damage instead of surviving at 1 hp), the lava width
+`lava_cnt - 1` (preset 2 wraps to 0).  Suite **5264 passed, 64
+skipped**; mypy clean.
+
 # Wave 277: PLAN-APPLY phase 0 — the doapply skeleton, You.digging,
 # is_pick_axe
 

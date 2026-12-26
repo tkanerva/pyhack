@@ -15,17 +15,22 @@ still bind.
 
 **THE WORK ORDER AS OF TODAY: PLAN-APPLY (the apply family, `apply.c`
 + `dig.c`).**  The plan lives at the repo root (`PLAN-APPLY.md`).
-**Phase 0 LANDED (Wave 277)** -- `core/apply.py`'s `doapply`
-skeleton, `You.digging` (C's `svc.context.digging`, NOT the plan
-draft's `u.utool` / `World.digting` -- C has neither field), and
-`is_pick_axe` wired into `core/dogmove`.  The phase-0 checklist is
-`done/CHECKLIST-APPLY-PHASE-0.md` (all items done; see CHANGES.md's
-Wave-277 entry).  Phase 0 was the plan's ONLY serial phase: lanes A
-and B may now branch off this commit per PLAN-APPLY §7 (two work
-trees, the file-ownership map, no shared test files; phase F last).
-The steed / martial / swallow picks below (this file's §3/§5 lists)
-stay VALID but are PARKED behind PLAN-APPLY until the user says
-otherwise -- they are the fallback queue, not the work order.
+**Phases A + D LANDED (Wave 278)** -- phase A: `core/dig.py`'s hole
+machine (`dig_typ` / `dig_check` / `digcheck_fail_message` / `dighole`
+/ `digactualhole` / `holetime` / `fillholetyp`, the magical-trap
+blast wired, 14 pins, `Item.lamplit` for phase D); phase D:
+`core/apply.py`'s tin opener (`use_tin_opener` / `start_tin`'s
+reqtime ladder) and lighting arms (`use_candle` / `use_lamp` /
+`light_cocktail`, 7 pins).  Suite **5264 passed, 64 skipped**;
+ledger **1707 rows / 428 tokens** (8 new tokens: `dig-actual`,
+`dig-grave`, `dig-occ`, `fountain`, `liquid-flow`, `mdig-tunnel`,
+`tin-occupation`, `zap-dig`; `tin-can-opener` retired).  Phase 0
+was the plan's ONLY serial phase; phases B (the `dig()` occupation +
+`use_pick_axe`), C (the dig tails) and E (the rest of `doapply`)
+remain, phase F (the closure sweep) last.  The steed / martial /
+swallow picks below (this file's §3/§5 lists) stay VALID but are
+PARKED behind PLAN-APPLY until the user says otherwise -- they are
+the fallback queue, not the work order.
 
 **Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
 `doapply` skeleton (the verified head: `nohands` + silent
@@ -557,24 +562,26 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 277 landed PLAN-APPLY phase 0
-   (the `doapply` skeleton, `You.digging`, `is_pick_axe`):
-   **5243 passed, 64 skipped**; mypy / flake8 / black clean; the
-   ledger pin is **1699 rows / 421 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 278 landed PLAN-APPLY phases A + D
+   (`core/dig.py`'s hole machine, `core/apply.py`'s tin opener +
+   lighting arms, `Item.lamplit`): **5264 passed, 64 skipped**; mypy
+   clean; the ledger pin is **1707 rows / 428 tokens**.  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-277 entry is the latest), and the
    queue in §3.  PLAN-APPLY phase 0 is the serial gate that has
    now LANDED; the lanes run in parallel from here.
-2. **THE NEXT PICK: PLAN-APPLY phases A and C/D in parallel**
-   (`PLAN-APPLY.md` §3 / §7).  Lane B owns `core/dig.py` (phase A:
-   `dig` / `dig_check` / `digactualhole` / `dighole` / `holetime`;
-   phase B: `use_pick_axe` / `use_pick_axe2` over `You.digging`).
-   Lane A owns `core/apply.py` (phase D: tin opener + lighting;
-   phase E: the rest of `doapply` -- the `core/lock.py:82`
-   `apply-branches` row closes there).  Phase F (the closure sweep)
-   is single-owner, last.  The (a)-(d) pick lists below stay PARKED
-   behind PLAN-APPLY.
+2. **THE NEXT PICK: PLAN-APPLY phase B, then C, then E**
+   (`PLAN-APPLY.md` §3 / §7).  Phase B owns `core/dig.py` (the
+   `dig()` occupation + `use_pick_axe` / `use_pick_axe2` over
+   `You.digging`, the arm ladder: wall / door / statue / grave /
+   tree / sink / throne / altar / fountain).  Phase C owns the dig
+   tails (`bury_an_obj` / `bury_objs` / `bury_you`, `dig_up_grave`,
+   `unearth_objs`, `liquid_flow`, `mdig_tunnel`).  Phase E owns
+   `core/apply.py` (the rest of `doapply`: camera, leash, horn,
+   blessing / uncursing; the `core/lock.py:82` `apply-branches` row
+   closes there).  Phase F (the closure sweep) is single-owner,
+   last.  The (a)-(d) pick lists below stay PARKED behind PLAN-APPLY.
    The C survey had PARKED the rank-1 `theft_petrifies` (uhitm.c
    2147-2165; its only caller `steal_it` + the fatal tail
    `instapetrify` unported) and the rank-2 `damageum` (4834-4884;

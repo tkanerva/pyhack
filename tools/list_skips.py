@@ -197,6 +197,10 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # and zap.c 5002-5003), so the token left KNOWN_NEED_TOKENS in
     # the same commit
     "flashburn": "core/zap.py (flashburn) + core/mcastu.py (the lightning arm)",
+    # the tin opener (PLAN-APPLY phase D: eat.c 3102's use_tin_opener +
+    # start_tin's reqtime ladder, routed through doapply 4365-4367; the
+    # opentin / consume_tin occupation is the `tin-occupation` row)
+    "tin-can-opener": "core/apply.py (use_tin_opener / start_tin)",
     # the monster speed / invisibility state's last rows (Wave 227:
     # `mcalcmove`'s MSLOW / MFAST arms went live -- mon.c 1138-1146 --
     # and the two muse.c searches_for_item arms, the WAN_MAKE_INVISIBLE
@@ -357,7 +361,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stamina stashed-gold statue-trap steed steed-gallop-context stoning strategy
     stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
-    tin-can-opener towel-state
+    towel-state
+    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
     bless-removal

@@ -1142,7 +1142,20 @@ def test_the_ledger_size_is_pinned():
     # `leash` / `apply-branches` / `dig` already stood.  No row
     # closed.  RECOUNTED by the scanner: 1661 + 38 = 1699 rows,
     # 413 + 8 = 421 tokens.
-    assert len(skips) == 1699 and len(tokens) == 421 and bad == [], facts
+    # Wave 278 (PLAN-APPLY phases A + D -- core/dig.py's hole machine
+    # + apply.py's tin opener / lighting arms): EIGHT rows OPENED in
+    # core/dig.py's docstring (the dig() occupation, use_pick_axe,
+    # furniture_handled, digactualhole's tail, liquid_flow,
+    # dig_up_grave, mdig_tunnel, zap_dig) and THREE in core/apply.py
+    # (the use_candle candelabrum arm, use_lamp's flicker arms,
+    # light_cocktail's split arms) plus the eat.c tin-occupation row;
+    # THREE rows CLOSED (apply.c 4345-4349 use_lamp, 4350-4352
+    # light_cocktail, 4365-4367 use_tin_opener).  EIGHT NEW tokens:
+    # `dig-actual`, `dig-grave`, `dig-occ`, `fountain`, `liquid-flow`,
+    # `mdig-tunnel`, `tin-occupation`, `zap-dig`; `tin-can-opener`
+    # RETIRED to LANDED_SYSTEMS.  RECOUNTED: 1699 + 8 = 1707 rows,
+    # 421 + 8 - 1 = 428 tokens.
+    assert len(skips) == 1707 and len(tokens) == 428 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
