@@ -532,9 +532,12 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
     the monnear attack -- the port's distmin == 1; the in-temple-and-
     sees-hero chase arm with avoid = FALSE), and the move_special call
     (215, appr always 1).  The Displaced "displaced image doesn't
-    fool" line (200-201) is live (core.props.hero_displaced).
-    The Invis arm (212-213) is dead (no hero invisibility).  C's
-    Conflict half of 198 is dead (no conflict).
+    fool" line (200-201) is live (core.props.hero_displaced).  C's
+    Conflict half of 198 is dead (no conflict); the Invis arm (212-213)
+    is NOT ported -- its machinery is live (core.props.hero_invis,
+    Wave 234), so the row below is a one-line wiring job, not a wait.
+
+    SKIP: priest.c 212-213 — needs invisibility — the `else if (Invis) avoid = FALSE` arm (core.props.hero_invis is live, Wave 234; the arm is simply not wired into pri_move)
     """
     from .mhitu import mattacku  # local import: mhitu imports nothing of ours
     from .rules import run_effects  # local import: rules imports nothing
@@ -578,7 +581,8 @@ def pri_move(world: World, mon: Monster, rng) -> Tuple[int, List[Event]]:
                 # (m_can_see_u reads the hero's COULD_SEE matrix)
                 ggx, ggy = world.hero.pos
             avoid = False  # C 210: the chase arm never avoids
-    # C 212-213: the Invis arm -- dead (no invisibility)
+    # C 212-213: the Invis arm -- NOT ported (the SKIP row in the
+    # docstring above: hero_invis is live, the arm is not wired in)
 
     z, events = move_special(world, mon, rng, False, 1, False, avoid, ggx, ggy)  # C 215
     return z, events

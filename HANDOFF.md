@@ -706,9 +706,11 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- Wave 288 (`core/options.py`):
-   **5358 passed, 64 skipped**; mypy clean; the ledger pin is
-   **1708 rows / 436 tokens**.  Call
+0. **THE SUITE IS GREEN** -- Wave 288 (`core/options.py`) + the
+   Wave-286 review fix: **5359 passed, 64 skipped**; the ledger pin
+   is **1709 rows / 436 tokens**.  (`mypy` currently reports TWO
+   errors in `core/options.py` 324-325 -- the `n` name reused for a
+   str after the `len()` int; not the review fix's.)  Call
    `mypy_check__run_pytest` (no paths) first as the cheap gate.
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
    lessons (CHANGES.md's Wave-283 entry is the latest), and the

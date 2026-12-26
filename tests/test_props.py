@@ -95,7 +95,7 @@ pytest.importorskip(
 
 from core.objects import OBJECTS, ObjClass, ObjType, Prop  # noqa: E402
 from core.objects import W_ARMC, W_QUIVER, W_RINGL, W_RINGR, W_WEP  # noqa: E402
-from core.props import has_property  # noqa: E402
+from core.props import has_property, hero_displaced  # noqa: E402
 from core.types import (  # noqa: E402
     Item,
     ObjectType,
@@ -195,6 +195,32 @@ def test_worn_cloak_gives_its_own_property_only():
     assert has_property(w, hero, Prop.STEALTH)
     assert not has_property(w, hero, Prop.FIRE_RES)
     assert not has_property(w, hero, Prop.COLD_RES)
+
+
+def test_worn_cloak_of_displacement_answers_hero_displaced():
+    """The EXTRINSIC half of C's Displaced (youprop.h 202-204:
+    ``HDisplaced || EDisplaced``) -- the cloak's ``oc_oprop`` is
+    DISPLACED, read through the same worn scan as every other query.
+
+    This is the reader-side check for the four arms that landed in
+    Wave 286: ``set_apparxy``'s ``notthere`` term, the mcastu message
+    ladder, the priest's and the shopkeeper's "displaced image"
+    lines all call ``hero_displaced``, so the WORN route has to answer
+    -- ``has_property`` is ``prop in you(mon).intrinsics or prop in
+    worn_properties(mon)`` (props.py), and the query is the state: no
+    counter to clear when the cloak comes off."""
+    w = make_world()
+    hero = w.hero
+    assert _prop(ObjType.CLOAK_OF_DISPLACEMENT) == Prop.DISPLACED
+    assert hero_displaced(w) is False  # a fresh hero is not displaced
+    cloak = _add(w, hero, _item(ObjType.CLOAK_OF_DISPLACEMENT))
+    assert hero_displaced(w) is False  # carrying it is not wearing it
+    cloak.owornmask = W_ARMC
+    assert hero_displaced(w) is True
+    # the query is the state: taking the cloak off withdraws it
+    cloak.owornmask = 0
+    assert hero_displaced(w) is False
+    assert has_property(w, hero, Prop.DISPLACED) is False
 
 
 def test_worn_row_without_a_property_conveys_nothing():

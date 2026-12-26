@@ -52,18 +52,29 @@ Two shapes to know:
   sleep clears, the occupation stops, the counter zeroes) and
   ``mcast_paralyze``'s ``nomul(-dmg)`` / ``multi_reason`` / the
   default ``nomovemsg`` are the real ``World.multi`` writes:
-  core.step's per-turn countdown runs the frozen turns down.  No
-  invisibility / displacement state for
-  the message arms, and no ``iswiz``: those branches carry the ledger
-  rows (the standing ``invisibility`` / ``item-destruction`` tokens;
-  ``flashburn`` and ``mon_spell_hits_spot`` landed in Wave 222).  The ``minvis`` / ``permspeed`` / ``mspeed``
+  core.step's per-turn countdown runs the frozen turns down.  The
+  ``minvis`` / ``permspeed`` / ``mspeed``
   state landed in Wave 221 (``core.worn.mon_set_minvis`` /
   ``mon_adjust_speed``), so ``mcast_disappear``, the HASTE_SELF arm
   and ``mcast_paralyze``'s ``dmg`` are live.
 
-Named divergences (the port's standing rules, not ledger rows): C's
-``perceives()`` / ``Displaced`` / ``undetected`` message distinctions
-fold into one line; a monster's hit points are ``Monster.hp`` /
+The message-state disjuncts of ``cursetxt`` / ``castmu`` /
+``mcast_insects`` / ``mcast_summon_mons`` are LIVE, one per state:
+the hero's INVISIBILITY (``core.props.hero_invis``, Wave 234) and
+DISPLACEMENT (``core.props.hero_displaced``, Wave 286) through
+``_invis_misdirected`` / ``_displaced_misdirected`` -- each the
+state query AND the ``mtmp->mux != u.ux || mtmp->muy != u.uy``
+memory test -- and the hero's disguise (``You.uundetected`` /
+``is_obj_mappear(STRANGE_OBJECT)``, Wave 287) through
+``_disguise_misdirected``, which has no memory test (C folds it into
+the same ``else if`` as the Invis arm).  What is still deferred is
+named per function (the ``SKIP:`` rows below: water / slime /
+reflection / ironbars / hallucination / rogue-level, plus the
+artifact / display halves of rndcurse); the ``iswiz`` arm is a named
+divergence (no port monster is the Wizard).
+
+Named divergences (the port's standing rules, not ledger rows): a
+monster's hit points are ``Monster.hp`` /
 ``max_hp`` (C's ``mhp`` / ``mhpmax``) and its level ``Monster.m_lev``
 (C's ``m_lev``); the C ``MCAST_CLONE_WIZ`` spell needs the Wizard of
 Yendor (``iswiz``) which no port monster carries, so the arm is

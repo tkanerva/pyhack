@@ -2051,15 +2051,15 @@ def shk_move(world: World, shkp: Monster, rng) -> Tuple[int, List[Event]]:
         from .mhitu import mattacku  # local import: mhitu imports nothing
         from .props import hero_displaced
         from .rules import run_effects
-        from .steed import _mon_nam  # local import: cycle breaker
 
         events: List[Event] = []
         if hero_displaced(world):
             # C 4919-4920: a displaced hero's image does not fool the
-            # keeper (the ANGRY / Conflict head)
-            events = [MessageEvent(
-                f"Your displaced image doesn't fool {_mon_nam(shkp)}!"
-            )]
+            # keeper.  C names it with shkname(shkp) (the honorific) --
+            # the message every other keeper line in this module uses.
+            events = [
+                MessageEvent(f"Your displaced image doesn't fool {shkname(shkp)}!")
+            ]
         _value, attack_events = run_effects(world, mattacku(world, shkp.id, rng), rng)
         return 0, events + attack_events
         # C 4925-4954: the following / customer / forgot-to-pay lines

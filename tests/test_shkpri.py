@@ -347,19 +347,22 @@ def test_shk_move_angry_keeper_near_the_hero_attacks():
 def test_shk_move_angry_keeper_near_a_displaced_hero_says_the_image_does_not_fool():
     """C 4919-4920: an ANGRY keeper within udist < 3 of a DISPLACED
     hero (core.props.hero_displaced) says "Your displaced image
-    doesn't fool <mon_nam>!" BEFORE mattacku runs."""
+    doesn't fool <shkname>!" BEFORE mattacku runs.  C names the keeper
+    with ``shkname(shkp)`` -- the honorific, as every other keeper
+    line in core.shk does -- not the bare ``mon_nam``."""
     from core.objects_defs import Prop
     from core.types import you
 
     hero = make_hero(pos=(8, 5), hp=30)
     w = _world(monsters=(_keeper(pos=(8, 4), mpeaceful=False),), hero=hero)
     k = w.actors["shopkeeper_0"]
+    k.eshk.shknam = "Izchak"  # so the honorific has a name to carry
     you(hero).intrinsics.add(Prop.DISPLACED)
     rng = _MillRng(0)
     rng.extra = [1, 2, 2, 2, 2, 1, 2, 2, 2, 2]
     z, events = shk.shk_move(w, k, rng)
     assert z == 0
-    assert any("Your displaced image doesn't fool" in t for t in _msgs(events))
+    assert "Your displaced image doesn't fool Mr. Izchak!" in _msgs(events)
     assert any("hits" in t or "misses" in t for t in _msgs(events))
 
 

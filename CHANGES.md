@@ -1,5 +1,51 @@
 # CHANGES.md — terse change log (newest first)
 
+# The Wave-286 review fix: two false docstrings, the keeper's
+# `shkname`, and the cloak-of-displacement pin
+
+**What landed** — the four findings from the review of Wave 286
+(`47cba03`, the hero displacement):
+
+- `core/mcastu.py`'s module docstring said "No invisibility /
+displacement state for the message arms" and listed "C's
+``perceives()`` / ``Displaced`` / ``undetected`` message distinctions
+fold into one line" among the named divergences.  BOTH were false
+after Wave 286: the three message-state disjuncts ARE live —
+``_invis_misdirected`` (hero_invis, Wave 234) and
+``_displaced_misdirected`` (hero_displaced, Wave 286), each the state
+query AND the ``mtmp->mux != u.ux || mtmp->muy != u.uy`` memory test,
+and ``_disguise_misdirected`` (``You.uundetected`` /
+``is_obj_mappear(STRANGE_OBJECT)``, Wave 287), which has no memory
+test.  Rewritten to say that; the ``perceives()`` / ``Displaced`` /
+``undetected`` clause is gone from the divergences list.
+
+- `core/priest.py`: ``pri_move``'s docstring claimed "The Invis arm
+(212-213) is dead (no hero invisibility)" — ``core.props.hero_invis``
+is live since Wave 234, so C's ``else if (Invis) avoid = FALSE`` is a
+one-line wiring job, not a wait.  The claim is corrected (docstring +
+the in-code comment) and the arm gets the row it should always have
+had: ``SKIP: priest.c 212-213 — needs invisibility``.
+
+- `core/shk.py`: ``shk_move``'s "displaced image doesn't fool" line now
+names the keeper with ``shkname(shkp)`` — C's own call (shk.c 4921)
+and the honorific every other keeper line in the module uses —
+instead of ``_mon_nam``; the local ``steed._mon_nam`` import goes with
+it.  ``tests/test_shkpri.py``'s pin now gives the keeper a name so the
+honorific is what is asserted ("... doesn't fool Mr. Izchak!").
+
+- ``tests/test_props.py``: a new pin wears the CLOAK OF DISPLACEMENT
+and reads ``hero_displaced(world) is True`` — the EXTRINSIC half no
+Wave-286 pin exercised (all eight set the intrinsic).
+
+**Ledger** — ONE row opened (``priest.c 212-213 — needs invisibility``;
+the token already stood — potions x2, worn x1): 1708 -> 1709 rows /
+436 tokens (unchanged).  **Suite**: 5359 passed, 64 skipped (was
+5358); flake8 clean.  TWO mutations caught (the ``hero_displaced``
+prop query, the keeper's name function), restores read-back-verified.
+Note: ``mypy`` reports two errors in ``core/options.py`` 324-325
+(Wave 288's ``n`` reused for a str after the ``len()`` int) —
+pre-existing, not this fix's.
+
 # Wave 288: `core/options.py` — the option table + rc parser skeleton
 
 **What landed** — the home for src/options.c (PLAN-SKELETON Wave 7's

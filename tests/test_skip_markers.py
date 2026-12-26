@@ -1217,7 +1217,14 @@ def test_the_ledger_size_is_pinned():
     # the token RETIRES (433 - 1), four new tokens entering
     # (`options-table`, `windowport`, `status-hilite`,
     # `status-updates`): 1709 - 1 = 1708 rows, 433 + 3 = 436 tokens.
-    assert len(skips) == 1708 and len(tokens) == 436 and bad == [], facts
+    # The Wave-286 review fix: ONE row OPENED -- `priest.c 212-213 --
+    # needs invisibility` (pri_move's `else if (Invis) avoid = FALSE`
+    # arm: the docstring claimed "no hero invisibility", but
+    # core.props.hero_invis has been live since Wave 234, so the arm is
+    # a one-line wiring job and gets the row it should always have had).
+    # The token already stands (potions x2, worn x1): 1708 + 1 = 1709
+    # rows / 436 tokens.
+    assert len(skips) == 1709 and len(tokens) == 436 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
