@@ -62,6 +62,12 @@ committed):**
   `core/engrave.py` + `core/scrolls.py`'s engrave section (F),
   `core/o_init.py` (I), `NetHack/src/engrave.c`, `write.c`,
   `o_init.c` spans via `nethack_index/symbols/*.json`.
+- **Suggested pick for the next session: phase I (S effort)** -- the
+  `dodiscovered` / `doclassdisco` listing + the sort helpers in
+  `core/o_init.py`; it is the cheapest of the three (S), needs only
+  phase 0 (done), and closes the `disco-list` ledger rows.  Phase G
+  (`dowrite`, write.c 13-418, M) is the runner-up.  Phase F (engrave,
+  M) is the biggest of the three -- save it for a full wave.
 
 **The prior work order (the fallback queue): the groups 3-8 queue
 (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  The queue's
