@@ -403,6 +403,11 @@ interactions (Waves 251-256).
   prints "A cloud of darkness falls upon you." (potion.c 300-306),
   not the port's old "👁️ You are blinded!"; `test_crystal_ball.py`'s
   pin was re-grounded to C's line (the fidelity rule: C wins).
+- **The empty `tests/test_zz_scratch_counts.py` leftover is still
+  there** (the previous session's note): `rename_file` is broken in
+  the sandbox (`shutil` missing), so the empty untracked file cannot
+  be deleted or moved from inside; it needs hand-deletion.  It is
+  empty, so it never gets committed.
 
 **PLAN-ITEMS phase P lessons**
 
