@@ -19,8 +19,17 @@ the five new `Monster` status fields (`sick` / `slimed` / `deaf` /
 tail / gain_level's cursed arm / see_invisible's fruitname /
 restore_ability's trouble-count / water's hliquid / invisibility's
 self-message) stay NAMED SKIPs -- the ledger rows in
-`core/potions.py` name them; phase A's remaining work is those tails
-plus the `dopotion` disclosure split.  Phases B-J remain.  Written after Wave 288 against
+`core/potions.py` name them.  **PHASE A TAILS LANDED** (the eight
+`peffect_*` tails + the `dopotion` disclosure split; ledger 1837 ->
+1828 rows / 450 -> 449 tokens).  **PHASE B LANDED** (the dip / mix
+half: `mixtype` / `potion_dip` / `H2Opotion_dip` / `dodip` /
+`dip_into` + the alchemic blast + the `DipCommand` / `step()` arm +
+`Item.odiluted`; 14 new named-skip rows; 1828 -> 1841 rows).  **PHASE
+C LANDED** (the spellbook / memory / menu half -- code AND its test
+wave: `study_book` / `learn` / `cursed_book` / `confused_book` /
+`deadbook` / `take_gold` + the `core/spells.py` memory half + the
+pure menu formatters; 40 new pins; 1841 -> 1828 rows; the `learn()`
+C-383 fidelity fix).  Phases D-J remain (F / G / I next).  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned by
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format
@@ -28,10 +37,9 @@ follows PLAN-STATE / PLAN-APPLY: phases, each phase its own wave (or
 two), every C span taken from `nethack_index/symbols/*.json` — never
 from a memory of the file.
 
-The work order today is **PLAN-STATE** (`HANDOFF.md` §2).  This plan is
-the next candidate, and it is written to slot in behind it: phase A-C
-and E-G do not touch PLAN-STATE's machinery, phase H's `melt-ice`
-rows do (they are the `timers` token PLAN-STATE phase 0/C creates).
+The work order today is **THIS PLAN** (`HANDOFF.md` §2: phases
+F / G / I next, then D / E, H last).  Phase H's `melt-ice` rows need
+PLAN-STATE phase 0's `timers` token.
 The companion plan for row 10 is **PLAN-EQUIPMENT.md** (do_wear /
 worn / do_name / artifact); the two share exactly one prerequisite —
 the text question (`getlin`, phase P below) — and nothing else.
