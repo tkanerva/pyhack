@@ -1269,7 +1269,16 @@ def test_the_ledger_size_is_pinned():
     # the 6 new named skips (the do_enlightenment_effect / speed_up /
     # burn_away_slime / trycall / display-half tails): 1837 -> 1828
     # rows, 450 -> 449 tokens (the tree's count is the pin).
-    assert len(skips) == 1828 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase B (the dip / mix half -- core/potions.py's
+    # mixtype / potion_dip / H2Opotion_dip / dodip / dip_into + the
+    # alchemic blast): the stale `prop-system` docstring row for the
+    # dip / mix half CLOSED (the half landed; its per-arm named skips
+    # are the new rows below); rows OPENED: 14 (the water_damage /
+    # poly / display / shop-billing / lamp-state / burning /
+    # zap-explode / fountain / prop-system tails of the dip arms):
+    # 1828 -> 1841 rows, 449 tokens (every token standing -- prop-
+    # system keeps its 8 other rows).
+    assert len(skips) == 1841 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

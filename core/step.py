@@ -17,6 +17,7 @@ from .commands import (
     CloseCommand,
     Command,
     ContainerCommand,
+    DipCommand,
     DropCommand,
     EatCommand,
     FireCommand,
@@ -80,7 +81,7 @@ from .monmove import (
 from .monst import AT_WEAP, LOW_PM
 from .occupation import run_occupation
 from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
-from .potions import dodrink
+from .potions import dodip, dodrink
 from .priest import do_offer, do_pray, intemple
 from .region import run_regions
 from .rings import tick_rings
@@ -257,6 +258,20 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # path; the old quaff() ladder stays for the demo's
             # PotionType axis (the existing test_potions.py pins).
             events += dodrink(world, "player", cmd.item_id, rng)
+        elif isinstance(cmd, DipCommand):
+            # C: '#dip' -> dodip (potion.c 2266-2372; PLAN-ITEMS phase
+            # B) -- the two object ids come from the front-end's getobj
+            # answers.  The fountain / sink / pool arms are named skips
+            # in core.potions.dodip; potion_dip's ``spent`` flag is C's
+            # ECMD_TIME / ECMD_OK split (the Klein-bottle / hands
+            # refusals spend no turn, the ApplyCommand.confirm
+            # precedent).
+            _dip_events, _dip_spent = dodip(
+                world, "player", cmd.obj_id, cmd.potion_id, rng
+            )
+            if not _dip_spent:
+                return events + _dip_events  # C: ECMD_OK -- no turn
+            events += _dip_events
         elif isinstance(cmd, EatCommand):
             events += eat_food(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, CastCommand):

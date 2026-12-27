@@ -1387,6 +1387,13 @@ class Item:
     # the consume roll).  Readers: core.uhitm's poison gates and
     # core.weapon.is_poisonable.  (Wave 260.)
     opoisoned: bool = False
+    # C: obj->odiluted -- the potion was made water by a mix (the
+    # "diluted" balance state): a diluted stack only ever has two
+    # potions affected by a further mix (potion.c 2512 / 2521-2522),
+    # the mix outcome is forced to water (2553), and the field is
+    # written back as ``otyp != POT_WATER`` (2576).  The port's
+    # potion_dip (PLAN-ITEMS phase B) is its only writer / reader.
+    odiluted: bool = False
     # --- the shop billing state (C: obj->unpaid / obj->no_charge,
     # PLAN-SPECIAL-ROOMS.md phase 4b) ---
     # unpaid: the item is on a shopkeeper's bill (taken, not yet paid).

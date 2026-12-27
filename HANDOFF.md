@@ -72,13 +72,28 @@ re-grounded onto `POT_LEVITATION`); `apply_stoned` re-grounded to C's
 `set_itimeout` SET semantics (the 0-clear cure); the `attrib-exercise`
 token RETIRED; 6 new named skips; ledger **1837 -> 1828 rows / 450 ->
 449 tokens**; suite **5418 passed / 64 skipped**; 11 new pins in
-`tests/test_peffects.py`, five mutation checks killed).  After A, the
-plan's own order: B (the dip/mix half) after A, then C / F / G / I in
-parallel, D after C, E after C, H last.  **PLAN-STATE stays the
-fallback** (its own header: phase 0 the timer queue, or phase D the
-pickle save first); PLAN-EQUIPMENT is the companion plan (shares only
-phase P).  The groups 3-8 queue below stays valid but is PARKED behind
-these.
+`tests/test_peffects.py`, five mutation checks killed).
+**PHASE B LANDED (the dip / mix half)** (potion.c 1497-2792):
+`mixtype` (the 2121-2209 mix ladder, pure), `potion_dip` (the
+2441-2792 head: the water / mix / lichen / towel / poison / acid /
+oil / lamp / unicorn-horn arms; the polymorph arm a named skip),
+`H2Opotion_dip` (the 1497-1589 BUC-change half), `dodip` / `dip_into`
+(the command entries), the alchemic blast (`dip_potion_explosion`) +
+`poof` / `hold_potion` / the alchemy-smock worn scan; a new
+`DipCommand` (obj_id + potion_id) + the `step()` arm (the ECMD_OK
+refusals spend no turn); `Item.odiluted` added to `core/types.py`
+(the mix branch's amt cap / the water-dip dilution / the write-back
+all read it).  Ledger: the stale `prop-system` dip/mix docstring row
+CLOSED, 14 new named-skip rows OPENED (water-damage / poly / display /
+shop-billing / lamp-state / burning / zap-explode / fountain /
+prop-system tails); **1828 -> 1841 rows / 449 tokens** (every token
+standing); suite **5448 passed / 64 skipped**; 30 new pins in
+`tests/test_dip.py`, two mutation checks killed.  After B, the plan's
+own order: C / F / G / I in parallel, D after C, E after C, H last.
+**PLAN-STATE stays the fallback** (its own header: phase 0 the timer
+queue, or phase D the pickle save first); PLAN-EQUIPMENT is the
+companion plan (shares only phase P).  The groups 3-8 queue below
+stays valid but is PARKED behind these.
 
 **The prior work order (now the fallback queue): the groups 3-8
 queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All
@@ -124,18 +139,16 @@ hilite rows -- both blocked on the `menu` machinery).
    first, not the (stale) a)-d) list below; the older candidates stay
    parked until the groups 3-8 queue is empty.
 
-   **PHASE A OF PLAN-ITEMS LANDED (the portable half)** (see §2): the
-   work order is now **PLAN-ITEMS phase A's remaining tails** -- the
-   ten named skips in `core/potions.py` (the un-ported `peffect_*`
-   arms' machinery: enlightenment / speed_up / float_up /
-   burn_away_slime / fix_petrification / Can_rise_up / fruitname /
-   unfixable_trouble_count / hliquid / self_invis_message) plus the
-   `dopotion` disclosure split (the `potion_nothing` / `potion_unkn`
-   feel line + the dknown `makeknown` / `trycall` ladder).  Then the
-   plan's own order: C / F / G / I in parallel, B after A, D after C,
-   E after C, H last.  PLAN-ITEMS.md's phase-A section is the spec
-   (what landed is listed in its status header; the tails are the
-   `core/potions.py` SKIP rows).
+   **PHASES A + B OF PLAN-ITEMS LANDED** (see §2): the work order is
+   now **PLAN-ITEMS phase C / F / G / I** (the plan's own order: C / F
+   / G / I in parallel, D after C, E after C, H last).  Phase B (the
+   dip / mix half) landed this wave -- `mixtype` / `potion_dip` /
+   `H2Opotion_dip` / `dodip` / `dip_into` + the alchemic blast + the
+   `DipCommand` / `step()` arm + `Item.odiluted`; the remaining
+   phase-B machinery is the named skips in `core/potions.py`'s dip
+   section (water_damage / poly_obj / fixup_oil / costly_alteration /
+   hcolor / fire_damage / the fountain-sink-pool arms).  PLAN-ITEMS.md
+   is the spec (what landed is listed in its status header).
 
    a) ARCHITECTURE.md's items 8-10: the endgame surface and the gods
       (item 8: the Amulet, the planes, `src/pray.c` -- `#pray` /

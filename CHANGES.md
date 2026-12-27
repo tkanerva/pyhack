@@ -1,5 +1,48 @@
 # CHANGES.md — terse change log (newest first)
 
+# PLAN-ITEMS phase B: the dip / mix half (potion.c 1497-2792)
+
+**What landed** -- the `#dip` command's core, in `core/potions.py`:
+`mixtype` (the 2121-2209 mix ladder, pure), `potion_dip` (the
+2441-2792 head), `H2Opotion_dip` (the 1497-1589 BUC-change half),
+`dodip` / `dip_into` (the 2266-2372 / 2378-2405 command entries), the
+alchemic blast (`dip_potion_explosion`, 2416-2438) + `poof` /
+`hold_potion` / the alchemy-smock worn scan.  A new `DipCommand`
+(`obj_id` + `potion_id`) in `core/commands.py` + the `step()` arm
+(the ECMD_OK refusals spend no turn, the ApplyCommand.confirm
+precedent).  `Item.odiluted` (C `obj->odiluted`) added to
+`core/types.py` -- the mix branch's amt cap / the water-dip dilution
+/ the write-back all read it.
+
+- **`mixtype`**: C's ladder verbatim -- the swap head (2127-2135), the
+  healing fall-through (2138-2150), the unicorn-horn / amethyst /
+  gain-level / fruit-juice / enlightenment arms, the two `rn2(3)`
+  draws (gain_level+confusion -> booze / enlightenment;
+  enlightenment+levitation -> gain level).
+- **`potion_dip`**: the Klein-bottle / hands refusals (ECMD_OK), the
+  water arm (H2Opotion_dip + poof), the mix branch (the amt cap +
+  splitobj + the mix line + useup + the explosion gate + the
+  BUC/bknown reset + the outcome ladder + the odiluted write-back +
+  the look line + hold_potion), the lichen-corpse / towel / poison
+  coating / acid erode / oil (cursed glib + the de-rust arm) / lamp
+  (the magic-lamp conversion + the fill) / unicorn-horn mix arms.
+  The polymorph arm (2468-2502) is a named skip (no poly_obj).
+- **`H2Opotion_dip`**: the blessed / cursed BUC-change arms (bless /
+  curse / unbless / uncurse); the uncursed water_damage arm, the glow
+  / bknown display half and the shop-price half are named skips.
+- **`dip_potion_explosion`**: the cursed / acid / burning-oil /
+  1-in-10 (1-in-30 smock) gate + the BOOM line + wake_nearto +
+  exercise(A_STR) + useupall + the alchemic-blast damage; the
+  potionbreathe vapour half is a named skip.
+- **Ledger**: the stale `prop-system` docstring row for the dip / mix
+  half CLOSED; 14 new named-skip rows OPENED (water-damage / poly /
+  display / shop-billing / lamp-state / burning / zap-explode /
+  fountain / prop-system tails); **1828 -> 1841 rows, 449 tokens**
+  (every token standing).  Suite **5448 passed / 64 skipped**;
+  `tests/test_dip.py` 30 pins, two mutation checks killed (the cursed
+  explosion gate, the blessed-water uncurse arm).
+
+
 # PLAN-ITEMS phase A tails: the potion quaff ladder's leftovers
 
 **What landed** -- the phase-A leftover pass (the de-risked landing

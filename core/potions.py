@@ -15,7 +15,6 @@ port's reduced `quaff()` does not carry (PLAN-ITEMS phase A):
   SKIP: potion.c 2918-2928 -- needs speed-system -- speed_up (the speed tail; no speed state)
   SKIP: potion.c 2872-2915 -- needs splitting -- split_mon (the gremlin split; no splitting monsters)
   SKIP: potion.c 480-500 -- needs invisibility -- ghost_from_bottle (the bottle-ghost family; no bottle state)
-  SKIP: potion.c 1497-2792 -- needs prop-system -- the dip / mix half (mixtype / dodip / potion_dip / H2Opotion_dip; PLAN-ITEMS phase B)
   SKIP: potion.c 2795-2868 -- needs wizard -- mongrantswish / djinni_from_bottle (the bottle's djinni; wizard mode only)
 """
 
@@ -26,9 +25,13 @@ from typing import Generator, List, Optional
 
 from .detect import object_detect
 from .events import DamageEvent, DiscoveryEvent, Event, MessageEvent
-from .invent import delobj, type_name_known, useup
+from .invent import addinv, delobj, freeinv, type_name_known, useup, useupall
 from .items import cancel_items
-from .objects import ObjType
+from .mkobj import splitobj
+from .monst_defs import PM_LICHEN
+from .objects import OBJECTS, ObjType
+from .objnam import simpleonames
+from .weapon import is_poisonable, permapoisoned
 from .objects_defs import ObjClass
 from .polymorph import can_polymorph, polyself
 from .rules import apply_confusion, heal, put_to_sleep
@@ -1531,6 +1534,525 @@ def dodrink(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
         setworn(actor, None, item.owornmask)
     # C: dopotion(otmp) -- the shared dispatcher
     return dopotion(world, actor, item, rng)
+
+
+# ------------------------------------------------------------
+# The dip / mix half (PLAN-ITEMS phase B, potion.c 1497-2792)
+# ------------------------------------------------------------
+
+
+def mixtype(o1: Item, o2: Item, rng) -> int:
+    """C: mixtype (potion.c 2121-2209) -- the potion type when ``o1``
+    is dipped in ``o2``; STRANGE_OBJECT (0) when the pair mixes into
+    nothing.
+
+    C's swap head (2127-2135): when ``o1`` is a potion and ``o2`` is
+    one of the seven "strong" types (gain level / gain energy /
+    healing / extra healing / full healing / enlightenment / fruit
+    juice), the two otyps swap -- the ladder below is written for the
+    STRONG type in the ``o1typ`` slot.  The port keeps C's ladder
+    verbatim, switch for switch, including the two ``rn2(3)`` draws
+    (gain_level+confusion -> booze / enlightenment;
+    enlightenment+levitation -> gain level)."""
+    o1typ = o1.otyp
+    o2typ = o2.otyp
+    # C 2127-2135: the swap head (o1 is a potion, o2 is a strong type)
+    if o1.oclass == int(ObjClass.POTION) and o2typ in (
+        int(ObjType.POT_GAIN_LEVEL),
+        int(ObjType.POT_GAIN_ENERGY),
+        int(ObjType.POT_HEALING),
+        int(ObjType.POT_EXTRA_HEALING),
+        int(ObjType.POT_FULL_HEALING),
+        int(ObjType.POT_ENLIGHTENMENT),
+        int(ObjType.POT_FRUIT_JUICE),
+    ):
+        o1typ, o2typ = o2typ, o1typ
+
+    if o1typ in (
+        int(ObjType.POT_HEALING),
+        int(ObjType.POT_EXTRA_HEALING),
+        int(ObjType.POT_FULL_HEALING),
+        int(ObjType.UNICORN_HORN),
+    ):
+        # C 2138-2160: the healing fall-through + the unicorn-horn arm
+        # (C's case labels share one switch body)
+        if o1typ == int(ObjType.POT_HEALING) and o2typ == int(ObjType.POT_SPEED):
+            return int(ObjType.POT_EXTRA_HEALING)
+        if o2typ in (int(ObjType.POT_GAIN_LEVEL), int(ObjType.POT_GAIN_ENERGY)):
+            if o1typ == int(ObjType.POT_HEALING):
+                return int(ObjType.POT_EXTRA_HEALING)
+            if o1typ == int(ObjType.POT_EXTRA_HEALING):
+                return int(ObjType.POT_FULL_HEALING)
+            return int(ObjType.POT_GAIN_ABILITY)
+        if o2typ == int(ObjType.POT_SICKNESS):
+            return int(ObjType.POT_FRUIT_JUICE)
+        if o2typ in (
+            int(ObjType.POT_HALLUCINATION),
+            int(ObjType.POT_BLINDNESS),
+            int(ObjType.POT_CONFUSION),
+        ):
+            return int(ObjType.POT_WATER)
+    elif o1typ == int(ObjType.AMETHYST):
+        # C 2161-2164: "a-methyst" == "not intoxicated"
+        if o2typ == int(ObjType.POT_BOOZE):
+            return int(ObjType.POT_FRUIT_JUICE)
+    elif o1typ in (int(ObjType.POT_GAIN_LEVEL), int(ObjType.POT_GAIN_ENERGY)):
+        # C 2165-2181
+        if o2typ == int(ObjType.POT_CONFUSION):
+            return (
+                int(ObjType.POT_BOOZE)
+                if _rn2(rng, 3)
+                else int(ObjType.POT_ENLIGHTENMENT)
+            )
+        if o2typ == int(ObjType.POT_HEALING):
+            return int(ObjType.POT_EXTRA_HEALING)
+        if o2typ == int(ObjType.POT_EXTRA_HEALING):
+            return int(ObjType.POT_FULL_HEALING)
+        if o2typ == int(ObjType.POT_FULL_HEALING):
+            return int(ObjType.POT_GAIN_ABILITY)
+        if o2typ == int(ObjType.POT_FRUIT_JUICE):
+            return int(ObjType.POT_SEE_INVISIBLE)
+        if o2typ == int(ObjType.POT_BOOZE):
+            return int(ObjType.POT_HALLUCINATION)
+    elif o1typ == int(ObjType.POT_FRUIT_JUICE):
+        # C 2182-2193
+        if o2typ == int(ObjType.POT_SICKNESS):
+            return int(ObjType.POT_SICKNESS)
+        if o2typ in (int(ObjType.POT_ENLIGHTENMENT), int(ObjType.POT_SPEED)):
+            return int(ObjType.POT_BOOZE)
+        if o2typ in (int(ObjType.POT_GAIN_LEVEL), int(ObjType.POT_GAIN_ENERGY)):
+            return int(ObjType.POT_SEE_INVISIBLE)
+    elif o1typ == int(ObjType.POT_ENLIGHTENMENT):
+        # C 2194-2205
+        if o2typ == int(ObjType.POT_LEVITATION):
+            if _rn2(rng, 3):
+                return int(ObjType.POT_GAIN_LEVEL)
+        elif o2typ == int(ObjType.POT_FRUIT_JUICE):
+            return int(ObjType.POT_BOOZE)
+        elif o2typ == int(ObjType.POT_BOOZE):
+            return int(ObjType.POT_CONFUSION)
+    return int(ObjType.STRANGE_OBJECT)
+
+
+def _dip_hold_potion(world: World, mon: Monster, item: Item) -> Item:
+    """C: hold_potion (potion.c 2242-2262) -- remove the (possibly
+    transformed) item from the pack and re-insert it, possibly merging
+    with a compatible stack.  C's ``near_capacity`` /
+    ``pickup_burden`` dance (2248-2253, 2259) has no port observable
+    (no capacity drop path here); the extract + re-insert IS the
+    observable (the merge result)."""
+    freeinv(world, mon.id, item)
+    return addinv(world, mon.id, item)
+
+
+def _dip_poof(world: World, mon: Monster, potion: Item) -> None:
+    """C: poof (potion.c 2407-2413) -- the potion is used up; the
+    dknown ``trycall`` disclosure half (2410-2411) is a named skip
+    (no trycall / item-call machinery in the port)."""
+    useup(world, mon.id, potion)
+
+
+def _dip_worn(world: World, hero: Monster, otyp: int) -> bool:
+    """The hero wears an item of type ``otyp`` (C: a uarm* slot scan).
+    The alchemy smock (a cloak) is the only reader today."""
+    from .objects_defs import W_ARMC
+    from .worn import which_armor
+
+    item = which_armor(world, hero, W_ARMC)
+    return item is not None and item.otyp == otyp
+
+
+def _dip_h2o(world: World, potion: Item, targobj: Item) -> bool:
+    """C: H2Opotion_dip (potion.c 1497-1589) -- the BUC-change half of
+    dipping an item into a potion of water.  Returns C's ``res``:
+    TRUE when the water did something (the caller then poofs it).
+
+    The blessed / cursed arms land (bless / curse / unbless / uncurse,
+    1514-1535).  The uncursed ``water_damage`` arm (1536-1546) is a
+    named skip; the glow / bknown display half (1552-1569) and the
+    shop-price half (1570-1581) are named skips too."""
+    from .mkobj import bless, curse, unbless, uncurse
+
+    if potion is None or potion.otyp != int(ObjType.POT_WATER):
+        return False
+    func = None
+    if potion.blessed:
+        if targobj.cursed:
+            func = uncurse
+        elif not targobj.blessed:
+            func = bless
+    elif potion.cursed:
+        if targobj.blessed:
+            func = unbless
+        elif not targobj.cursed:
+            func = curse
+    else:
+        # SKIP: potion.c 1536-1546 -- needs water-damage -- the uncursed water_damage arm (gm.mentioned_water / makeknown(POT_WATER))
+        pass
+    if func is not None:
+        # SKIP: potion.c 1552-1569 -- needs display -- the glow / bknown half (the hcolor aura line + targobj.bknown)
+        # SKIP: potion.c 1570-1581 -- needs shop-billing -- the unpaid water shop-price half (alter_cost / costly_alteration)
+        func(targobj)
+        return True
+    return False
+
+
+def _dip_explode(world: World, hero: Monster, obj: Item, dmg: int, rng):
+    """C: dip_potion_explosion (potion.c 2416-2438) -- the alchemic
+    blast.  Returns ``(events, exploded)``: ``exploded`` is TRUE when
+    the stack blew (the caller returns); the events carry C's inlined
+    pline / wake / exercise / losehp stream.
+
+    The gate (2419-2421): cursed, or acid, or burning oil, or the
+    1-in-10 (1-in-30 with the alchemy smock) roll.  C's ``in_use``
+    flag has no port field (the useupall below removes the item)."""
+    from .attrib import A_STR, exercise
+    from .monmove import wake_nearto_core
+    from .rules import apply_damage
+    from .weapon import BOLT_LIM
+
+    smock = _dip_worn(world, hero, int(ObjType.ALCHEMY_SMOCK))
+    if (
+        obj.cursed
+        or obj.otyp == int(ObjType.POT_ACID)
+        or (obj.otyp == int(ObjType.POT_OIL) and obj.lamplit)
+        or not _rn2(rng, 30 if smock else 10)
+    ):
+        events: List[Event] = []
+        # C 2427: the BOOM! line (the Deaf gate: a deaf hero hears no
+        # boom -- the port reads the deaf counter)
+        events.append(
+            MessageEvent(
+                "You hear a muffled explosion." if hero.deaf else "BOOM!  They explode!"
+            )
+        )
+        # C 2428: wake_nearto((BOLT_LIM + 1)^2)
+        events += wake_nearto_core(world, hero.pos, (BOLT_LIM + 1) ** 2)
+        # C 2429: exercise(A_STR, FALSE)
+        events += exercise(world, A_STR, False, rng)
+        # SKIP: potion.c 2430-2431 -- needs prop-system -- the potionbreathe vapour half (the breathless / haseyes gate + the generator driver)
+        # C 2432: useupall -- the whole stack goes
+        useupall(world, hero.id, obj)
+        # C 2433-2434: losehp(dmg, "alchemic blast") -- non-physical
+        events += apply_damage(
+            world, hero.id, dmg, DamageType.MELEE, "alchemic blast", rng=rng
+        )
+        return events, True
+    return [], False
+
+
+def _dip_mix(world: World, hero: Monster, obj: Item, potion: Item, rng):
+    """C: potion_dip's mix branch (potion.c 2503-2594) -- two different
+    potions mixed.  Returns ``(events, done)``: ``done`` is C's
+    ECMD_TIME (the mix consumed / transformed the stack)."""
+    from .objnam import simple_typename, the
+
+    events: List[Event] = []
+    amt = obj.quan
+    mixture = mixtype(obj, potion, rng)
+    magic = (
+        OBJECTS[mixture].magic
+        if mixture != int(ObjType.STRANGE_OBJECT)
+        else (OBJECTS[obj.otyp].magic or OBJECTS[potion.otyp].magic)
+    )
+    qbuf = "The"
+    # C 2512-2532: the amt cap (diluted -> 2, magic -> 3..8, else 7..N)
+    if amt > (2 if obj.odiluted else (3 if magic else 7)):
+        if obj.odiluted:
+            amt = 2
+        elif magic:
+            amt = _rnd(rng, min(amt, 8) - 2) + 2
+        else:
+            amt = _rnd(rng, amt - 6) + 6
+        if amt < obj.quan:
+            obj = splitobj(world, obj, amt)
+            qbuf = f"{obj.quan} of the"
+    # C 2533-2536: the mix line
+    events.append(
+        MessageEvent(
+            f"{qbuf} {simpleonames(obj)} mixes with "
+            f"{'one of ' if potion.quan > 1 else ''}"
+            f"{the(simple_typename(world, potion.otyp))}..."
+        )
+    )
+    # C 2538: useup the dippee
+    useup(world, hero.id, potion)
+    # C 2541: the explosion gate (amt + rnd(9))
+    boom_events, exploded = _dip_explode(world, hero, obj, amt + _rnd(rng, 9), rng)
+    events += boom_events
+    if exploded:
+        return events, True
+    # C 2544-2546: the BUC / bknown reset
+    obj.blessed = False
+    obj.cursed = False
+    obj.bknown = False
+    if hero.blind or hero.hallucinating:
+        obj.dknown = False
+    # C 2548-2576: the outcome
+    if mixture != int(ObjType.STRANGE_OBJECT):
+        obj.otyp = mixture
+    else:
+        roll = 1 if obj.odiluted else _rnd(rng, 8)
+        if roll == 1:
+            obj.otyp = int(ObjType.POT_WATER)
+        elif roll in (2, 3):
+            obj.otyp = int(ObjType.POT_SICKNESS)
+        elif roll == 4:
+            # SKIP: potion.c 2562-2567 -- needs lamp-state -- the mkobj random-pick + fixup_oil arms (the oil age fixup)
+            obj.otyp = int(ObjType.POT_WATER)
+        else:
+            # C 2570-2573: the mixture evaporates
+            useupall(world, hero.id, obj)
+            events.append(
+                MessageEvent(
+                    "The mixture glows brightly and evaporates."
+                    if not hero.blind
+                    else "The mixture evaporates."
+                )
+            )
+            return events, True
+    obj.odiluted = obj.otyp != int(ObjType.POT_WATER)
+    # C 2578-2583: the look line (the hcolor colour word is a named
+    # skip -- the port drops the colour)
+    if obj.otyp == int(ObjType.POT_WATER) and not hero.hallucinating:
+        events.append(
+            MessageEvent(
+                "The mixture bubbles, then clears."
+                if not hero.blind
+                else "The mixture bubbles."
+            )
+        )
+    elif not hero.blind:
+        events.append(MessageEvent("The mixture looks strange."))
+    # C 2591-2592: freeinv + hold_potion (the merge result)
+    _dip_hold_potion(world, hero, obj)
+    return events, True
+
+
+def potion_dip(world: World, hero: Monster, obj: Item, potion: Item, rng):
+    """C: potion_dip (potion.c 2441-2792) -- called by dodip / dip_into
+    after the object and the potion have been chosen.  Returns
+    ``(events, spent)``: ``spent`` is C's ECMD_TIME (the mix / dip
+    consumed a turn); False is ECMD_OK (the Klein-bottle / hands
+    refusals, which spend no turn).
+
+    The water / mix / lichen / towel / poison / acid / oil / lamp /
+    unicorn-horn arms land.  The polymorph arm (2468-2502) is a named
+    skip (no poly_obj / obj_unpolyable)."""
+    from .objnam import cxname, the, xname
+
+    events: List[Event] = []
+    # C 2448-2451: the Klein bottle refusal (ECMD_OK, no turn)
+    if potion is obj and potion.quan == 1:
+        return [MessageEvent("That is a potion bottle, not a Klein bottle!")], False
+    # C 2458: pickup_prev clear (the port's freeinv / addinv carry it)
+    obj.pickup_prev = False
+
+    # C 2460-2467: the water arm
+    if potion.otyp == int(ObjType.POT_WATER):
+        if _dip_h2o(world, potion, obj):
+            _dip_poof(world, hero, potion)
+            return events, True
+    # SKIP: potion.c 2468-2502 -- needs poly -- the polymorph arm (poly_obj / obj_unpolyable / the polypiles conduct counter)
+    # C 2503-2594: the mix arm
+    elif obj.oclass == int(ObjClass.POTION) and obj.otyp != potion.otyp:
+        mix_events, done = _dip_mix(world, hero, obj, potion, rng)
+        events += mix_events
+        return events, done
+
+    # C 2596-2606: the lichen corpse + acid arm
+    if (
+        potion.otyp == int(ObjType.POT_ACID)
+        and obj.otyp == int(ObjType.CORPSE)
+        and obj.corpsenm == PM_LICHEN
+    ):
+        events.append(
+            MessageEvent(
+                f"The {cxname(obj)} turns "
+                f"{'wrinkled' if hero.blind else 'red'} around the edges."
+            )
+        )
+        # SKIP: potion.c 2603-2604 -- needs display -- the dknown trycall disclosure half
+        return events, True
+
+    # C 2608-2613: the towel + water arm
+    if potion.otyp == int(ObjType.POT_WATER) and obj.otyp == int(ObjType.TOWEL):
+        events.append(MessageEvent("The towel soaks it up!"))
+        _dip_poof(world, hero, potion)
+        return events, True
+
+    # C 2615-2636: the poison coating arms
+    if is_poisonable(obj):
+        if potion.otyp == int(ObjType.POT_SICKNESS) and not obj.opoisoned:
+            events.append(
+                MessageEvent(
+                    f"{the(xname(world, potion))} forms a coating on "
+                    f"{the(xname(world, obj))}."
+                )
+            )
+            obj.opoisoned = True
+            _dip_poof(world, hero, potion)
+            return events, True
+        elif (
+            obj.opoisoned
+            and not permapoisoned(obj)
+            and potion.otyp
+            in (
+                int(ObjType.POT_HEALING),
+                int(ObjType.POT_EXTRA_HEALING),
+                int(ObjType.POT_FULL_HEALING),
+            )
+        ):
+            events.append(
+                MessageEvent(f"A coating wears off {the(xname(world, obj))}.")
+            )
+            obj.opoisoned = False
+            _dip_poof(world, hero, potion)
+            return events, True
+
+    # C 2638-2643: the acid erode arm
+    if potion.otyp == int(ObjType.POT_ACID):
+        from .worn import EF_GREASE, ERODE_CORRODE, erode_obj
+
+        _ev, code = erode_obj(world, obj, None, ERODE_CORRODE, EF_GREASE, rng)
+        if code != 0:  # C: != ER_NOTHING
+            _dip_poof(world, hero, potion)
+            return events, True
+
+    # C 2645-2686: the oil arm
+    if potion.otyp == int(ObjType.POT_OIL):
+        from .rules import make_glib
+        from .weapon import is_ammo, is_weptool
+        from .worn import is_corrodeable, is_rustprone
+
+        wisx = False
+        more_dips = False
+        if potion.lamplit:
+            # SKIP: potion.c 2649 -- needs burning -- the fire_damage(obj, TRUE, ux, uy) burning-oil arm
+            pass
+        elif potion.cursed:
+            events.append(
+                MessageEvent("The potion spills and covers your fingers with oil.")
+            )
+            events += make_glib(world, hero.id, hero.glib + _dice(rng, 2, 10))
+        elif obj.oclass != int(ObjClass.WEAPON) and not is_weptool(obj):
+            # C 2654-2656: the non-weapon falls through to more_dips
+            more_dips = True
+        elif (
+            (not is_rustprone(obj) and not is_corrodeable(obj))
+            or is_ammo(obj)
+            or (not obj.oeroded and not obj.oeroded2)
+        ):
+            # C 2663-2668: uses up the potion, no grease set
+            events.append(MessageEvent(f"The {obj.name} gleams with an oily sheen."))
+        else:
+            # C 2669-2680: the de-rust / de-corrode arm
+            events.append(
+                MessageEvent(
+                    f"The {obj.name} feels less "
+                    f"{'corroded and rusty' if obj.oeroded and obj.oeroded2 else ('rusty' if obj.oeroded else 'corroded')}."
+                )
+            )
+            if obj.oeroded > 0:
+                obj.oeroded -= 1
+            if obj.oeroded2 > 0:
+                obj.oeroded2 -= 1
+            wisx = True
+        if not more_dips:
+            events += _dip_exercise_wis(world, hero, wisx, rng)
+            if potion.dknown:
+                # SKIP: potion.c 2682-2683 -- needs display -- the makeknown(potion->otyp) disclosure half
+                pass
+            useup(world, hero.id, potion)
+            return events, True
+
+    # C 2689-2724: the lamp-filling arm
+    if obj.otyp in (int(ObjType.OIL_LAMP), int(ObjType.MAGIC_LAMP)) and (
+        potion.otyp == int(ObjType.POT_OIL)
+    ):
+        if obj.lamplit or potion.lamplit:
+            # SKIP: potion.c 2695 -- needs zap-explode -- the explode(ux, uy, 11, d(6,6), EXPL_FIERY) arm
+            useup(world, hero.id, potion)
+            return events, True
+        if obj.otyp == int(ObjType.MAGIC_LAMP) and obj.spe == 0:
+            obj.otyp = int(ObjType.OIL_LAMP)
+            obj.age = 0
+        if obj.age > 1000:
+            events.append(MessageEvent(f"The {obj.name} is full."))
+        else:
+            events.append(MessageEvent(f"You fill the {obj.name} with oil."))
+            obj.age += (3 if potion.odiluted else 4) * potion.age // 2
+            if obj.age > 1500:
+                obj.age = 1500
+            useup(world, hero.id, potion)
+            events += _dip_exercise_wis(world, hero, True, rng)
+        if potion.dknown:
+            # SKIP: potion.c 2719-2720 -- needs display -- the makeknown(POT_OIL) disclosure half
+            pass
+        obj.spe = 1
+        return events, True
+
+    # C 2727-2788: the unicorn horn / amethyst mix arm
+    if obj.otyp in (int(ObjType.UNICORN_HORN), int(ObjType.AMETHYST)):
+        mixture = mixtype(obj, potion, rng)
+        if mixture != int(ObjType.STRANGE_OBJECT):
+            # SKIP: potion.c 2746 -- needs shop-billing -- the costly_alteration(COST_NUTRLZ) shop-degradation half
+            single = potion
+            if potion.quan > 1:
+                single = splitobj(world, potion, 1)
+            single.otyp = mixture
+            single.blessed = False
+            if mixture == int(ObjType.POT_WATER):
+                single.cursed = False
+                single.odiluted = False
+            else:
+                single.cursed = obj.cursed
+            single.bknown = False
+            single.dknown = False
+            # SKIP: potion.c 2755-2782 -- needs display -- the observe_object / hcolor colour / docall disclosure half
+            _dip_hold_potion(world, hero, single)
+            return events, True
+
+    events.append(MessageEvent("Interesting..."))
+    return events, True
+
+
+def _dip_exercise_wis(world: World, hero: Monster, wisx: bool, rng):
+    """C: exercise(A_WIS, wisx) (potion.c 2681 / 2717) -- the port's
+    attrib.exercise (the A_WIS arm)."""
+    from .attrib import A_WIS, exercise
+
+    return exercise(world, A_WIS, wisx, rng)
+
+
+def dodip(world: World, hero_id: str, obj_id: str, potion_id: str, rng):
+    """C: dodip (potion.c 2266-2372) -- the #dip command.  The port's
+    front-end hands the two object ids directly (there is no getobj
+    loop in the core); the fountain / sink / pool arms (2310-2363) are
+    named skips (no fountain.c / dipsink / water_damage).  Returns
+    ``(events, spent)``."""
+    hero = world.actors[hero_id]
+    obj = world.items.get(obj_id)
+    potion = world.items.get(potion_id)
+    if obj is None or potion is None:
+        return [MessageEvent("You don't have such an item.")], False
+    # SKIP: potion.c 2310-2363 -- needs fountain -- the fountain / sink / pool dip arms (dipfountain / dipsink / water_damage)
+    return potion_dip(world, hero, obj, potion, rng)
+
+
+def dip_into(world: World, hero_id: str, obj_id: str, potion_id: str, rng):
+    """C: dip_into (potion.c 2378-2405) -- #altdip, the same two
+    objects asked in the opposite order.  The port's front-end hands
+    the ids directly; the cmdq_peek guard (2384-2387) is C's command
+    queue (no port equivalent).  Returns ``(events, spent)``."""
+    hero = world.actors[hero_id]
+    obj = world.items.get(obj_id)
+    potion = world.items.get(potion_id)
+    if obj is None or potion is None:
+        return [MessageEvent("You don't have such an item.")], False
+    if potion.oclass != int(ObjClass.POTION):
+        return [MessageEvent("You can't dip into that.")], False
+    return potion_dip(world, hero, obj, potion, rng)
 
 
 # ------------------------------------------------------------

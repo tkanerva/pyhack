@@ -455,11 +455,30 @@ class TeleportCommand:
     trigger: Optional[bool] = None
 
 
+@dataclass(frozen=True)
+class DipCommand:
+    """The '#dip' command (C: ^D -> dodip, src/potion.c 2266-2372;
+    PLAN-ITEMS phase B).
+
+    C's dodip asks getobj twice (the object to dip, then the potion to
+    dip it into); the port's front-end hands both object ids directly.
+    ``obj_id`` is the item to dip, ``potion_id`` the potion it is dipped
+    into.  C's fountain / sink / pool arms (2310-2363) are named skips
+    in core.potions.dodip (no fountain.c); the mix / water / poison /
+    acid / oil / lamp / unicorn-horn arms of potion_dip land there.
+    A turn is spent (C's ECMD_TIME of potion_dip); the Klein-bottle /
+    hands refusals spend none (the core's ``spent`` flag)."""
+
+    obj_id: str
+    potion_id: str
+
+
 Command = Union[
     MoveCommand,
     WaitCommand,
     ZapCommand,
     QuaffCommand,
+    DipCommand,
     CastCommand,
     ReadCommand,
     EatCommand,
