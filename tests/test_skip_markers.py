@@ -1259,7 +1259,17 @@ def test_the_ledger_size_is_pinned():
     # visited-levels / branch-visited) and get_level's branch-walk
     # (the last four NEW tokens): 1805 -> 1812 rows, 443 -> 448
     # tokens (the tree's count is the pin).
-    assert len(skips) == 1837 and len(tokens) == 450 and bad == [], facts
+    # PLAN-ITEMS phase A tails (the potion quaff ladder's leftovers --
+    # core/potions.py): the restore_ability / water / oil / speed /
+    # enlightenment / see_invisible / acid / invisibility tails landed
+    # and the `attrib-exercise` token's BOTH rows closed (the token
+    # left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same
+    # commit); rows CLOSED: the 8 phase-A named-skip rows whose arms
+    # landed + the dopotion disclosure row's feel half; rows OPENED:
+    # the 6 new named skips (the do_enlightenment_effect / speed_up /
+    # burn_away_slime / trycall / display-half tails): 1837 -> 1828
+    # rows, 450 -> 449 tokens (the tree's count is the pin).
+    assert len(skips) == 1828 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

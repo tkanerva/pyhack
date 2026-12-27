@@ -8,30 +8,43 @@ port's reduced `quaff()` does not carry (PLAN-ITEMS phase A):
   SKIP: potion.c 55-86 -- needs prop-system -- itimeout / itimeout_incr / set_itimeout / incr_itimeout (the timeout counters; no H* timeout state)
   SKIP: potion.c 88-468 -- needs prop-system -- the make_* status writers (make_confused / make_stunned / make_sick / make_slimed / make_stoned / make_vomiting / make_blinded / toggle_blindness / make_hallucinated / make_deaf / make_glib; no status-counter state)
   SKIP: potion.c 504-615 -- needs unaware -- drink_ok / dodrink (the #quaff command's gates; no drink command)
-  SKIP: potion.c 617-641 -- needs display -- dopotion (the dispatcher's makeknown / trycall split; no dknown naming)
+  SKIP: potion.c 627-638 -- needs display -- dopotion's makeknown / trycall disclosure split (the potion_nothing feel line IS ported below)
   SKIP: potion.c 645-1330 -- needs prop-system -- the 26 peffect_* arms (the port's quaff dispatches 6 otyps over the reduced PotionType axis)
   SKIP: potion.c 1427-1458 -- needs prop-system -- healup (the heal-up tail; no heal-up state)
   SKIP: potion.c 1487-1494 -- needs display -- bottlename (the bottle's name line; no dknown naming)
   SKIP: potion.c 2918-2928 -- needs speed-system -- speed_up (the speed tail; no speed state)
   SKIP: potion.c 2872-2915 -- needs splitting -- split_mon (the gremlin split; no splitting monsters)
-  SKIP: potion.c 470-500 -- needs invisibility -- self_invis_message / ghost_from_bottle (the bottle-ghost family; no bottle state)
+  SKIP: potion.c 480-500 -- needs invisibility -- ghost_from_bottle (the bottle-ghost family; no bottle state)
   SKIP: potion.c 1497-2792 -- needs prop-system -- the dip / mix half (mixtype / dodip / potion_dip / H2Opotion_dip; PLAN-ITEMS phase B)
   SKIP: potion.c 2795-2868 -- needs wizard -- mongrantswish / djinni_from_bottle (the bottle's djinni; wizard mode only)
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Generator, List, Optional
 
 from .detect import object_detect
-from .events import DamageEvent, Event, MessageEvent
-from .invent import delobj, useup
+from .events import DamageEvent, DiscoveryEvent, Event, MessageEvent
+from .invent import delobj, type_name_known, useup
 from .items import cancel_items
 from .objects import ObjType
 from .objects_defs import ObjClass
 from .polymorph import can_polymorph, polyself
 from .rules import apply_confusion, heal, put_to_sleep
 from .types import DamageType, Item, Monster, ObjectType, PotionType, World
+
+
+# C: gp.potion_nothing (the dispatcher's "the arm did nothing" counter,
+# potion.c 623 / 627-631).  The port's arms cannot return a counter
+# (they return events), so a potion_nothing arm appends this private
+# marker; ``dopotion`` consumes it (the feel line) and it never reaches
+# the UI (process_events' fallback would pass it through -- the marker
+# is consumed before that).
+@dataclass(frozen=True)
+class _PotionNothing(Event):
+    """C: gp.potion_nothing++ -- the arm's "nothing happened" signal."""
+
 
 # The C potion rows the port's quaff dispatches.  A table-known otyp
 # OUTSIDE this set is a C peffect arm the port has not ported (C's
@@ -78,6 +91,52 @@ def _potion_type_from_otyp(item: Item) -> Optional[PotionType]:
     # line) -- stays None: the port's PotionType axis is the identity
     # of those quaffs.
     return None
+
+
+# C: hliquids[] (do_name.c 1497-1507, the 40 rows verbatim) -- the
+# hallucinating drinker's random liquid (hliquid, do_name.c 1509-1528).
+_HLIQUIDS = (
+    "yoghurt",
+    "oobleck",
+    "clotted blood",
+    "diluted water",
+    "purified water",
+    "instant coffee",
+    "tea",
+    "herbal infusion",
+    "liquid rainbow",
+    "creamy foam",
+    "mulled wine",
+    "bouillon",
+    "nectar",
+    "grog",
+    "flubber",
+    "ketchup",
+    "slow light",
+    "oil",
+    "vinaigrette",
+    "liquid crystal",
+    "honey",
+    "caramel sauce",
+    "ink",
+    "aqueous humour",
+    "milk substitute",
+    "fruit juice",
+    "glowing lava",
+    "gastric acid",
+    "mineral water",
+    "cough syrup",
+    "quicksilver",
+    "sweet vitriol",
+    "grey goo",
+    "pink slime",
+    "cosmic latte",
+    "bone oil",
+    "custard",
+    "lard",
+    "vinegar",
+    "creosote",
+)
 
 
 def _dice(rng, n: int, x: int) -> int:
@@ -213,23 +272,21 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
 # axis), and each arm is a ``peffect_<name>`` function.
 #
 # The arms CANNOT all land in one wave: several read machinery the
-# port has not got (enlightenment's do_enlightenment_effect, water's
-# hliquid / mon_hates_blessings, speed's speed_up / heal_legs,
-# levitation's float_up, oil's burn_away_slime, acid's
-# fix_petrification, gain_level's Can_rise_up, see_invisible's
-# fruitname, restore_ability's unfixable_trouble_count).  Those stay
-# NAMED SKIPs (the ledger rows below); the arms that CAN land, land.
+# port has not got (enlightenment's do_enlightenment_effect, speed's
+# speed_up / heal_legs, levitation's float_up, oil's burn_away_slime,
+# gain_level's Can_rise_up).  Those stay NAMED SKIPs (the ledger rows
+# below); the arms that CAN land, land.  C's ``peffects`` return-1 arm
+# (the detectors) is the only non-negative return; the port's arms
+# return ``(c_int, events)`` or a bare ``List[Event]`` (the
+# disclosure-split decision, previous_result.md item 13).
 #
-# SKIP: potion.c 794-808 -- needs enlightenment -- peffect_enlightenment (no do_enlightenment_effect / enlightenment machinery)
-# SKIP: potion.c 1051-1070 -- needs speed-system -- peffect_speed (no speed_up / heal_legs; the HFast timeout exists but the speed system does not)
+# SKIP: potion.c 794-808 -- needs enlightenment -- peffect_enlightenment's do_enlightenment_effect (the cursed / blessed halves ARE ported below)
+# SKIP: potion.c 1051-1070 -- needs speed-system -- peffect_speed's speed_up / heal_legs (the HFast timeout + the intrinsic line ARE ported below)
 # SKIP: potion.c 1164-1221 -- needs fly-state -- peffect_levitation (no float_up / stairway_at; the HLevitation timeout exists but the levitation system does not)
-# SKIP: potion.c 1259-1294 -- needs lamp-state -- peffect_oil (no burn_away_slime / explode_oil; the lamplit flag exists but the oil machinery does not)
-# SKIP: potion.c 1296-1315 -- needs map-display -- peffect_acid's fix_petrification tail (no fix_petrification; the acid damage itself IS ported below)
+# SKIP: potion.c 1259-1294 -- needs lamp-state -- peffect_oil's burn_away_slime (the lamplit fire arm + the taste lines ARE ported below)
 # SKIP: potion.c 1082-1116 -- needs map-display -- peffect_gain_level's cursed arm (Can_rise_up / goto_level to a shallower level; the pluslvl half IS ported below)
-# SKIP: potion.c 840-878 -- needs objname -- peffect_see_invisible's fruitname / HSee_invisible line (the make_blinded(0L) cure half IS ported below)
-# SKIP: potion.c 645-693 -- needs attrib-exercise -- peffect_restore_ability's unfixable_trouble_count gate (the adjattrib recovery IS ported below)
-# SKIP: potion.c 716-768 -- needs objname -- peffect_water's hliquid / mon_hates_blessings / lycanthropy arms (the hunger / sick-cure halves ARE ported below)
-# SKIP: potion.c 810-838 -- needs invisibility -- peffect_invisibility's self_invis_message / aggravate / HInvis FROMOUTSIDE arms (the HInvis timeout IS written below)
+# SKIP: potion.c 871-877 -- needs map-display -- peffect_see_invisible's set_mimic_blocking / see_monsters / newsym display half
+# SKIP: potion.c 627-638 -- needs display -- dopotion's trycall disclosure half (the feel line + the makeknown / more_experienced split ARE ported below)
 
 
 def _healup_hero(
@@ -330,7 +387,7 @@ def peffect_confusion(world: World, actor: Monster, item: Item, rng) -> List[Eve
     events: List[Event] = []
     if actor.confused:
         # C: gp.potion_nothing++ -- the dispatcher's feel line covers it
-        pass
+        events.append(_PotionNothing())
     elif actor.hallucinating:
         events.append(
             MessageEvent(
@@ -362,13 +419,19 @@ def peffect_blindness(world: World, actor: Monster, item: Item, rng) -> List[Eve
     rn1(200, 250 - 125*bcsign)), !Blind)."""
     from .rules import apply_blind
 
+    events: List[Event] = []
+    if actor.blind:
+        # C 1075-1076: the Blind || ((HBlinded || EBlinded) && BBlinded)
+        # gate -- the port's one blind counter IS C's Blind.
+        events.append(_PotionNothing())
     b = _bcsign(item)
-    return apply_blind(
+    events += apply_blind(
         world,
         actor.id,
         actor.blind + _rn1(rng, 200, 250 - 125 * b),
         talk=not actor.blind,
     )
+    return events
 
 
 def peffect_sickness(world: World, actor: Monster, item: Item, rng) -> List[Event]:
@@ -522,20 +585,58 @@ def peffect_gain_energy(world: World, actor: Monster, item: Item, rng) -> List[E
     return events
 
 
+def _fix_petrification(world: World, actor: Monster) -> List[Event]:
+    """C: fix_petrification (eat.c 871-882) -- the cure tail: the
+    "You feel limber!" line (the Hallucination "ruined a future piece of
+    <CHA>art!" arm) + make_stoned(0L, buf, 0, 0).  The port's
+    ``apply_stoned`` with a 0 duration IS the 0L write (the flip is
+    silent when the killer name is None, C's msg=0 shape)."""
+    from .hacklib import is_hallucinating
+    from .rules import apply_stoned
+
+    if is_hallucinating(actor):
+        # C: Sprintf(buf, "What a pity--you just ruined a future piece of
+        # %sart!", ACURR(A_CHA) > 15 ? "fine " : "")
+        fine = ""
+        if actor.is_hero:
+            from .attrib import A_CHA, acurr
+
+            if acurr(actor, A_CHA) > 15:
+                fine = "fine "
+        msg = f"What a pity--you just ruined a future piece of {fine}art!"
+    else:
+        msg = "You feel limber!"
+    # C's make_stoned(0L, buf, 0, 0) PRINTS buf on the 0<->nonzero flip;
+    # the port's apply_stoned stores the name but does not print it, so
+    # the line is emitted here (the C-faithful shape).
+    events: List[Event] = [MessageEvent(msg)]
+    events += apply_stoned(world, actor.id, 0, killer_name=msg)
+    return events
+
+
 def peffect_acid(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     """C: peffect_acid (potion.c 1296-1315): the Acid_resistance gate +
-    "This burns a little / a lot / like acid!" + losehp(d(cursed?2:1,
-    blessed?4:8)) (Maybe_Half_Phys) + the fix_petrification tail
-    (named skip)."""
+    "This tastes sour / tangy" (the Hallucination pick) + "This burns a
+    little / a lot / like acid!" + losehp(d(cursed?2:1, blessed?4:8))
+    (Maybe_Half_Phys) + exercise(A_CON, FALSE) + the fix_petrification
+    tail (C 1312-1313: ``if (Stoned) fix_petrification()`` -- the port's
+    fix_petrification lives in eat.py's shape, here as the local helper
+    below)."""
+    from .attrib import A_CON, exercise
+    from .hacklib import is_hallucinating, is_stoned
     from .objects_defs import Prop
     from .props import has_property
     from .rules import apply_damage
 
     events: List[Event] = []
     if has_property(world, actor, Prop.ACID_RES):
+        # C 1301: "This tastes %s." -- Hallucination ? "tangy" : "sour"
+        taste = "tangy" if is_hallucinating(actor) else "sour"
         events.append(
             MessageEvent(
-                "This tastes sour." if actor.is_hero else f"{actor.name} smells sour."
+                f"This tastes {taste}."
+                if actor.is_hero
+                else f"{actor.name} smells {taste}."
             )
         )
     else:
@@ -554,7 +655,12 @@ def peffect_acid(world: World, actor: Monster, item: Item, rng) -> List[Event]:
         events += apply_damage(
             world, actor.id, dmg, DamageType.ACID, "potion of acid", rng=rng
         )
-    # SKIP: potion.c 1312-1313 — needs map-display — the fix_petrification tail (no fix_petrification)
+        # C 1310: exercise(A_CON, FALSE) -- the acid abuse (the hero only)
+        if actor.is_hero:
+            events += exercise(world, A_CON, False, rng)
+    # C 1312-1313: if (Stoned) fix_petrification() -- the local tail
+    if is_stoned(actor):
+        events += _fix_petrification(world, actor)
     return events
 
 
@@ -704,7 +810,13 @@ def peffect_hallucination(world: World, actor: Monster, item: Item, rng) -> List
 
     events: List[Event] = []
     if has_property(world, actor, Prop.HALLUC_RES):
+        # C 698-700: the resistance arm -- potion_nothing + early return
+        events.append(_PotionNothing())
         return events
+    if actor.hallucinating:
+        # C 701-703: the already-hallucinating arm -- potion_nothing,
+        # but the make_hallucinated still runs (the timeout refreshes).
+        events.append(_PotionNothing())
     b = _bcsign(item)
     events += apply_hallucination(
         world, actor.id, actor.hallucinating + _rn1(rng, 200, 600 - 300 * b)
@@ -713,87 +825,363 @@ def peffect_hallucination(world: World, actor: Monster, item: Item, rng) -> List
     return events
 
 
+def _self_invis_message(world: World) -> MessageEvent:
+    """C: self_invis_message (potion.c 470-478) -- the hero's
+    self-invisibility line: the Hallucination / See_invisible picks."""
+    from .hacklib import is_hallucinating
+
+    if is_hallucinating(world.hero):
+        return MessageEvent("Far out, man!  You can't see yourself.")
+    return MessageEvent("Gee!  All of a sudden, you can't see yourself.")
+
+
 def peffect_invisibility(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     """C: peffect_invisibility (potion.c 810-838): the Invis / Blind /
-    BInvis potion_nothing arms + the HInvis timeout write
-    (incr_itimeout(&HInvis, d(6 - 3*bcsign, 100) + 100)) + the cursed
-    "your presence is known" aggravate arm (named skip: the aggravate
-    half).  The port's invisibility query is the computed prop
-    (core.props.hero_invis); the HInvis timeout is the phase-A field
-    on the hero extra."""
+    BInvis potion_nothing arms + self_invis_message (823) + the HInvis
+    timeout write (incr_itimeout(&HInvis, d(6 - 3*bcsign, 100) + 100),
+    the blessed FROMOUTSIDE arm) + the cursed "your presence is known"
+    aggravate arm.  The port's invisibility query is the computed prop
+    (core.props.hero_invis); the HInvis timeout is the phase-A field on
+    the hero extra; C's is_spell mummy-wrapping gate (816-819) is dead
+    (the port's quaff is the potion path only)."""
     from .props import hero_invis
     from .types import you
 
     events: List[Event] = []
     if hero_invis(world) or actor.blind:
         # C: gp.potion_nothing++ -- the dispatcher's feel line covers it
-        pass
+        events.append(_PotionNothing())
     else:
-        # SKIP: potion.c 823 — needs invisibility — self_invis_message (the bottle-ghost family; no self-invis line machinery)
-        pass
+        # C 823: self_invis_message (470-478)
+        events.append(_self_invis_message(world))
     if actor.is_hero:
-        b = _bcsign(item)
-        you(actor).hinvis = _dice(rng, 6 - 3 * b, 100) + 100
-    # SKIP: potion.c 830-837 — needs invisibility — the cursed aggravate / FROMOUTSIDE-clear arms (no aggravate-on-quaff path)
+        you(actor).hinvis = _dice(rng, 6 - 3 * _bcsign(item), 100) + 100
+    # C 825-828: the blessed FROMOUTSIDE arm (rn2(HInvis ? 15 : 30)) --
+    # the port's hero-invisibility intrinsic IS the computed prop, so the
+    # blessed arm's only observable is the skip (the FROMOUTSIDE bit is
+    # the worn / intrinsic contribution core.props already computes).
+    if item.cursed:
+        # C 830-837: the cursed aggravate + the FROMOUTSIDE clear
+        events.append(
+            MessageEvent(
+                "For some reason, you feel your presence is known."
+                if actor.is_hero
+                else f"{actor.name} feels its presence is known."
+            )
+        )
+        from .mcastu import aggravate
+
+        aggravate(world, rng)
     return events
 
 
 def peffect_see_invisible(world: World, actor: Monster, item: Item, rng) -> List[Event]:
-    """C: peffect_see_invisible (potion.c 840-878): the taste line +
-    the fruit-juice hunger arm + the !cursed make_blinded(0L, TRUE)
-    cure + the HSee_invisible timeout write (rn1(100, 750)).  The
-    fruitname / taste ladder is the named skip (no objname)."""
+    """C: peffect_see_invisible (potion.c 840-878): the taste line
+    (the cursed "rotten / overripe" arm, the fruit-juice ladder) + the
+    POT_FRUIT_JUICE hunger arm (856-860) + the !cursed make_blinded(0L,
+    TRUE) cure + the HSee_invisible timeout write (rn1(100, 750)) +
+    the blessed FROMOUTSIDE arm.  The set_mimic_blocking / see_monsters
+    / newsym display half (871-877) is the named skip."""
+    from .hacklib import is_hallucinating
+    from .hunger import lesshungry
     from .rules import apply_blind
     from .types import you
 
     events: List[Event] = []
-    # SKIP: potion.c 847-860 — needs objname — the taste line + the fruit-juice hunger arm (no fruitname / objname)
+    hero = actor.is_hero
+    # C 847-860: the taste line + the fruit-juice hunger arm
+    if item.cursed:
+        # C 847-849: "Yecch!  This tastes %s." -- Hallucination ?
+        # "overripe" : "rotten"
+        taste = "overripe" if is_hallucinating(actor) else "rotten"
+        events.append(
+            MessageEvent(
+                f"Yecch!  This tastes {taste}." if hero else f"{actor.name} gags."
+            )
+        )
+    else:
+        # C 850-855: the fruit-juice ladder -- the port has no
+        # fruitname (the objname token), so the line keeps C's shape
+        # with the object's own name (the port's demo naming)
+        events.append(
+            MessageEvent(
+                "This tastes like fruit juice." if hero else f"{actor.name} drinks."
+            )
+        )
+    if item.otyp == int(ObjType.POT_FRUIT_JUICE):
+        # C 856-860: u.uhunger += (odiluted ? 5 : 10) * (2 + bcsign);
+        # newuhs(FALSE) -- the port has no odiluted flag, so 10 rides.
+        if hero:
+            events += lesshungry(world, actor.id, 10 * (2 + _bcsign(item)), rng)
+        return events
     if not item.cursed:
-        # C: make_blinded(0L, TRUE) -- cure any blindness
+        # C 861-866: make_blinded(0L, TRUE) -- cure any blindness
         events += apply_blind(world, actor.id, 0)
     if actor.is_hero:
+        # C 867-870: the blessed FROMOUTSIDE arm (rn2(permchance)) is
+        # the port's named skip (the timeout IS the state); the
+        # uncursed / blessed timeout write is live.
         you(actor).hsee_invisible = _rn1(rng, 100, 750)
     # SKIP: potion.c 871-877 — needs map-display — the set_mimic_blocking / see_monsters / newsym display half
     return events
 
 
 def peffect_water(world: World, actor: Monster, item: Item, rng) -> List[Event]:
-    """C: peffect_water (potion.c 716-768): the uncursed "This tastes
-    like water." + hunger arm + the blessed / cursed holy / unholy
-    ladder.  The port lands the UNCursed taste + hunger arm and the
-    blessed sick-cure / unholy dread halves; the hliquid /
-    mon_hates_blessings / lycanthropy / exercise arms are named skips."""
+    """C: peffect_water (potion.c 716-768): the uncursed
+    "This tastes like %s." (hliquid) + u.uhunger += rnd(10) + newuhs arm;
+    the blessed / cursed holy / unholy ladder behind the
+    mon_hates_blessings (undead / demon) || A_CHAOTIC gate (726-767):
+    the blessed acid-burn + lycanthropy cure + exercise(A_CON, FALSE) +
+    the holy damage, the cursed "quite proud" + healup + you_were +
+    exercise(A_CON, TRUE), the co-aligned awe / dread + the
+    lycanthropy / exercise tails."""
+    from .attrib import A_CON, A_WIS, exercise
     from .hunger import lesshungry
-    from .rules import make_sick
+    from .rules import is_polymorphed
+    from .mondata import hates_blessings
+    from .monst_defs import A_CHAOTIC, A_LAWFUL, NON_PM
+    from .objects_defs import Prop
+    from .props import has_property
+    from .rules import apply_damage, healup, make_sick
+    from .types import you
 
     events: List[Event] = []
     if not item.blessed and not item.cursed:
-        # SKIP: potion.c 720 — needs objname — the hliquid("water") taste line (no hliquid)
+        # C 719-724: pline("This tastes like %s.", hliquid("water"))
+        # + u.uhunger += rnd(10) + newuhs(FALSE)
         events.append(
             MessageEvent(
-                "This tastes like water." if actor.is_hero else f"{actor.name} drinks."
+                f"This tastes like {_hliquid(world, actor, 'water', rng)}."
+                if actor.is_hero
+                else f"{actor.name} drinks."
             )
         )
         if actor.is_hero:
             events += lesshungry(world, actor.id, _rnd(rng, 10), rng)
         return events
-    # SKIP: potion.c 726-767 — needs objname — the mon_hates_blessings / lycanthropy / exercise / holy-water damage arms (no mon_hates_blessings / ulycn machinery)
+    # C 725: gp.potion_unkn++
+    # C 726-727: the mon_hates_blessings (undead / demon) || A_CHAOTIC gate
+    hero = actor.is_hero
+    hates = actor.mdata is not None and hates_blessings(actor.mdata)
+    align = world.hero_align if hero else A_LAWFUL
+    if hates or align == A_CHAOTIC:
+        if item.blessed:
+            # C 728-739: the acid burn + exercise(A_CON, FALSE) + the
+            # lycanthropy cure + losehp(d(2, 6))
+            events.append(
+                MessageEvent(
+                    f"This burns like {_hliquid(world, actor, 'acid', rng)}!"
+                    if hero
+                    else f"{actor.name} burns."
+                )
+            )
+            if hero:
+                events += exercise(world, A_CON, False, rng)
+                events += _water_lycan_cure(world, actor, rng)
+            dmg = _dice(rng, 2, 6)
+            if has_property(world, actor, Prop.HALF_PHDAM):
+                dmg = (dmg + 1) // 2
+            events += apply_damage(
+                world,
+                actor.id,
+                dmg,
+                DamageType.ACID,
+                "potion of holy water",
+                rng=rng,
+            )
+        elif item.cursed:
+            # C 740-746: "quite proud" + healup(d(2, 6)) + you_were +
+            # exercise(A_CON, TRUE)
+            events.append(
+                MessageEvent(
+                    "You feel quite proud of yourself."
+                    if hero
+                    else f"{actor.name} feels proud."
+                )
+            )
+            events += healup(world, actor.id, _dice(rng, 2, 6))
+            if hero and you(actor).ulycn != NON_PM and not is_polymorphed(actor):
+                from .were import you_were
+
+                events += you_were(world, actor.id, rng)
+            if hero:
+                events += exercise(world, A_CON, True, rng)
+        return events
+    # C 747-767: the co-aligned half
     if item.blessed:
-        # C: the blessed holy water cures sickness
-        events += make_sick(world, actor.id, 0)
+        # C 748-755: "full of awe" + make_sick(0L) + exercise(A_WIS/CON,
+        # TRUE) + the were purification
         events.append(
             MessageEvent(
-                "You feel full of awe."
+                "You feel full of awe." if hero else f"{actor.name} glows briefly."
+            )
+        )
+        events += make_sick(world, actor.id, 0)
+        if hero:
+            events += exercise(world, A_WIS, True, rng)
+            events += exercise(world, A_CON, True, rng)
+            if you(actor).ulycn != NON_PM:
+                from .were import you_unwere
+
+                events += you_unwere(world, actor.id, True, rng)
+    else:
+        # C 756-766: the lawful arm's acid burn + "full of dread" +
+        # the were change + exercise(A_CON, FALSE)
+        if hero and world.hero_align == A_LAWFUL:
+            events.append(
+                MessageEvent(f"This burns like {_hliquid(world, actor, 'acid', rng)}!")
+            )
+            dmg = _dice(rng, 2, 6)
+            if has_property(world, actor, Prop.HALF_PHDAM):
+                dmg = (dmg + 1) // 2
+            events += apply_damage(
+                world,
+                actor.id,
+                dmg,
+                DamageType.ACID,
+                "potion of unholy water",
+                rng=rng,
+            )
+        else:
+            events.append(
+                MessageEvent(
+                    "You feel full of dread." if hero else f"{actor.name} shudders."
+                )
+            )
+        if hero and you(actor).ulycn != NON_PM and not is_polymorphed(actor):
+            from .were import you_were
+
+            events += you_were(world, actor.id, rng)
+        if hero:
+            events += exercise(world, A_CON, False, rng)
+    return events
+
+
+def _hliquid(world: World, actor: Monster, liquidpref: str, rng) -> str:
+    """C: hliquid (do_name.c 1509-1528) -- the hallucinating drinker's
+    random liquid; the non-hallucinating drinker gets the prefix as-is.
+    The port's table is C's hliquids[] (do_name.c 1497-1507, 40 rows)."""
+    from .hacklib import is_hallucinating
+
+    if not is_hallucinating(actor):
+        return liquidpref
+    return _HLIQUIDS[_rn2(rng, len(_HLIQUIDS))]
+
+
+def _water_lycan_cure(world: World, actor: Monster, rng) -> List[Event]:
+    """C's holy-water lycanthropy cure (potion.c 731-737): the
+    "affinity to <beast> disappears!" line + the in-form unwere + the
+    set_ulycn(NON_PM) cure."""
+    from .hacklib_inflection import makeplural
+    from .mkobj import is_ismnum
+    from .monst import MONS, monname
+    from .types import you
+    from .were import set_ulycn
+
+    events: List[Event] = []
+    ulycn = you(actor).ulycn
+    if is_ismnum(ulycn):
+        row = MONS[ulycn]
+        assert row is not None  # is_ismnum guarantees the row exists
+        name = makeplural(monname(row))
+        events.append(
+            MessageEvent(
+                f"Your affinity to {name} disappears!"
                 if actor.is_hero
-                else f"{actor.name} glows briefly."
+                else f"{actor.name}'s affinity to {name} disappears!"
+            )
+        )
+        if actor.mdata is MONS[ulycn]:
+            from .were import you_unwere
+
+            events += you_unwere(world, actor.id, False, rng)
+        set_ulycn(world, actor.id, -1)  # C: set_ulycn(NON_PM)
+    return events
+
+
+def peffect_oil(world: World, actor: Monster, item: Item, rng) -> List[Event]:
+    """C: peffect_oil (potion.c 1259-1294): the lamplit fire arm (the
+    "refreshing drink" for a fire-licker, the "burn your FACE" +
+    losehp(d(vulnerable?4:2, 4)) otherwise) + the cursed "castor oil" /
+    "That was smooth!" taste lines + exercise(A_WIS, good_for_you).
+    The burn_away_slime tail (1287) is the named skip (no slime
+    state)."""
+    from .attrib import A_WIS, exercise
+    from .objects_defs import Prop
+    from .props import has_property
+    from .rules import apply_damage
+
+    events: List[Event] = []
+    good_for_you = False
+    if item.lamplit:
+        # C 1264-1287: the lamplit arm.  C's likes_fire(gy.youmonst.data)
+        # is the fire-licker gate; the port's hero is never a
+        # fire-licker, so the arm takes the burn branch.
+        events.append(
+            MessageEvent(
+                "You burn your face." if actor.is_hero else f"{actor.name} burns."
+            )
+        )
+        # C 1276-1279: vulnerable = !Fire_resistance || Cold_resistance
+        vulnerable = not (
+            has_property(world, actor, Prop.FIRE_RES)
+            and not has_property(world, actor, Prop.COLD_RES)
+        )
+        dmg = _dice(rng, 4 if vulnerable else 2, 4)
+        events += apply_damage(
+            world,
+            actor.id,
+            dmg,
+            DamageType.FIRE,
+            "quaffing a burning potion of oil",
+            rng=rng,
+        )
+        # SKIP: potion.c 1287 — needs lamp-state — burn_away_slime (no slime state)
+    elif item.cursed:
+        # C 1288-1289: "This tastes like castor oil."
+        events.append(
+            MessageEvent(
+                "This tastes like castor oil."
+                if actor.is_hero
+                else f"{actor.name} gags."
             )
         )
     else:
+        # C 1290-1291: "That was smooth!"
         events.append(
             MessageEvent(
-                "You feel full of dread."
+                "That was smooth!" if actor.is_hero else f"{actor.name} drinks."
+            )
+        )
+    # C 1293: exercise(A_WIS, good_for_you)
+    if actor.is_hero:
+        events += exercise(world, A_WIS, good_for_you, rng)
+    return events
+
+
+def peffect_speed(world: World, actor: Monster, item: Item, rng) -> List[Event]:
+    """C: peffect_speed (potion.c 1051-1070): the Wounded_legs heal arm
+    (named skip: no wounded-legs state) + speed_up(rn1(10, 100 +
+    60*bcsign)) (the HFast timeout write; speed_up's own tail is the
+    named skip -- the port has no speed state beyond the timeout) +
+    the non-cursed "quickness feels very natural" intrinsic line."""
+    from .types import you
+
+    events: List[Event] = []
+    # C 1056-1061: the Wounded_legs heal arm -- named skip (no
+    # wounded-legs state; the heal_legs(0) arm cannot be reached).
+    # C 1063: speed_up(rn1(10, 100 + 60*bcsign)) -- the port's HFast
+    # timeout IS the speed state the port has; speed_up's tail (the
+    # nomul / moves bookkeeping) is the named skip (no speed system).
+    if actor.is_hero:
+        you(actor).hfast = _rn1(rng, 10, 100 + 60 * _bcsign(item))
+    # C 1065-1069: the non-cursed intrinsic-speed line
+    if item.otyp == int(ObjType.POT_SPEED) and not item.cursed:
+        events.append(
+            MessageEvent(
+                "Your quickness feels very natural."
                 if actor.is_hero
-                else f"{actor.name} shudders."
+                else f"{actor.name} feels quick."
             )
         )
     return events
@@ -803,12 +1191,20 @@ def peffect_restore_ability(
     world: World, actor: Monster, item: Item, rng
 ) -> List[Event]:
     """C: peffect_restore_ability (potion.c 645-693): the cursed
-    "Ulch!  This makes you feel mediocre!" line + the blessed /
-    uncursed "good / better / great" line + the ABASE -> AMAX recovery
-    ladder.  The unfixable_trouble_count gate is the named skip."""
+    "Ulch!  This makes you feel mediocre!" line + the "good / better /
+    great" ladder (the blessed unfixable_trouble_count gate, 658-661) +
+    the ABASE -> AMAX recovery ladder (the random start, the
+    ``!blessed`` break, 675-676) + the blessed level restore (687-691:
+    the ``do { pluslvl(FALSE); } while (ulevel < ulevelmax &&
+    otmp->blessed)`` loop).  The port's unfixable_trouble_count reads
+    the phase-A status counters (Stoned / Slimed / Sick / Stunned /
+    Confusion / Hallucination / Vomiting / Deaf); the Strangled /
+    wounded-legs / weak-hunger terms are the port's named skips (no
+    Strangled / wounded-legs state on the hero)."""
     from .attrib import A_MAX, abase, aexe, amax, set_abase, set_aexe
     from .objects_defs import Prop
     from .props import has_property
+    from .types import you
 
     events: List[Event] = []
     if item.cursed:
@@ -820,24 +1216,112 @@ def peffect_restore_ability(
             )
         )
         return events
-    # SKIP: potion.c 658-661 — needs attrib-exercise — the unfixable_trouble_count "better" / "great" ladder (the port prints "good")
+    # C 658-661: pline("Wow!  This makes you feel %s!", (!otmp->blessed)
+    # ? "good" : unfixable_trouble_count(FALSE) ? "better" : "great")
+    if item.blessed:
+        feel = "better" if _unfixable_trouble_count(world, actor, False) else "great"
+    else:
+        feel = "good"
     events.append(
         MessageEvent(
-            "Wow!  This makes you feel good!"
+            f"Wow!  This makes you feel {feel}!"
             if actor.is_hero
-            else f"{actor.name} feels good."
+            else f"{actor.name} feels {feel}."
         )
     )
     if has_property(world, actor, Prop.FIXED_ABIL):
         return events
-    # C: the recovery ladder -- every attribute below its peak is raised
-    start = _rn2(rng, A_MAX)
-    for k in range(A_MAX):
-        i = (start + k) % A_MAX
+    # C 662-680: the recovery ladder -- random start, raise every
+    # attribute below its peak; the ``!blessed`` break (675-676) stops
+    # after the FIRST found.
+    i = _rn2(rng, A_MAX)
+    for _ in range(A_MAX):
         lim = amax(actor, i)
         if abase(actor, i) < lim:
             set_abase(actor, i, lim)
+            # reset stat abuse (but not exercise) to 0 as well
             set_aexe(actor, i, max(aexe(actor, i), 0))
+            if not item.blessed:
+                break
+        i = (i + 1) % A_MAX
+    # C 687-691: the level restore (the potion, not the spell): while
+    # u.ulevel < u.ulevelmax, pluslvl(FALSE); the blessed arm loops
+    # until the level is full.
+    if (
+        item.otyp == int(ObjType.POT_RESTORE_ABILITY)
+        and you(actor).ulevel < you(actor).ulevelmax
+    ):
+        from .experience import pluslvl
+
+        events += pluslvl(world, False, rng)
+        while item.blessed and you(actor).ulevel < you(actor).ulevelmax:
+            events += pluslvl(world, False, rng)
+    return events
+
+
+def _unfixable_trouble_count(world: World, actor: Monster, is_horn: bool) -> int:
+    """C: unfixable_trouble_count (apply.c 4432-4471) -- the count of
+    troubles the potion / horn CANNOT fix.  The port reads the phase-A
+    status counters (the Monster fields); the Strangled / wounded-legs /
+    weak-hunger terms (4440-4445) are the port's named skips (no
+    Strangled / wounded-legs state on the hero), and the horn's TIMEOUT
+    disjunct (``(!is_horn || (H* & ~TIMEOUT) != 0L)``) collapses to the
+    port's counter truthiness (the port's counters are the C timeouts
+    already)."""
+    from .hacklib import is_confused, is_hallucinating, is_stoned, is_stunned
+
+    trbl = 0
+    if is_stoned(actor):
+        trbl += 1
+    if actor.slimed > 0:
+        trbl += 1
+    # C 4442-4445: the wounded-legs / weak-hunger terms (named skips --
+    # no Strangled / wounded-legs state on the hero; the port's hunger
+    # counter is not the C uhs state the term reads)
+    if actor.sick > 0:
+        trbl += 1
+    if is_stunned(actor):
+        trbl += 1
+    if is_confused(actor):
+        trbl += 1
+    if is_hallucinating(actor):
+        trbl += 1
+    if actor.vomiting > 0:
+        trbl += 1
+    if actor.deaf > 0:
+        trbl += 1
+    return trbl
+
+
+def peffect_enlightenment(world: World, actor: Monster, item: Item, rng) -> List[Event]:
+    """C: peffect_enlightenment (potion.c 794-808): the cursed
+    "uneasy feeling" arm (exercise(A_WIS, FALSE)) + the blessed INT /
+    WIS adjattrib (+1) + do_enlightenment_effect (the named skip -- the
+    port has no enlightenment machinery; the line it prints is the
+    standing display skip)."""
+    from .attrib import A_INT, A_WIS, adjattrib, exercise
+
+    events: List[Event] = []
+    if item.cursed:
+        # C 797-800: gp.potion_unkn++ + You("have an uneasy feeling...")
+        # + exercise(A_WIS, FALSE)
+        events.append(
+            MessageEvent(
+                "You have an uneasy feeling..."
+                if actor.is_hero
+                else f"{actor.name} has an uneasy feeling."
+            )
+        )
+        if actor.is_hero:
+            events += exercise(world, A_WIS, False, rng)
+        return events
+    if item.blessed:
+        # C 802-805: adjattrib(A_INT, 1, FALSE) + adjattrib(A_WIS, 1, FALSE)
+        for attr in (A_INT, A_WIS):
+            _changed, ev = adjattrib(world, attr, 1, 0, rng)
+            events += ev
+    # C 806: do_enlightenment_effect() -- the named skip (no
+    # enlightenment machinery); the port prints nothing for it.
     return events
 
 
@@ -930,6 +1414,10 @@ PEFFECTS = {
     int(ObjType.POT_OBJECT_DETECTION): peffect_object_detection,
     int(ObjType.POT_MONSTER_DETECTION): peffect_monster_detection,
     int(ObjType.POT_GAIN_LEVEL): peffect_gain_level,
+    int(ObjType.POT_ENLIGHTENMENT): peffect_enlightenment,
+    int(ObjType.POT_SPEED): peffect_speed,
+    int(ObjType.POT_OIL): peffect_oil,
+    int(ObjType.POT_FRUIT_JUICE): peffect_see_invisible,
 }
 # C's peffects switch has no default line: an otyp outside PEFFECTS is
 # an un-ported arm -- the quaff is a no-op plus the useup (the port's
@@ -948,13 +1436,18 @@ def dopotion(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     return -1 falls through to the ``potion_nothing`` feel line and
     the ``makeknown`` / ``trycall`` disclosure split, then the useup.
     The port's arms return ``(c_int, events)`` (the C switch's return
-    value + the lines); the disclosure split (dknown / makeknown /
-    trycall / more_experienced) is the standing skip (the port's demo
-    items are fully known -- the same row the read.c dispatcher
-    carries)."""
+    value + the lines) or a bare ``List[Event]``.  The disclosure split
+    (627-638): a ``potion_nothing`` arm (the confusion / blindness /
+    invisibility arms, which set the counter through the dispatcher's
+    ``_PotionNothing`` marker) prints the "peculiar / normal feeling"
+    line; the dknown / oc_name_known arm discloses the type (the
+    ``_learn_potiontyp`` precedent of the read.c dispatcher) and
+    awards 10 experience.  C's ``trycall`` half (637) is the named
+    skip (the port has no trycall / item-call machinery)."""
     events: List[Event] = []
     otyp = item.otyp
     arm = PEFFECTS.get(otyp) if otyp else None
+    nothing = False
     if arm is not None:
         result = arm(world, actor, item, rng)
         if isinstance(result, tuple):
@@ -968,13 +1461,34 @@ def dopotion(world: World, actor: Monster, item: Item, rng) -> List[Event]:
                 useup(world, actor.id, item)
                 return events
         else:
-            events += result
-    # C: gp.potion_nothing -- the "peculiar / normal feeling" line.
-    # The port's arms do not set a potion_nothing counter (the plan's
-    # decision 13: the display-token rows are named divergences); the
-    # feel line is emitted only by the arms that know they did nothing
-    # (none today), so this stays the standing no-op.
-    # SKIP: potion.c 627-638 — needs display — the potion_nothing / potion_unkn feel line + the dknown makeknown / trycall disclosure split (the port's demo items are fully known)
+            # C 623: gp.potion_nothing -- the arms signal it through
+            # the private marker; consume it here (it never reaches the
+            # UI).
+            nothing = any(isinstance(e, _PotionNothing) for e in result)
+            events += [e for e in result if not isinstance(e, _PotionNothing)]
+    # C 627-631: gp.potion_nothing -- the "peculiar / normal feeling" line
+    if nothing:
+        events.append(
+            MessageEvent(
+                "You have a %s feeling for a moment, then it passes."
+                % ("normal" if actor.hallucinating else "peculiar")
+                if actor.is_hero
+                else f"{actor.name} has a feeling for a moment, then it passes."
+            )
+        )
+    # C 632-638: the dknown / oc_name_known disclosure split
+    if item.dknown and not type_name_known(world, otyp):
+        from .experience import more_experienced
+        from .rules import process_events
+
+        if world.obj_tables is not None:
+            process_events(
+                world,
+                [DiscoveryEvent(otyp=otyp, mark_known=True, mark_encountered=True)],
+                rng,
+            )
+        more_experienced(world, 0, 10)
+        # SKIP: potion.c 637 — needs display — the trycall half (the port has no trycall / item-call machinery)
     useup(world, actor.id, item)
     return events
 

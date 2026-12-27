@@ -40,8 +40,8 @@ def _world_with(otyp, hp=20, max_hp=25, blessed=False, cursed=False, **hero_kw):
 def test_peffects_table_covers_every_ported_row():
     """The plan's decision 2: ObjType is the dispatch axis.  Every
     POT_* row the port has an arm for is a table key (the un-ported
-    rows -- enlightenment / speed / levitation / oil -- are NOT: C's
-    switch has no default line and those arms stay named skips)."""
+    rows -- levitation -- are NOT: C's switch has no default line and
+    that arm stays a named skip)."""
     for otyp in (
         int(ObjType.POT_HEALING),
         int(ObjType.POT_EXTRA_HEALING),
@@ -64,11 +64,14 @@ def test_peffects_table_covers_every_ported_row():
         int(ObjType.POT_OBJECT_DETECTION),
         int(ObjType.POT_MONSTER_DETECTION),
         int(ObjType.POT_GAIN_LEVEL),
+        int(ObjType.POT_ENLIGHTENMENT),
+        int(ObjType.POT_SPEED),
+        int(ObjType.POT_OIL),
+        int(ObjType.POT_FRUIT_JUICE),
     ):
         assert otyp in PEFFECTS, otyp
-    # the un-ported arms are NOT table keys
-    assert int(ObjType.POT_OIL) not in PEFFECTS
-    assert int(ObjType.POT_FRUIT_JUICE) not in PEFFECTS
+    # the un-ported arm is NOT a table key
+    assert int(ObjType.POT_LEVITATION) not in PEFFECTS
 
 
 def test_healing_arm_heals_and_raises_the_maximum():
@@ -229,10 +232,111 @@ def test_dodrink_uses_up_the_flask():
 
 def test_dopotion_unported_row_is_a_noop_useup():
     """C: peffects' switch has NO default line (1420-1422): an otyp
-    outside PEFFECTS (the un-ported oil / fruit-juice arms) is a no-op
-    plus the useup -- the port's standing shape."""
-    w, pot = _world_with(int(ObjType.POT_OIL), hp=20)
+    outside PEFFECTS (the un-ported levitation arm) is a no-op plus the
+    useup -- the port's standing shape."""
+    w, pot = _world_with(int(ObjType.POT_LEVITATION), hp=20)
     events = dopotion(w, w.hero, pot, random.Random(1))
     assert events == []
     assert "pot_0" not in w.items
     assert w.hero.hp == 20
+
+
+def test_acid_arm_fixes_petrification():
+    """C: peffect_acid (potion.c 1312-1313): the ``if (Stoned)
+    fix_petrification()`` tail -- a stoned hero drinking acid (without
+    acid resistance) gets the "You feel limber!" cure."""
+    w, pot = _world_with(int(ObjType.POT_ACID), hp=20)
+    w.hero.stoned = 10
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert w.hero.stoned == 0
+    assert any("limber" in getattr(e, "text", "") for e in events)
+
+
+def test_invisibility_arm_says_self_invis_message():
+    """C: peffect_invisibility (potion.c 823): the not-invisible / not-
+    blind hero gets self_invis_message (470-478): "Gee!  All of a
+    sudden, you can't see yourself." """
+    w, pot = _world_with(int(ObjType.POT_INVISIBILITY))
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("can't see yourself" in e.text for e in events)
+
+
+def test_restore_ability_blessed_feels_great_or_better():
+    """C: peffect_restore_ability (potion.c 658-661): the BLESSED line
+    is "better" when unfixable_trouble_count(FALSE) else "great" -- a
+    clean hero (no status troubles) gets "great"."""
+    w, pot = _world_with(int(ObjType.POT_RESTORE_ABILITY), blessed=True)
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("feel great" in e.text for e in events)
+
+
+def test_restore_ability_blessed_with_trouble_feels_better():
+    """C: peffect_restore_ability (658-661): a hero WITH a status
+    trouble (the port's Sick counter) gets "better"."""
+    w, pot = _world_with(int(ObjType.POT_RESTORE_ABILITY), blessed=True)
+    w.hero.sick = 5
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("feel better" in e.text for e in events)
+
+
+def test_enlightenment_arm_cursed_is_uneasy():
+    """C: peffect_enlightenment (potion.c 797-800): the cursed arm's
+    "You have an uneasy feeling..." line."""
+    w, pot = _world_with(int(ObjType.POT_ENLIGHTENMENT), cursed=True)
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("uneasy feeling" in e.text for e in events)
+
+
+def test_oil_arm_uncursed_is_smooth():
+    """C: peffect_oil (potion.c 1290-1291): the unlit, uncursed arm's
+    "That was smooth!" line."""
+    w, pot = _world_with(int(ObjType.POT_OIL))
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("smooth" in e.text for e in events)
+
+
+def test_oil_arm_cursed_is_castor_oil():
+    """C: peffect_oil (potion.c 1288-1289): the unlit, cursed arm's
+    "This tastes like castor oil." line."""
+    w, pot = _world_with(int(ObjType.POT_OIL), cursed=True)
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("castor oil" in e.text for e in events)
+
+
+def test_speed_arm_writes_hfast():
+    """C: peffect_speed (potion.c 1063): speed_up(rn1(10, 100 +
+    60*bcsign)) -- the port's HFast timeout field gets 100 + rn2(10)
+    = 100..109 uncursed."""
+    w, pot = _world_with(int(ObjType.POT_SPEED))
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert 100 <= you(w.hero).hfast <= 109
+
+
+def test_see_invisible_fruit_juice_arm_fills_hunger():
+    """C: peffect_see_invisible (potion.c 856-860): the POT_FRUIT_JUICE
+    row's u.uhunger += 10 * (2 + bcsign) + newuhs(FALSE) arm."""
+    w, pot = _world_with(int(ObjType.POT_FRUIT_JUICE))
+    before = you(w.hero).uhunger
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert you(w.hero).uhunger >= before + 20  # 10 * (2 + 0) uncursed
+
+
+def test_dopotion_nothing_arm_feels_peculiar():
+    """C: dopotion (potion.c 627-631): the potion_nothing arm (an
+    already-confused hero drinking confusion) prints the "peculiar
+    feeling" line."""
+    w, pot = _world_with(int(ObjType.POT_CONFUSION))
+    w.hero.confused = 5
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    assert any("peculiar" in getattr(e, "text", "") for e in events)
+
+
+def test_dopotion_discovers_an_unknown_dknown_potion():
+    """C: dopotion (potion.c 632-638): a dknown potion whose type is
+    not yet known is made known + awards 10 experience (the
+    _learnscrolltyp precedent, read.c 57-66)."""
+    w, pot = _world_with(int(ObjType.POT_HEALING))
+    pot.dknown = True
+    before = you(w.hero).urexp
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert you(w.hero).urexp >= before + 10

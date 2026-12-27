@@ -1,5 +1,68 @@
 # CHANGES.md — terse change log (newest first)
 
+# PLAN-ITEMS phase A tails: the potion quaff ladder's leftovers
+
+**What landed** -- the phase-A leftover pass (the de-risked landing
+plan from the Dec-2026 survey): the eight un-ported `peffect_*` tails
++ the `dopotion` disclosure split, in `core/potions.py`.
+
+- **`peffect_acid`**: the `fix_petrification` tail (C 1312-1313, the
+  local `_fix_petrification` helper -- the "You feel limber!" line +
+  the `make_stoned(0L)` cure) + the `exercise(A_CON, FALSE)` tail +
+  the hallucination "tangy" pick (C 1301).
+- **`peffect_invisibility`**: `self_invis_message` (C 823, the local
+  `_self_invis_message` helper) + the cursed "your presence is known"
+  aggravate arm (C 830-837, `mcastu.aggravate`).
+- **`peffect_restore_ability`**: full -- the `unfixable_trouble_count`
+  helper (C apply.c 4432-4471, the port's status-counter reading) +
+  the good / better / great ladder (C 658-661) + the `!blessed` break
+  (C 675-676) + the blessed level-restore loop (C 687-691).
+- **`peffect_enlightenment`**: the cursed "uneasy feeling" +
+  `exercise(A_WIS, FALSE)` arm + the blessed INT / WIS `adjattrib`
+  (+1) halves; `do_enlightenment_effect` stays a named skip.
+- **`peffect_water`**: full -- the `hliquid` table (C do_name.c
+  1497-1528, the 40 rows verbatim) + the `hates_blessings` / align
+  gate (C 726-727) + the blessed acid-burn / lycanthropy-cure /
+  holy-damage arms + the cursed "quite proud" / `healup` / `you_were`
+  arms + the co-aligned awe / dread / lawful-acid arms + the
+  lycanthropy / exercise tails.
+- **`peffect_oil`**: the lamplit fire arm (the "burn your face" +
+  `losehp(d(vulnerable?4:2, 4))`) + the cursed "castor oil" /
+  "That was smooth!" taste lines + `exercise(A_WIS, good_for_you)`;
+  `burn_away_slime` stays a named skip.
+- **`peffect_speed`**: the HFast timeout write (`rn1(10, 100 +
+  60*bcsign)`) + the non-cursed "quickness feels very natural"
+  intrinsic line; `speed_up` / `heal_legs` stay named skips.
+- **`peffect_see_invisible`**: the taste ladder (the cursed "rotten /
+  overripe" arm + the fruit-juice line) + the `POT_FRUIT_JUICE`
+  hunger arm (C 856-860); the `set_mimic_blocking` / `see_monsters` /
+  `newsym` display half stays a named skip.
+- **`dopotion`**: the disclosure split (C 627-638) -- the
+  `potion_nothing` feel line (the private `_PotionNothing` marker the
+  confusion / blindness / invisibility / hallucination arms append) +
+  the `dknown` / `oc_name_known` makeknown half (the
+  `_learnscrolltyp` precedent: `DiscoveryEvent` + `more_experienced`);
+  `trycall` stays a named skip.
+- **`PEFFECTS`**: `POT_ENLIGHTENMENT` / `POT_SPEED` / `POT_OIL` /
+  `POT_FRUIT_JUICE` registered (the un-dispatched-row test re-grounded
+  onto `POT_LEVITATION`).
+- **`core/rules.py`**: `apply_stoned` re-grounded to C's
+  `set_itimeout` SET semantics (a 0 duration CLEARS -- the
+  `make_stoned(0L)` cure; the old `max()` never cleared, a latent bug
+  the `fix_petrification` tail exposed); its test re-grounded.
+- **Ledger**: the `attrib-exercise` token RETIRED (both its rows
+  closed; entered `LANDED_SYSTEMS`, left `KNOWN_NEED_TOKENS`); 6 new
+  named skips (the `do_enlightenment_effect` / `speed_up` /
+  `burn_away_slime` / `trycall` / display-half tails); pin 1837 ->
+  1828 rows / 450 -> 449 tokens.
+- **Tests**: `tests/test_peffects.py` grows 11 pins (the acid cure,
+  the self-invis line, the blessed restore ladder x2, the
+  enlightenment curse, the oil taste x2, the speed timeout, the
+  fruit-juice hunger, the peculiar feel line, the disclosure); 5
+  mutation checks killed.  Suite **5418 passed / 64 skipped**; mypy /
+  flake8 / black clean.
+
+
 # PLAN-ITEMS phase A: the potion quaff ladder (the portable half)
 
 **What landed** -- phase A of PLAN-ITEMS (gap-matrix row 9, the

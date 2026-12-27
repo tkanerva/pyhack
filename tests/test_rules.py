@@ -395,10 +395,11 @@ def test_step_stoned_hero_takes_no_action():
 
 
 def test_apply_stoned_sets_the_state_and_the_killer_record():
-    """C 222-240 (make_stoned): the counter is set (max of old and
-    the new duration), the killer name rides the death record, and
-    the flip is SILENT when the msg argument is 0 (do_stone_u's
-    live call -- C 3937 passes (char *)0)."""
+    """C 222-240 (make_stoned) + potion.c 74-79 (set_itimeout): the
+    counter is SET to the new duration (C's set_itimeout assigns, not
+    max), the killer name rides the death record, and the flip is
+    SILENT when the msg argument is 0 (do_stone_u's live call -- C
+    3937 passes (char *)0)."""
     from core.events import StatusEvent
     from core.rules import apply_stoned
 
@@ -410,10 +411,14 @@ def test_apply_stoned_sets_the_state_and_the_killer_record():
     # the killer record, not a message -- no MessageEvent)
     assert not any(isinstance(e, MessageEvent) for e in ev)
     assert any(isinstance(e, StatusEvent) for e in ev)
-    # a refresh (old > 0) is silent too (C 231's XOR flip)
+    # a refresh (old > 0) SETS the new duration (C's set_itimeout) and
+    # is silent too (C 231's XOR flip)
     ev = apply_stoned(w, "player", 3, killer_name="Medusa")
-    assert w.hero.stoned == 5
+    assert w.hero.stoned == 3
     assert not any(isinstance(e, MessageEvent) for e in ev)
+    # a 0 duration CLEARS (the make_stoned(0L) cure, set_itimeout(0))
+    ev = apply_stoned(w, "player", 0)
+    assert w.hero.stoned == 0
 
 
 # ------------------------------------------------------------

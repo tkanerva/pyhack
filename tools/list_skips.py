@@ -123,6 +123,7 @@ LANDED_SYSTEMS: Dict[str, str] = {
     "occupation": "core/occupation.py",
     # experience & leveling
     "experience": "core/experience.py",
+    "attrib-exercise": "core/attrib.py (adjattrib / exercise -- the phase-A potion tails closed the last rows)",
     # tracking
     "track": "core/track.py (Monster.mtrack + the writers/readers)",
     # the anger bookkeeping (Wave 144: the LAST `anger` / `setmangry`
@@ -342,7 +343,6 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     after-shk-move air-levels airlevel+steed alignment altar-wrath
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
-    attrib-exercise
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang

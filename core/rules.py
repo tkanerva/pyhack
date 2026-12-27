@@ -565,8 +565,9 @@ def apply_stoned(
     ``do_stone_u``'s ``kname`` needs a home between the two.
     """
     t = world.actors[target_id]
-    old = t.stoned
-    t.stoned = max(old, duration)
+    # C: set_itimeout(&Stoned, xtime) -- a 0 xtime CLEARS the counter (the
+    # make_stoned(0L) cure, the same shape as apply_blind); a positive one SETS it.
+    t.stoned = duration if duration > 0 else 0
     if killer_name is not None:
         t.stoned_killer = killer_name
     # the killer name rides the intent's ``message`` field (a str
