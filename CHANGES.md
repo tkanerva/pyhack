@@ -1,3 +1,77 @@
+# PLAN-ITEMS phase G: the magic marker's write ladder (`dowrite`)
+
+**What landed** -- the group-9 plan's phase G (write.c's `dowrite`
+73-385, effort M), the MAGIC_MARKER apply arm:
+
+- **`core/write.py`** (the phase-0 home, now filled): `cost(otyp)`
+  (write.c 13-57 -- SPBOOK -> `10 * oc_level`; the 22-row SCR_*
+  ladder; BLANK_PAPER / default -> 1000, C's impossible() no-op);
+  `write_ok(item)` (60-70 -- the getobj callback's SUGGEST set, the
+  two blank papers; the class gate rides the front-end);
+  `write_prompt(world, paper_id)` (the 103-105/126 typeword query --
+  novel "book" / SPBOOK "spellbook" / "scroll");
+  `new_book_description(otyp)` (394-418 -- the compositions list,
+  parchment / vellum / cloth -> "into " prefix); and `dowrite`
+  (73-385) in C's exact order: nohands / Glib(dropx) / getobj-cancel
+  / typeword / the Blind gates / observe_object(paper) / the blank
+  check + exercise(FALSE) / makeknown(SCR_BLANK_PAPER) + the
+  credit_hero exercise / the name normalisation (scroll-/spellbook-/
+  of- strips, " armour"->" armor ") / the two match loops with the
+  oc_uname deferral chance / the found: labels (obscene, the novel
+  fanfic lottery, Book-of-the-Dead, by_descr-unknown-book) / the
+  literate conduct / `mksobj(init=False)` / bknown / the dry-marker
+  gates (`rn1(basecost/2, basecost/2)`, curseval, exercise(TRUE), the
+  two fade tails) / the knowledge gate (`known_spell` +
+  by_descr+encountered + Fresh + the `rnl(5|15, luck)` override) /
+  the Blind `rnl(3)` gate / useup(paper) / the success tail (warp
+  line, BUC from curseval, SCR_MAIL spe=2, dknown+observe, addinv).
+  Three ledger rows opened (check_unpaid/`shop-billing`,
+  svp.plname/`plname`, hold_another_object/`hold-another-object`).
+- **`core/commands.py`**: `ApplyCommand` gains `paper_id` /
+  `write_text` (Optional, default None).
+- **`core/apply.py`**: the MAGIC_MARKER arm (apply.c 4362-4364)
+  routes to `write.dowrite`; `doapply` gains `paper_id` /
+  `write_text`; the `apply.c 4362-4364 -- needs engrave` row closes.
+- **`core/step.py`**: passes `cmd.paper_id` / `cmd.write_text`
+  through.
+- **`ui/prompts.py`**: `apply_ok` suggests MAGIC_MARKER;
+  `_item_prompt` uses `write_ok` for the "write on" question;
+  `_after_item` opens the "write on" question for a marker and
+  validates the class for the paper answer.
+- **`ui/console.py`**: `_apply_confirm` runs the marker ladder
+  (write-on question + getlin line); a cancelled line is C's getlin
+  cancel.
+- **`ui/web/server.py`**: the same ladder through `reply` (the
+  `_write_state` field + the TEXT-answer branch).
+
+**Tests** -- `tests/test_write.py` (22 pins, the wave's 17 + 5
+  follow-up luck / blind gates): the cost table,
+write_ok, new_book_description, write_prompt, nohands, the Glib
+drop, both Blind gates, the non-blank refusal, the obscene
+blank-paper target, no-match, the success path, the dry-marker gate,
+the marker dries out, Book-of-the-Dead, by_descr-unknown-book, the
+novel fanfic lottery, the unknown-scroll-by-name refusal, the
+encountered-by-descr pass, the luck override, the fresh-spellbook
+pass, the blind fail gate.  Mutation checks: the blank check, the
+dry-marker gate, the knowledge gate, the Blind gate -- all four
+killed.  Key lessons: the match range is the PAPER's class (novel /
+Book-of-the-Dead need a blank SPELLBOOK); `useup` deletes the item
+from `world.items`; the draw order is actualcost(265) THEN
+exercise(267); `SeqRng` has no `rnl` so luck arms need `Rng` (and
+bad luck biases rnl toward PASSING in this port -- the fail pins
+sweep seeds); the by-descr match reads the LIVE `tables.descr` (the
+description shuffle moves labels, e.g. SCR_FIRE ANDOVA BEGARIN ->
+ZLORFIK), so the pins read the descr from the table.
+
+**Ledger** -- 1823 -> 1821 rows / 449 -> 449 tokens (the write.c
+rows + apply.c 4362-4364 close; `write-command` retires to
+LANDED_SYSTEMS; three rows open: `shop-billing`, `plname`,
+`hold-another-object`).  Suite **5525 passed, 64 skipped**.
+
+**Next** -- phase F (engrave.c's player half, `doengrave` + the
+context helpers + the `E` command, M -- the biggest of the three),
+then D and E, H last.
+
 # PLAN-ITEMS phase I: the discoveries listing (`\` / `#knownclass`)
 
 **What landed** -- the group-9 plan's phase I (o_init.c's discoveries

@@ -22,22 +22,25 @@ memory / menu half -- code, then its test wave: 40 new pins + the
 `learn()` C-383 fidelity fix), **Phase I** (the discoveries listing --
 `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery,
 15 new pins, the `disco-list` token retired, ONE new `sortloot` row
-open).  **NEXT: phase G** (`dowrite`, write.c 13-418, M -- needs only
-P, done) then **F** (engrave, M); then **D** and **E** (both need C,
-done); **H last** (needs PLAN-EQUIPMENT phase A).
+open), **Phase G** (the magic marker's write ladder -- `core/write.py`'s
+`dowrite` + the MAGIC_MARKER apply arm, 22 pins, the `write-command`
+token retired).  **NEXT: phase F** (engrave.c player half, M -- the
+biggest of the three); then **D** and **E** (both need C, done);
+**H last** (needs PLAN-EQUIPMENT phase A).
 PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion plan
 (only phase P shared).  The groups 3-8 queue is PARKED behind these.
 
 **Phase status vs the plan's chain** (`0 -> P -> {A, C, F, G, I}`,
 `A -> B`, `C -> D`, `C -> E`, H last): 0 LANDED, P LANDED, A LANDED,
-B LANDED, C LANDED (code + tests), I LANDED.  Remaining: G (write.c
-`dowrite`), F (engrave.c player half), D (the cast path + 5.0
-spells), E (read.c doread + text tables), then H1-H3 (zap.c) and J
-(closure sweep).
+B LANDED, C LANDED (code + tests), I LANDED, G LANDED.  Remaining:
+F (engrave.c player half), D (the cast path + 5.0 spells), E
+(read.c doread + text tables), then H1-H3 (zap.c) and J (closure
+sweep).
 
-**Suite / ledger as of this wave:** 5503 passed / 64 skipped; ledger
-pin **1823 rows / 449 tokens** (the six `disco-list` rows closed, one
-`sortloot` row opened -- the token count unchanged); mypy + pyflakes
+**Suite / ledger as of this wave:** 5525 passed / 64 skipped; ledger
+pin **1821 rows / 449 tokens** (the write.c rows + apply.c
+4362-4364 close, `write-command` retires, three rows open --
+`shop-billing` / `plname` / `hold-another-object`); mypy + pyflakes
 clean.
 
 **SESSION NOTE (the phase-C test wave + the learn() fix -- LANDED and
@@ -114,6 +117,43 @@ residuals are the Dec-2026 survey residuals (getpos window half, botl
 windowport/hilite, mcastu invisibility arms, `zap_over_floor` water /
 ironbars halves) and the `steed` / `martial` follow-ups.  Waves
 280-288 history is archived to `done/HANDOFF-status-280-288.md`.
+
+## 2b. SESSION NOTE (phase G -- `dowrite` -- LANDED)
+
+- `core/write.py` filled (the phase-0 home): `cost` (write.c 13-57),
+  `write_ok` (60-70), `write_prompt` (103-105/126), `new_book_description`
+  (394-418), `dowrite` (73-385) in C's exact order.  Three named
+  skips opened: check_unpaid (`shop-billing`), svp.plname (`plname`),
+  hold_another_object (`hold-another-object`).
+- The MAGIC_MARKER apply arm (apply.c 4362-4364) routes through
+  `core/apply.py` -> `write.dowrite`; `ApplyCommand` gained
+  `paper_id` / `write_text`; `core/step.py` passes them; the console
+  (`ui/console.py::_apply_confirm`) and web (`ui/web/server.py`)
+  ladders ask the write-on question then the TEXT question.
+- `tests/test_write.py` (22 pins: the wave's 17 + 5 follow-up luck /
+  blind gates).  Mutation checks killed: the blank check, the
+  dry-marker gate, the knowledge gate, the Blind gate.
+- **House lessons (this wave):** the match range is the PAPER's class
+  (novel / Book-of-the-Dead need a blank SPELLBOOK); `useup` deletes
+  the item from `world.items`; the draw order is actualcost(265)
+  THEN exercise(267); `SeqRng` has no `rnl`, so luck pins use
+  `core.rnd.Rng` -- and GOOD LUCK is what fails the rnl gates in this
+  port (bad luck biases rnl toward PASSING; the fail pins sweep seeds
+  at uluck=+10 to find a truthy rnl); the by-descr
+  match reads the LIVE `tables.descr` (the description shuffle moves
+  labels -- SCR_FIRE is "ZLORFIK" in a fresh world, not the static
+  "ANDOVA BEGARIN"), so pins read the descr from the table.
+- **TOOLING NOTE:** `rename_file` is still broken (`NameError:
+  shutil`); the empty `core/o_init.py.new` leftover still needs
+  manual shell removal (move to `/Users/topik/llm_workspace/.trash`).
+  Do NOT pair `write_text` with other tool calls in one block (the
+  second call's markup leaks into the file).
+- **READ FIRST for the next wave (phase F):** `PLAN-ITEMS.md` §5
+  (phase F spec: engrave.c 51-64 / 187-406 / 473-931 / 961-1763 /
+  1786-1790 -- `doengrave` + the context helpers + the `E` command),
+  `core/engrave.py` (the existing wipeout_text / wipe_engr_at home),
+  `core/scrolls.py`'s engrave section, `NetHack/src/engrave.c` spans
+  via `nethack_index/symbols/*.json`.
 
 ## 3. Files to read first (for the next wave)
 

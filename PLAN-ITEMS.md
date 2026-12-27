@@ -29,7 +29,7 @@ C LANDED** (the spellbook / memory / menu half -- code AND its test
 wave: `study_book` / `learn` / `cursed_book` / `confused_book` /
 `deadbook` / `take_gold` + the `core/spells.py` memory half + the
 pure menu formatters; 40 new pins; 1841 -> 1828 rows; the `learn()`
-C-383 fidelity fix).  **PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  Phases D-J remain (G / F next).  Written after Wave 288 against
+C-383 fidelity fix).  **PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D-J remain (F next).  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned by
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format

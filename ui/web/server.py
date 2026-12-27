@@ -94,6 +94,7 @@ from urllib.parse import urlparse
 from core import GameOverEvent, MessageEvent, display, invent, step
 from core.calendar import getnow, midnight, night, phase_of_the_moon
 from core.commands import (
+    ApplyCommand,
     Command,
     ContainerCommand,
     KickCommand,
@@ -451,6 +452,10 @@ class Game:
         # level-teleporter trap's "Trigger it?" y_n answer, held while
         # the getlin level prompt is open (None when no trap asked)
         self._teleport_trigger: Optional[bool] = None
+        # the magic-marker write ladder's state (PLAN-ITEMS phase G):
+        # the (marker, paper) pair held while the getlin TEXT question
+        # is open (None when no write is pending)
+        self._write_state: Optional[Tuple[str, str]] = None
 
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
@@ -645,6 +650,20 @@ class Game:
             trig = self._teleport_trigger
             self._teleport_trigger = None
             return self.run(TeleportCommand(destination=outcome.text, trigger=trig))
+        if self._write_state is not None and question.want == prompts.TEXT:
+            # C: dowrite's getlin (write.c 125-127) -- the typed line IS
+            # the answer; ESC is Never mind (C's getlin cancel, which
+            # spends a turn -- the port's state() leaves it unspent, the
+            # #teleport precedent)
+            marker_id, paper_id = self._write_state
+            self._write_state = None
+            if outcome.text is None:
+                return self.state()
+            return self.run(
+                ApplyCommand(
+                    item_id=marker_id, paper_id=paper_id, write_text=outcome.text
+                )
+            )
         if question.key == "#kick" and question.want == prompts.DIRECTION:
             # C's dokick.c 1273-1280 (Wave 276): the MOUNTED hero's
             # kick is answered by C's "Kick your steed?" yn_function
@@ -724,6 +743,20 @@ class Game:
             asked = self.open_read_coord(outcome.command)
             if asked is not None:
                 return asked
+        if isinstance(outcome.command, ApplyCommand) and outcome.command.paper_id is not None:
+            # C: dowrite's getlin (write.c 125-127) -- the "What type
+            # of %s do you want to write?" TEXT question (PLAN-ITEMS
+            # phase G); the answer fills write_text and the command runs
+            from core import write as _write
+
+            self._write_state = (
+                outcome.command.item_id,
+                outcome.command.paper_id,
+            )
+            self.question = prompts.text_question(
+                "a", _write.write_prompt(self.world, outcome.command.paper_id)
+            )
+            return self.state()
         return self.run(outcome.command)
 
     def open_read_coord(self, cmd: ReadCommand) -> Optional[Dict[str, object]]:

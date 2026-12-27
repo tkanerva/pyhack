@@ -119,6 +119,9 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # KNOWN_NEED_TOKENS for the doengrave / read_engr_at player-facing
     # half; only the wipe rows closed.)
     "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at / wipe_engr_at)",
+    # the magic marker's write ladder (PLAN-ITEMS phase G: the last
+    # `write-command` rows closed -- core/write.py's dowrite)
+    "write-command": "core/write.py (cost / write_ok / dowrite / new_book_description)",
     # the occupation generators
     "occupation": "core/occupation.py",
     # experience & leveling
@@ -361,6 +364,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     gender-state genocide getlin getobj-prompt gift glass-gem
     glob-pricing globby gold-doname gold-drop gold-scatter golem
     grab grab-hold grab-unsolid grave gravesickness grease-state
+    hold-another-object
     grid-bugs growth_tables guard guards half-damage hallucination
     hero-breaks hero-catch hero-gender hero-terrain hero-weapon
     helpless hidden-monster hiding hit-inc hmon hole-trap holes
@@ -408,7 +412,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stun swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
-    book-text item-sanity pudding-merge sortloot spell-menu spell-targeting write-command
+    book-text item-sanity pudding-merge sortloot spell-menu spell-targeting
     dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera

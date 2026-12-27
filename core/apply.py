@@ -79,7 +79,6 @@ behind the new tokens, phase F closes the standing rows):
   SKIP: apply.c 4353-4355 — needs camera — use_camera (EXPENSIVE_CAMERA; the camera head is live, the `do_blinding_ray` / `zapyourself` bodies are not)
   SKIP: apply.c 4356-4358 — needs towel-state — use_towel (TOWEL)
   SKIP: apply.c 4359-4361 — needs detect — use_crystal_ball (CRYSTAL_BALL; the crystal-ball arm's body is live in core.detect)
-  SKIP: apply.c 4362-4364 — needs engrave — dowrite (MAGIC_MARKER)
   SKIP: eat.c 1533-1802 — needs tin-occupation — consume_tin / opentin (the multi-turn tin opening; start_tin below computes the reqtime ladder only)
   SKIP: apply.c 4368-4370 — needs display — use_figurine (FIGURINE; the figurine head is live, the `lifedrain` / `mon_show` bodies are not)
   SKIP: apply.c 4371-4373 — needs prop-system — use_unicorn_horn (UNICORN_HORN, the cure table)
@@ -145,6 +144,8 @@ def doapply(
     dy: int = 0,
     rng=None,
     confirm: bool = True,
+    paper_id: "str | None" = None,
+    write_text: "str | None" = None,
 ) -> tuple:
     """C: apply.c#doapply (4214-4426), the phase-0 skeleton.
 
@@ -259,6 +260,14 @@ def doapply(
         from .detect import use_crystal_ball as _use_crystal_ball
 
         return _use_crystal_ball(world, world.actors[hero_id], item, rng=rng), True
+    if otyp == int(O.MAGIC_MARKER):
+        # C 4362-4364: dowrite(obj) -- the magic marker's write ladder
+        # (write.c 73-385; PLAN-ITEMS phase G).  The paper + the typed
+        # line ride in the command (the front-end asked them); None for
+        # either is C's getobj / getlin cancel.
+        from .write import dowrite as _dowrite
+
+        return _dowrite(world, hero_id, item_id, paper_id, write_text, rng), True
     if otyp == int(O.FIGURINE):
         return [MessageEvent("You apply the figurine.")], True
     if otyp == int(O.UNICORN_HORN):

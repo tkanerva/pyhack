@@ -193,6 +193,13 @@ class ApplyCommand:
     dx: int = 0
     dy: int = 0
     confirm: bool = True
+    # the magic-marker write ladder (C: dowrite, write.c 73-385;
+    # PLAN-ITEMS phase G): ``paper_id`` is C's getobj("write on",
+    # write_ok) answer and ``write_text`` C's getlin answer.  Both None
+    # = the bare marker apply (the front-end has not asked yet); a
+    # paper with no text is C's getlin cancel (ECMD_TIME).
+    paper_id: Optional[str] = None
+    write_text: Optional[str] = None
 
 
 @dataclass(frozen=True)

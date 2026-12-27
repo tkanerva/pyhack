@@ -252,7 +252,9 @@ def _read_coord_command(
     return ReadCommand(item_id=cmd.item_id, coord=result)
 
 
-def _apply_confirm(world: World, cmd: ApplyCommand) -> Optional[ApplyCommand]:
+def _apply_confirm(
+    world: World, cmd: ApplyCommand, log: Optional[List[str]] = None
+) -> Optional[ApplyCommand]:
     """C's ynq at pick_lock (src/lock.c 470-474 / 540-545), asked the
     way the console asks every question it owns: C's qbuf text (from
     core.lock.apply_question -- None when C would not ask, so the
@@ -260,7 +262,33 @@ def _apply_confirm(world: World, cmd: ApplyCommand) -> Optional[ApplyCommand]:
     own three answers: 'y' confirms, 'n' is the core's silent no-op
     (C's DID_NOTHING -- the house rule spends the turn on it), and
     anything else (C's 'q', ESC) is Never mind -- a wait.
+
+    The magic marker is the exception (PLAN-ITEMS phase G): C's doapply
+    routes it to dowrite (apply.c 4362-4364), which asks its own
+    getobj("write on", write_ok) and then getlin("What type of %s do you
+    want to write?") -- the console asks both here and fills the
+    command's ``paper_id`` / ``write_text``.  A cancelled line is C's
+    getlin cancel (ECMD_TIME): the caller's wait spends the turn.
     """
+    from core import write as _write
+    from core.objects import ObjType
+
+    item = world.items.get(cmd.item_id)
+    if item is not None and int(item.otyp) == int(ObjType.MAGIC_MARKER):
+        # C's getobj("write on", write_ok) -- the shared ITEM question
+        paper_q = prompts.Question(key="a", want=prompts.ITEM, word="write on", item_id=cmd.item_id)
+        paper = _ask(world, paper_q, "", log)
+        if not isinstance(paper, ApplyCommand) or paper.paper_id is None:
+            return None
+        # C's getlin -- the shared TEXT question; an empty line / ESC is
+        # C's quitchar (the caller's wait spends the turn)
+        prompt = _write.write_prompt(world, paper.paper_id)
+        answer = input(prompt + " ")
+        if not answer.strip():
+            return None
+        return ApplyCommand(
+            item_id=cmd.item_id, paper_id=paper.paper_id, write_text=answer
+        )
     question = lock.apply_question(world, cmd.item_id, cmd.dx, cmd.dy)
     if question is None:
         return cmd
@@ -770,7 +798,7 @@ def read_command(
         # C's ynq before pick_lock ("Unlock it?" / "Lock it?" / "There
         # is a chest here; unlock its lock?" -- C's qbuf, lock.c
         # 470-474 / 540-545), whichever way the tool was chosen
-        return _or_wait(_apply_confirm(world, chosen))
+        return _or_wait(_apply_confirm(world, chosen, log))
     if isinstance(chosen, ReadCommand):
         # C: the coordinate-prompting scrolls ask getpos after getobj
         # read the letter (read.c 1898-1906 / 3087-3102, teleport.c

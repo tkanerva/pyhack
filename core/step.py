@@ -391,7 +391,15 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # turn -- the KickCommand.confirm precedent: return before
             # the clock.
             _apply_events, _spent = doapply(
-                world, "player", cmd.item_id, cmd.dx, cmd.dy, rng, cmd.confirm
+                world,
+                "player",
+                cmd.item_id,
+                cmd.dx,
+                cmd.dy,
+                rng,
+                cmd.confirm,
+                cmd.paper_id,
+                cmd.write_text,
             )
             if not _spent:
                 return events + _apply_events  # C: ECMD_OK / ECMD_FAIL

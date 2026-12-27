@@ -125,7 +125,7 @@ def test_the_ledger_size_is_pinned():
     # un-landed peffect arms' tails + the dopotion disclosure split)
     # and 2 NEW tokens (`enlightenment`, `attrib-exercise`):
     # 1812 -> 1837 rows, 448 -> 450 tokens.
-    facts = "rows=%d (pinned 1828), tokens=%d (pinned 449), malformed=%d" % (
+    facts = "rows=%d (pinned 1821), tokens=%d (pinned 449), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1298,7 +1298,18 @@ def test_the_ledger_size_is_pinned():
     # 566-591 key the port has no loot_classify for): 1828 -> 1823
     # rows, 449 tokens (the `sortloot` row REPLACES `disco-list`'s --
     # the token count stays 449).
-    assert len(skips) == 1823 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase G (the magic marker's write ladder --
+    # core/write.py's cost / write_ok / dowrite / new_book_description
+    # + the apply.c 4362-4364 routing): 5 rows CLOSED (the four
+    # `write-command` home rows of core/write.py -- the token's LAST
+    # rows, so it left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in
+    # the same commit -- plus the `engrave` row at apply.py:82) and 3
+    # opened (the write.c named skips: check_unpaid / shop-billing,
+    # svp.plname / plname, hold_another_object / the NEW token
+    # `hold-another-object`): 1823 -> 1821 rows, 449 tokens
+    # (`write-command` retired, `hold-another-object` entered -- the
+    # token count is unchanged).
+    assert len(skips) == 1821 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

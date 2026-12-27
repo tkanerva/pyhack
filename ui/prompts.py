@@ -105,8 +105,9 @@ from core.commands import (
     ZapCommand,
 )
 from core.lock import LOCK_TOOL_OTYPS
-from core.objects import ObjClass
+from core.objects import ObjClass, ObjType
 from core.spells import SPELL_ZAPS
+from core.write import write_ok
 from core.types import Direction, Item, World
 from core.worn import W_ACCESSORY, W_ARMOR
 
@@ -370,11 +371,13 @@ class ItemCommand:
 def apply_ok(item: Item) -> bool:
     """C: apply.c#apply_ok -- the getobj callback for `a`.  C suggests
     every tool, wand and spellbook (the doapply branches this port has
-    not ported); the port suggests only the three lock tools its `a`
-    answers (PLAN-KICK.md phase B), and a letter outside them is C's
-    EXCLUDE_SELECTABLE refusal ("Sorry, I don't know how to use
-    that.", apply.c 4209-4210) -- ``_after_item`` carries that line."""
-    return item.otyp in LOCK_TOOL_OTYPS
+    not ported); the port suggests the three lock tools its `a` answers
+    (PLAN-KICK.md phase B) plus the magic marker (PLAN-ITEMS phase G --
+    C's doapply routes MAGIC_MARKER to dowrite, apply.c 4362-4364),
+    and a letter outside them is C's EXCLUDE_SELECTABLE refusal
+    ("Sorry, I don't know how to use that.", apply.c 4209-4210) --
+    ``_after_item`` carries that line."""
+    return item.otyp in LOCK_TOOL_OTYPS or item.otyp == int(ObjType.MAGIC_MARKER)
 
 
 # The console's ``W<letter>`` family, with C's own getobj words -- so the
@@ -581,8 +584,9 @@ def _item_prompt(world: World, question: Question) -> Prompt:
     fewer, and the question is never a dead end.
     """
     spec = ITEM_COMMANDS[question.key]
+    ok = write_ok if question.word == "write on" else spec.ok
     hero = world.hero
-    suggested = [item for item in hero.inventory if spec.ok(item)]
+    suggested = [item for item in hero.inventory if ok(item)]
     items = suggested or list(hero.inventory)
     choices: List[Choice] = []
     if spec.hands:
@@ -902,11 +906,28 @@ def _after_item(question: Question, item: Optional[Item], key: str = "") -> Answ
         if item.spell_type not in SPELL_ZAPS:
             return CastCommand(item.id)
         return Question(question.key, DIRECTION, question.word, item.id)
+    if question.word == "write on":
+        # C: dowrite's getobj("write on", write_ok) answer (write.c
+        # 97-100).  The class gate is C's write_ok EXCLUDE: a non-
+        # scroll / non-spellbook is the silly_thing refusal; the blank
+        # papers and the rest of the class are all writable (the
+        # blank check rides the core).  The command carries the marker
+        # (question.item_id) and the paper; the typed line is the next
+        # question (the front-end asks it).
+        if int(item.oclass) not in (int(ObjClass.SCROLL), int(ObjClass.SPBOOK)):
+            return Refusal(silly_thing(question.word))
+        return ApplyCommand(item_id=question.item_id, paper_id=item.id)
     if question.key == "a":
         # C: doapply -> pick_lock, which asks get_adjacent_loc ->
         # getdir (lock.c 431-434); the port's `a` answers only the
         # lock tools, and C's apply_ok excludes the rest with its own
         # line (apply.c 4209-4210, the EXCLUDE_SELECTABLE answer)
+        if item.otyp == int(ObjType.MAGIC_MARKER):
+            # C: doapply routes MAGIC_MARKER to dowrite (apply.c
+            # 4362-4364), which asks its own getobj("write on",
+            # write_ok) -- the port's second question (PLAN-ITEMS
+            # phase G)
+            return Question(question.key, ITEM, "write on", item.id)
         if item.otyp not in LOCK_TOOL_OTYPS:
             return Refusal("Sorry, I don't know how to use that.")
         return Question(question.key, DIRECTION, question.word, item.id)
