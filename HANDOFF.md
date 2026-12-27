@@ -41,27 +41,44 @@ applied (the trap survived a triggered teleporter).  Both mutations
 verified killed by `test_the_level_teleporter_trap_asks_trigger_it_
 then_destroys_it`.  Ledger pin **1805 -> 1812 rows / 443 -> 448
 tokens** (5 new tokens: `levname`, `branch-visited`, `branch-walk`,
-`vault-teleport`, `visited-levels`); suite **5390 passed / 64
-skipped**.  **PHASE A LANDED (the portable half)** (the potion quaff
+`vault-teleport`, `visited-levels`); suite **5390 passed / 64 skipped**.
+**PHASE A LANDED (the portable half)** (the potion quaff
 ladder: C's `dodrink` -> `dopotion` -> `peffects` dispatch over the
 `ObjType.POT_*` axis; the `PEFFECTS` table + 21 portable `peffect_*`
 arms + `healup` + the `make_sick` / `make_slimed` / `make_vomiting` /
 `make_deaf` / `make_glib` family + the five new `Monster` status
 fields + the six new `You` intrinsic-timeout fields + the talk-guarded
-`apply_*` upgrades; the un-ported tails -- enlightenment / speed /
-levitation / oil / acid's petrification fix / gain_level's cursed arm
-/ see_invisible's fruitname / restore_ability's trouble-count /
-water's hliquid / invisibility's self-message -- stay NAMED SKIPs;
-ledger 1812 -> 1837 rows / 448 -> 450 tokens, 2 new tokens
-`enlightenment` + `attrib-exercise`; suite 5407 passed / 64 skipped;
-`tests/test_peffects.py` 17 pins, three mutation checks killed).
-After
-A, the plan's own order: A's remaining tails + the `dopotion`
-disclosure split, then C / F / G / I in parallel, B after A, D after
-C, E after C, H last.  **PLAN-STATE stays the fallback**
-(its own header: phase 0 the timer queue, or phase D the pickle save
-first); PLAN-EQUIPMENT is the companion plan (shares only phase P).
-The groups 3-8 queue below stays valid but is PARKED behind these.
+`apply_*` upgrades; ledger 1812 -> 1837 rows / 448 -> 450 tokens, 2
+new tokens `enlightenment` + `attrib-exercise`; suite 5407 passed /
+64 skipped; `tests/test_peffects.py` 17 pins, three mutation checks
+killed).  **PHASE A TAILS LANDED** (the phase-A leftover pass, the
+de-risked landing plan from the Dec-2026 survey): the eight
+un-ported `peffect_*` tails + the `dopotion` disclosure split --
+`peffect_acid`'s fix_petrification tail + `exercise(A_CON, FALSE)` +
+the "tangy" pick; `peffect_invisibility`'s `self_invis_message` + the
+cursed aggravate arm; `peffect_restore_ability` full
+(`unfixable_trouble_count` helper + the good/better/great ladder +
+the `!blessed` break + the blessed level loop); `peffect_enlightenment`
+(cursed/blessed halves; `do_enlightenment_effect` named skip);
+`peffect_water` full (the `hliquid` table + the `hates_blessings` /
+align gate + the lycanthropy arms); `peffect_oil` + `peffect_speed`
+(the taste lines + the HFast timeout); `peffect_see_invisible` (the
+taste ladder + the fruit-juice hunger arm); the `dopotion` disclosure
+split (the `potion_nothing` feel line via the private `_PotionNothing`
+marker + the `DiscoveryEvent` / `more_experienced` makeknown half;
+`trycall` stays a named skip); `PEFFECTS` gains `POT_ENLIGHTENMENT` /
+`POT_SPEED` / `POT_OIL` / `POT_FRUIT_JUICE` (the un-dispatched test
+re-grounded onto `POT_LEVITATION`); `apply_stoned` re-grounded to C's
+`set_itimeout` SET semantics (the 0-clear cure); the `attrib-exercise`
+token RETIRED; 6 new named skips; ledger **1837 -> 1828 rows / 450 ->
+449 tokens**; suite **5418 passed / 64 skipped**; 11 new pins in
+`tests/test_peffects.py`, five mutation checks killed).  After A, the
+plan's own order: B (the dip/mix half) after A, then C / F / G / I in
+parallel, D after C, E after C, H last.  **PLAN-STATE stays the
+fallback** (its own header: phase 0 the timer queue, or phase D the
+pickle save first); PLAN-EQUIPMENT is the companion plan (shares only
+phase P).  The groups 3-8 queue below stays valid but is PARKED behind
+these.
 
 **The prior work order (now the fallback queue): the groups 3-8
 queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All
@@ -78,180 +95,14 @@ down to its one `m_digweapon_check` row; new tokens `buried`,
 `blindfold`, `whip`, `grapple`).  The work order is now the
 §3/§5 groups 3-8 queue: the parked `hero-weapon` / `steed` /
 `martial` follow-ups and the Dec-2026 survey residuals (getpos
-window half, botl windowport/hilite, mcastu invisibility arms,
-`zap_over_floor` water / ironbars halves).  **Wave 280 LANDED** (the
-`steed` sweep): five `steed` rows closed (the `dobuzz` hero-square
-intercept zap.c 4973-4975, the mhitm AT_ENGL steed block, the
-taming (0, 0) square, the remove-curse saddle arm, the `can_carry`
-stale row) + two re-tokenised (saddle glow -> `display`, saddle-
-billing -> `shop-billing`); ledger **1701 -> 1696 rows / 432
-tokens**; suite **5292 passed, 64 skipped**.  The `steed` token
-keeps 8 rows: `domonnoise` (sounds.c), the VIASITTING / `dosit`
-arm, the `potionhit` + `dz` throw arm, `gold_detect`'s steedgold
-feeling, the `start_engulf` display half, the gallop context.
-
-**Wave 281 LANDED** (the `steed` sweep, part 2): three rows closed
--- the gallop arm (mon.c 1148-1153, `mcalcmove`'s new `world`
-parameter), the poly-trap verbbuf (trap.c 2462-2479: riding leads
-the steed onto the trap), `gold_detect`'s steedgold ladder
-(detect.c 351-400) -- and five re-tokenised (domonnoise ->
-`setvoice`, throw's dz>0 potionhit -> `potions`, start/end_engulf
-halves -> `display`, the VIASITTING half -> the new `sit` token);
-the `steed` token RETIRED to LANDED_SYSTEMS; ledger **1696 -> 1694
-rows / 432 -> 431 tokens**; suite **5301 passed, 64 skipped**.
-
-**Wave 282 LANDED** (the `martial` rows): the comes-loose branch
-(dokick.c 615-647) and the box arm (650-676) ported -- the
-`!martial() && rn2(20) > ACURR(A_DEX)` fail test, the
-`(!rn2(3) || martial())` return, `container_impact_dmg` (glass /
-egg / mirror / hero's-egg luck arms), `breakchestlock`'s
-!destroyit arm (new `Item.obroken`), the lock `!rn2(5) ||
-(martial() && !rn2(2))` and lid `!rn2(3) || (martial() &&
-!rn2(2))` bonuses; the `otrp` `chest_trap` trigger stays a named
-skip (trap.c 6297).  `martial` + `comes-loose` + `container-impact`
-retired; ledger **1694 -> 1694 rows / 431 -> 428 tokens**; suite
-**5310 passed, 64 skipped**.  Draw-order fact: a martial hero's
-`kick_range += _rnd(rng, 3)` (C 578-579) eats the FIRST preset
-before any lock / lid / dex roll.
-
-**Wave 283 LANDED** (the `potionhit` port): `potionhit` (potion.c
-1625-1928) as an effect-yielding producer in `core/potions.py` +
-`potionhit_events` driver + the POTHIT_* constants, with `healmon`
-(mon.c 4605), `mcureblindness` (muse.c 2872), `sleep_monst` /
-`paralyze_monst` (mhitm.c 1210-1246), `resist` (zap.c 6114),
-`wakeup` (mon.c 4342), `killed` / `monkilled`, and the bottle-name
-tables.  Wired into all six call sites (toss_up 1289, the steed
-`dz` arm 1592-1596, `thitmonst` 2320, `m_throw`'s hero branch 698,
-`ohitmon` 361, `thitu` 133 scatter) plus `_hmon_hitmon_potion`
-(uhitm.c 1094, the stub).  Five new `Monster` fields (`mcanmove` /
-`mfrozen` / `mconf` / `mblinded` / `mcansee`, monst.h 106-110).
-Ledger **1694 -> 1716 rows / 428 -> 435 tokens** (6 `potions` rows
-close; 22 open in potions.py; 7 new tokens: `acid`, `bhitm`,
-`healmon`, `pestilence`, `potionbreathe`, `saddle-glow`, `sleep`);
-suite **5318 passed, 64 skipped**.  C-reads caught en route:
-`wakeup` touches ONLY `msleeping` (the freeze / confusion the
-switch just set survive it); the SeqRng 0-based preset rule
-(preset 24 -> `rnd(25)` = 25, not 26).  The groups 3-8 queue's
-next picks are the Dec-2026 survey residuals (getpos window half,
-botl windowport/hilite, mcastu invisibility arms, `zap_over_floor`
-water / ironbars halves) and the `potionbreathe` vapour switch
-(potion.c 1932-2118, the `potions` token's remaining rows).
-
-**Wave 285 LANDED** (the `zap_over_floor` damage-type switch):
-the terrain arms of `zap_over_floor` (zap.c 5176-5388) in
-`core/zap.py` -- fire over ICE melts it (`melt_ice`), fire over a
-POOL evaporates it (`rangemod -3`), fire over a FOUNTAIN makes
-steam and dries it up (`rangemod -1`), cold over a POOL / LAVAPOOL
-freezes it (the `chance = max(2, 5 + temperature * 10)` lavawall
-gate), ZT_POISON_GAS places a 1x1 gas cloud on a `ZAP_POS` square
-(`create_gas_cloud(x, y, 1, 8)`), and lightning / acid over
-IRONBARS melt / corrode it (the lightning `rn2(10)` 9/10 pass
-roll, the `W_NONDIGGABLE` arm, `rangemod -3`).  The tails stay
-named skips: `melt-ice` (the `start_melt_ice_timeout` /
-`obj_ice_effects` / `trap_ice_effects` / boulder / `minliquid`
-machinery), `waterlevel` (`Is_waterlevel` is constant False in
-the port, so only POOL is reachable) and `ironbars`
-(`dissolve_bars`'s DOOR / CORR choice + the shop damage record).
-The wave exposed a latent encoding bug: `ZapEffect` enum values
-are declaration order, not C's ZT digits (the sleep wand is digit
-3, not 6) -- `zap()` / `use_wand` now translate through
-`_ZT_DIGIT` (zap.c 45-53; digits 0-7, 8 and 9 unassigned).
-Ledger **1718 rows / 434 -> 436 tokens** (the two new tokens
-`melt-ice` / `waterlevel` entered `KNOWN_NEED_TOKENS`); suite
-**5338 passed, 64 skipped**.  TWO mutations CAUGHT (the
-cold-freeze ICE write, the lightning `rn2(10)` pass roll).
-
-**Wave 286 LANDED** (the hero displacement): `core.props
-.hero_displaced` -- the HDisplaced || EDisplaced query
-(youprop.h 202-204, the intrinsic / worn-Prop.DISPLACED halves,
-exactly `hero_invis`'s shape) -- closed the `displaced` /
-`displacement` tokens: set_apparxy's `notthere` term (monmove.c
-2220, incl. the PM_DISPLACER_BEAST exception), the mcastu
-`cursetxt` / `castmu` / `mcast_summon_mons` / `mcast_insects`
-displaced-image message arms, and the priest / shopkeeper
-`monnear` "displaced image doesn't fool" lines; the mfndpos
-square redirect re-tokenised to `elbereth` with the onscary
-gate.  Ledger **1718 -> 1713 rows / 436 -> 434 tokens**; suite
-**5346 passed, 64 skipped**; 8 new pins; THREE mutations CAUGHT
-(the `notthere` drop, the displacer-beast exception drop, the
-castmu suffix drop).
-
-**Wave 288 LANDED** (`core/options.py` -- the option table + rc
-parser skeleton): `OptionsState` on `World.options`, a boolean
-option table (autoquiver / fireassist / discover / autopickup /
-pickup / pickup_thrown / pickup_stolen / mention_walls /
-mention_decor / lit_corridor / mention_map), `set_option` /
-`get_option`, the `paranoia[]` table + `parse_paranoia` (bare
-reset, `+` / `-` augment, `!` / `no` negation, `none` / `all`)
-and `parse_config`.  Three read-sites wired: `allow_category`'s
-`ParanoidAutoAll` gate (pickup.c 527-529), `dofire`'s
-`flags.autoquiver` gate (dothrow.c 511, default OFF -- two
-pre-existing pins re-grounded), and botl's `weapon_status` /
-`armor_status` (botl.c 481-615).  The `options` token RETIRED;
-the botl hilite rows re-tokenised to `status-hilite` /
-`status-updates`; new tokens `options-table` / `windowport`.
-Ledger **1709 -> 1708 rows / 433 -> 436 tokens**; suite **5358
-passed, 64 skipped**; THREE mutations CAUGHT (the dofire
-autoquiver gate, the ParanoidAutoAll gate, the `2H-`
-capitalisation).  The next pick is the `dohide` / `#monster`
-writer for the `uundetected` state (polyself.c 1777) or the
-`menu` machinery for the getpos `?` help / PICK_ONE rows.
-
-**The Wave-288 review fix LANDED** (CHANGES.md carries the detail):
-the two mypy errors in `parse_config` (the `n` name reused for a
-str) and its dead `=` branch -- replaced by a `_split_value` that
-splits on `:` OR `=`, as C does; `pickup_thrown` / `pickup_stolen`
-defaults flipped to On (their `optlist.h` rows are `opt_out`, On);
-`armor_status`'s hat-vs-helm answer now calls the ported
-`core.worn.hard_helmet` (`helm_simple_name`, objnam.c 5547-5562)
-instead of sniffing the item's name, and `_mc_augmented` reads the
-two ring slots separately; `core/weapon.py`'s `_OC_NAMES`
-(`weapon_descr`'s class-name fallback) was off by one -- no slot for
-C's "random class" placeholder -- so FOOD read the POTION name and
-`weapon_status`'s cream-pie arm could never fire (a wielded pie was
-"Potion"); `World.options` is now `Optional[OptionsState]` through
-the `TYPE_CHECKING` block (no `type: ignore`), and the stale
-tut1 / types / options docstrings + three `options.c` SKIP spans are
-corrected.  Ledger unchanged (**1709 rows / 436 tokens**); suite
-**5359 -> 5368 passed, 64 skipped** (9 new pins); mypy clean;
-flake8 / black clean.
-
-**Wave 277 (PLAN-APPLY phase 0) LANDED.**  `core/apply.py`'s
-`doapply` skeleton (the verified head: `nohands` + silent
-`check_capacity`; the lock-tool route live; 38 named SKIP rows for
-the unlanded classes), `You.digging` (C's `svc.context.digging`,
-context.h 31-37), `is_pick_axe` (`is_pick || is_axe`) wired into
-`core/dogmove`, eight new ledger tokens.  Suite **5243 passed, 64
-skipped**; mypy / flake8 / black clean; ledger **1661 -> 1699 rows
-/ 413 -> 421 tokens**.  10 new pins in
-`tests/test_apply0_skeleton.py`; THREE mutations CAUGHT (the
-default-arm message, the `is_axe` half, the `nohands` gate).
-CHANGES.md's Wave-277 entry carries the detail, incl. the
-`u.utool` correction and the "no stung / helpless arms in C's head"
-verification.
-
-**Wave 276 (the mounted kick) LANDED** (archived in CHANGES.md):
-dokick.c 1273-1280, ledger 1664 -> 1661 rows / 413 tokens; suite
-5233 passed, 64 skipped; TWO draw-stream fidelity fixes
-(`steed.landing_spot`'s inverted tie-break coin, `kick._rnd`'s
-off-by-one), 22 pins re-grounded.
-
-**The Waves 268-275 status blocks are archived to
-`done/HANDOFF-status-272-275.md`** (those waves are DONE -- read
-CHANGES.md for the per-wave detail).
-
-**The Waves 203-250 are DONE** -- their status + lesson blocks were
-archived to `done/HANDOFF-status-*.md` / `done/HANDOFF-lessons-*.md`
-(read CHANGES.md for the per-wave detail).  The standing facts they
-carried (one line each): the hero-position memory (`Monster.mux` /
-`muy` + `set_apparxy` + `should_see`), the mcastu invisibility arms,
-`You.ux0` / `uy0` + the mthrowu URETREATING roll, the ball & chain,
-the steed / minion / worm / were-creature / mcastu systems, `core/botl.py`
-/ `core/attrib.py`, the item-destruction / disintegration waves, the
-`mspeed` / `minvis` states, the hero-weapon damage pipeline (Wave
-236), the mhitm arms (Waves 238-248), the `martial()` kick family
-(Wave 249), the swallow system (Wave 250) and the swallowed-hero
-interactions (Waves 251-256).
+window half, botl windowport/hilite, mcastu invisibility arms, `zap_over_floor` water / ironbars halves).
+**Wave 280-288 history is archived to `done/HANDOFF-status-280-288.md`**
+(the `steed` / `martial` / `potionhit` / `potionbreathe` /
+`zap_over_floor` / `displaced` / `hero-disguise` / `options` sweeps --
+read CHANGES.md for the per-wave detail).  The groups 3-8 queue's
+residuals are the Dec-2026 survey window half (the getpos `?` help /
+PICK_ONE menu / auto_describe / hilite rows + the botl windowport /
+hilite rows -- both blocked on the `menu` machinery).
 
 ## 3. Files to read first (for the next wave)
 
@@ -408,6 +259,29 @@ interactions (Waves 251-256).
   the sandbox (`shutil` missing), so the empty untracked file cannot
   be deleted or moved from inside; it needs hand-deletion.  It is
   empty, so it never gets committed.
+- **The phase-A-tails `apply_stoned` re-ground**: C's `set_itimeout`
+  (potion.c 74-79) SETS the timeout (`*which = itimeout(val)`), it does
+  NOT `max()` -- the port's old `max(old, duration)` never cleared and
+  never lowered a refresh.  The `fix_petrification` tail
+  (`make_stoned(0L)`) exposed it; the fix is the `apply_blind` shape
+  (`duration if duration > 0 else 0`), and `test_rules.py`'s
+  `test_apply_stoned_sets_the_state_and_the_killer_record` was
+  re-grounded to the SET semantics (the fidelity rule: C wins).
+- **The `_PotionNothing` marker is the port's `gp.potion_nothing`**:
+  C's dispatcher reads a per-call counter the arms increment; the
+  port's arms return events, so a potion_nothing arm (confusion's
+  already-confused, blindness's Blind/BBlinded, invisibility's
+  Invis/Blind/BInvis, hallucination's Halluc_resistance /
+  already-hallucinating) appends the private `_PotionNothing` event and
+  `dopotion` consumes it (the feel line) before the UI sees it.  The
+  marker is PRIVATE to `core/potions.py` -- never let it escape into
+  `process_events`' fallback (it would pass through untouched).
+- **The `dopotion` disclosure split rides the `_learnscrolltyp`
+  precedent** (`core/scrolls.py`'s `DiscoveryEvent` +
+  `more_experienced(world, 0, 10)`): a `dknown` potion whose type is
+  not yet known is made known through the `apply_discovery` choke point
+  and awards 10 experience.  C's `trycall` half (637) stays a named
+  skip (the port has no trycall / item-call machinery).
 
 **PLAN-ITEMS phase P lessons**
 
@@ -840,69 +714,33 @@ in the signature).
   listed in §2's archive pointers) -- the current + previous wave only
   stay here; Wave 264 compacted the Waves 256-263 blocks out.
 
-0. **THE SUITE IS GREEN** -- PLAN-ITEMS phase 0 (the ledger truth: the
-   group's to-do list as verified SKIP rows, the new `core/write.py`
-   home, seven new tokens): **5370 passed, 64 skipped**; mypy /
-   flake8 / black clean; the ledger pin is **1805 rows / 443
-   tokens**.  (Before it: Wave 288 + the three review fixes.)  Call
-   `mypy_check__run_pytest` (no paths) first as the cheap gate, then
-   `mypy_check__run_mypy` -- a wave's "mypy clean" claim is only worth
-   what the run says.  NOTE: `black --check` still FAILS on
-   `core/potions.py` / `core/kick.py` / `core/uhitm.py` / `tests/
-   test_zap.py` -- the Waves 282-285 formatting drift the review
-   flagged as item 9 (deliberately not fixed in the review-fix
-   commit); run black on a file the next time a wave touches it.
+0. **THE SUITE IS GREEN** -- PLAN-ITEMS phase A tails (the potion
+    quaff ladder's leftovers: the eight `peffect_*` tails + the
+    `dopotion` disclosure split): **5418 passed, 64 skipped**; mypy /
+    flake8 / black clean; the ledger pin is **1828 rows / 449
+    tokens**.  (Before it: phase A's portable half, 5407 passed.)
+    Call `mypy_check__run_pytest` (no paths) first as the cheap gate,
+    then `mypy_check__run_mypy` -- a wave's "mypy clean" claim is only
+    worth what the run says.  NOTE: `black --check` still FAILS on
+    `core/kick.py` / `core/uhitm.py` / `tests/test_zap.py` -- the
+    Waves 282-285 formatting drift the review flagged as item 9
+    (deliberately not fixed in the review-fix commit); run black on a
+    file the next time a wave touches it.  (`core/potions.py` was
+    blacked in the phase-A-tails wave.)
 1. **Read first:** `done/HANDOFF-tooling.md`, this file's §4
-   lessons (CHANGES.md's Wave-283 entry is the latest), and the
-   queue in §3.
-2. **THE NEXT PLAN: PLAN-ITEMS phase P** (`PLAN-ITEMS.md` -- the
-   `getlin` text question: `ui/prompts.py`'s TEXT question kind +
-   `text_question` + the console / web answer paths; S, no
-   dependencies; the shared prerequisite of PLAN-ITEMS A / C / F / G
-   and PLAN-EQUIPMENT P).  Phase 0 LANDED (the ledger truth; see §2
-   and CHANGES.md).  PLAN-STATE (`PLAN-STATE.md`) is the fallback
-   work order (its phase 0, the timer queue, or phase D, the pickle
-   save, first).  The groups 3-8 queue below is PARKED behind both.  **THE GROUPS 3-8 QUEUE,
-   cheapest-first** (PLAN-SKELETON).  PLAN-APPLY is COMPLETE, so the
-   parked picks un-park: (a) the `hero-weapon` sub-arms (all parked
-   -- dead callers `steal_it` / `hmonas`; EGG / EXPENSIVE_CAMERA
-   entangled;
-   cleave / 955-958 need artifacts; the potion arm landed with
-   `potionhit`, Wave 283); (b) the `steed` token RETIRED (Wave 281);
-   (c) the `martial` token RETIRED (Wave 282 -- comes-loose + box
-   arm); (d) the `potionhit` port LANDED (Wave 283 -- the steed `dz`
-   arm and the throw/mthrowu potion arms all live); (e) the
-   Dec-2026 survey residuals: getpos window half (`?` help, PICK_ONE
-   menu, auto_describe, hilite), botl windowport/hilite rows, mcastu
-   invisibility arms (castmu 220-225, cursetxt 70-77 -- the Invis arms
-   are live, Wave 234; the `Displaced` arms landed with the
-   hero-displacement state, Wave 286; the `hero-disguise` arms wait
-   on the `u.uundetected` / `is_obj_mappear` state); (f) the
-   `potionbreathe` vapour switch LANDED (Wave 284 -- the `potions`
-   token's remaining rows closed; the `potionbreathe` token retired;
-   the zap.c 5928-5932 destroy arm is live in `destroy.py`).  (g)
-   `zap_over_floor`'s damage-type switch LANDED (Wave 285 -- the
-   fire / cold / poison-gas / lightning-acid terrain arms; the
-   `melt-ice` / `waterlevel` / `ironbars` tails stay named skips).
-   (h) the hero displacement LANDED (Wave 286 -- `core.props
-   hero_displaced`; the `displaced` / `displacement` tokens retired).
-   (i) the hero-disguise arms LANDED (Wave 287 -- `You.uundetected`
-   + `core.glyph.is_obj_mappear`; the `hero-disguise` token retired).
-   The Dec-2026 survey residuals are now only the window half:
-   the getpos `?` help / PICK_ONE menu / auto_describe / hilite
-   rows and the botl windowport / hilite rows -- both blocked on
-   the `menu` / `options` machinery (`core/options.py` does not
-   exist yet).  `core/options.py` LANDED (Wave 288) -- the `options`
-   token retired; the `menu` rows still wait on the menu machinery
-   itself.  The cheapest next pick is the `dohide` / `#monster`
-   writer for the `uundetected` state (polyself.c 1777), or the
-   `menu` widget for the getpos `?` help / PICK_ONE rows.
-   The C survey had
-   PARKED the rank-1 `theft_petrifies` (uhitm.c 2147-2165; its
-   only caller `steal_it` + the fatal tail `instapetrify` unported)
-   and the rank-2 `damageum` (4834-4884; its only caller `hmonas`
-   unported) as DEAD CODE -- they stay parked until their callers
-   land.
+    lessons (CHANGES.md's phase-A-tails entry is the latest), and the
+    queue in §3.
+2. **THE NEXT PLAN: PLAN-ITEMS phase B** (`PLAN-ITEMS.md` -- the
+    dip / mix half: `mixtype` 2121-2209, `dip_ok` / `dip_hands_ok` /
+    `hold_potion` / `dodip` 2213-2372, `potion_dip` 2441-2792,
+    `dip_into` / `poof` / `dip_potion_explosion`, `H2Opotion_dip`
+    1497-1589, `mongrantswish` / `djinni_from_bottle` 2795-2868;
+    L, needs the `#dip` command + `DipCommand`; the fountain caller
+    is a named skip).  Phases 0 / P / A (portable half) / A tails
+    LANDED (see §2 and CHANGES.md).  PLAN-STATE (`PLAN-STATE.md`) is
+    the fallback work order (its phase 0, the timer queue, or phase D,
+    the pickle save, first).  The groups 3-8 queue below is PARKED
+    behind these.
   
    Cheapest-first picks AFTER this wave:
   
