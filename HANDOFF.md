@@ -95,6 +95,18 @@ queue, or phase D the pickle save first); PLAN-EQUIPMENT is the
 companion plan (shares only phase P).  The groups 3-8 queue below
 stays valid but is PARKED behind these.
 
+**SESSION NOTE (phase B landed, `bbc70f1`)**: PLAN-ITEMS phase B (the
+dip / mix half) is DONE and committed.  The next work order is
+**PLAN-ITEMS phase C / F / G / I** (the plan's own order: C / F / G / I
+in parallel, D after C, E after C, H last).  Phase C is the spellbook
+/ memory / menu half of spell.c (PLAN-ITEMS.md §3 "Phase C"); phase F
+is the equipment half (PLAN-EQUIPMENT.md).  **READ FIRST:** PLAN-ITEMS.md
+phase C's section (lines ~518-540), `core/spells.py` (the current
+spell state), `core/scrolls.py`'s `read_book` (the study arm's shape),
+and the `spells` token's ledger rows.  The `getlin` text question
+(phase P) is a prerequisite for the spell menu (already landed).
+
+
 **The prior work order (now the fallback queue): the groups 3-8
 queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All
 six phases landed: A
