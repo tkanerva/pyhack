@@ -94,6 +94,14 @@ committed):**
   `core/write.py` (phase 0's home -- G fills it), `core/engrave.py`
   + `core/scrolls.py`'s engrave section (F), the C spans via
   `nethack_index/symbols/*.json`.
+- **TOOLING NOTE (for the next session):** the sandbox's
+  `rename_file` is BROKEN this session (`NameError: shutil` -- the
+  host function's own import is missing), and there is no delete.
+  The empty draft `core/o_init.py.new` (overwritten to zero bytes,
+  NOT committed) is still in the tree; the next session should move
+  it to `/Users/topik/llm_workspace/.trash` by hand (shell) and
+  delete it.  `rust__read_source_lines` works for partial reads of
+  workspace files; the C clone reads fine at `NetHack/src/...`.
 - **Suggested pick for the next session: phase G (M effort)** --
   `dowrite` (write.c 13-418): the "What type of scroll...?" TEXT
   question (phase P landed), the scroll-type ladder, the inscription
