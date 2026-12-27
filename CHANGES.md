@@ -1,3 +1,39 @@
+# PLAN-ITEMS phase C (tests + the learn() fidelity fix): the spellbook
+# pins, the memory pins, and C-383's unconditional exercise
+
+**What landed** -- the phase-C TEST wave (the plan's own pin list)
+plus one fidelity fix the pins forced:
+
+- **`learn()` re-grounded to C's draw order** (`core/scrolls.py`):
+  C-383's `exercise(A_WIS, TRUE)` ("you're studying") is UNCONDITIONAL
+  -- it fires BEFORE the memory-scan branch, so a new-spell study
+  draws it once and the refresh arm draws a SECOND one (C 412, inside
+  the refresh arm only).  The port had the single draw in the
+  new-spell arm; the fix moves it above the branch and keeps C 412's
+  second draw in the refresh arm.  `tests/test_read_book.py`'s
+  refresh pin re-grounded to `SeqRng(1, 0, 0)` (the too-hard rnd(20)
+  + two exercise draws).
+- **`tests/test_spells_memory.py` (new, 17 pins)** -- the SpeKnow
+  ladder values, `SPELL_OTYP` completeness (LIGHTNING deliberately
+  absent -- 3.x only), `spell_idx` / `known_spell` / `num_spells`,
+  `initialspell` (KEEN, no +1), `force_learn_spell` (the letter +
+  the refusals), `losespells`' ladder, `age_spells`, the
+  `spellretention` ladder, `spelltypemnemonic`, `sortspells`,
+  `spell_menu_rows` (the MM row; the fail column = 100 - success).
+- **`tests/test_study_book.py` (new, 23 pins)** -- the too-hard gate
+  (cursed = no roll, uncursed = rnd(20), the crumble lottery + the
+  spare), the confused arm, the learn exercise-count pins (aexe 1 vs
+  2 -- the fix above), the full `cursed_book` 7-way ladder on a
+  lev-7 book INCLUDING the Antimagic explosion gate (mutation-
+  checked), `deadbook`'s normal ladder + the blessed ghost-pacify +
+  the cursed raise-dead (a seeded `Rng`, structural pins), and
+  `take_gold`'s both messages.
+
+**Gates**: full suite **5488 passed / 64 skipped** (was 5448; +40
+pins); mypy clean; pyflakes clean; `tests/test_skip_markers.py`
+passes -- the ledger pin is UNCHANGED at **1828 rows / 449 tokens**
+(no SKIP markers added or closed this wave).
+
 # CHANGES.md — terse change log (newest first)
 
 # PLAN-ITEMS phase C: the spellbook / memory / menu half (spell.c 114-682 + 1762-2168)

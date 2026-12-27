@@ -3946,7 +3946,12 @@ def take_gold(world: World) -> List[Event]:
     """C: take_gold (src/sit.c 14-33) -- take away the hero's money:
     every COIN_CLASS item leaves the pack.  "You feel a strange
     sensation." when there was no gold, else "You notice you have no
-    gold!" (the botl redraw is the renderer's)."""
+    gold!" (the botl redraw is the renderer's).
+
+    Divergence: C runs a `remove_worn_item` pre-pass over the hero's
+    worn gear first (a coin cannot be worn, so it is a no-op in
+    practice); the port skips it -- the pack sweep alone is
+    player-identical."""
     from .invent import delobj, money_cnt
 
     hero = world.hero
@@ -3971,7 +3976,18 @@ def cursed_book(world: World, book: Item, rng) -> Tuple[List[Event], bool]:
     + rn1(7, 16)); 5 the contact poison (gloved -> erode the gloves,
     else the poison strength damage with the in_use flip); 6 the
     exploding rune (Antimagic shields it, else 2*rnd(10)+5 "exploding
-    rune" damage) -- the only destroying arm; default rndcurse."""
+    rune" damage) -- the only destroying arm; default rndcurse.
+
+    Divergences (documented, not bugs): (a) C 162-163 temporarily
+    clears `in_use` around the poison arm so a death cannot destroy
+    the book -- the port has no Item.in_use field and the study path
+    never marks the book in_use, so the flip is a no-op; (b) the
+    Antimagic shield skips C's `shieldeff` flash (the port has no
+    shieldeff).  C's `Maybe_Half_Phys` halving (spell.c 177) is NOT
+    a divergence: MAGIC_MISSILE is not physical damage, so C does not
+    halve either -- the port's `apply_damage(..., MAGIC_MISSILE)`
+    matches.  (The halving DOES matter for the hero's own exploding
+    rune cast at themselves -- see `spell_backfire`, phase D.)"""
     from .attrib import poison_strdmg
     from .mcastu import aggravate, rndcurse
     from .objects_defs import Prop
@@ -4102,7 +4118,16 @@ def deadbook(world: World, book: Item, rng) -> List[Event]:
     the hero at an invocation square without the relics gets C's
     "A chill runs down your spine." line.  The raise-dead half (the
     cursed arm 306-323), the blessed pacify walk (324-325) and the
-    normal 3-way message ladder (327-336) are live."""
+    normal 3-way message ladder (327-336) are live.
+
+    Divergences (documented, not bugs): (a) C 255-258 prints "a faint
+    chime..." via You_hear when the bell relic is missing (an
+    audible-only line inside the invocation half -- a named skip
+    anyway); (b) C 238-240 runs `observe_object(book2)` + sets
+    `book2->known = 1` on the ITEM (so "_a_ Book of the Dead" never
+    prints); the port's DiscoveryEvent marks the otyp known but does
+    NOT set the item's `.known` field -- a cosmetic article divergence
+    (the port's objnam reads the otyp knowledge, not the item flag)."""
     from .dig import _on_stairs
     from .makemon import makemon, set_malign
     from .mkmaze import invocation_pos
@@ -4300,11 +4325,17 @@ def study_book(world: World, hero: Monster, book: Item, rng) -> List[Event]:
 
 def learn(world: World, hero: Monster, book: Item, rng) -> List[Event]:
     """C: learn (spell.c 355-463) -- the study's work half: the
-    spell-memory scan (393-395), the already-memorised refresh arm
-    (399-413: the "knowledge ... keener / restored" line + incrnknow),
-    the new-spell arm (414-436: the slot is filled at KEEN + 1 and the
-    learn / add line prints), the makeknown discovery (438-448) and
-    the cursed-book tail (450-457).
+    unconditional "you're studying" exercise (383), the spell-memory
+    scan (393-395), the already-memorised refresh arm (399-413: the
+    "knowledge ... keener / restored" line + incrnknow + a SECOND
+    exercise, C 412), the new-spell arm (414-436: the slot is filled at
+    KEEN + 1 and the learn / add line prints), the makeknown discovery
+    (438-448) and the cursed-book tail (450-457).
+
+    Draw budget: the C-383 exercise is UNCONDITIONAL (one exercise draw
+    on every study); the refresh arm adds C 412's second one, the
+    new-spell arm adds none (C's 383 is the only one there).  So a
+    refresh study draws exercise twice, a new spell once.
 
     The `spestudied` MAX_SPELL_STUDY fade (401-406 / 418-424) and the
     `check_unpaid` tail (458-459) are named skips (no Item.spestudied /
@@ -4315,6 +4346,12 @@ def learn(world: World, hero: Monster, book: Item, rng) -> List[Event]:
     events: List[Event] = []
     spell = book.spell_type
     assert spell is not None  # read_book routes the untagged books away
+    # C 383: exercise(A_WIS, TRUE) -- "you're studying" -- UNCONDITIONAL,
+    # before the memory scan's branch: the refresh arm below draws a
+    # SECOND exercise (C 412), the new-spell arm none.  (C routes the
+    # Book of the Dead away at 385-388 before this point; the port's
+    # read_book does the same, so this is the normal-book study draw.)
+    exercise(world, A_WIS, True, rng)  # C 383: you're studying
     otyp = book.otyp
     # C: the splname -- the quoted book name (the port's _book_name)
     splname = _book_name(book)
@@ -4362,7 +4399,6 @@ def learn(world: World, hero: Monster, book: Item, rng) -> List[Event]:
                 else f"You add {splname} to your repertoire, as '{letter}'."
             )
         )
-        exercise(world, A_WIS, True, rng)  # C 383: you're studying
     # C 438-448: makeknown((int) booktype) -- the discovery choke point
     if not type_name_known(world, otyp):
         process_events(

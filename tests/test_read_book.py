@@ -27,9 +27,11 @@ a spellbook never consumes it and never runs a scroll effect.
 The port collapses C's multi-turn ``nomul`` occupation, the dull-book
 sleep arm and the novel's tribute arm to one turn (documented in
 read_book's docstring).  The study now DRAWS: the too-hard ``rnd(20)``
-and the ``exercise(A_WIS, TRUE)`` of learn() (383 / 412) -- so every
-pin below feeds the rolls (the "not too hard" arm needs a roll at or
-below the book's read_ability).
+and learn()'s ``exercise(A_WIS, TRUE)`` -- the C-383 one is
+UNCONDITIONAL (every study draws one), and the refresh arm adds C 412's
+second one (so a refresh study draws exercise twice, a new spell once)
+-- so every pin below feeds the rolls (the "not too hard" arm needs a
+roll at or below the book's read_ability).
 """
 
 from core import ReadCommand, step
@@ -131,7 +133,10 @@ def test_rereading_a_known_book_is_the_refresh_arm():
         name="book of healing",
     )
     read_book(w, "player", book.id, SeqRng(1, 0))
-    ev = read_book(w, "player", book.id, SeqRng(1, 0))
+    # the refresh study draws THREE rolls: the too-hard rnd(20) (1 <= 15,
+    # not too hard), learn()'s unconditional C-383 exercise (rn2(19) ->
+    # 0) and the refresh arm's C-412 second exercise (rn2(19) -> 0).
+    ev = read_book(w, "player", book.id, SeqRng(1, 0, 0))
     assert ev == [
         MessageEvent("You begin to memorize the runes."),
         MessageEvent('Your knowledge of "healing" is keener.'),
