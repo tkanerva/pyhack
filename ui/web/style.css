@@ -122,6 +122,18 @@ main {
   color: var(--dim);
 }
 
+/* C: getlin's answer line (PLAN-ITEMS phase P): the page's input field */
+#prompt .textline {
+  flex: 1 1 12rem;
+  min-width: 8rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid #2c2c34;
+  border-radius: 3px;
+  background: #191921;
+  color: var(--fg);
+  font: inherit;
+}
+
 aside {
   min-width: 18rem;
   max-width: 26rem;

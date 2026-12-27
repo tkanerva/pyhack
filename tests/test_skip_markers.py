@@ -1240,7 +1240,18 @@ def test_the_ledger_size_is_pinned():
     # KNOWN_NEED_TOKENS in the same commit): 1708 -> 1805 rows,
     # 436 -> 443 tokens.  Comments-only marking wave -- no mutation
     # check (the house rule).
-    assert len(skips) == 1805 and len(tokens) == 443 and bad == [], facts
+    # PLAN-ITEMS phase P (the getlin text question + the level_tele
+    # controlled arm): the `SKIP: teleport.c 1190-1291 -- needs getlin`
+    # row CLOSED (the last `getlin` row in core/teleport.py; the token
+    # stays -- core/scrolls.py's do_stinking_cloud row still carries
+    # it), and rows OPENED: teleport.c's dotele vault line
+    # (`vault-teleport`), level_tele's named skips inside the ported
+    # controlled arm (buried-ball / next_to_u / heaven / quests --
+    # standing tokens), lev_by_name's four (mapseen / levname /
+    # visited-levels / branch-visited) and get_level's branch-walk
+    # (the last four NEW tokens): 1805 -> 1812 rows, 443 -> 448
+    # tokens (the tree's count is the pin).
+    assert len(skips) == 1812 and len(tokens) == 448 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

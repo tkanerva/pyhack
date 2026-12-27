@@ -540,3 +540,72 @@ def test_the_console_keeps_the_case_of_a_coordinate_answer():
 
     assert console_ui._answer_key("M") == "m"
     assert console_ui._answer_key("M", prompts.COORD) == "M"
+
+
+# ============================================================
+# The text question (C: getlin, windows.c 1868-1903; PLAN-ITEMS phase P)
+# ============================================================
+
+
+def test_the_text_question_carries_c_query_line():
+    """C: getlin prints the caller's query and reads the answer on the
+    line below it (windows.c 1869).  The question's Prompt text IS
+    that query; the answer is the whole line, not a letter."""
+    world = _world()
+    question = prompts.text_question(
+        "#teleport", "To what level do you want to teleport?"
+    )
+    assert question.want == prompts.TEXT
+    prompt = prompts.prompt_for(world, question)
+    assert prompt.kind == prompts.TEXT
+    assert prompt.text == "To what level do you want to teleport?"
+    assert prompt.choices == ()
+
+
+def test_the_text_answer_is_the_line_mungspaced_where_c_does():
+    """C: write.c 128 runs mungspaces on the getlin answer (collapse
+    runs, drop the leading / trailing space); teleport.c's level
+    prompt does NOT (its caller atoi's the line).  The trim is the
+    question's own TextAsk.trim."""
+    world = _world()
+    trimmed = prompts.text_question("w", "What type of scroll?")
+    rep = prompts.reply(world, trimmed, "  scroll  of  fire  ")
+    assert rep.text == "scroll of fire"
+    raw = prompts.text_question("#teleport", "To what level?", trim=False)
+    rep = prompts.reply(world, raw, "  3  ")
+    assert rep.text == "  3  "
+
+
+def test_the_text_question_cancels_on_esc():
+    """C: ESC is the quitchar of getlin too -- "Never mind." (the same
+    cancel as getobj / getdir; the ladder's CANCEL_KEYS check runs
+    before the TEXT branch)."""
+    world = _world()
+    question = prompts.text_question("#teleport", "To what level?")
+    rep = prompts.reply(world, question, prompts.CANCEL)
+    assert rep.text is None
+    assert rep.lines == (prompts.NEVER_MIND,)
+
+
+def test_the_text_ladder_answers_on_a_host():
+    """The console's shape: prompts.text loops reply over a Host and
+    hands back the finished line."""
+    world = _world()
+    question = prompts.text_question("#teleport", "To what level?")
+    host = Scripted("3")
+    assert prompts.text(world, question, host) == "3"
+    assert host.prompts == ["To what level?"]
+
+
+def test_the_teleport_yn_question_is_c_line():
+    """C 1047: the level teleporter's "There is a level teleporter
+    here. Trigger it?" -- the same yn shape as the '#kick' steed
+    query (PLAN-ITEMS phase P): 'y' the default, 'n' the fall-through."""
+    world = _world()
+    question = prompts.Question(key="#teleport", want=prompts.YN)
+    prompt = prompts.prompt_for(world, question)
+    assert prompt.text == "There is a level teleporter here. Trigger it? [y/n]:"
+    yes = prompts.reply(world, question, "y")
+    assert yes.command is not None and yes.command.trigger is True
+    no = prompts.reply(world, question, "n")
+    assert no.command is not None and no.command.trigger is False

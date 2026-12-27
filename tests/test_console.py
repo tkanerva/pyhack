@@ -40,6 +40,7 @@ from core.commands import (
     TakeOffAllCommand,
     TakeOffCommand,
     TalkCommand,
+    TeleportCommand,
     ThrowCommand,
     TwoWeaponCommand,
     WaitCommand,
@@ -62,6 +63,7 @@ from core.types import (
     Tile,
     WandType,
     World,
+    you,
 )
 from core.vision import can_see
 from core.worldgen import MKLEV, new_world
@@ -1041,3 +1043,70 @@ def test_the_drop_question_and_the_count_prefix(monkeypatch):
     # a letter the pack does not hold: C's line, and no command
     assert isinstance(press("dh"), WaitCommand)
     assert log == ["You don't have that object."]
+
+
+# ============================================================
+# '#teleport' (C: dotele, src/teleport.c 1033-1162; PLAN-ITEMS phase P)
+# ============================================================
+
+
+def test_the_plain_teleport_is_one_keystroke(monkeypatch):
+    """A hero with no level-teleporter trap and no Teleport_control
+    runs '#teleport' as-is: one keystroke, the command with no
+    answer (C 1033-1162's plain path)."""
+    press, _seen, _log = _ready(monkeypatch, [])
+    cmd = press("#teleport")
+    assert isinstance(cmd, TeleportCommand)
+    assert cmd.destination is None and cmd.trigger is None
+
+
+def test_the_teleport_asks_the_getlin_level_prompt(monkeypatch):
+    """C 1190-1291: a Teleport_control hero's '#teleport' asks C's
+    "To what level do you want to teleport?" getlin (the shared TEXT
+    question); the typed line rides the command's destination."""
+    from core.objects import Prop
+
+    w = make_world()
+    you(w.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    press, seen, _log = _ready_on(w, monkeypatch, [])
+    cmd = press("#teleport", "3")
+    assert isinstance(cmd, TeleportCommand)
+    assert cmd.destination == "3"
+    assert seen == ["To what level do you want to teleport? "]
+
+
+def test_the_teleport_getlin_esc_is_never_mind(monkeypatch):
+    """C 1211: ESC at the getlin prompt is C's quitchar -- "Never
+    mind.", no command."""
+    from core.objects import Prop
+
+    w = make_world()
+    you(w.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    press, _seen, log = _ready_on(w, monkeypatch, [])
+    assert isinstance(press("#teleport", ""), WaitCommand)
+    assert log == ["Never mind."]
+
+
+def _ready_on(world, monkeypatch, items):
+    """_ready's shape on a world the test built itself (the teleport
+    tests need a hero with an intrinsic, not the demo kit)."""
+    seen: List[str] = []
+    log: List[str] = []
+
+    def press(*keys: str):
+        script = list(keys)
+        opening = True
+
+        def _input(prompt: str = "") -> str:
+            nonlocal opening
+            assert script, f"unexpected input prompt: {prompt!r}"
+            if opening:
+                opening = False
+            else:
+                seen.append(prompt)
+            return script.pop(0)
+
+        monkeypatch.setattr("builtins.input", _input)
+        return read_command(world, log=log)
+
+    return press, seen, log

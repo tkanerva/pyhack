@@ -343,7 +343,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
-    bear-traps beg beliefs bhit bhitpos bill-sentinel
+    bear-traps beg beliefs bhit bhitpos bill-sentinel branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
     caitiff cancellation candles ceiling cham chest-trap
@@ -368,7 +368,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     kicked kicked-location kickstr kill-bookkeeping killed knockback
     kops lamp-state large-stacks leash leprechauns level-system
     light
-    levitation lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
+    levitation levname lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer lit-object livelog lizard loadstone-awareness los-vision
     level-detects level-specific-nocorpse luck m2-greedy mail makemon map-display
     mapseen
@@ -420,7 +420,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     track trap-knowledge trap-sense trap-type tree-fruit tribute typed-eggs
     uball udaminc ugolemeffects uhitinc uinwater unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
-    utrap-type vaults verbosity version vision vtense wake windowport
+    utrap-type vault-teleport visited-levels vaults verbosity version vision vtense wake windowport
     wake-nearby watchmen water water-damage waterlevel weapon-check weapon-group
     weapon-skill web weffects welded-weapon weldmsg wizard
     wizard-debug worm-crysk worm-tail worms worn-curse worn-gear

@@ -28,6 +28,8 @@ from core.teleport import (
     TELEDS_TELEPORT,
     collect_coords,
     dotele,
+    get_level,
+    lev_by_name,
     level_tele_trap,
     noteleport_level,
     random_teleport_level,
@@ -40,6 +42,7 @@ from core.teleport import (
     tele_trap,
     teleds,
     teleok,
+    teleport_control_prompt,
     teleport_pet,
     u_teleport_mon,
 )
@@ -515,6 +518,124 @@ def test_dotele_too_weak_from_hunger():
     you(w.hero).uhunger = 10
     ev = dotele(w, SeqRng())
     assert _msgs(ev) == ["You are too weak from hunger to teleport."]
+
+
+# ------------------------------------------------------------
+# the controlled level teleport (PLAN-ITEMS phase P: teleport.c
+# 1190-1291's getlin arm, lev_by_name / get_level)
+# ------------------------------------------------------------
+
+
+def test_teleport_control_prompt_needs_the_intrinsic_and_no_stun():
+    """C 1190: (Teleport_control && !Stunned) || wizard -- the port has
+    no wizard mode, so the arm is the intrinsic half."""
+    w = _world()
+    assert teleport_control_prompt(w) is None
+    you(w.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    assert teleport_control_prompt(w) == "To what level do you want to teleport?"
+    w.hero.stunned = 3
+    assert teleport_control_prompt(w) is None
+
+
+def test_lev_by_name_matches_a_placed_special_level():
+    """C 2145: find_level's proto walk -- a placed special level's name
+    answers its depth; anything else answers 0."""
+    from core.types import TopoLevel
+
+    w = _world()
+    w.sp_levchn = [TopoLevel(proto="oracle", dnum=0, dlevel=2)]
+    assert lev_by_name(w, "oracle") == 2  # depth_start 1 + dlevel 2 - 1
+    assert lev_by_name(w, "nowhere") == 0
+
+
+def test_lev_by_name_matches_a_branch_name():
+    """C 2158-2160: find_branch's walk -- the branch record's name
+    answers the branch's depth; a name that matches nothing answers 0."""
+    from core.types import Branch
+
+    w = _world()
+    w.dungeons = [
+        Dungeon(name="The Dungeons of Doom", num_dunlevs=10, depth_start=1),
+        Dungeon(name="Gnomish Mines", num_dunlevs=5, depth_start=10),
+    ]
+    w.branches = [Branch(name="Gnomish Mines", dnum1=0, dlevel1=1, dnum2=1, dlevel2=3)]
+    # the branch's own depth: depth_start 10 + dlevel 3 - 1 = 12
+    assert lev_by_name(w, "gnomish mines") == 12
+    assert lev_by_name(w, "nowhere") == 0
+
+
+def test_get_level_translates_a_depth():
+    """C 1812-1856: the depth -> (dnum, dlevel) pair; beyond the
+    bottom clamps to the last level (C 1823-1825)."""
+    w = _world()
+    w.dungeons = [Dungeon(name="The Dungeons of Doom", num_dunlevs=10, depth_start=1)]
+    w.uz = DLevel(dnum=0, dlevel=4)
+    assert get_level(w, 1) == DLevel(dnum=0, dlevel=1)
+    assert get_level(w, 5) == DLevel(dnum=0, dlevel=5)
+    assert get_level(w, 99) == DLevel(dnum=0, dlevel=10)  # clamped
+
+
+def test_level_tele_controlled_destination_changes_level():
+    """C 1190-1291 + 1417: the getlin answer names the level; the
+    controlled arm goes there instead of rolling."""
+    import random
+
+    w = _world()
+    w.dungeons = [Dungeon(name="The Dungeons of Doom", num_dunlevs=10, depth_start=1)]
+    w.max_lev = 10
+    w.uz = DLevel(dnum=0, dlevel=1)
+    from core.teleport import level_tele
+
+    ev = level_tele(w, random.Random(42), destination="3")
+    assert w.uz == DLevel(dnum=0, dlevel=3)
+    assert any("descend" in m or "climb" in m for m in _msgs(ev))
+
+
+def test_level_tele_controlled_miss_falls_to_the_random_arm():
+    """C 1247-1250: a miss (lev_by_name 0, atoi 0) re-asks in C's loop;
+    the port asks once and falls to random_teleport_level."""
+    w = _world()
+    w.dungeons = [Dungeon(name="The Dungeons of Doom", num_dunlevs=10, depth_start=1)]
+    w.uz = DLevel(dnum=0, dlevel=1)
+    from core.teleport import level_tele
+
+    # rn2(5) == 0 -> the random arm answers the current depth -> shudder
+    ev = level_tele(w, SeqRng(0), destination="nowhere")
+    assert _msgs(ev) == ["You shudder for a moment."]
+    assert w.uz == DLevel(dnum=0, dlevel=1)
+
+
+def test_dotele_level_teleporter_trigger_runs_level_tele_trap():
+    """C 1046-1053: the "Trigger it?" y_n -- 'y' runs level_tele_trap
+    (the trap is destroyed, the confusion tail follows); 'n' / None
+    falls through to the horizontal teleport."""
+    from core.types import TrapType
+
+    trap = make_trap(TrapType.LEVEL_TELEPORTER, pos=(6, 4))
+    trap.seen = True
+    w = _world(traps=[trap])
+    you(w.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    # rn2(5) == 0 -> the random arm answers the current depth -> shudder
+    ev = dotele(w, SeqRng(0), trigger=True)
+    assert _msgs(ev)[0] == "You step onto a level teleport trap!"
+    # the trap's destruction is the TrapDestroyedEvent (the choke point
+    # applies it -- the port's producer pattern, not a direct deltrap)
+    assert any(isinstance(e, TrapDestroyedEvent) and e.trap_id == trap.id for e in ev)
+    # 'n': the fall-through to the horizontal teleport (no intrinsic -> refusal)
+    w2 = _world(traps=[make_trap(TrapType.LEVEL_TELEPORTER, pos=(6, 4), id="t2")])
+    w2.traps["t2"].seen = True
+    ev = dotele(w2, SeqRng(), trigger=False)
+    assert _msgs(ev) == ["You are not able to teleport at will."]
+
+
+def test_dotele_controlled_destination_needs_the_intrinsic_gate():
+    """C 1074-1087: the Teleportation intrinsic gate runs BEFORE the
+    controlled arm -- no intrinsic, no level teleport."""
+    w = _world()
+    you(w.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    ev = dotele(w, SeqRng(), destination="3")
+    assert _msgs(ev) == ["You are not able to teleport at will."]
+    assert w.uz == DLevel(dnum=0, dlevel=1)
 
 
 # ------------------------------------------------------------

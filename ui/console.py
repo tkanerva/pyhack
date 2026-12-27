@@ -272,6 +272,52 @@ def _apply_confirm(world: World, cmd: ApplyCommand) -> Optional[ApplyCommand]:
     return None
 
 
+def _teleport_command(
+    world: World, log: Optional[List[str]] = None
+) -> Optional[TeleportCommand]:
+    """C: dotele's two front questions (src/teleport.c 1033-1162;
+    PLAN-ITEMS phase P), asked the way the console asks every question
+    it owns.
+
+    The level-teleporter trap's "There is a level teleporter here.
+    Trigger it?" y_n (C 1046-1053 -- the console's own yn question,
+    like the '#kick' steed query: 'y' triggers, 'n' falls through to
+    the horizontal teleport, ESC is Never mind).  Then the
+    Teleport_control getlin prompt (C 1190-1291): the pure gate is
+    ``teleport.teleport_control_prompt`` and the question is the
+    shared TEXT question (``prompts.text_question``), so the console
+    and the web port ask the same line; the answer rides the returned
+    command's ``destination``.  A plain '#teleport' (no trap, no
+    intrinsic) comes back unchanged -- one keystroke, as before."""
+    from core import teleport as _teleport
+    from core.traps import t_at
+    from core.types import TrapType
+
+    trap = t_at(world, world.hero.pos)
+    trigger: Optional[bool] = None
+    if (
+        trap is not None
+        and trap.seen
+        and trap.trap_type is TrapType.LEVEL_TELEPORTER
+    ):
+        answer = input("There is a level teleporter here. Trigger it? [y/n]: ")
+        answer = answer.strip().lower()
+        if answer in ("y", "yes"):
+            trigger = True
+        elif answer in ("n", "no"):
+            trigger = False
+        else:
+            return None  # C's ESC: Never mind
+    prompt = _teleport.teleport_control_prompt(world)
+    destination: Optional[str] = None
+    if prompt is not None:
+        question = prompts.text_question("#teleport", prompt)
+        destination = prompts.text(world, question, _Console("", log))
+        if destination is None:
+            return None  # C's ESC at getlin: Never mind
+    return TeleportCommand(destination=destination, trigger=trigger)
+
+
 def _container_command(
     world: World, rest: str, log: Optional[List[str]] = None
 ) -> Command:
@@ -608,8 +654,15 @@ def read_command(
         # PLAN-THROW.md phase B (the lone `t` is C's throw key now)
         return TalkCommand()
     if raw == "#teleport":
-        # C: '^T' / '#teleport' -> dotele (src/teleport.c 1033-1162)
-        return TeleportCommand()
+        # C: '^T' / '#teleport' -> dotele (src/teleport.c 1033-1162).
+        # Two questions can sit in front of it (PLAN-ITEMS phase P):
+        # the level-teleporter trap's "Trigger it?" y_n (C 1046-1053,
+        # the console's own yn question like the '#kick' steed query)
+        # and the Teleport_control getlin level prompt (C 1190-1291,
+        # the shared TEXT question -- teleport_control_prompt is the
+        # pure gate).  Neither is asked when it does not apply, so a
+        # plain '#teleport' is still one keystroke.
+        return _or_wait(_teleport_command(world, log))
     # the kick (C: '#kick' -> dokick, src/dokick.c; PLAN-KICK.md phase
     # A): C's own extended-command spelling, and the direction is typed
     # ahead of the prompt exactly like every other two-keystroke

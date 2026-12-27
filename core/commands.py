@@ -439,10 +439,20 @@ class TeleportCommand:
     """The '#teleport' command (C: ^T -> dotele, src/teleport.c
     1033-1162; Wave 204).
 
-    No argument: C's dotele reads the square under the hero (a
-    teleportation trap) and the Teleportation intrinsic, then teleports
-    through safe_teleds.  The controlled-destination prompt is the
-    port's named skip (ui/ has no getpos)."""
+    C's dotele reads the square under the hero (a teleportation trap)
+    and the Teleportation intrinsic, then teleports through safe_teleds.
+
+    ``destination`` is C's getlin answer for the controlled level
+    teleport (C 1190-1291, PLAN-ITEMS phase P): the front-end asked the
+    TEXT question (``teleport.teleport_control_prompt`` +
+    ``ui.prompts.text_question``) and hands the line down; None keeps
+    the horizontal teleport.  ``trigger`` is C's y_n answer for the
+    level-teleporter trap under the hero (C 1046-1053): True runs
+    ``level_tele_trap``, None / False falls through to the horizontal
+    teleport (C's 'n')."""
+
+    destination: Optional[str] = None
+    trigger: Optional[bool] = None
 
 
 Command = Union[

@@ -1015,3 +1015,93 @@ def test_without_an_atlas_the_bitmap_endpoint_explains_itself(web):
 def test_an_unknown_path_is_a_404(web):
     assert get(web, "/nope")[0] == 404
     assert post(web, "/nope", b"{}")[0] == 404
+
+
+# ============================================================
+# '#teleport' over the page (C: dotele, src/teleport.c 1033-1162;
+# PLAN-ITEMS phase P)
+# ============================================================
+
+
+def _trap_on(game: server.Game) -> None:
+    """A seen level-teleporter trap under the hero (the demo's square)
+    -- C 1046-1053's "Trigger it?" y_n only opens on a trap the hero
+    has already seen (dotele's tseen gate)."""
+    from core.types import TrapType
+    from conftest import make_trap
+
+    trap = make_trap(TrapType.LEVEL_TELEPORTER, pos=game.world.hero.pos)
+    trap.seen = True
+    game.world.traps["trap_0"] = trap
+
+
+def test_the_plain_teleport_over_the_page_runs_as_is():
+    """No trap, no intrinsic: C's dotele plain path (1033-1162) is one
+    keystroke -- the command runs with no answer, no question."""
+    game = server.Game(DEMO)
+    frame = game.apply("#teleport")
+    assert game.state()["prompt"] is None
+    assert frame["prompt"] is None
+
+
+def test_the_level_teleporter_trap_asks_trigger_it_then_destroys_it():
+    """C 1046-1053: the seen level teleporter's "There is a level
+    teleporter here. Trigger it?" y_n opens first; 'y' runs
+    level_tele_trap (C 1537-1571: the step-on line, the trap gone) and
+    'n' falls through to the horizontal teleport -- C's own answer.
+    The two arms are told apart by the TRAP: 'n' leaves it on the floor
+    (the fall-through is the plain teleport), 'y' destroys it inside
+    level_tele_trap -- so the test pins the trigger DIRECTION, not just
+    that a command ran."""
+    game = server.Game(DEMO)
+    _trap_on(game)
+    frame = game.apply("#teleport")
+    assert frame["prompt"]["kind"] == prompts.YN
+    assert "level teleporter" in frame["prompt"]["text"]
+    # the 'n' arm: trigger=False falls through to tele(); the trap
+    # SURVIVES (C's fall-through does not touch it)
+    turn = game.world.turn
+    game.reply("n")
+    assert game.state()["prompt"] is None
+    assert game.world.turn == turn + 1
+    assert "trap_0" in game.world.traps
+    assert "You step onto a level teleport trap!" not in game.log
+    # the 'y' arm on the same trap: the step-on line, the trap destroyed
+    # inside level_tele_trap
+    game.apply("#teleport")
+    game.reply("y")
+    assert game.state()["prompt"] is None
+    assert "You step onto a level teleport trap!" in game.log
+    assert "trap_0" not in game.world.traps
+
+
+def test_the_teleport_control_hero_gets_the_getlin_line():
+    """C 1190-1291: a Teleport_control hero's '#teleport' opens the
+    shared TEXT question with C's getlin prompt; the typed line rides
+    the command's destination."""
+    from core.objects import Prop
+    from core.types import you
+
+    game = server.Game(DEMO)
+    you(game.world.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    frame = game.apply("#teleport")
+    assert frame["prompt"]["kind"] == prompts.TEXT
+    assert frame["prompt"]["text"] == "To what level do you want to teleport?"
+    game.reply("3")
+    assert game.state()["prompt"] is None
+
+
+def test_the_teleport_getlin_esc_is_never_mind():
+    """C 1211: ESC at the getlin prompt is C's quitchar -- "Never
+    mind.", no command, no turn."""
+    from core.objects import Prop
+    from core.types import you
+
+    game = server.Game(DEMO)
+    you(game.world.hero).intrinsics.add(Prop.TELEPORT_CONTROL)
+    game.apply("#teleport")
+    turn = game.world.turn
+    # C's quitchar (CANCEL), the key game.js sends on ESC
+    game.reply(prompts.CANCEL)
+    assert game.state()["prompt"] is None
+    assert game.world.turn == turn

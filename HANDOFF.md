@@ -20,13 +20,31 @@ ledger truth: the group's to-do list written as verified SKIP rows
 across mkobj / o_init / spell / engrave / read / potion / zap, the new
 `core/write.py` home, `core/objects.py`'s `objects_globals_init`
 divergence, seven new tokens; pin 1708 -> 1805 rows / 436 -> 443;
-suite 5370 passed / 64 skipped).  **THE NEXT PICK IS PHASE P** (the
-`getlin` text question, S, no dependencies): `ui/prompts.py`'s TEXT
-question kind + `text_question` + the console / web answer paths --
-the shared prerequisite of PLAN-ITEMS phases A / C / F / G and of
-PLAN-EQUIPMENT's phase P.  After P, the plan's own order: A (the
-potion quaff ladder, L), then C / F / G / I in parallel, B after A,
-D after C, E after C, H last.  **PLAN-STATE stays the fallback**
+suite 5370 passed / 64 skipped).  **PHASE P LANDED** (the `getlin` text question, S, no
+dependencies; the shared prerequisite of PLAN-ITEMS phases
+A / C / F / G and of PLAN-EQUIPMENT's phase P): `ui/prompts.py`'s
+TEXT question kind (`text_question` / `_text_prompt` / `_text_answer`
++ `Reply.text` + the `text()` ladder helper); `core/teleport.py`'s
+`teleport_control_prompt` + `lev_by_name` + `get_level`, the
+`level_tele` controlled arm (CLOSES the `getlin` row; the token stays
+-- scrolls.py's `do_stinking_cloud` still carries it) and `dotele`'s
+`destination` / `trigger` params (the y_n row closes, the
+`vault-teleport` row opens); `TeleportCommand.destination` /
+`.trigger` + the step arm; both front-ends (console
+`_teleport_command`; web `open_teleport_question` + the YN / TEXT
+reply branches + game.js text input).  TWO BUGS the new web tests
+caught and fixed: (1) the web YN branch read `trigger = outcome.command
+is not None` (wrong for 'n' -- every answer triggered the trap); (2)
+`step()`'s TeleportCommand arm did NOT pump `dotele`'s events through
+`process_events`, so `level_tele_trap`'s `TrapDestroyedEvent` never
+applied (the trap survived a triggered teleporter).  Both mutations
+verified killed by `test_the_level_teleporter_trap_asks_trigger_it_
+then_destroys_it`.  Ledger pin **1805 -> 1812 rows / 443 -> 448
+tokens** (5 new tokens: `levname`, `branch-visited`, `branch-walk`,
+`vault-teleport`, `visited-levels`); suite **5390 passed / 64
+skipped**.  After
+P, the plan's own order: A (the potion quaff ladder, L), then C /
+F / G / I in parallel, B after A, D after C, E after C, H last.  **PLAN-STATE stays the fallback**
 (its own header: phase 0 the timer queue, or phase D the pickle save
 first); PLAN-EQUIPMENT is the companion plan (shares only phase P).
 The groups 3-8 queue below stays valid but is PARKED behind these.
@@ -241,6 +259,14 @@ interactions (Waves 251-256).
    first, not the (stale) a)-d) list below; the older candidates stay
    parked until the groups 3-8 queue is empty.
 
+   **PHASE P OF PLAN-ITEMS LANDED** (see §2): the work order is now
+   **PLAN-ITEMS phase A** (the potion quaff ladder, `core/potions.py`,
+   L) -- the plan's own order: A, then C / F / G / I in parallel,
+   B after A, D after C, E after C, H last.  PLAN-ITEMS.md's phase-A
+   section is the spec (the `sick` / `deaf` / `glib` fields, the
+   `itimeout` four, the `make_*` ten, `dodrink` / `dopotion` /
+   `peffects`, the `PEFFECTS` table, the tails, the pins).
+
    a) ARCHITECTURE.md's items 8-10: the endgame surface and the gods
       (item 8: the Amulet, the planes, `src/pray.c` -- `#pray` /
       `#offer` still answer the misaligned-shrine refusal); one home
@@ -339,6 +365,30 @@ interactions (Waves 251-256).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**PLAN-ITEMS phase P lessons**
+
+- **The web `Game.reply` YN branch must read the answer's FIELD, not
+  the command's existence**: `prompts.answer` returns
+  `TeleportCommand(trigger=False)` for `'n'` -- a non-None command --
+  so `trigger = outcome.command is not None` made EVERY answer
+  trigger the trap.  When a command carries a boolean answer, the
+  front-end reads the boolean.
+- **A step arm that adds a producer's events must pump them through
+  `process_events`** (the producer pattern): `dotele`'s
+  `TrapDestroyedEvent` (level_tele_trap's deltrap) is an INTENT -- the
+  unpumped arm left the trap on the floor.  Every other producer arm
+  in `step()` pumps; a new one must too.
+- **A test that asserts only "the trap is gone" does not pin the
+  trigger DIRECTION** (both arms destroy it under the bug); pin the
+  axis under test -- 'n' leaves the trap, 'y' destroys it.  Both
+  mutations were verified killed by re-introducing each bug.
+- **`Monster` has no `.intrinsics`** -- the hero's intrinsics live in
+  `core.types.you(mon).intrinsics` (the `You` record); tests that add
+  a prop must go through `you()`.
+- **The web front-end's ESC key is `prompts.CANCEL` ("Escape")**, not
+  `""` -- the console's `input()` reads an empty line, the browser
+  sends the key name; the test must send what game.js sends.
 
 **Wave 277 (PLAN-APPLY phase 0) lessons**
 
@@ -519,6 +569,18 @@ limits, the mutation-check traps).
 
 **The Wave 257 tooling notes are archived to
 `done/HANDOFF-lessons-257.md`** (Wave 260's compaction).
+
+- **`rename_file` is BROKEN** (NameError: shutil not defined) and the
+  sandbox's `os` is rooted at a different filesystem (PermissionError
+  on every path) -- scratch / temp files CANNOT be moved or deleted
+  from inside the sandbox.  Move them by hand to
+  `/Users/topik/llm_workspace/.trash`.  **LEFTOVER: an empty
+  `tests/test_zz_scratch_counts.py` (untracked) still needs
+  hand-deletion** -- it is empty, so it will not be committed, but it
+  shows in `git status` until removed.
+- **Do NOT pair a file write with another tool call in the same
+  block** (the post-mortem's rule, re-confirmed): the second call's
+  markup leaks into the file as garbage.  One write per block.
 
 - **`rust__read_source_lines` is the partial-read tool** (the
   `filesystem__read_file` head/tail is limited); give the FULL span

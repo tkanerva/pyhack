@@ -15,6 +15,8 @@ browser instead of an X server.
     GET  /nhtiles.bmp   the atlas itself (NetHack's dat/nhtiles.bmp)
     GET  /api/state     the frame, as JSON
     POST /api/command   {"key": "l"} -> step() -> the next frame
+                        (at a text question -- C's getlin -- the "key"
+                        IS the typed line, PLAN-ITEMS phase P)
 
 The whole thing is a *testing* front-end, so it is deliberately small
 and single-session: one ``World``, one rng and one message log, made at
@@ -55,15 +57,17 @@ tiles, the way C draws them (``mon_to_glyph``); they are never part of
 the remembered glyph.  A frame also carries the *question* in flight,
 if any (see below), so the page can draw it.
 
-## The keys (C's two prompts over HTTP)
+## The keys (C's three prompts over HTTP)
 
 One keystroke is one POST -- a browser needs no Enter between keys,
 which is why C's vi movement keys work here.  A command whose C form
 asks a question cannot be one keystroke, though: ``W<letter>`` is
-getobj(), and ``z<letter>`` is getobj() *and* getdir().  So the first
+getobj(), ``z<letter>`` is getobj() *and* getdir(), and ``#teleport``
+can be getlin() (C's text prompt, PLAN-ITEMS phase P).  So the first
 key opens the question, the frame carries it, the page draws its
-answers as buttons (and still takes the letter from the keyboard), and
-the next POST is the answer.
+answers as buttons (and still takes the letter from the keyboard; a
+text question draws an input field instead), and the next POST is the
+answer.
 
 ``ui/prompts.py`` is the question half of that, and it is not this
 package's module: it ports which objects C's callbacks would suggest and
@@ -250,8 +254,13 @@ def command_for_key(key: str) -> Optional[Command]:
         # lone `t` is C's throw key now)
         return TalkCommand()
     if key == "#teleport":
-        # C: '^T' / '#teleport' -> dotele (src/teleport.c 1033-1162)
-        return TeleportCommand()
+        # C: '^T' / '#teleport' -> dotele (src/teleport.c 1033-1162).
+        # The command is not built here: C's dotele can ask two
+        # questions first (the level-teleporter trap's "Trigger it?"
+        # y_n, 1046-1053, and the Teleport_control getlin level
+        # prompt, 1190-1291 -- PLAN-ITEMS phase P), so Game.apply
+        # opens them and the answer builds the TeleportCommand
+        return None
     if key == ">":
         return StairsCommand(up=False)
     if key == "<":
@@ -438,6 +447,10 @@ class Game:
         # the scroll whose getpos question is open (the COORD question
         # the coordinate-prompting scrolls ask after getobj, Wave 217)
         self._read_item_id: Optional[str] = None
+        # the '#teleport' ladder's state (PLAN-ITEMS phase P): the
+        # level-teleporter trap's "Trigger it?" y_n answer, held while
+        # the getlin level prompt is open (None when no trap asked)
+        self._teleport_trigger: Optional[bool] = None
 
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
@@ -472,6 +485,17 @@ class Game:
         question = prompts.ask(key)
         if question is not None:
             return self.open_question(question)
+        if key == "#teleport":
+            # C: '^T' / '#teleport' -> dotele (src/teleport.c
+            # 1033-1162; PLAN-ITEMS phase P).  The two questions C can
+            # ask first: the level-teleporter trap's "Trigger it?" y_n
+            # (1046-1053) and the Teleport_control getlin level prompt
+            # (1190-1291).  The page has no yn widget of its own, so
+            # the y_n is the port's own question kind (YN, the '#kick'
+            # steed query's shape) and the getlin is the shared TEXT
+            # question; neither applies for a plain '#teleport', which
+            # runs as-is.
+            return self.open_teleport_question()
         command = command_for_key(key)
         if command is None:
             return self.state()
@@ -503,6 +527,37 @@ class Game:
             return self.state()
         self.question = question
         return self.state()
+
+    def open_teleport_question(self) -> Dict[str, object]:
+        """C: dotele's front questions (src/teleport.c 1033-1162;
+        PLAN-ITEMS phase P), as questions on the page.
+
+        The level-teleporter trap's "There is a level teleporter here.
+        Trigger it?" y_n (C 1046-1053) opens first when the hero stands
+        on a seen one -- the page's yn widget is the '#kick' steed
+        query's shape (a YN question, 'y' the default); otherwise the
+        Teleport_control getlin prompt (C 1190-1291) opens as the
+        shared TEXT question.  A plain '#teleport' (no trap, no
+        intrinsic) runs as-is: the command is built with no answer."""
+        from core import teleport as _teleport
+        from core.traps import t_at
+        from core.types import TrapType
+
+        trap = t_at(self.world, self.world.hero.pos)
+        if (
+            trap is not None
+            and trap.seen
+            and trap.trap_type is TrapType.LEVEL_TELEPORTER
+        ):
+            self._teleport_trigger = True
+            self.question = prompts.Question(key="#teleport", want=prompts.YN)
+            return self.state()
+        prompt = _teleport.teleport_control_prompt(self.world)
+        if prompt is not None:
+            self._teleport_trigger = None
+            self.question = prompts.text_question("#teleport", prompt)
+            return self.state()
+        return self.run(TeleportCommand())
 
     def container_command(self, dx: int, dy: int) -> Dict[str, object]:
         """C: doloot (src/pickup.c 2169; PLAN-PICKUP.md phase C):
@@ -564,6 +619,32 @@ class Game:
             if outcome.coord is None or item_id is None:
                 return self.state()
             return self.run(ReadCommand(item_id, outcome.coord))
+        if question.key == "#teleport":
+            # C: dotele's two front questions (src/teleport.c
+            # 1033-1162; PLAN-ITEMS phase P)
+            if question.want == prompts.YN:
+                # the level-teleporter trap's "Trigger it?" y_n: 'y'
+                # (or C's default) triggers, 'n' / ESC falls through
+                # to the horizontal teleport.  The getlin prompt opens
+                # next when the hero has Teleport_control.
+                assert isinstance(outcome.command, TeleportCommand)
+                trigger = outcome.command.trigger
+                self._teleport_trigger = trigger
+                from core import teleport as _teleport
+
+                prompt = _teleport.teleport_control_prompt(self.world)
+                if prompt is not None:
+                    self.question = prompts.text_question("#teleport", prompt)
+                    return self.state()
+                return self.run(TeleportCommand(trigger=trigger))
+            # the TEXT question's answer: the getlin line IS the
+            # destination (C 1190-1291); ESC is Never mind
+            if outcome.text is None:
+                self._teleport_trigger = None
+                return self.state()
+            trig = self._teleport_trigger
+            self._teleport_trigger = None
+            return self.run(TeleportCommand(destination=outcome.text, trigger=trig))
         if question.key == "#kick" and question.want == prompts.DIRECTION:
             # C's dokick.c 1273-1280 (Wave 276): the MOUNTED hero's
             # kick is answered by C's "Kick your steed?" yn_function

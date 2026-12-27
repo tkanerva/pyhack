@@ -1,10 +1,13 @@
-"""The port's questions: C's getobj() and getdir(), for both front-ends.
+"""The port's questions: C's getobj(), getdir() and getlin(), for both
+front-ends.
 
 A command C cannot run from one keystroke asks a question first: the
 object comes from ``getobj()`` (src/invent.c 1751-2089, "What do you
-want to wear? [c d e or ?*]") and the direction from ``getdir()``
-(src/cmd.c 3965, "In what direction?").  Both front-ends ask *these*
-two questions; only the answering differs:
+want to wear? [c d e or ?*]"), the direction from ``getdir()``
+(src/cmd.c 3965, "In what direction?"), and the free text from
+``getlin()`` (src/windows.c 1868-1903 -- "What type of scroll do you
+want to write?", write.c 127).  Both front-ends ask *these* questions;
+only the answering differs:
 
   - ``ui/console.py`` reads a *line* per answer (``input()`` inside
     ``read_command``): ``Wc`` is C's ``W`` and then ``c`` at the prompt,
@@ -22,7 +25,7 @@ differ: the console's lone ``w`` unwields and lone ``Q`` quits, its
 ``d<args>`` / ``D<args>`` carry C's count prefix and batch comma, and it
 is one line per prompt where a browser is one key per POST.
 
-The two C shapes being ported:
+The three C shapes being ported:
 
     getobj(word, obj_ok, flags)  "What do you want to %s? [%s or ?*]"
                                  (src/invent.c 1751-2089; the prompt is
@@ -30,6 +33,9 @@ The two C shapes being ported:
                                  brackets are the objects whose callback
                                  answers GETOBJ_SUGGEST)
     getdir((char *) 0)           "In what direction?" (src/cmd.c 3965)
+    getlin(query, bufp)          the free-text answer (src/windows.c
+                                 1868-1903; the prompt is the caller's
+                                 query line, PLAN-ITEMS phase P)
 
 Deliberate simplifications (documented, not bugs):
 
@@ -56,8 +62,10 @@ Deliberate simplifications (documented, not bugs):
     (the last two entries of ``sdir[]``, cmd.c 4213) for the same reason
     -- the console's old ``u`` / ``d`` are the vi keys for north-east and
     nothing.
-  - ESC cancels (``Never_mind``, the quitchar of both prompts); an
-    empty line at the console's prompt means the same thing.
+  - ESC cancels (``Never_mind``, the quitchar of every prompt); an
+    empty line at the console's prompt means the same thing.  At a text
+    question the answer is a whole line (C's getlin), and the line is
+    mungspaces'd where C's caller mungspaces it (write.c 128).
 
 The two front-ends differ in *how* they ask, never in what they ask:
 the ladder itself -- the retry loop, the refusals, "Never mind." --
@@ -90,6 +98,7 @@ from core.commands import (
     ReadCommand,
     RideCommand,
     TakeOffCommand,
+    TeleportCommand,
     ThrowCommand,
     WearCommand,
     WieldCommand,
@@ -116,6 +125,10 @@ YN = "yn"  # C's yn_function (the '#kick' steed query, Wave 276)
 # the coordinate question (C: getpos) -- the third want beside the two
 # C's getobj / getdir ask; the answer is a core.getpos.GetposResult
 COORD = "coord"
+# the text question (C: getlin, windows.c 1868-1903) -- the fourth want
+# (PLAN-ITEMS phase P): the answer is the typed LINE itself, trimmed by
+# mungspaces where C trims it (write.c 128); ESC is C's quitchar
+TEXT = "text"
 
 # C's HANDS_SYM: the "no object" entry of getobj() (invent.c getobj's
 # hands_obj), and the key both front-ends send for it (`-` typed, or a
@@ -165,6 +178,24 @@ class CoordAsk:
 
 
 @dataclass(frozen=True)
+class TextAsk:
+    """The loop-invariant arguments of a text question (C: getlin's
+    ``query`` -- the prompt line, and the ``bufp`` it fills).
+
+    ``prompt`` is C's query line; ``key`` is the command letter that
+    asked (the Question's own field carries it too); ``default`` is C's
+    preloaded answer (``*buf`` before getlin clears it on the second
+    pass, teleport.c 1209) and ``trim`` is whether C's caller runs
+    ``mungspaces`` on the answer (write.c 128 does; teleport.c's level
+    prompt does not)."""
+
+    prompt: str = ""
+    key: str = ""
+    default: str = ""
+    trim: bool = True
+
+
+@dataclass(frozen=True)
 class Question:
     """A command that is halfway through (C: the getobj() / getdir()
     prompt sitting at the bottom of the screen).
@@ -176,10 +207,11 @@ class Question:
     """
 
     key: str  # the command letter that asked: "W", "z", "c", ...
-    want: str  # ITEM / DIRECTION / THROW / COORD / YN
+    want: str  # ITEM / DIRECTION / THROW / COORD / YN / TEXT
     word: str = ""  # C's getobj word: "wear", "zap", ...
     item_id: str = ""  # the object already chosen, once there is one
     coord: Optional[CoordAsk] = None  # the coordinate question's args
+    text: Optional[TextAsk] = None  # the text question's args (phase P)
     # the command's own data, carried through a multi-question ladder
     # (the '#kick' steed query holds the chosen direction, Wave 276)
     payload: object = None
@@ -228,8 +260,10 @@ class StillOpen:
 
 # what answering a Question produces: the next question, the command the
 # answers add up to, a refusal, a still-open question with lines, the
-# finished coordinate -- or None for "never mind"
-Answer = Union[Question, Command, Refusal, StillOpen, getpos.GetposResult, None]
+# finished coordinate, the finished text -- or None for "never mind"
+Answer = Union[
+    Question, Command, Refusal, StillOpen, getpos.GetposResult, str, None
+]
 
 
 # ============================================================
@@ -503,7 +537,21 @@ def prompt_for(world: World, question: Question) -> Prompt:
         return _coord_prompt(world, question)
     if question.want == YN:
         return _steed_kick_prompt(question, world)
+    if question.want == TEXT:
+        return _text_prompt(question)
     return _direction_prompt(question)
+
+
+def _text_prompt(question: Question) -> Prompt:
+    """C: getlin's prompt line (windows.c 1869: the query is printed
+    and the answer is read on the line below it).  A text question has
+    no letter buttons -- the answer is a whole line -- so the only
+    choice is C's quitchar: the cancel button the page draws for every
+    question anyway.  The Prompt's ``text`` is C's query itself; the
+    ``default`` rides in the question's own TextAsk (the console's
+    typed-ahead answer, the web page's input field)."""
+    ask = question.text if question.text is not None else TextAsk()
+    return Prompt(TEXT, ask.prompt, ())
 
 
 def _coord_prompt(world: World, question: Question) -> Prompt:
@@ -553,10 +601,21 @@ def _item_prompt(world: World, question: Question) -> Prompt:
 
 
 def _steed_kick_prompt(question: Question, world: World) -> Prompt:
-    """C's dokick.c 1274 yn_function: "Kick your steed?" with C's own
-    answers -- 'y' the default (ynchars, C's yn_function), 'n' the
-    cancel (C's ECMD_OK: the direction keystroke is thrown away, no
-    turn).  Anything else is C's default: yes (Wave 276)."""
+    """C's yn_function prompts with C's own answers -- 'y' the default
+    (ynchars, C's yn_function), 'n' the cancel (C's ECMD_OK: the
+    direction keystroke is thrown away, no turn).  Anything else is
+    C's default: yes (Wave 276).
+
+    Two questions ride this shape: the mounted hero's "Kick your
+    steed?" (dokick.c 1274) and the level teleporter's "There is a
+    level teleporter here. Trigger it?" (teleport.c 1047, PLAN-ITEMS
+    phase P)."""
+    if question.key == "#teleport":
+        return Prompt(
+            YN,
+            "There is a level teleporter here. Trigger it? [y/n]:",
+            (Choice("y", "yes (default)"), Choice("n", "no")),
+        )
     return Prompt(
         YN,
         "Kick your steed? [y/n]:",
@@ -650,6 +709,13 @@ def answer(world: World, question: Question, key: str) -> Answer:
         # C's yn_function (dokick.c 1274): ESC is the default 'y', not
         # a cancel -- C's ynchars carry no ESC, so every answer except
         # 'n' is yes; the direction rides in the question's payload
+        if question.key == "#teleport":
+            # C 1046-1053: the level teleporter's "Trigger it?" --
+            # 'y' (or C's default) triggers, 'n' falls through to the
+            # horizontal teleport (PLAN-ITEMS phase P)
+            if key in ("n", "N"):
+                return TeleportCommand(trigger=False)
+            return TeleportCommand(trigger=True)
         direction = question.payload
         if not isinstance(direction, tuple):
             direction = (0, 0)
@@ -658,9 +724,25 @@ def answer(world: World, question: Question, key: str) -> Answer:
         return KickCommand(direction[0], direction[1], True)
     if key in CANCEL_KEYS:
         return None
+    if question.want == TEXT:
+        # C: getlin's answer is the whole line; ESC is the quitchar
+        # (handled above -- "Never mind.")
+        return _text_answer(question, key)
     if question.want == ITEM:
         return _item_answer(world, question, key)
     return _direction_answer(world, question, key)
+
+
+def _text_answer(question: Question, key: str) -> Answer:
+    """C: getlin's answer half -- the typed line IS the answer (no
+    letter lookup, no retry loop; the caller validates it and re-asks
+    with its own prompt, C's teleport.c 1204-1250 loop).  ``key`` is
+    the whole line the front-end read; C's caller mungspaces it where
+    C does (write.c 128), so the trim is the question's own."""
+    ask = question.text if question.text is not None else TextAsk()
+    from core.hacklib import mungspaces
+
+    return mungspaces(key) if ask.trim else key
 
 
 def _coord_answer(world: World, question: Question, key: str) -> Answer:
@@ -692,6 +774,30 @@ def coordinate_question(
     lines = tuple(getpos.getpos_begin(world, x, y))
     question = Question(key=key, want=COORD, coord=CoordAsk(goal=goal, force=force))
     return question, lines
+
+
+def text_question(
+    key: str,
+    prompt: str,
+    default: str = "",
+    trim: bool = True,
+) -> Question:
+    """Open a text question (C: getlin, windows.c 1868-1903): the
+    Question a front-end asks and the answer is the typed LINE.
+
+    ``prompt`` is C's ``query`` (the line printed above the answer);
+    ``default`` is C's preloaded ``bufp`` (the console's typed-ahead
+    answer, ``#teleport3``'s "3"); ``trim`` is whether C's caller runs
+    ``mungspaces`` on the answer (write.c 128 does; teleport.c's level
+    prompt does not -- C 1209-1211 clears the buffer on the second pass
+    instead).  No lines are printed at entry (getlin prints nothing),
+    so -- unlike ``coordinate_question`` -- there is no second return
+    value."""
+    return Question(
+        key=key,
+        want=TEXT,
+        text=TextAsk(prompt=prompt, key=key, default=default, trim=trim),
+    )
 
 
 def item_by_letter(world: World, letter: str) -> Optional[Item]:
@@ -893,13 +999,14 @@ class Reply:
     """What one key at an open question did (C: one pass of the getobj /
     getdir loop), as data: either the question is still open, or a
     command came out, or the question gave up -- plus the lines C prints
-    on the way (a refusal, or "Never mind.") and, for a coordinate
-    question, its finished answer."""
+    on the way (a refusal, or "Never mind."), and for a coordinate or
+    text question its finished answer."""
 
     question: Optional[Question] = None
     command: Optional[Command] = None
     lines: Tuple[str, ...] = ()
     coord: Optional[getpos.GetposResult] = None
+    text: Optional[str] = None
 
 
 def reply(world: World, question: Question, key: str) -> Reply:
@@ -922,6 +1029,8 @@ def reply(world: World, question: Question, key: str) -> Reply:
         return Reply(question=outcome.question, lines=outcome.lines)
     if isinstance(outcome, getpos.GetposResult):
         return Reply(coord=outcome)
+    if isinstance(outcome, str):
+        return Reply(text=outcome)
     if isinstance(outcome, Question):
         return Reply(question=outcome)
     return Reply(command=outcome)
@@ -960,6 +1069,23 @@ def interview(world: World, question: Question, host: Host) -> Optional[Command]
             host.tell(line)
         if outcome.command is not None:
             return outcome.command
+        if outcome.question is None:
+            return None
+        question = outcome.question
+
+
+def text(world: World, question: Question, host: Host) -> Optional[str]:
+    """Ask a text question out on a host that can hold the whole
+    conversation in one call (the ``interview`` of C's getlin loop).
+
+    The answer is the finished line (already mungspaces'd where C
+    does); None is C's quitchar -- "Never mind." at the prompt."""
+    while True:
+        outcome = reply(world, question, host.ask(prompt_for(world, question)))
+        for line in outcome.lines:
+            host.tell(line)
+        if outcome.text is not None:
+            return outcome.text
         if outcome.question is None:
             return None
         question = outcome.question

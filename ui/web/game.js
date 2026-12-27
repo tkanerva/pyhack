@@ -120,6 +120,32 @@ function renderPrompt() {
   text.textContent = frame.prompt.text;
   box.appendChild(text);
 
+  if (frame.prompt.kind === "text") {
+    // C: getlin (windows.c 1868-1903) -- the answer is a whole line,
+    // not a letter, so the page draws an input field and an OK button
+    // (PLAN-ITEMS phase P); Enter submits, ESC cancels as always
+    const row = document.createElement("p");
+    row.className = "choices";
+    const field = document.createElement("input");
+    field.type = "text";
+    field.className = "textline";
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        send(field.value);
+      }
+    });
+    row.appendChild(field);
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "ok";
+    ok.addEventListener("click", () => send(field.value));
+    row.appendChild(ok);
+    box.appendChild(row);
+    field.focus();
+    return;
+  }
+
   const row = document.createElement("p");
   row.className = "choices";
   frame.prompt.choices.forEach((choice) => {
@@ -246,6 +272,16 @@ const PASSTHROUGH = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Escape"
 
 function onKeyDown(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  // a text question (C: getlin) types its answer into the page's input
+  // field (renderPrompt); the global key handler must not POST the
+  // characters as keys -- only ESC (the quitchar) goes through
+  if (frame !== null && frame.prompt !== null && frame.prompt.kind === "text") {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      send("Escape");
+    }
     return;
   }
   const key = event.key;

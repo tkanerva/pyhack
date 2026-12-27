@@ -410,7 +410,7 @@ This phase writes it, and claims the one orphan home.
   --check` clean.
 - **No mutation check** (comments-only marking wave — the house rule).
 
-### Phase P — the text question (`getlin`) (S)
+### Phase P — the text question (`getlin`) (S) — LANDED
 
 The shared prerequisite for `write`, `engrave`, `#name` and three
 standing `getlin` rows elsewhere (`teleport.py` 1190-1291's level

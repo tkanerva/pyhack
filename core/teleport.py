@@ -47,6 +47,13 @@ Named skips / reductions (each with its C span, per the house rule):
     (3975-3976 / 3994-4003): no steeds, no endgame / limbo -- mnexto
     that finds no enexto square does NOTHING (the monster keeps its
     square; C would send it into limbo).
+  - level_tele's controlled-destination TEXT prompt (1190-1291) is
+    PORTED (PLAN-ITEMS phase P): ``teleport_control_prompt`` is the
+    pure gate, the front-end asks the getlin question
+    (``ui.prompts.text_question``) and the answer rides
+    ``TeleportCommand.destination`` down; the wizard menu, the "*" /
+    "Oops..." answers, the "Go to Nowhere" suicide arm and the retry
+    loop's second-pass suffix are named skips at the site.
 """
 
 from __future__ import annotations
@@ -64,6 +71,26 @@ from .types import DLevel, Monster, Pos, TerrainType, TrapType, World, you
 def _rn2(rng, n: int) -> int:
     """C rn2(n): a roll in 0..n-1 (the house duck-typed adapter)."""
     return rng.randint(0, n - 1)
+
+
+def _atoi(text: str) -> int:
+    """C: atoi -- the leading integer of the getlin answer, 0 when
+    there is none (C's atoi stops at the first non-digit; a leading
+    '-' is kept, teleport.c 1249's digit(buf[1]) test)."""
+    text = text.strip()
+    if not text:
+        return 0
+    sign = 1
+    if text[0] in "+-":
+        sign = -1 if text[0] == "-" else 1
+        text = text[1:]
+    digits = ""
+    for ch in text:
+        if ch.isdigit():
+            digits += ch
+        else:
+            break
+    return sign * int(digits) if digits else 0
 
 
 def rloc_pos_ok(world: World, rng, mon: Monster, pos: Pos) -> bool:
@@ -215,6 +242,97 @@ def _has_prop(world: World, mon: Monster, name: str) -> bool:
     from .props import has_property
 
     return has_property(world, mon, getattr(Prop, name))
+
+
+def teleport_control_prompt(world: World) -> Optional[str]:
+    """C: teleport.c#level_tele (1190) -- the Teleport_control gate of
+    the controlled level-teleport prompt, or None when the hero cannot
+    choose the destination.
+
+    C's gate: ``(Teleport_control && !Stunned) || wizard`` -- the port
+    has no wizard mode, so the arm is the intrinsic half.  A PURE
+    helper the front-ends call before asking the TEXT question (the
+    ``scrolltele_prompt`` precedent), so both ask the same line; the
+    getlin answer rides ``TeleportCommand.destination`` down to
+    level_tele.  C's prompt line is teleport.c 1194's qbuf."""
+    hero = world.hero
+    if not (_has_prop(world, hero, "TELEPORT_CONTROL") and not is_stunned(hero)):
+        return None
+    return "To what level do you want to teleport?"
+
+
+def lev_by_name(world: World, name: str) -> int:
+    """C: dungeon.c#lev_by_name (2108-2181) -- the level a typed name
+    names, as an absolute depth, or 0 for "no such level".
+
+    The ported subset: the special-level name match (find_level's
+    proto walk, 2145) and the branch-name match (find_branch's walk,
+    2158-2160, through the port's branch records).  The mapseen
+    annotations (2121-2123), the "the X level" / "gehennom" / "delphi"
+    rewrites (2126-2141) and the VISITED gate (2147-2152) are named
+    skips -- the port has no mapseen, no level names beyond the proto,
+    and no forgotten-level state.
+
+    SKIP: dungeon.c 2121-2123 -- needs mapseen -- lev_by_name's custom level annotations (find_mapseen_by_str)
+    SKIP: dungeon.c 2126-2141 -- needs levname -- lev_by_name's "the X level" / gehennom / delphi name rewrites
+    SKIP: dungeon.c 2147-2152 -- needs visited-levels -- lev_by_name's VISITED gate (svl.level_info flags)
+    SKIP: dungeon.c 2162-2176 -- needs branch-visited -- lev_by_name's branch-name arm's VISITED gate
+    """
+    from .dungeon import find_level
+
+    # the special-level name (C's find_level(nam), 2145): the proto walk
+    tl = find_level(world, name.lower())
+    if tl is not None:
+        return _depth(world, DLevel(dnum=tl.dnum, dlevel=tl.dlevel))
+    # the branch name (C's find_branch, 2158-2160): the port's branch
+    # records carry the name; the "X to Y" suffix arm (2159-2160) is
+    # the same walk on the tail
+    for br in world.branches:
+        if name.lower() == br.name.lower():
+            # C's find_branch(nam) + lev_by_name's dlev: the branch's
+            # OWN level (the end2 side -- what "Gnomish Mines" means to
+            # the player), not the parent's end1
+            return _depth(world, DLevel(dnum=br.dnum2, dlevel=br.dlevel2))
+        if " to " in name.lower():
+            head, _, tail = name.lower().partition(" to ")
+            if head == br.name.lower() and tail == br.chainlevel.lower():
+                return _depth(world, DLevel(dnum=br.dnum2, dlevel=br.dlevel2))
+    return 0
+
+
+def get_level(world: World, levnum: int) -> DLevel:
+    """C: dungeon.c#get_level (1812-1856) -- the (dnum, dlevel) pair an
+    absolute depth names.
+
+    The ported subset: the same-dungeon case (the depth is within the
+    current dungeon's range) and the beyond-the-bottom clamp (C 1823-
+    1825).  The branch-up trace (C 1828-1841: walk the parents until
+    the depth is inside one) is a named skip -- the port's demo world
+    has one dungeon and the branch chain is phase 8's; a depth above
+    the current dungeon's bottom clamps to its last level, as C's
+    ``levnum > ... num_dunlevs - 1`` arm does.
+
+    SKIP: dungeon.c 1828-1841 -- needs branch-walk -- get_level's parent-dungeon trace (the branch-up walk to a dungeon that contains the depth)
+    """
+    dnum = world.uz.dnum
+    if levnum <= 0:
+        # C 1820-1822: can only happen in the endgame; the port keeps
+        # the hero's own dlevel (the named-skip arm)
+        return DLevel(dnum=dnum, dlevel=world.uz.dlevel)
+    if world.dungeons and 0 <= dnum < len(world.dungeons):
+        dgn = world.dungeons[dnum]
+        bottom = dgn.depth_start + dgn.num_dunlevs - 1
+        if levnum > bottom:
+            # C 1823-1825: beyond the end of the dungeon, jump to the
+            # last level
+            return DLevel(dnum=dnum, dlevel=dgn.num_dunlevs)
+        if levnum < dgn.depth_start:
+            # C 1828-1841: the parent trace is a named skip; the depth
+            # is below this dungeon, so it stays in it (C would walk up)
+            return DLevel(dnum=dnum, dlevel=1)
+        return DLevel(dnum=dnum, dlevel=levnum - dgn.depth_start + 1)
+    # the demo world: no topology rows, dnum 0 IS the main dungeon
+    return DLevel(dnum=dnum, dlevel=levnum)
 
 
 def _mon_at(world: World, pos: Pos) -> Optional[Monster]:
@@ -896,19 +1014,27 @@ def random_teleport_level(world: World, rng) -> int:
     return nlev
 
 
-def level_tele(world: World, rng) -> List[Event]:
+def level_tele(world: World, rng, destination: Optional[str] = None) -> List[Event]:
     """C: teleport.c#level_tele (1164-1441) -- teleport the hero to
     another level.
 
-    The subset: the amulet / endgame / Sokoban disorientation gate,
-    the random destination (random_teleport_level), the "shudder for a
-    moment" arm, the depth -> d_level translation (the port's world.lev
-    is a dlevel, so a main-dungeon depth IS the dlevel) and the level
+    The subset: the amulet / endgame / Sokoban disorientation gate, the
+    controlled destination (the Teleport_control TEXT prompt --
+    ``destination`` is C's getlin answer, the front-end asked through
+    ``teleport_control_prompt``; None keeps the random arm), the random
+    destination (random_teleport_level), the "shudder for a moment"
+    arm, the depth -> d_level translation (get_level) and the level
     change (core.stairs.goto_level at_stairs=False).
 
-    Named skips: the Teleport_control getlin text prompt (1190-1291 --
-    the ``getlin`` ledger token: the prompt layer has no text-input
-    prompt yet), the heaven arms (newlev < 0), the invocation / quest /
+    The controlled arm's named skips: the wizard menu (C 1216-1246,
+    print_dungeon), the "*" random-destination answer (C 1204-1205),
+    the confused "Oops..." lottery (C 1206-1207 -- rnl(5), no port
+    luck), the "Go to Nowhere" suicide arm (C 1253-1269), the Knox
+    stay-put arm (C 1273-1276 -- the port has no Knox), the In_quest
+    depth shift (C 1289-1291) and the retry loop's second-pass prompt
+    suffix (C 1201-1205 -- the port asks once).
+
+    Named skips: the heaven arms (newlev < 0), the invocation / quest /
     medusa / endgame destination fixups, next_to_u and the buried-ball
     tail.
     """
@@ -916,7 +1042,25 @@ def level_tele(world: World, rng) -> List[Event]:
 
     if _uhave_amulet(world) or _in_endgame(world) or _in_sokoban(world):
         return [MessageEvent("You feel very disoriented for a moment.")]
-    # SKIP: teleport.c 1190-1291 -- needs getlin -- level_tele's Teleport_control text prompt ("To what level do you want to teleport?")
+    # C 1190-1291: the controlled destination -- the front-end asked
+    # the TEXT question (teleport_control_prompt) and hands the getlin
+    # answer in as `destination`.  C's own loop reads the line, matches
+    # it (lev_by_name, then atoi) and re-asks on a miss; the port asks
+    # once and falls to the random arm on a miss (the retry loop's
+    # second-pass suffix and the "*" / "Oops..." answers are named
+    # skips above).
+    if destination is not None:
+        newlev = lev_by_name(world, destination)
+        if newlev == 0:
+            newlev = _atoi(destination)
+        if newlev != 0:
+            # C 1417: get_level(&newlevel, newlev) -- the depth -> pair
+            target = get_level(world, newlev)
+            # SKIP: teleport.c 1301-1302 -- needs utrap-type -- level_tele's buried-ball unearthed
+            # SKIP: teleport.c 1304-1307 -- needs leash -- level_tele's next_to_u gate
+            # SKIP: teleport.c 1325-1361 -- needs lifesaving -- level_tele's heaven arms (newlev < 0: the death / escape_by_flying ladder)
+            # SKIP: teleport.c 1388-1424 -- needs quests -- level_tele's destination fixups (medusa find_hell / quest clamp / invocation clamp)
+            return stairs.goto_level(world, target, False, rng)
     newlev = random_teleport_level(world, rng)
     if newlev == _depth(world, world.uz):
         return [MessageEvent("You shudder for a moment.")]
@@ -925,28 +1069,37 @@ def level_tele(world: World, rng) -> List[Event]:
     # SKIP: teleport.c 1308-1319 -- needs sanctum-endgame -- level_tele's In_endgame destination arm
     # SKIP: teleport.c 1325-1361 -- needs lifesaving -- level_tele's heaven arms (newlev < 0: the death / escape_by_flying ladder)
     # SKIP: teleport.c 1388-1424 -- needs quests -- level_tele's destination fixups (medusa find_hell / quest clamp / invocation clamp / get_level)
-    target = DLevel(dnum=world.uz.dnum, dlevel=newlev)
+    target = get_level(world, newlev)
     return stairs.goto_level(world, target, False, rng)
 
 
-def dotele(world: World, rng, break_the_rules: bool = False) -> List[Event]:
+def dotele(
+    world: World,
+    rng,
+    break_the_rules: bool = False,
+    destination: Optional[str] = None,
+    trigger: Optional[bool] = None,
+) -> List[Event]:
     """C: teleport.c#dotele (1033-1162) -- the #teleport command.
 
     The live subset: the Trap under the hero (C's t_at / tseen gate:
     the teleport trap's "You jump onto the teleportation trap." line
-    and the level teleporter's prompt -- which the port's prompt layer
-    answers, so the core falls through to the horizontal teleport),
-    the Teleportation intrinsic gate (C's "You are not able to
-    teleport at will."), the hunger / strength / energy refusals, the
-    energy cost, then tele() and the morehungry(100) tail.
+    and the level teleporter's "Trigger it?" y_n -- ``trigger`` is C's
+    answer, the front-end asked it; None keeps the fall-through to the
+    horizontal teleport), the Teleportation intrinsic gate (C's "You
+    are not able to teleport at will."), the hunger / strength /
+    energy refusals, the energy cost, then the controlled level
+    teleport (``destination`` is C's getlin answer, the front-end asked
+    through ``teleport_control_prompt``; None keeps the horizontal
+    teleport) and the morehungry(100) tail.
 
     Named skips: the spell arm (C's castit / spelleffects(
-    SPE_TELEPORT_AWAY)), the vault teleport and the trap's fixed
-    destination (no port state), and check_capacity.
+    SPE_TELEPORT_AWAY)), the vault teleport's once-only line (C
+    1056-1063 -- the port's Trap carries no ``once`` field) and the
+    trap's fixed destination (no port state), and check_capacity.
 
     SKIP: teleport.c 1076-1142 -- needs spells -- dotele's teleport-away spell arm (castit -> spelleffects(SPE_TELEPORT_AWAY))
-    SKIP: teleport.c 1046-1053 -- needs getobj-prompt -- dotele's "There is a level teleporter here. Trigger it?" y_n prompt
-    SKIP: teleport.c 1056-1063 -- needs getobj-prompt -- dotele's "This is a vault teleport, usable once only." prompt arm
+    SKIP: teleport.c 1056-1063 -- needs vault-teleport -- dotele's "This is a vault teleport, usable once only." prompt arm
     """
     from . import traps as _traps
     from .hunger import morehungry
@@ -959,8 +1112,17 @@ def dotele(world: World, rng, break_the_rules: bool = False) -> List[Event]:
         trap = None
     if trap is not None:
         if trap.trap_type is TrapType.LEVEL_TELEPORTER:
-            # C 1046-1053: the "Trigger it?" prompt -- named skip; the
-            # port continues with the normal horizontal teleport
+            # C 1046-1053: the "There is a level teleporter here.
+            # Trigger it?" y_n -- the front-end asked it (``trigger``);
+            # 'y' runs level_tele_trap (FORCETRAP), anything else
+            # falls through to the normal horizontal teleport
+            if trigger:
+                # C 1048: level_tele_trap(trap, FORCETRAP) -- the trap
+                # is destroyed inside it (the TrapDestroyedEvent), and
+                # the FORCETRAP "trigger" verb arm is the named skip
+                # above (the port keeps the walking verb)
+                events += level_tele_trap(world, trap, rng)
+                return events
             trap = None
         elif trap.trap_type is TrapType.TELEPORTATION:
             events.append(MessageEvent("You jump onto the teleportation trap."))
@@ -982,6 +1144,12 @@ def dotele(world: World, rng, break_the_rules: bool = False) -> List[Event]:
             events.append(MessageEvent("You lack the energy to teleport."))
             return events
         you(hero).uen -= energy  # C 1140
+    if destination is not None and teleport_control_prompt(world) is not None:
+        # C 1190-1291 via level_tele: the controlled level teleport
+        events += level_tele(world, rng, destination)
+        if trap is None:
+            events += morehungry(world, hero.id, 100, rng)
+        return events
     events += tele(world, rng)
     if trap is None:
         events += morehungry(world, hero.id, 100, rng)
@@ -1049,6 +1217,9 @@ def u_teleport_mon(
 
 __all__ = [
     "CC_INCL_CENTER",
+    "get_level",
+    "lev_by_name",
+    "teleport_control_prompt",
     "CC_RING_PAIRS",
     "CC_SKIP_INACCS",
     "CC_SKIP_MONS",

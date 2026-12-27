@@ -321,8 +321,19 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             # adjacent monster, or dismount when already riding
             events += doride(world, cmd.dx, cmd.dy, rng)
         elif isinstance(cmd, TeleportCommand):
-            # C: '#teleport' -> dotele (src/teleport.c 1033-1162)
-            events += dotele(world, rng)
+            # C: '#teleport' -> dotele (src/teleport.c 1033-1162).
+            # ``destination`` is C's getlin answer for the controlled
+            # level teleport (PLAN-ITEMS phase P); ``trigger`` is C's
+            # y_n answer for the level-teleporter trap under the hero
+            # (C 1046-1053).
+            # the TrapDestroyedEvent (level_tele_trap's deltrap) is an
+            # intent: process_events applies it through the choke point
+            # (the producer pattern, ARCHITECTURE.md)
+            events += process_events(
+                world,
+                dotele(world, rng, destination=cmd.destination, trigger=cmd.trigger),
+                rng,
+            )
         elif isinstance(cmd, KickCommand):
             # C: '#kick' -> dokick (src/dokick.c; PLAN-KICK.md phase A)
             # -- the producer emits its DamageEvent intents (the

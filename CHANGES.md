@@ -1,5 +1,55 @@
 # CHANGES.md — terse change log (newest first)
 
+# PLAN-ITEMS phase P: the `getlin` text question, and the two `#teleport` bugs it exposed
+
+**What landed** -- phase P of PLAN-ITEMS (gap-matrix row 9's shared
+prerequisite; the plan added in `e00de1b`): the TEXT question kind,
+the `getlin` closure in `core/teleport.py`, and the `#teleport`
+ladders of both front-ends -- plus two real bugs the new web tests
+caught.
+
+- **`ui/prompts.py`**: the `TEXT` question kind -- `TextAsk`,
+  `Question.text`, `text_question()`, `_text_prompt` / `_text_answer`
+  (the `mungspaces` trim where C trims, write.c 128; ESC = C's
+  quitchar -> "Never mind."), the `text()` ladder helper, `Reply.text`,
+  the `str` case in `reply()`, and a `#teleport` YN branch in
+  `answer()` building `TeleportCommand(trigger=...)` (C 1046-1053's
+  "Trigger it?").
+- **`core/teleport.py`**: `_atoi`, `teleport_control_prompt` (C 1190's
+  gate, a pure helper), `lev_by_name` (C dungeon.c 2108-2181, reduced;
+  4 SKIP rows), `get_level` (C dungeon.c 1812-1856, reduced; 1 SKIP
+  row); `level_tele`'s controlled-destination arm CLOSES the `getlin`
+  row (teleport.c 1190-1291); `dotele`'s `destination` / `trigger`
+  params close C 1046-1053's y_n row and add the `vault-teleport` row
+  (C 1056-1063).
+- **`core/commands.py` / `core/step.py`**: `TeleportCommand.destination`
+  / `.trigger` + the step arm wiring.
+- **Front-ends**: console `_teleport_command` (the y_n + TEXT
+  questions behind `input()`); web `command_for_key("#teleport") ->
+  None`, `Game.open_teleport_question()`, the `Game.reply` YN / TEXT
+  branches, `_teleport_trigger`; `game.js` text input + keydown guard;
+  `style.css` `.textline`; `index.html` footer.
+- **BUG 1 (the trigger direction)**: the web `Game.reply` YN branch
+  read `trigger = outcome.command is not None` -- wrong for `'n'`
+  (the command is `TeleportCommand(trigger=False)`, also not None), so
+  every answer triggered the trap.  Now reads `outcome.command.trigger`
+  (asserted to be a `TeleportCommand`).
+- **BUG 2 (the unpumped intents)**: `step()`'s `TeleportCommand` arm
+  added `dotele`'s events WITHOUT `process_events`, so the
+  `TrapDestroyedEvent` (level_tele_trap's deltrap) was never applied
+  through the choke point -- the trap survived a triggered level
+  teleporter.  The arm now pumps through `process_events` (the
+  producer pattern, ARCHITECTURE.md; every other producer arm did).
+- **Tests**: 5 in `test_prompts.py`, 8 in `test_teleport_hero.py`, 3
+  in `test_console.py`, 4 in `test_web.py` (the `_trap_on` helper; the
+  trigger-direction test kills BOTH mutations -- verified by
+  re-introducing each bug).  Suite **5390 passed / 64 skipped**.
+- **Ledger**: 5 new tokens (`levname`, `branch-visited`,
+  `branch-walk`, `vault-teleport`, `visited-levels`); the `getlin`
+  row in `core/teleport.py` CLOSED (the token stays -- scrolls.py's
+  `do_stinking_cloud` row still carries it); pin moved **1805 -> 1812
+  rows / 443 -> 448 tokens** with the arithmetic comment.
+
 # PLAN-ITEMS phase 0: the ledger truth, and the `objects.c` / `write.c` homes
 
 **What landed** -- the first phase of PLAN-ITEMS (gap-matrix row 9,
