@@ -37,7 +37,7 @@ F (engrave.c player half), D (the cast path + 5.0 spells), E
 (read.c doread + text tables), then H1-H3 (zap.c) and J (closure
 sweep).
 
-**Suite / ledger as of this wave:** 5525 passed / 64 skipped; ledger
+**Suite / ledger as of the FIX wave:** 5531 passed / 64 skipped; ledger
 pin **1821 rows / 449 tokens** (the write.c rows + apply.c
 4362-4364 close, `write-command` retires, three rows open --
 `shop-billing` / `plname` / `hold-another-object`); mypy + pyflakes
@@ -69,7 +69,56 @@ committed):**
   `core/engrave.py` + `core/scrolls.py`'s engrave section (F),
   `core/o_init.py` (I), `NetHack/src/engrave.c`, `write.c`,
   `o_init.c` spans via `nethack_index/symbols/*.json`.
-## 2a. SESSION NOTE (phase I -- the discoveries list -- LANDED)
+## 2a. SESSION NOTE (the REVIEW fix wave -- the rnl gate, the 'c' sort,
+## the clobber pin, the nits -- LANDED)
+
+The six review passes (HANDOFF-REVIEW.md, now CLOSED as a review) left
+a fix queue; this wave executed it:
+
+- **Recipe 1 -- the `rnl` gate inversion (FIXED).**  write.py's
+  knowledge gate and Blind gate dropped the `not` (C write.c 319-321 /
+  342 refuse on a TRUTHY rnl).  The three luck pins re-grounded to
+  C's polarity with swept seeds (refusal: g2 @ uluck +10; override
+  pass: luck0 @ uluck +10, rnl(15) = 0; blind fail: blind3_0 @
+  uluck -5, rnl(3) = 2), the docstring drift corrected (uluck +10 ->
+  adjustment **+3**, rnd.c's 8..10 band, not +4), and a new
+  DIRECTION pin (`test_the_good_luck_override_passes_the_knowledge_
+  gate`) whose death on the pre-fix code is the mutation tripwire.
+- **Recipe 2 -- the 'c' sort (FIXED).**  o_init.py's class walk now
+  sorts each class's block under 'c' (C 831-835's per-class
+  `disco_output_sorted` flush); test_discoveries.py's 'c' pin
+  re-grounded to the sorted-per-class order
+  (`["  healing", "  protection", "  warning"]`) in the same wave.
+- **Recipe 3 -- the clobber pin (REWRITTEN).**  The doubled-prefix
+  "scrollscroll of fire" never stripped (the no-match arm only); the
+  pin now writes SCR_FIRE by its REAL name ("scroll fire" strips to
+  "fire"), so the C 161-163 save arm fires, the C 182 clobber guard
+  skips SCR_EARTH's known uname (no deferral draw), and C 202
+  PROCEEDS (deferred = SCR_FIRE, an unknown scroll by name -> the
+  knowledge gate's rnl(15) draw, good luck passes it).  The docstring
+  now tells the truth about C (the old one claimed C refuses -- C
+  162 sets real AND deferred together).
+- **The nits batch (DONE).**  write.py: the fanfic draws go through a
+  local `_rn2(rng, 3)`; the literate conduct line logs `an(typeword)`
+  ("a scroll", C 246-247) + a pin; the other three novel-lottery
+  combinations pinned; test_write.py's local `_Seq` replaced with the
+  variadic `conftest.SeqRng` (the second `_Seq` the uncommitted
+  diff had added is gone with the rewrite).
+- **Gates:** full suite **5531 passed / 64 skipped** (33 s); mypy
+  exit 0; pyflakes clean on the four changed files; black run after
+  flake8 (two E203 slice-bound sites bound to names per the standing
+  rule).  No SKIP: rows opened or closed (no ledger edit needed).
+- **Still open from the review:** the `\` command binding for
+  `discoveries_lines` (landed but unreachable -- schedule it, don't
+  let it ride); REVIEW.md's stale CLOSED header over the wave-250
+  swallow body (finding 5 -- not urgent, no one is touching
+  mhitu/uhitm files); the four untracked leftovers (`.probe_a`,
+  `.sandbox_probe`, `core/o_init.py.new`,
+  `tests/test_zz_scratch_corder.py`) still need the manual shell
+  `mv` to the workspace `.trash`.
+
+
+
 
 - `core/o_init.py` gained the discoveries listing as a PURE formatter
   (`discoveries_lines`, the invent.display_inventory pattern), the
@@ -137,9 +186,14 @@ ironbars halves) and the `steed` / `martial` follow-ups.  Waves
   (novel / Book-of-the-Dead need a blank SPELLBOOK); `useup` deletes
   the item from `world.items`; the draw order is actualcost(265)
   THEN exercise(267); `SeqRng` has no `rnl`, so luck pins use
-  `core.rnd.Rng` -- and GOOD LUCK is what fails the rnl gates in this
-  port (bad luck biases rnl toward PASSING; the fail pins sweep seeds
-  at uluck=+10 to find a truthy rnl); the by-descr
+  `core.rnd.Rng`.  Luck direction (FIXED in the fix wave, see the
+  session note below): C write.c 313-321 / 342 refuse when `rnl` is
+  TRUTHY (`&& rnl(...)`, `Blind && rnl(3)`); the port had the gates
+  inverted (`and not rng.rnl(...)`) and the fix wave dropped the
+  `not` at both sites (write.py's knowledge + Blind gates) and
+  re-grounded the pins to C's polarity -- good luck (uluck +10 ->
+  adjustment +3 per rnd.c's 8..10 band) now biases rnl toward the
+  override PASSING; the by-descr
   match reads the LIVE `tables.descr` (the description shuffle moves
   labels -- SCR_FIRE is "ZLORFIK" in a fresh world, not the static
   "ANDOVA BEGARIN"), so pins read the descr from the table.

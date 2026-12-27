@@ -17,7 +17,7 @@ structure, not exact draws.
 
 from conftest import SeqRng, make_hero, make_world
 from core.events import MessageEvent
-from core.objects import ObjClass, ObjType
+from core.objects import OBJECTS, ObjClass, ObjType
 from core.rnd import Rng
 from core.types import Item, ObjectType, SpellMem, SpellType, you
 from core.write import cost, dowrite, new_book_description, write_ok, write_prompt
@@ -182,9 +182,7 @@ def test_the_blind_undknown_refusal():
     w = _world(items=[_marker(), _paper(dknown=False)])
     w.hero.blind = 5
     events, spent = dowrite(w, "player", "marker_0", "paper_0", "fire", SeqRng())
-    assert _messages(events) == [
-        "You don't know whether that scroll is blank or not."
-    ]
+    assert _messages(events) == ["You don't know whether that scroll is blank or not."]
     assert spent is False
 
 
@@ -214,9 +212,7 @@ def test_the_blank_paper_target_is_obscene():
     target is pre-discovered so the knowledge gate never draws."""
     w = _world(items=[_marker(), _paper()])
     _known(w, ObjType.SCR_BLANK_PAPER.value)
-    events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", "blank paper", SeqRng()
-    )
+    events, spent = dowrite(w, "player", "marker_0", "paper_0", "blank paper", SeqRng())
     assert _messages(events) == ["You can't write that!", "It's obscene!"]
     assert spent is True
 
@@ -259,6 +255,19 @@ def test_writing_a_known_scroll_succeeds():
     # the marker paid: spe dropped by the actualcost (rn1(4, 4) in
     # [4, 7]; the SeqRng(0) preset makes it 4)
     assert w.items["marker_0"].spe == 96 - 4
+
+
+def test_the_literate_conduct_logs_an_typeword():
+    """C 244-247: the FIRST literate write logs
+    "became literate by writing %s" with an(typeword) -- "a scroll"
+    for the scroll novel-word, not the bare "scroll".  (The conduct
+    counter itself increments on every literate write; this pin is
+    the FIRST-write line.)"""
+    w = _world(items=[_marker(), _paper()])
+    _known(w, ObjType.SCR_FIRE.value)
+    assert not you(w.hero).uconduct.literate
+    dowrite(w, "player", "marker_0", "paper_0", "scroll of fire", SeqRng(0, 0))
+    assert w.conduct_log == ["became literate by writing a scroll"]
 
 
 def test_the_dry_marker_gate():
@@ -336,9 +345,7 @@ def test_the_novel_fanfic_lottery():
     w = _world(items=[_marker(), _paper(ObjType.SPE_BLANK_PAPER)])
     w.items["paper_0"].oclass = ObjClass.SPBOOK.value
     _known(w, ObjType.SPE_NOVEL.value)
-    events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", "novel", SeqRng(1, 1)
-    )
+    events, spent = dowrite(w, "player", "marker_0", "paper_0", "novel", SeqRng(1, 1))
     assert _messages(events) == [
         "You prepare to write the Great Yendorian Novel, but lack inspiration.",
         "You give up on the idea.",
@@ -346,6 +353,54 @@ def test_the_novel_fanfic_lottery():
     assert spent is True
     # the paper survives (tearup=0)
     assert w.items["paper_0"].carrier == "player"
+
+
+def _novel_draws(fanfic: int, tearup: int):
+    """One novel-lottery pin: the two rn2(3) draw presets for the
+    given (fanfic, tearup) BOOLS -- the port maps fanfic = !rn2(3)
+    (C 216), so the preset is the raw die: 0 for a True flag, nonzero
+    for False.  Returns the messages + whether the paper survived (a
+    useup'd paper leaves world.items AND the pack)."""
+    w = _world(items=[_marker(), _paper(ObjType.SPE_BLANK_PAPER)])
+    w.items["paper_0"].oclass = ObjClass.SPBOOK.value
+    _known(w, ObjType.SPE_NOVEL.value)
+    events, spent = dowrite(
+        w, "player", "marker_0", "paper_0", "novel", SeqRng(fanfic, tearup)
+    )
+    survived = "paper_0" in w.items and any(
+        it.id == "paper_0" for it in w.hero.inventory
+    )
+    return _messages(events), spent, survived
+
+
+def test_the_novel_fanfic_lottery_the_other_three_combinations():
+    """C 216-232: the other three (fanfic, tearup) combinations --
+    the review's "pin the other three novel-lottery combinations"
+    nit.  fanfic=1 -> "start to produce really lame fan-fiction."
+    (tearup=0: give up) / "You tear it up." (tearup=1: the paper is
+    used up); fanfic=0 + tearup=1 -> "try ... lack inspiration." +
+    tear it up."""
+    # (fanfic=1, tearup=0): fanfic, give up -- presets (0, nonzero)
+    msgs, spent, paper = _novel_draws(0, 1)
+    assert msgs == [
+        "You start to produce really lame fan-fiction.",
+        "You give up on the idea.",
+    ]
+    assert paper
+    # (fanfic=1, tearup=1): fanfic, tear up -- presets (0, 0)
+    msgs, spent, paper = _novel_draws(0, 0)
+    assert msgs == [
+        "You produce really lame fan-fiction.",
+        "You tear it up.",
+    ]
+    assert not paper
+    # (fanfic=0, tearup=1): no fanfic, tear up -- presets (nonzero, 0)
+    msgs, spent, paper = _novel_draws(1, 0)
+    assert msgs == [
+        "You try to write the Great Yendorian Novel, but lack inspiration.",
+        "You tear it up.",
+    ]
+    assert not paper
 
 
 # ------------------------------------------------------------
@@ -356,20 +411,26 @@ def test_the_novel_fanfic_lottery():
 
 
 def test_the_unknown_scroll_by_name_is_refused():
-    """C 313-338: an un-discovered scroll written BY NAME with no luck
-    override -- "You don't know how to write that." + "You write
-    \"Hero was here!\" and the scroll disappears." (the by-name tail
-    uses svp.plname's stand-in, the hero name) -- ECMD_TIME, the paper
-    is used up.  The luck override is pinned by the success test above
-    (pre-discovered -> no draw at all)."""
+    """C 313-338: an un-discovered scroll written BY NAME -- the gate
+    chain's last disjunct is `&& rnl(15)`, so the refusal fires when
+    rnl is TRUTHY (C 318-321: "Luck might override" -- good luck
+    biases rnl toward 0 and DEFEATS the refusal; bad luck toward 14
+    makes it pass).  uluck = +10 -> adjustment +3 (rnd.c 130-138's
+    table: the 8..10 band) pushes rnl(15) toward 0; this seed's
+    rnl(15) still lands truthy (the refusal arm), so the pin asserts
+    structure, not the exact die -- "You don't know how to write
+    that." + "You write \"Hero was here!\" and the scroll
+    disappears." (the by-name tail uses svp.plname's stand-in, the
+    hero name) -- ECMD_TIME, the paper is used up."""
     w = _world(items=[_marker(), _paper()])
-    # good luck (uluck = +10 -> rnl(15) adjustment +4) biases the
-    # override draw toward failure; this seed's rnl(15) lands truthy
-    # (seeds g0..g23 were swept -- roughly 3/4 fail; the pin asserts
-    # structure, not the exact die)
+    # good luck (uluck = +10 -> rnl(15) adjustment +3) biases the
+    # override draw toward PASSING (toward 0); this seed still lands
+    # a truthy rnl(15) (the refusal) -- seeds g0..g23 were swept
+    # through dowrite (g2 / g6 / g7 / g18 / g22 refuse; the rest
+    # pass); the pin asserts structure, not the exact die
     you(w.hero).uluck = 10
     events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"g0")
+        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"g2")
     )
     msgs = _messages(events)
     assert msgs[0] == "You don't know how to write that."
@@ -396,9 +457,7 @@ def test_an_encountered_scroll_by_description_passes():
     # static "ANDOVA BEGARIN" to "ZLORFIK" in this world
     w.obj_tables.encountered.add(ObjType.SCR_FIRE.value)
     descr = w.obj_tables.descr[ObjType.SCR_FIRE.value]
-    events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", descr, SeqRng(0, 0)
-    )
+    events, spent = dowrite(w, "player", "marker_0", "paper_0", descr, SeqRng(0, 0))
     assert spent is True
     assert "paper_0" not in w.items
     new = [
@@ -410,16 +469,47 @@ def test_an_encountered_scroll_by_description_passes():
 
 
 def test_the_luck_override_lets_an_unknown_scroll_through():
-    """C 318-321: the luck override -- an un-discovered scroll, written
-    by name, passes when rnl(15) succeeds (bad luck makes it pass more
-    often; uluck = -5 -> adjustment -2).  The pin asserts structure:
-    the paper is used up and a fire scroll joins the pack."""
+    """C 313-321: the knowledge gate's luck override -- the chain
+    refuses on a TRUTHY rnl(15), so the override PASSES when rnl is
+    FALSY.  Good luck (uluck = +10 -> adjustment +3, rnd.c's 8..10
+    band) biases rnl toward 0, i.e. toward the override passing; this
+    seed lands rnl(15) = 0 (the pass arm).  The pin asserts structure
+    -- the paper is used up, a fire scroll joins the pack -- AND that
+    the marker paid the actualcost band (C 265: rn1(4, 4) in [4, 7],
+    so spe 96 -> [89, 92])."""
     w = _world(items=[_marker(), _paper()])
     _known(w, ObjType.SCR_BLANK_PAPER.value)
-    you(w.hero).uluck = -5
+    you(w.hero).uluck = 10
     events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"luck")
+        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"luck0")
     )
+    assert spent is True
+    assert "paper_0" not in w.items
+    new = [
+        it
+        for it in w.hero.inventory
+        if it.otyp == ObjType.SCR_FIRE.value and it.id != "paper_0"
+    ]
+    assert len(new) == 1
+    # the marker paid: the same rn1 band the success pin pins exactly
+    assert 89 <= w.items["marker_0"].spe <= 92
+
+
+def test_the_good_luck_override_passes_the_knowledge_gate():
+    """C 313-321 (the gate's DIRECTION pin -- the review's Recipe 1,
+    step 3): the chain refuses on a TRUTHY rnl(15), so GOOD luck
+    (uluck = +10 -> adjustment +3, which biases rnl toward 0) is what
+    lets an un-discovered scroll through by name.  This seed lands
+    rnl(15) = 0 (the pass arm).  The mutation tripwire: the OLD
+    inverted gate (`and not rng.rnl(...)`) makes this seed's falsy
+    rnl refuse -- the pin dies on the pre-fix code by construction."""
+    w = _world(items=[_marker(), _paper()])
+    _known(w, ObjType.SCR_BLANK_PAPER.value)
+    you(w.hero).uluck = 10
+    events, spent = dowrite(
+        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"luck0")
+    )
+    assert _messages(events) == []
     assert spent is True
     assert "paper_0" not in w.items
     new = [
@@ -445,9 +535,7 @@ def test_a_fresh_spell_book_can_be_written_unknown():
             known=20000,
         )
     ]
-    events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", "sleep", SeqRng(0, 0)
-    )
+    events, spent = dowrite(w, "player", "marker_0", "paper_0", "sleep", SeqRng(0, 0))
     assert spent is True
     assert "paper_0" not in w.items
     new = [
@@ -458,18 +546,123 @@ def test_a_fresh_spell_book_can_be_written_unknown():
     assert len(new) == 1
 
 
+def test_a_user_assigned_name_writes_by_the_deferral_lottery():
+    """C 175-205: the second match loop's oc_uname ladder -- each
+    match increments deferralchance and !rn2(++chance) picks the
+    winner (first match always, then 1/2, 1/3, ... replacements).  The
+    scripted stand-in (conftest.SeqRng, the variadic house rng: it
+    pops the presets verbatim and has no rnl method on purpose)
+    answers randint(a, b) verbatim, so the draw script reads: match 1
+    (SCR_FIRE) rn2(1) = 0 (take it), match 2 (SCR_EARTH) rn2(2) = 1
+    (KEEP match 1 -- the ladder's point), actualcost rn1(4, 4) -- the
+    preset IS the rn2(4) value, so 0 -> cost 4, exercise rn2(19) = 18
+    (> ACURR(A_WIS) 12, AEXE ticks).  A by-uname write is by_descr
+    (C 195-198), so the knowledge gate passes via by_descr +
+    oc_encountered (C 315) -- both candidates are
+    discovered-encountered, so whichever the ladder picks passes the
+    gate's SECOND disjunct and the chain short-circuits before the
+    `&& rnl(15)` (no luck draw)."""
+    w = _world(items=[_marker(), _paper()])
+    # both uname holders are discovered-ENCOUNTERED (not known)
+    _known(w, ObjType.SCR_BLANK_PAPER.value)
+    fire = ObjType.SCR_FIRE.value
+    earth = ObjType.SCR_EARTH.value
+    from core.o_init import discover_object
+
+    discover_object(w.obj_tables, fire, False, True)
+    discover_object(w.obj_tables, earth, False, True)
+    w.obj_tables.uname[fire] = "pyhack special"
+    w.obj_tables.uname[earth] = "pyhack special"
+    events, spent = dowrite(
+        w,
+        "player",
+        "marker_0",
+        "paper_0",
+        "pyhack special",
+        SeqRng(0, 1, 0, 18),
+    )
+    assert spent is True
+    assert _messages(events) == []  # no refusal line: the match passed
+    assert "paper_0" not in w.items
+    new = [it for it in w.hero.inventory if it.otyp == fire and it.id != "paper_0"]
+    assert len(new) == 1, "the first uname match must survive rn2(2) = 1"
+    # the marker paid the actualcost (rn1(4, 4), rn2(4) = 0 -> 4);
+    # the exercise draw (rn2(19) = 18 > 12) ticks AEXE, not spe
+    assert w.items["marker_0"].spe == 96 - 4
+
+
+def test_a_known_typename_clobbers_an_encountered_uname():
+    """C 131-137 + 154-165 + 175-205: the first loop's save arm
+    (C 161-163) fires on a by-NAME match on an un-identified real
+    scroll: SCR_FIRE is discovered but NOT known, so the loop saves
+    real = deferred = SCR_FIRE and breaks -- `real` alone does NOT
+    goto found (C 202 checks `deferred`, which the save set TOGETHER
+    with `real`).  The honest route is the REAL name (the old
+    doubled-prefix "scrollscroll of fire" never stripped -- [7:] gives
+    "croll of fire" -- so it only ever ran the no-match arm): "scroll
+    fire" strips its "scroll " prefix (C 132-133) to "fire", SCR_FIRE's
+    name.  The second loop's only other candidate is SCR_EARTH's uname
+    on the same text -- but SCR_EARTH is name-KNOWN, so `!(real &&
+    oc_name_known)` (C 182) SKIPS it: the clobbered uname draws NO
+    deferral draw.  deferred = SCR_FIRE (an UNKNOWN scroll), so C 202
+    PROCEEDS to found: the by-name write hits the knowledge gate,
+    whose `&& rnl(15)` draws -- good luck (uluck = +10 -> adjustment
+    +3, biases rnl toward 0) passes it; this seed lands falsy.  The
+    write completes: the paper is used up and a fire scroll joins the
+    pack.  The marker paid actualcost rn1(4, 4) -> spe in [89, 92]
+    (C 265).  The clobber guard's tripwire is the draw SCRIPT, not an
+    empty rng: the ladder would draw rn2(1) for earth's match if the
+    guard failed to skip it -- the seeded Rng's draw order here is
+    actualcost(4, 4) -> rnl(15) -> exercise(19) -> AEXE, and the
+    pin's assertions (the fire scroll written, the spe band) all
+    break if an extra deferral draw shifts the stream."""
+    w = _world(items=[_marker(), _paper()])
+    assert not OBJECTS[ObjType.SCR_FIRE.value].name_known
+    assert not OBJECTS[ObjType.SCR_FIRE.value].uses_known
+    from core.o_init import discover_object
+
+    fire = ObjType.SCR_FIRE.value
+    discover_object(w.obj_tables, fire, False, True)  # encountered, unknown
+    _known(w, ObjType.SCR_BLANK_PAPER.value)
+    earth = ObjType.SCR_EARTH.value
+    discover_object(w.obj_tables, earth, True, True)  # KNOWN + encountered
+    # both unames answer to SCR_FIRE's (post-strip) name
+    w.obj_tables.uname[fire] = "fire"
+    w.obj_tables.uname[earth] = "fire"
+    you(w.hero).uluck = 10
+    events, spent = dowrite(
+        w,
+        "player",
+        "marker_0",
+        "paper_0",
+        "scroll fire",
+        Rng(b"clob0"),
+    )
+    assert spent is True
+    # no refusal line: the clobber guard skipped SCR_EARTH, the save
+    # arm's deferred = SCR_FIRE carried the write through found
+    assert _messages(events) == []
+    assert "paper_0" not in w.items
+    new = [it for it in w.hero.inventory if it.otyp == fire and it.id != "paper_0"]
+    assert len(new) == 1, "the saved SCR_FIRE must be what gets written"
+    # the marker paid: actualcost rn1(4, 4) in [4, 7] -> spe 96 -> [89, 92]
+    assert 89 <= w.items["marker_0"].spe <= 92
+
+
 def test_the_blind_scroll_gate_can_fail():
     """C 340-352: a blind hero writing a KNOWN scroll still rolls
-    rnl(3); a failure -- "You fail to write the scroll correctly and
-    it disappears." + useup(paper) -- ECMD_TIME.  The pin drives the
-    fail arm with bad luck (uluck = -5 biases rnl(3) toward 2)."""
+    rnl(3) -- C refuses INSIDE `if (Blind && rnl(3))`, so the failure
+    arm fires when rnl is TRUTHY.  uluck = -5 biases rnl(3) toward 2;
+    this seed's rnl(3) lands 2 (the fail arm) -- "You fail to write
+    the scroll correctly and it disappears." + useup(paper) --
+    ECMD_TIME."""
     w = _world(items=[_marker(), _paper()])
     _known(w, ObjType.SCR_BLANK_PAPER.value, ObjType.SCR_FIRE.value)
     w.hero.blind = 5
-    # bad luck (uluck = -10 -> adjustment -4) biases rnl(3) toward 2;
-    # this seed's rnl(3) lands truthy (the fail arm)
+    # bad luck (uluck = -5 -> adjustment -2) biases rnl(3) toward 2;
+    # this seed's rnl(3) lands 2 (the fail arm)
     events, spent = dowrite(
-        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"blind3")
+        w, "player", "marker_0", "paper_0", "scroll of fire", Rng(b"blind3_0")
     )
     assert spent is True
     msgs = _messages(events)

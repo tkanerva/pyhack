@@ -612,8 +612,20 @@ def discoveries_lines(world, lets: str = "") -> List[str]:
             continue
         if not lets:
             lines.append(let_to_name(oclass, False, False))
-        lines.extend(_disco_line(state, o) for o in otyps)
+        class_lines = [_disco_line(state, o) for o in otyps]
+        if alphabyclass:
+            # 'c': C 831-835 flushes each class's SORTED block at the
+            # class boundary (disco_output_sorted) -- the sort is per
+            # class, the headers stay (C 837-842)
+            _sort_lines(class_lines, sort)
+        lines.extend(class_lines)
     if alphabetized and not alphabyclass:
+        # C 859-866: the cross-class list normally needs no header,
+        # but when relics (or artifacts -- the wait-for-artifact.c
+        # divergence, so artifacts never raise it here) showed, C
+        # prints "Discovered items" before the sorted lines
+        if uniq_ct:
+            lines.append("Discovered items")
         _sort_lines(all_lines, sort)
         lines.extend(all_lines)
 

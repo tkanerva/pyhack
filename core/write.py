@@ -48,7 +48,7 @@ from .drop import dropx
 from .engrave import wipeout_text
 from .events import DiscoveryEvent, Event, MessageEvent
 from .hacklib import is_blind, is_hallucinating, mungspaces
-from .hacklib_inflection import upstart, vtense
+from .hacklib_inflection import an, upstart, vtense
 from .invent import addinv, delobj, doname, type_name_known, useup
 from .mkobj import bcsign, mksobj
 from .objects import OBJECTS, ObjClass, ObjType, object_type
@@ -58,6 +58,18 @@ from .spells import SpeKnow, known_spell
 from .types import MAXULEV, Item, World, you
 
 __all__ = ["cost", "write_ok", "write_prompt", "dowrite", "new_book_description"]
+
+
+def _rn1(rng, n: int, off: int) -> int:
+    """C ``rn1(n, off)``: rn2(n) + off (the house rng duck-type -- the
+    core.potions._rn1 precedent; the rng exposes randint only)."""
+    return rng.randint(0, n - 1) + off
+
+
+def _rn2(rng, n: int) -> int:
+    """C ``rn2(n)`` (the house rng duck-type -- the core.hunger._rn2
+    precedent; the rng exposes randint only)."""
+    return rng.randint(0, n - 1)
 
 
 # C: cost (write.c 13-57) -- the base price of a scroll or spellbook.
@@ -279,7 +291,9 @@ def dowrite(
     # C 139-142: " armour" -> " armor " (the extra space munged away)
     idx = nm.lower().find(" armour")
     if idx != -1:
-        nm = nm[:idx] + " armor " + mungspaces(nm[idx + 7:])
+        rest = idx + 7
+        tail = mungspaces(nm[rest:])
+        nm = nm[:idx] + " armor " + tail
 
     # C 144-208: the two match loops
     tables = world.obj_tables
@@ -337,8 +351,8 @@ def dowrite(
         return events, True
     if i == int(ObjType.SPE_NOVEL):
         # C 215-233: the fanfic lottery (two rn2(3) draws)
-        fanfic = not rng.randint(0, 2)
-        tearup = not rng.randint(0, 2)
+        fanfic = not _rn2(rng, 3)
+        tearup = not _rn2(rng, 3)
         hallucinating = is_hallucinating(hero)
         if not fanfic:
             events.append(
@@ -371,9 +385,10 @@ def dowrite(
         )
         return events, True
 
-    # C 244-247: the literate conduct
+    # C 244-247: the literate conduct -- C logs an(typeword)
+    # ("became literate by writing a scroll"), not the bare word
     if not you(hero).uconduct.literate:
-        world.conduct_log.append(f"became literate by writing {typeword}")
+        world.conduct_log.append(f"became literate by writing {an(typeword)}")
     you(hero).uconduct.literate += 1
 
     # C 249-250: the new object (mksobj(i, FALSE, FALSE)) + bknown
@@ -391,7 +406,7 @@ def dowrite(
 
     # C 263-283: the real cost, the curseval, the exercise, the burn
     half = basecost // 2
-    actualcost = rng.randint(0, half - 1) + half  # C: rn1(basecost/2, basecost/2)
+    actualcost = _rn1(rng, half, half)  # C 265: rn1(basecost/2, basecost/2)
     curseval = bcsign(pen) + bcsign(paper)
     events += exercise(world, A_WIS, True, rng)
     if pen.spe < actualcost:
@@ -423,7 +438,9 @@ def dowrite(
         not _name_known(tables, i)
         and not (by_descr and i in tables.encountered)
         and spell_knowledge != SpeKnow.Fresh
-        and not rng.rnl(roll_die, luck(hero))
+        # C 318-321: the chain REFUSES on a TRUTHY rnl (good luck
+        # biases rnl toward 0, i.e. toward the override PASSING).
+        and rng.rnl(roll_die, luck(hero))
     ):
         verb = "fail" if by_descr else "don't know how"
         events.append(MessageEvent(f"You {verb} to write that."))
@@ -451,8 +468,10 @@ def dowrite(
         delobj(world, new_obj.id)
         return events, True
 
-    # C 340-352: the Blind gate (scrolls only; books were caught above)
-    if is_blind(hero) and not rng.rnl(3, luck(hero)):
+    # C 340-352: the Blind gate (scrolls only; books were caught
+    # above).  C 342 refuses INSIDE `if (Blind && rnl(3))` -- a
+    # TRUTHY rnl fails the write (bad luck biases rnl toward 2).
+    if is_blind(hero) and rng.rnl(3, luck(hero)):
         events.append(
             MessageEvent("You fail to write the scroll correctly and it disappears.")
         )

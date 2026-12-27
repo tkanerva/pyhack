@@ -125,9 +125,11 @@ def test_the_alphabetical_orders_sort_and_drop_headers():
     lines = discoveries_lines(w)
     assert lines.index("Potions") < lines.index("Rings")
     rings = [ln for ln in lines if ln.startswith(("* ", "  "))]
-    # 'c' sorts WITHIN each class: potions (healing) first by class
-    # order, the two rings alphabetized inside theirs
-    assert rings == ["  healing", "  warning", "  protection"]
+    # 'c' sorts WITHIN each class (C 831-835's per-class flush):
+    # potions (healing) first by class order, the two rings
+    # alphabetized inside theirs -- the mutation tripwire: a discovery-
+    # order ('c' unsorted) listing keeps warning before protection
+    assert rings == ["  healing", "  protection", "  warning"]
     state.discosort = "a"
     lines = discoveries_lines(w)
     assert "Rings" not in lines and "Potions" not in lines
@@ -150,6 +152,38 @@ def test_the_sort_is_stable_and_ignores_the_prefix():
     body = [ln for ln in lines if ln.startswith("  ")]
     assert body[0].strip() == state.descr[O.POT_WATER.value]
     assert body[1].strip() == state.descr[O.POT_BOOZE.value]
+
+
+def test_the_a_order_gains_the_discovered_items_header_with_relics():
+    """C: dodiscovered 859-866 -- in the 'a' order the cross-class list
+    normally has NO header, but when relics showed (uniq_ct) C prints
+    "Discovered items" before the sorted lines.  (The port has no
+    artifact.c half, so the pin drives uniq_ct only -- C's arti_ct is
+    the documented wait-for-artifact.c divergence.)  The relic is the
+    Amulet (its own class, so the class walk lists it exactly once);
+    its name sorts after the potion's, so the sorted body must follow
+    the header, not the relic section."""
+    w = _world()
+    state = _state(w)
+    discover_object(state, O.AMULET_OF_YENDOR, True, True)  # relic, known
+    discover_object(state, O.POT_WATER, False, True)  # potion, encountered
+    state.discosort = "a"
+    lines = discoveries_lines(w)
+    assert "Unique items or Relics" in lines
+    assert "Discovered items" in lines
+    # the sorted block is what FOLLOWS the "Discovered items" header
+    # (the relic section above repeats the Amulet -- C's own FIXME
+    # 793-796: relics also show within their regular class)
+    head = lines.index("Discovered items")
+    tail_start = head + 1
+    tail_lines = lines[tail_start:]
+    body = [ln for ln in tail_lines if ln.startswith(("* ", "  "))]
+    amulet_lines = [ln for ln in body if ln.strip() == "Amulet of Yendor"]
+    assert len(amulet_lines) == 1, "the sorted block lists the relic once"
+    # 'a' sorts ignoring the prefix (C 558): "Amulet of Yendor" <
+    # the potion's lowercase descr, so the amulet leads
+    assert body[0].strip() == "Amulet of Yendor"
+    assert body[1].strip() == state.descr[O.POT_WATER.value]
 
 
 def test_the_relic_section_lists_known_relics():
