@@ -125,7 +125,7 @@ def test_the_ledger_size_is_pinned():
     # un-landed peffect arms' tails + the dopotion disclosure split)
     # and 2 NEW tokens (`enlightenment`, `attrib-exercise`):
     # 1812 -> 1837 rows, 448 -> 450 tokens.
-    facts = "rows=%d (pinned 1722), tokens=%d (pinned 414), malformed=%d" % (
+    facts = "rows=%d (pinned 1828), tokens=%d (pinned 449), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1278,7 +1278,18 @@ def test_the_ledger_size_is_pinned():
     # zap-explode / fountain / prop-system tails of the dip arms):
     # 1828 -> 1841 rows, 449 tokens (every token standing -- prop-
     # system keeps its 8 other rows).
-    assert len(skips) == 1841 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase C (the spellbook / memory / menu half --
+    # core/spells.py's spell memory + menu formatters and
+    # core/scrolls.py's study_book / learn / cursed_book /
+    # confused_book / deadbook): 13 rows CLOSED (the spell.c
+    # memory block -- spell_idx / known_spell / num_spells /
+    # initialspell / force_learn_spell / losespells /
+    # spellretention / spelltypemnemonic -- plus the menu
+    # formatter half spell_cmp / sortspells / show_spells, and
+    # the read.c study + book arms): 1841 -> 1828 rows;
+    # tokens unchanged (449 -- `spells` keeps its 2 rows,
+    # `spell-menu` its interactive cast-menu row).
+    assert len(skips) == 1828 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

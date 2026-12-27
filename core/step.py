@@ -67,6 +67,7 @@ from .hacklib import (
     is_stoned,
 )
 from .hunger import eat_food, tick_hunger
+from .spells import age_spells
 from .kick import dokick
 from .mhitu import mattacku
 from .mondata import is_hider, ranged_attk
@@ -206,6 +207,13 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # round -- it runs while fainted / asleep too, that is how a
     # faint deepens into starvation)
     events += tick_hunger(world, "player", rng)
+    # C: age_spells() from the moveloop (spell.c 668-682, the hero's
+    # per-turn spell-knowledge decay): every live memory slot's
+    # retention is decremented.  Hero-only (the C comment at 672-677:
+    # the hero's speed / rest / conscious status does not alter the
+    # loss); draw-free.  C's allmain.c order: the gethungry at 355,
+    # the exerchk at 357 -- age_spells rides between them.
+    age_spells(world)
     # C: exerchk() from the per-turn block (allmain.c 357, after the
     # gethungry at 355): the attribute-exercise accumulation (exerper)
     # and the every-800-1000-move attribute test (core.attrib, Wave

@@ -200,17 +200,23 @@ class SpellType(Enum):
 
 @dataclass
 class SpellMem:
-    """One memorised spell (C: struct spl_book, spell.h -- the
+    """One memorised spell (C: struct spell, spell.h -- the
     svs.spl_book[] entry a spellbook's study_book fills).
 
-    ``sp_id`` is the spell's type (C: sp_id, an otyp -- the port's
-    SpellType), ``sp_lev`` the spell's level as the book row carries it
-    (C: sp_lev, objects[booktype].oc_level -- read by docast's Pw
-    cost).  The ``known`` know-state (C: spellknow / incrnknow) is not
-    ported yet: a fresh study leaves it at C's 0."""
+    ``sp_id`` is the spell's cast axis (the port's SpellType); C's
+    sp_id IS the spellbook otyp, which the port stores separately as
+    ``sp_otyp`` (the menu's spell_skilltype / spellname lookups and
+    the learn lines read it).  ``sp_lev`` is the spell's level as the
+    book row carries it (C: sp_lev, objects[booktype].oc_level -- read
+    by docast's Pw cost).  ``known`` is the know-state (C: sp_know,
+    written by incrnknow / decrnknow): KEEN (20000) is full
+    retention, 0 is forgotten; a fresh book study leaves it at
+    KEEN + 1 (C's incrnknow(i, 1)), the hero-initialisation writers at
+    KEEN + 0."""
 
     sp_id: "SpellType"
     sp_lev: int = 1
+    sp_otyp: int = 0
     known: int = 0
 
 

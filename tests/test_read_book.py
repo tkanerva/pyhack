@@ -3,27 +3,33 @@
 C ground truth: ``doread`` (read.c 330-648) hands EVERY SPBOOK_CLASS
 object to ``study_book`` (609-611) BEFORE seffects / useup, so reading
 a spellbook never consumes it and never runs a scroll effect.
-``study_book`` (spell.c 468-620) sets up the multi-turn study and
-``learn()`` (356-463) does the work:
+``study_book`` (spell.c 467-641) sets up the study and ``learn()``
+(355-463) does the work:
 
-* the spell-memory scan (393-395 / 562-564): the first slot whose
-  ``spellid(i)`` is the book's type, else the first ``NO_SPELL`` slot;
-* a NEW spell (414-436): ``svs.spl_book[i]`` is filled with the book's
-  otyp + oc_level, and the hero is told -- ``You("learn %s.")`` with no
-  letter for the FIRST spell (430-431), ``You("add %s to your
+* the too-hard lottery (582-601): an uncursed book rolls
+  ``rnd(20) > read_ability`` (read_ability = ACURR(A_INT) + 4 +
+  u.ulevel/2 - 2*oc_level); the demo hero (INT 15, level 1) reads 15 /
+  11 / 17 for a level 2 / 4 / 1 book, so the empty-SeqRng tripwire of
+  the old draw-free path is GONE -- every study feeds a roll;
+* the spell-memory scan (393-395): the first slot whose ``sp_otyp`` is
+  the book's otyp, else the first free slot;
+* a NEW spell (425-436): ``svs.spl_book[i]`` is filled at KEEN + 1
+  (C's incrnknow(i, 1)) and the hero is told -- ``You("learn %s.")``
+  with no letter for the FIRST spell (430-431), ``You("add %s to your
   repertoire, as '%c'.")`` for every later slot (434-435);
 * a book whose spell is ALREADY memorised (399-413): the refresh arm
-  ("knowledge ... restored / keener" + incrnknow) -- the port's
-  spellknow bookkeeping is a named skip, so the re-read is the bare
-  re-learn line;
+  -- ``Your("knowledge of %s is %s.", splname, spellknow(i) ? "keener"
+  : "restored")`` + incrnknow(i, 1) (the know-state is now live,
+  SpellMem.known);
 * ``makeknown((int) booktype)`` (438-448) -- the book's type name is
   discovered by the read itself.
 
-The port collapses C's multi-turn ``nomul`` occupation and the
-dull-book sleep arm to one turn (documented in read_book's docstring),
-and the whole path is DRAW-FREE for the demo hero (read_ability 22 at
-INT 15 / level 1; the cursed too-hard arm draws nothing) -- the empty
-SeqRng tripwire holds on every arm below.
+The port collapses C's multi-turn ``nomul`` occupation, the dull-book
+sleep arm and the novel's tribute arm to one turn (documented in
+read_book's docstring).  The study now DRAWS: the too-hard ``rnd(20)``
+and the ``exercise(A_WIS, TRUE)`` of learn() (383 / 412) -- so every
+pin below feeds the rolls (the "not too hard" arm needs a roll at or
+below the book's read_ability).
 """
 
 from core import ReadCommand, step
@@ -31,7 +37,7 @@ from core.events import MessageEvent
 from core.invent import addinv, type_name_known
 from core.objects import ObjClass, ObjType
 from core.scrolls import read_book, read_scroll
-from core.spells import known_spells
+from core.spells import KEEN, known_spells
 from core.types import (
     Item,
     ObjectType,
@@ -64,14 +70,21 @@ def _book(
 
 def test_read_book_adds_the_spell_to_the_memory():
     """C 425-436: a new spell joins the repertoire, the FIRST slot
-    (C's `!i` arm, 430-431) carries no letter."""
+    (C's `!i` arm, 430-431) carries no letter.  The study draws the
+    too-hard ``rnd(20)`` (a level-2 book's read_ability is 15, so a
+    roll of 1 is "not too hard") and learn()'s ``exercise(A_WIS,
+    TRUE)`` (one rn2(19))."""
     w = make_world()
     book = _book(w, SpellType.MAGIC_MISSILE)
-    ev = read_book(w, "player", book.id, SeqRng())  # draw-free path
-    assert ev == [MessageEvent('You learn "magic missile".')], [str(e) for e in ev]
+    ev = read_book(w, "player", book.id, SeqRng(1, 0))
+    assert ev == [
+        MessageEvent("You begin to memorize the runes."),
+        MessageEvent('You learn "magic missile".'),
+    ], [str(e) for e in ev]
     mem = you(w.hero).spells
     assert mem[0] is not None and mem[0].sp_id is SpellType.MAGIC_MISSILE
     assert mem[0].sp_lev == 2  # the magic missile row's level (SPELL row)
+    assert mem[0].known == KEEN + 1  # C: incrnknow(i, 1)
     assert known_spells(w) == [SpellType.MAGIC_MISSILE]
     # C: the book is NEVER used up (doread returns through study_book,
     # 609-611 -- before the useup at 636-646)
@@ -81,10 +94,12 @@ def test_read_book_adds_the_spell_to_the_memory():
 
 def test_the_second_spell_names_its_letter():
     """C 434-435: every slot after the first says "add ... as 'b'."
-    (the first spell is always 'a', so no letter is mentioned)."""
+    (the first spell is always 'a', so no letter is mentioned).  The
+    cone-of-cold book (level 4) reads read_ability 11, so the roll of
+    1 is "not too hard"."""
     w = make_world()
     b1 = _book(w, SpellType.MAGIC_MISSILE)
-    read_book(w, "player", b1.id, SeqRng())
+    read_book(w, "player", b1.id, SeqRng(1, 0))
     b2 = Item(
         id="book_1",
         otype=ObjectType.BOOK,
@@ -95,22 +110,32 @@ def test_the_second_spell_names_its_letter():
         spe=5,
     )
     addinv(w, "player", b2)
-    ev = read_book(w, "player", b2.id, SeqRng())
+    ev = read_book(w, "player", b2.id, SeqRng(1, 0))
     assert ev == [
-        MessageEvent("You add \"cone of cold\" to your repertoire, as 'b'.")
+        MessageEvent("You begin to memorize the runes."),
+        MessageEvent('You add "cone of cold" to your repertoire, as \'b\'.'),
     ], [str(e) for e in ev]
     assert known_spells(w) == [SpellType.MAGIC_MISSILE, SpellType.CONE_OF_COLD]
 
 
 def test_rereading_a_known_book_is_the_refresh_arm():
     """C 399-413: the spell is already in memory -- the refresh arm.
-    The port's spellknow bookkeeping is a named skip, so the line is
-    the bare re-learn; the memory does NOT grow a second slot."""
+    The know-state is now live: a positive ``spellknow`` answers
+    "keener" (C's truthiness), and incrnknow(i, 1) refreshes it.  The
+    memory does NOT grow a second slot."""
     w = make_world()
-    book = _book(w, SpellType.HEALING)
-    read_book(w, "player", book.id, SeqRng())
-    ev = read_book(w, "player", book.id, SeqRng())
-    assert ev == [MessageEvent("You learn healing again.")], [str(e) for e in ev]
+    book = _book(
+        w,
+        SpellType.HEALING,
+        otyp=ObjType.SPE_HEALING.value,
+        name="book of healing",
+    )
+    read_book(w, "player", book.id, SeqRng(1, 0))
+    ev = read_book(w, "player", book.id, SeqRng(1, 0))
+    assert ev == [
+        MessageEvent("You begin to memorize the runes."),
+        MessageEvent('Your knowledge of "healing" is keener.'),
+    ], [str(e) for e in ev]
     assert known_spells(w) == [SpellType.HEALING]
     # and still no useup (C: doread never consumes a book)
     assert book.carrier == "player"
@@ -122,14 +147,15 @@ def test_the_read_discovers_the_book_type():
     w = make_world()
     book = _book(w, SpellType.MAGIC_MISSILE)
     assert not type_name_known(w, book.otyp)
-    read_book(w, "player", book.id, SeqRng())
+    read_book(w, "player", book.id, SeqRng(1, 0))
     assert type_name_known(w, book.otyp)
 
 
 def test_a_book_without_a_spell_is_blank():
     """C 506-510: "This spellbook is all blank." -- the port's
     SpellType carries no blank-paper member, so an untagged book is
-    the blank one; the memory stays empty."""
+    the blank one; the memory stays empty.  Draw-free (the blank arm
+    returns before the study)."""
     w = make_world()
     book = _book(w, None, name="blank book")
     ev = read_book(w, "player", book.id, SeqRng())
@@ -166,7 +192,8 @@ def test_the_step_read_command_routes_a_book():
     scroll message is printed."""
     w = make_world()
     book = _book(w, SpellType.MAGIC_MISSILE)
-    ev = step(w, ReadCommand(book.id), SeqRng())
+    ev = step(w, ReadCommand(book.id), SeqRng(1, 0))
+    assert MessageEvent("You begin to memorize the runes.") in ev, [str(e) for e in ev]
     assert MessageEvent('You learn "magic missile".') in ev, [str(e) for e in ev]
     assert not any(
         "scroll" in str(e).lower() for e in ev if isinstance(e, MessageEvent)
@@ -221,5 +248,5 @@ def test_the_read_clears_the_just_picked_flag_through_doread():
     w = make_world()
     book = _book(w, SpellType.MAGIC_MISSILE)
     assert book.pickup_prev is True  # addinv marks it (invent.c 1142)
-    read_scroll(w, "player", book.id, SeqRng())
+    read_scroll(w, "player", book.id, SeqRng(1, 0))
     assert book.pickup_prev is False

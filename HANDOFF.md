@@ -90,22 +90,67 @@ prop-system tails); **1828 -> 1841 rows / 449 tokens** (every token
 standing); suite **5448 passed / 64 skipped**; 30 new pins in
 `tests/test_dip.py`, two mutation checks killed.  After B, the plan's
 own order: C / F / G / I in parallel, D after C, E after C, H last.
+**PHASE C LANDED (the spellbook / memory / menu half)** (spell.c
+114-682 + 1762-2168): `core/spells.py`'s memory half (`KEEN` /
+`SpeKnow` / `SPELL_OTYP` / `spell_idx` / `known_spell` /
+`num_spells` / `initialspell` / `force_learn_spell` /
+`losespells` / `spellretention` / `age_spells` -- hooked into
+`core/step.py` between tick_hunger and exerchk) + the pure menu
+formatters (`SortMode` / `SPL_SORTCHOICES` /
+`spelltypemnemonic` / `spell_cmp` / `sortspells` /
+`spell_menu_rows`); `SpellMem.sp_otyp` added to
+`core/types.py`.  The book half in `core/scrolls.py`: `study_book`
+(the too-hard gate + the crumble lottery), `learn` (the memory
+scan / the refresh keener-restored arm / the new-spell arm),
+`cursed_book` (the 7-way `rn2(lev)` hazard ladder incl. the
+Antimagic-gated exploding rune), `confused_book`, `deadbook` (the
+invocation half a named skip; cursed raise-dead / blessed pacify
+walk / the 3-way ladder live) and `take_gold`.  Ledger **1841 ->
+1828 rows** (13 rows closed; 449 tokens stand); suite **5448
+passed / 64 skipped**.
 **PLAN-STATE stays the fallback** (its own header: phase 0 the timer
 queue, or phase D the pickle save first); PLAN-EQUIPMENT is the
 companion plan (shares only phase P).  The groups 3-8 queue below
 stays valid but is PARKED behind these.
 
-**SESSION NOTE (phase B landed, `bbc70f1`)**: PLAN-ITEMS phase B (the
-dip / mix half) is DONE and committed.  The next work order is
-**PLAN-ITEMS phase C / F / G / I** (the plan's own order: C / F / G / I
-in parallel, D after C, E after C, H last).  Phase C is the spellbook
-/ memory / menu half of spell.c (PLAN-ITEMS.md §3 "Phase C"); phase F
-is the equipment half (PLAN-EQUIPMENT.md).  **READ FIRST:** PLAN-ITEMS.md
-phase C's section (lines ~518-540), `core/spells.py` (the current
-spell state), `core/scrolls.py`'s `read_book` (the study arm's shape),
-and the `spells` token's ledger rows.  The `getlin` text question
-(phase P) is a prerequisite for the spell menu (already landed).
-
+**SESSION NOTE (phase C landed)**: PLAN-ITEMS phase C (the
+spellbook / memory / menu half) is DONE.  The next work order is
+**PLAN-ITEMS phase F / G / I** (then D after C -- C is done, so D
+is now eligible -- and E after C; H last).  **Phase C's REMAINING
+work (start here if tests are wanted first):** the two new test
+files -- `tests/test_spells_memory.py` (the KEEN / SpeKnow
+transitions, `spell_idx` / `known_spell` / `num_spells` /
+`initialspell` / `force_learn_spell` / `losespells` /
+`spellretention` / `age_spells` decay, `SPELL_OTYP`
+completeness) and `tests/test_study_book.py` (the study-roll
+arms with fed `SeqRng`; the cursed-book ladder incl. the
+**Antimagic explosion gate** -- mutation-check it; the
+confused_book tear arms; deadbook's three arms; `take_gold`;
+`spell_cmp` tie-breaks; `sortspells`; `spell_menu_rows`; the
+too-hard gate -- mutation-check it).  Work the SeqRng budgets
+against C's draw order: study_book `rnd(20)`; learn
+`exercise rn2(19)`; cursed_book `rn2(lev)` + the arm's own draws
+(teleport is draw-heavy via `teleport_to_floor`, the poison
+`rn1`+`rnd`, the explosion `rnd(10)`); too_hard crumble `rn2(3)`;
+confused_book `rn2(3)`; deadbook `rn2(3)` + `mkundead`'s draws.
+  **Open fidelity decision:** C's `learn()` exercises A_WIS
+unconditionally at 383 AND again in the refresh arm at 412 (the
+refresh path draws exercise TWICE); the port draws once.  Decide:
+add the second exercise (faithful; the refresh test's draw budget
+becomes 3 values) or document the divergence in `learn`'s
+docstring.  Minor known divergences (all noted in the previous
+session, none yet in docstrings): deadbook's cursed arm does not
+set `book.known` via the DiscoveryEvent item_id; `take_gold`
+skips C's `remove_worn_item` pre-pass; cursed_book case 5 does not
+flip `in_use` around the poison; the exploding rune drops C's
+`Maybe_Half_Phys` damage halving; deadbook skips C's "a faint
+chime..." You_hear.  The spellsortmenu interactive row question is
+CLOSED by decision: the kept `spell-menu` row (2020-2168
+dovspell/dospellmenu) covers it -- pin stays 1828.
+  **READ FIRST:** PLAN-ITEMS.md §3 phase C, `core/spells.py`
+(the memory + menu state), `core/scrolls.py`'s study section
+(~line 3925 onward), `tests/test_read_book.py` (the re-grounded
+pattern).
 
 **The prior work order (now the fallback queue): the groups 3-8
 queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All

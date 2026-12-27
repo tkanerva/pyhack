@@ -3922,39 +3922,294 @@ def _seffect_stinking_cloud(
 # ------------------------------------------------------------
 
 
+# ------------------------------------------------------------
+# The spellbook study (C: spell.c 114-682 -- the book half)
+# ------------------------------------------------------------
+#
+# C's doread (read.c 609-611) hands every SPBOOK_CLASS object to
+# study_book() BEFORE seffects / useup, so reading a spellbook never
+# consumes it and never runs a scroll effect.  study_book() (467-641)
+# sets up the multi-turn study; learn() (355-463) does the work.
+# The port lands the whole ladder as a one-turn collapse (C's multi-turn
+# `nomul` occupation and the `delay` countdown are documented
+# simplifications -- there is no book occupation in the demo read path
+# yet); the know-state (C's sp_know) is now live (SpellMem.known,
+# core.spells.KEEN).
+
+
+def _rn1(rng, n: int, off: int) -> int:
+    """C rn1(n, off): rn2(n) + off (the house rng duck-type)."""
+    return _rn2(rng, n) + off
+
+
+def take_gold(world: World) -> List[Event]:
+    """C: take_gold (src/sit.c 14-33) -- take away the hero's money:
+    every COIN_CLASS item leaves the pack.  "You feel a strange
+    sensation." when there was no gold, else "You notice you have no
+    gold!" (the botl redraw is the renderer's)."""
+    from .invent import delobj, money_cnt
+
+    hero = world.hero
+    had = money_cnt(hero) > 0
+    for item in list(hero.inventory):
+        if item.oclass == int(ObjClass.COIN):
+            delobj(world, item.id, force=True)
+    if not had:
+        return [MessageEvent("You feel a strange sensation.")]
+    return [MessageEvent("You notice you have no gold!")]
+
+
+def cursed_book(world: World, book: Item, rng) -> Tuple[List[Event], bool]:
+    """C: cursed_book (spell.c 129-185) -- the cursed-book study's
+    hazard ladder, a 7-way `rn2(lev)` switch over the book's level.
+    Returns (events, destroyed): the destroyed flag is C's TRUE answer
+    (the case-6 exploding rune -- the caller useups the book).
+
+    The arms: 0 the wrenching-sensation random teleport; 1 the
+    threatened aggravate; 2 the blindness (BlindedTimeout + rn1(100,
+    250)); 3 take_gold; 4 the comprehension-failure confusion (HConfusion
+    + rn1(7, 16)); 5 the contact poison (gloved -> erode the gloves,
+    else the poison strength damage with the in_use flip); 6 the
+    exploding rune (Antimagic shields it, else 2*rnd(10)+5 "exploding
+    rune" damage) -- the only destroying arm; default rndcurse."""
+    from .attrib import poison_strdmg
+    from .mcastu import aggravate, rndcurse
+    from .objects_defs import Prop
+    from .props import has_property
+    from .rules import apply_blind, apply_confusion, apply_damage, teleport_to_floor
+    from .worn import ERODE_CORRODE, EF_GREASE, EF_VERBOSE, which_armor
+
+    events: List[Event] = []
+    hero = world.hero
+    lev = object_type(book.otyp).oc2
+    roll_idx = _rn2(rng, lev) if lev > 0 else 0
+    if roll_idx == 0:
+        events.append(MessageEvent("You feel a wrenching sensation."))
+        events += teleport_to_floor(world, hero.id, rng)
+    elif roll_idx == 1:
+        events.append(MessageEvent("You feel threatened."))
+        aggravate(world, rng)
+    elif roll_idx == 2:
+        # C: make_blinded(BlindedTimeout + rn1(100, 250), TRUE) -- the
+        # port's apply_blind SETS the absolute duration
+        events += apply_blind(
+            world, hero.id, hero.blind + _rn1(rng, 100, 250), talk=True
+        )
+    elif roll_idx == 3:
+        events += take_gold(world)
+    elif roll_idx == 4:
+        events.append(MessageEvent("These runes were just too much to comprehend."))
+        events += apply_confusion(
+            world, hero.id, hero.confused + _rn1(rng, 7, 16), talk=False
+        )
+    elif roll_idx == 5:
+        events.append(MessageEvent("The book was coated with contact poison!"))
+        gloves = which_armor(world, hero, W_ARMG)
+        if gloves is not None:
+            ev, _code = worn.erode_obj(
+                world, gloves, "gloves", ERODE_CORRODE, EF_GREASE | EF_VERBOSE, rng
+            )
+            events += ev
+        else:
+            # C: temp disable in_use; death should not destroy the book
+            pres = has_property(world, hero, Prop.POISON_RES)
+            strloss = _rn1(rng, 2, 1) if pres else _rn1(rng, 4, 3)
+            dmg = roll(rng, 6 if pres else 10)
+            events += poison_strdmg(
+                world, strloss, dmg, "contact-poisoned spellbook", 0, rng
+            )
+    elif roll_idx == 6:
+        if has_property(world, hero, Prop.ANTIMAGIC):
+            events.append(MessageEvent("The book explodes, but you are unharmed!"))
+        else:
+            events.append(
+                MessageEvent("As you read the book, it explodes in your face!")
+            )
+            dmg = 2 * roll(rng, 10) + 5
+            events += apply_damage(
+                world, hero.id, dmg, DamageType.MAGIC_MISSILE, "exploding rune"
+            )
+        return events, True
+    else:
+        events += rndcurse(world, rng)
+    return events, False
+
+
+def confused_book(
+    world: World, book: Item, rng, studying: bool
+) -> Tuple[List[Event], bool]:
+    """C: confused_book (spell.c 188-207) -- study while confused: a
+    `!rn2(3)` chance (and the book is not the Book of the Dead) tears
+    the spellbook to pieces (destroyed = TRUE); else the hero reads
+    the "next" line (mid-study) or the "first" line over and over.
+    Returns (events, destroyed)."""
+    events: List[Event] = []
+    if _rn2(rng, 3) == 0 and book.otyp != int(ObjType.SPE_BOOK_OF_THE_DEAD):
+        events.append(
+            MessageEvent(
+                "Being confused you have difficulties in controlling your actions."
+            )
+        )
+        events.append(MessageEvent("You accidentally tear the spellbook to pieces."))
+        return events, True
+    which = "next" if studying else "first"
+    events.append(
+        MessageEvent(
+            f"You find yourself reading the {which} line over and over again."
+        )
+    )
+    return events, False
+
+
+def deadbook_pacify_undead(world: World, mon: Monster) -> List[Event]:
+    """C: deadbook_pacify_undead (spell.c 210-226) -- pacify or tame
+    one undead monster: the peaceful flag, and the co-aligned close
+    monster either tamed (a pet, mtame raised) or made to flee."""
+    from .hacklib import distmin, sgn
+    from .mondata import is_undead
+    from .tame import tamedog
+
+    events: List[Event] = []
+    ptr = mon.mdata
+    if ptr is None or not is_undead(ptr):
+        return events
+    hero = world.hero
+    if not can_see(world, mon.pos):
+        return events
+    mon.mpeaceful = True
+    if sgn(ptr.maligntyp) == sgn(world.hero_align) and distmin(mon.pos, hero.pos) < 4:
+        if mon.mtame:
+            if mon.mtame < 20:
+                mon.mtame += 1
+        else:
+            tamedog(world, mon, givemsg=False)
+    else:
+        # C: monflee(mtmp, 0, FALSE, TRUE) -- mfleetim 0, mflee 1
+        from .monmove import monflee
+
+        monflee(mon, 0, False, True)
+    return events
+
+
+def deadbook(world: World, book: Item, rng) -> List[Event]:
+    """C: deadbook (spell.c 230-339) -- the Book of the Dead's special
+    effects.  Reading it while blind is allowed, so the blind state is
+    taken into account.
+
+    The invocation half (241-303: the bell / menorah / candelabrum
+    preparation and the mkinvokearea success) is a NAMED SKIP -- the
+    port has no u.uhave.bell / .menorah state and no invocation area;
+    the hero at an invocation square without the relics gets C's
+    "A chill runs down your spine." line.  The raise-dead half (the
+    cursed arm 306-323), the blessed pacify walk (324-325) and the
+    normal 3-way message ladder (327-336) are live."""
+    from .dig import _on_stairs
+    from .makemon import makemon, set_malign
+    from .mkmaze import invocation_pos
+    from .mkroom import mkundead
+    from .monst import MONS, PM_NAMES
+    from .types import NO_MINVENT
+
+    events: List[Event] = []
+    hero = world.hero
+    events.append(MessageEvent("You turn the pages of the Book of the Dead..."))
+    # C: makeknown(SPE_BOOK_OF_THE_DEAD) -- the discovery choke point
+    if not type_name_known(world, book.otyp):
+        process_events(
+            world,
+            [DiscoveryEvent(otyp=book.otyp, mark_known=True, mark_encountered=True)],
+            rng,
+        )
+    is_stairs, _is_ladder = _on_stairs(world, hero.pos)
+    if invocation_pos(world, world.map, hero.pos) and not is_stairs:
+        if book.cursed:
+            events.append(
+                MessageEvent(
+                    "The Book seems to be ignoring you!"
+                    if is_blind(hero)
+                    else "The runes appear scrambled.  You can't read them!"
+                )
+            )
+            return events
+        # C: the invocation half (bell / menorah / candelabrum) -- the
+        # port has no relic state; the hero without the relics gets the
+        # chill line (the bell / menorah arms are named skips).
+        events.append(MessageEvent("A chill runs down your spine."))
+        events.append(MessageEvent("Vlad's doppelganger is amused."))
+        return events
+    # when not an invocation situation
+    if book.cursed:
+        events.append(MessageEvent("You raised the dead!"))
+        # first maybe place a dangerous adversary (C 311-317: master
+        # lich, else nalfeshnee; peaceful off + set_malign)
+        master_lich = MONS[PM_NAMES.index("master lich")]
+        nalfeshnee = MONS[PM_NAMES.index("nalfeshnee")]
+        if _rn2(rng, 3) == 0:
+            mon = makemon(
+                world, rng, master_lich, hero.pos, NO_MINVENT, world.map, world.lev
+            )
+            if mon is None:
+                mon = makemon(
+                    world, rng, nalfeshnee, hero.pos, NO_MINVENT, world.map, world.lev
+                )
+            if mon is not None:
+                mon.mpeaceful = False
+                set_malign(world, mon)
+        # C: unturn_dead(&gy.youmonst) -- a NAMED SKIP (the port has no
+        # unturn_dead; the hero's undead-turning state is not ported)
+        # last place some monsters around you (C 321-323)
+        mkundead(world, rng, world.map, world.lev, hero.pos, True, NO_MINVENT)
+    elif book.blessed:
+        # C 324-325: iter_mons(deadbook_pacify_undead) -- the pacify
+        # walk over the live monsters on the hero's level
+        for mon in list(world.actors.values()):
+            if mon.is_hero or not mon.alive or mon.lev != world.lev:
+                continue
+            events += deadbook_pacify_undead(world, mon)
+    else:
+        # C 327-336: the normal 3-way message ladder
+        roll_idx = _rn2(rng, 3)
+        if roll_idx == 0:
+            events.append(MessageEvent("Your ancestors are annoyed with you!"))
+        elif roll_idx == 1:
+            events.append(MessageEvent("The headstones in the cemetery begin to move!"))
+        else:
+            events.append(MessageEvent("Oh my!  Your name appears in the book!"))
+    return events
+
+
 def read_book(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
     """C: doread's spellbook half -- the `study_book` / `learn`
-    collapse (spell.c 468-620 / 356-463; doread 609-611 hands every
+    entry (spell.c 467-641 / 355-463; doread 609-611 hands every
     SPBOOK_CLASS object to study_book).
 
-    The read adds the book's spell to the hero's spell memory
-    (`You.spells`, C: svs.spl_book[]) and the book is NEVER used up --
-    C's doread returns through study_book before the useup at 636-646,
-    which is why the scroll's own consume below is skipped for it.
+    The read routes by the book's otyp: the Book of the Dead goes to
+    ``deadbook``, an untagged book (the port's blank-paper marker) to
+    "This spellbook is all blank.", and a real spellbook to
+    ``study_book``.  The study adds the book's spell to the hero's
+    spell memory (``You.spells``, C: svs.spl_book[]) at KEEN + 1
+    (C's incrnknow(i, 1)) and the book is NEVER used up -- C's doread
+    returns through study_book before the useup at 636-646.
 
     The demo collapses (documented, not bugs):
 
     - one read = one study (C's multi-turn `nomul` occupation, the
-      `delay` countdown of C 364-382 / 537-559 / 605-610, and the
-      `nomovemsg` resume line are not ported -- there is no book
-      occupation in the demo read path yet);
-    - the cursed `cursed_book` too-hard arm (605-620) and the
-      `spestudied` counter's MAX_SPELL_STUDY fade are named skips
-      (no Item.spestudied); the refresh question of C 565-573 stays
-      C's yes-answer -- re-study, no draw (the spell is already in
-      memory, so a re-read is the "knowledge ... restored" arm);
-    - the dull-book sleep arm (474-494) and the `exercise(A_WIS)`
-      calls (383 / 412) are named skips (no exercise system);
-    - `makeknown(booktype)` (438-448) rides the discovery choke point
-      as a DiscoveryEvent, exactly like the stinking-cloud disclosure
-      line's learnscrolltyp.
+      `delay` countdown of C 537-559 / 605-610, and the `nomovemsg`
+      resume line are not ported -- there is no book occupation in the
+      demo read path yet);
+    - the `spestudied` counter's MAX_SPELL_STUDY fade is a named skip
+      (no Item.spestudied);
+    - the dull-book sleep arm (474-494) collapses to the one-turn
+      study (the fall_asleep is a named skip);
+    - the novel's tribute arm (512-535) is a named skip (no
+      read_tribute / novel-title machinery);
+    - the refresh question of C 565-573 stays C's yes-answer --
+      re-study, no draw (the spell is already in memory, so a re-read
+      is the "knowledge ... restored / keener" arm).
 
-    Draw-free on every reachable arm (the demo hero's INT 15 + level 1
-    gives a read_ability of 22, above C's 20; a cursed book is the one
-    too_hard arm and it draws nothing) -- the empty-SeqRng tripwire
-    stays intact.  A monster reader never reaches here: C's getobj
-    prompt is the hero's, and the port's front-ends only ask for the
-    hero's pack (a direct call gets C's silly_thing refusal, 558-561)."""
+    A monster reader never reaches here: C's getobj prompt is the
+    hero's, and the port's front-ends only ask for the hero's pack (a
+    direct call gets C's silly_thing refusal, 558-561)."""
     item = world.items.get(item_id)
     if item is None or item.otype != ObjectType.BOOK or item.carrier != monster_id:
         return [MessageEvent("You don't have such a book.")]
@@ -3963,20 +4218,113 @@ def read_book(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
         # C: the read_ok getobj callback is the hero's own (read.c
         # 315-325, 558-561) -- a monster is never asked what to read
         return [MessageEvent("That is a silly thing to read.")]
+    # C: the Book of the Dead routes to deadbook (spell.c 385-388)
+    if item.otyp == int(ObjType.SPE_BOOK_OF_THE_DEAD):
+        return deadbook(world, item, rng)
     spell = item.spell_type
     if spell is None:
         # C 506-510: "This spellbook is all blank."  (the port's
         # SpellType carries no blank-paper member -- an untagged book
         # IS the blank one)
+        if not type_name_known(world, item.otyp):
+            process_events(
+                world,
+                [DiscoveryEvent(otyp=item.otyp, mark_known=True)],
+                rng,
+            )
         return [MessageEvent("This spellbook is all blank.")]
+    return study_book(world, mon, item, rng)
+
+
+def study_book(world: World, hero: Monster, book: Item, rng) -> List[Event]:
+    """C: study_book (spell.c 467-641) -- the spellbook study's head:
+    the dull-book sleep arm, the blank-paper / novel arms, the delay
+    ladder, the refresh question, the too-hard lottery and the
+    confused arm, then the hand-off to ``learn`` (the port's one-turn
+    collapse: C's multi-turn `nomul` occupation is not ported).
+
+    The too-hard gate (582-601): an uncursed, non-Book-of-the-Dead
+    book rolls ``rnd(20) > read_ability`` where read_ability is
+    ACURR(A_INT) + 4 + u.ulevel / 2 - 2 * oc_level (+2 with lenses);
+    a cursed book is always too_hard.  The too-hard arm (605-619) runs
+    ``cursed_book`` and a ``!rn2(3)`` crumble-to-dust.  The confused
+    arm (620-628) runs ``confused_book``."""
+    from .attrib import A_INT, acurr
+    from .hacklib import is_confused
+
     events: List[Event] = []
-    mem = you(mon).spells
-    # C's spell-memory scan (learn 393-395 / study_book 562-564):
-    # the first slot with the spell already, else the first free one
+    # C 474-494: the dull-book sleep arm -- a NAMED SKIP (the port has
+    # no fall_asleep / Sleep_resistance state); the one-turn collapse
+    # studies straight through.
+    # C 496-510: the blank-paper arm (handled by read_book's routing)
+    # C 512-535: the novel's tribute arm -- a named skip (read_book
+    # routes an untagged book to the blank line)
+    # C 537-559: the delay ladder -- the one-turn collapse (no delay)
+    # C 561-573: the refresh question -- C's yes-answer (re-study)
+    # C 575-603: the too-hard lottery
+    confused = is_confused(hero)
+    too_hard = False
+    if not book.blessed and book.otyp != int(ObjType.SPE_BOOK_OF_THE_DEAD):
+        if book.cursed:
+            too_hard = True
+        else:
+            row = object_type(book.otyp)
+            # C 582-584: read_ability = ACURR(A_INT) + 4 + u.ulevel/2
+            # - 2*oc_level (+2 with lenses; the port has no lenses)
+            read_ability = acurr(hero, A_INT) + 4 + you(hero).ulevel // 2 - 2 * row.oc2
+            # C 598-601: its up to random luck now -- rnd(20) > read_ability
+            if roll(rng, 20) > read_ability:
+                too_hard = True
+    if too_hard:
+        # C 605-619: the too-hard arm -- cursed_book + the crumble lottery
+        cb_events, gone = cursed_book(world, book, rng)
+        events += cb_events
+        if gone or _rn2(rng, 3) == 0:
+            if not gone:
+                events.append(MessageEvent("The spellbook crumbles to dust!"))
+            useup(world, hero.id, book)
+        return events
+    if confused:
+        # C 620-628: the confused arm
+        cb_events, gone = confused_book(world, book, rng, studying=False)
+        events += cb_events
+        if gone:
+            useup(world, hero.id, book)
+        return events
+    # C 630-633: the study begins
+    events.append(MessageEvent("You begin to memorize the runes."))
+    # the hand-off to learn() (C 636-640: set_occupation(learn, ...))
+    events += learn(world, hero, book, rng)
+    return events
+
+
+def learn(world: World, hero: Monster, book: Item, rng) -> List[Event]:
+    """C: learn (spell.c 355-463) -- the study's work half: the
+    spell-memory scan (393-395), the already-memorised refresh arm
+    (399-413: the "knowledge ... keener / restored" line + incrnknow),
+    the new-spell arm (414-436: the slot is filled at KEEN + 1 and the
+    learn / add line prints), the makeknown discovery (438-448) and
+    the cursed-book tail (450-457).
+
+    The `spestudied` MAX_SPELL_STUDY fade (401-406 / 418-424) and the
+    `check_unpaid` tail (458-459) are named skips (no Item.spestudied /
+    no shop billing on a study)."""
+    from .attrib import A_WIS, exercise
+    from .spells import KEEN
+
+    events: List[Event] = []
+    spell = book.spell_type
+    assert spell is not None  # read_book routes the untagged books away
+    otyp = book.otyp
+    # C: the splname -- the quoted book name (the port's _book_name)
+    splname = _book_name(book)
+    mem = you(hero).spells
+    # C's spell-memory scan (393-395): the first slot with the spell
+    # already, else the first free one
     idx: Optional[int] = None
     found = False
     for i, entry in enumerate(mem):
-        if entry is not None and entry.sp_id == spell:
+        if entry is not None and entry.sp_otyp == otyp:
             idx = i
             found = True
             break
@@ -3987,29 +4335,50 @@ def read_book(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
         # while MAXSPELL == len(You.spells) (the port's own tripwire)
         return [MessageEvent("You have too many spells memorized!")]
     if found:
-        # C 399-413: already memorized -- the refresh arm (the
-        # "keener / restored" know-state has no spellknow bookkeeping
-        # yet: the bare re-learn line is the port's)
-        events.append(MessageEvent(f"You learn {spell_name(spell)} again."))
+        # C 399-413: already memorized -- the refresh arm.  The
+        # "keener / restored" line reads the know-state (C's spellknow)
+        know = mem[idx]
+        assert know is not None
+        # C: spellknow(i) ? "keener" : "restored" -- the raw count's truthiness
+        was_fresh = know.known > 0
+        know.known = KEEN + 1  # C: incrnknow(i, 1)
+        events.append(
+            MessageEvent(
+                f"Your knowledge of {splname} is "
+                f"{'keener' if was_fresh else 'restored'}."
+            )
+        )
+        exercise(world, A_WIS, True, rng)  # C 412: extra study
     else:
         # C 425-436: a NEW spell joins the repertoire
-        mem[idx] = SpellMem(sp_id=spell, sp_lev=spell_level(spell))
+        row = object_type(otyp)
+        mem[idx] = SpellMem(sp_id=spell, sp_lev=row.oc2, sp_otyp=otyp, known=KEEN + 1)
         # C 430-435: the first is always 'a' -- no letter mentioned
         letter = chr(ord("a") + idx) if idx > 0 else ""
         events.append(
             MessageEvent(
-                f"You learn {_book_name(item)}."
+                f"You learn {splname}."
                 if idx == 0
-                else f"You add {_book_name(item)} to your repertoire, as '{letter}'."
+                else f"You add {splname} to your repertoire, as '{letter}'."
             )
         )
+        exercise(world, A_WIS, True, rng)  # C 383: you're studying
     # C 438-448: makeknown((int) booktype) -- the discovery choke point
-    if not type_name_known(world, item.otyp):
+    if not type_name_known(world, otyp):
         process_events(
             world,
-            [DiscoveryEvent(otyp=item.otyp, mark_known=True, mark_encountered=True)],
+            [DiscoveryEvent(otyp=otyp, mark_known=True, mark_encountered=True)],
             rng,
         )
+    # C 450-457: the cursed-book tail -- a demon cursed it; the
+    # cursed_book hazard may run (the too-hard arm already ran it for a
+    # cursed book, so this is the edge where a cursed book survived the
+    # study; the port keeps C's structure)
+    if book.cursed:
+        cb_events, destroyed = cursed_book(world, book, rng)
+        events += cb_events
+        if destroyed:
+            useup(world, hero.id, book)
     return events
 
 

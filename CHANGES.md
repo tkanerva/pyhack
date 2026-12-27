@@ -1,5 +1,52 @@
 # CHANGES.md — terse change log (newest first)
 
+# PLAN-ITEMS phase C: the spellbook / memory / menu half (spell.c 114-682 + 1762-2168)
+
+**What landed** -- the spell STUDY + the spell MEMORY + the pure menu
+formatters.  `core/spells.py` gained the memory half (C's
+svs.spl_book[] system): `KEEN` (20000), the `SpeKnow` IntEnum (C's
+spellknowledge ladder, values kept), `SPELL_OTYP` (SpellType -> book
+otyp; LIGHTNING deliberately absent -- 3.x only), `spell_idx` /
+`known_spell` / `num_spells` / `initialspell` / `force_learn_spell` /
+`losespells` (the amnesia ladder, spell.c 1762-1827) /
+`spellretention` (the menu retention formatter) / `age_spells` (the
+per-turn decay, hooked in `core/step.py` between tick_hunger and
+exerchk -- the allmain.c 355-357 order), plus the pure menu half:
+`SortMode` (the 9 C spl_sort_types values), `SPL_SORTCHOICES`,
+`spelltypemnemonic`, `spell_cmp` (casefold tie-break -- a documented
+divergence from C's strcmpi), `sortspells` (pure, returns the order)
+and `spell_menu_rows` (the show_spells row formatter, fail column =
+`100 - success`).  `core/types.py`'s `SpellMem` gained `sp_otyp` (the
+book otyp the memory entry belongs to -- C's sp_id axis) and a
+re-grounded docstring (`known` is now live).
+
+**The book half** -- `core/scrolls.py`: `study_book` (the 467-641
+head: the too-hard `rnd(20) > read_ability` gate with C's formula
+`acurr(A_INT)+4+you(hero).ulevel//2-2*oc_level`, the cursed -> too-
+hard arm, the too-hard crumble lottery, the confused arm), `learn`
+(355-463: the memory scan by `sp_otyp`, the refresh arm with C's
+keener/restored truthiness, `incrnknow` = `KEEN+1`, the new-spell
+arm, `exercise(A_WIS, TRUE)`, the makeknown DiscoveryEvent, the
+cursed tail), `cursed_book` (the 7-way `rn2(lev)` hazard ladder,
+incl. the Antimagic-gated exploding rune), `confused_book` (the tear
+lottery + the next/first line arms), `deadbook` (the invocation half
+a named skip -- chill + "Vlad's doppelganger is amused."; the cursed
+raise-dead arm via master-lich-or-nalfeshnee + `mkundead`; the
+blessed pacify walk; the normal 3-way ladder) and `take_gold`
+(sit.c 14-33).  `read_book` routes by otyp: Book of the Dead ->
+`deadbook`, untagged -> "This spellbook is all blank.", else
+`study_book`.  Two bugs fixed mid-session: `hero.ulevel` ->
+`you(hero).ulevel`; the keener/restored arm uses truthiness, not the
+Fresh threshold.
+
+- **Ledger**: 13 rows CLOSED (the spell.c memory block + the menu
+  formatter half + the read.c study / book arms); **1841 -> 1828
+  rows**, tokens unchanged (449 -- `spells` keeps its 2 rows,
+  `spell-menu` its interactive cast-menu row).  Suite **5448 passed /
+  64 skipped**; `tests/test_read_book.py` re-grounded (every study
+  feeds `SeqRng(1, 0)` for the too-hard roll + the exercise draw;
+  10 pins).
+
 # PLAN-ITEMS phase B: the dip / mix half (potion.c 1497-2792)
 
 **What landed** -- the `#dip` command's core, in `core/potions.py`:
