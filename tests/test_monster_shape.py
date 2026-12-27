@@ -54,6 +54,11 @@ SHARED_FIELDS = [
     "confused",
     "blind",
     "hallucinating",
+    "sick",  # C: Sick (the phase-A status timeout, PLAN-ITEMS)
+    "slimed",  # C: Slimed (the phase-A status timeout, PLAN-ITEMS)
+    "deaf",  # C: Deaf (the phase-A status timeout, PLAN-ITEMS)
+    "glib",  # C: Glib (the phase-A status timeout, PLAN-ITEMS)
+    "vomiting",  # C: Vomiting (the phase-A status timeout, PLAN-ITEMS)
     "stunned",
     "stoned",  # C: Stoned (the petrification timeout, Wave 244)
     "stoned_killer",  # C: the delayed_killer(STONED) record (Wave 244)
@@ -145,6 +150,12 @@ YOU_FIELDS = [
     "twoweap",
     "skills",
     "intrinsics",
+    "hinvis",  # C: HInvis (the phase-A intrinsic timeout, PLAN-ITEMS)
+    "hsee_invisible",  # C: HSee_invisible (the phase-A intrinsic timeout)
+    "hfast",  # C: HFast (the phase-A intrinsic timeout)
+    "hlevitation",  # C: HLevitation (the phase-A intrinsic timeout)
+    "levitation_special",  # C: HLevitation's I_SPECIAL bit (the phase-A levitation flag)
+    "hdetect_monsters",  # C: HDetect_monsters (the phase-A intrinsic timeout)
     "ulycn",  # C: u.ulycn (the were-creature wave, were.c 191-237)
     "usteed",  # C: u.usteed (the riding wave, steed.c)
     "urideturns",  # C: u.urideturns (the riding wave, steed.c 386-398)

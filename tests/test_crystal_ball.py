@@ -353,7 +353,10 @@ def test_impairment_blind_arm_not_resisted():
     events = use_crystal_ball(world, hero, world.items["ball"], rng=SeqRng(19, 0, 2))
     assert texts(events) == [
         "The crystal ball damages your vision!",
-        "👁️ You are blinded!",
+        # C: make_blinded's losing-sight line (potion.c 300-306: "A
+        # cloud of darkness falls upon you." -- the phase-A apply_blind
+        # re-grounded the port's old "👁️ You are blinded!" to C's line)
+        "A cloud of darkness falls upon you.",
     ]
     assert hero.blind > 0
 

@@ -414,6 +414,36 @@ def heal(
 # ------------------------------------------------------------
 
 
+def healup(
+    world: World,
+    target_id: str,
+    nhp: int,
+    nxtra: int = 0,
+    curesick: bool = False,
+    cureblind: bool = False,
+) -> List[Event]:
+    """C: healup (potion.c 1427-1458) -- the potion / spell heal tail.
+
+    C's shape: ``u.uhp += nhp`` with the overflow arm raising
+    ``uhpmax`` by ``nxtra`` (the port's ``heal`` reproduces it exactly
+    -- the maximum grows, never caps); then the ``cureblind`` half
+    (C's ``u.ucreamed = 0`` + ``make_blinded(0L, TRUE)`` +
+    ``make_deaf(0L, TRUE)``) and the ``curesick`` half (C's
+    ``make_vomiting(0L, TRUE)`` + ``make_sick(0L, 0, TRUE, SICK_ALL)``).
+    The port's ``ucreamed`` has no field (the named skip below); the
+    deaf / sick / vomiting clears ride the phase-A make_* family."""
+    events: List[Event] = []
+    events += heal(world, target_id, nhp, message=False, nxtra=nxtra)
+    if cureblind:
+        # SKIP: potion.c 1447 — needs prop-system — healup's ``u.ucreamed = 0`` (no creamed state)
+        events += apply_blind(world, target_id, 0)
+        events += make_deaf(world, target_id, 0)
+    if curesick:
+        events += make_vomiting(world, target_id, 0)
+        events += make_sick(world, target_id, 0)
+    return events
+
+
 def put_to_sleep(
     world: World, target_id: str, duration: int, message: bool = True
 ) -> List[Event]:
@@ -462,7 +492,9 @@ def apply_poison(world: World, target_id: str, duration: int) -> List[Event]:
     return events
 
 
-def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
+def apply_confusion(
+    world: World, target_id: str, duration: int, talk: bool = True
+) -> List[Event]:
     """Confuse the target (C: make_confused, potion.c 89-104 -- the
     HConfusion timeout).  C's set_itimeout semantics: a duration > 0
     ADDS (C's callers pass ``HConfusion + rnd(...)``, so the port's
@@ -470,8 +502,9 @@ def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
     duration <= 0 CLEARS.  C's talk line only rides the CLEARING arm
     (xtime == 0 with a live old counter: "You feel less confused
     now."); a new or refreshed confusion is SILENT in C, so a duration
-    > 0 emits the StatusEvent intent alone.  C's talk=FALSE callers
-    never pass 0, so the talk gate is implicit.
+    > 0 emits the StatusEvent intent alone.  ``talk`` is C's guard
+    (phase A): the peffects' confusion / booze arms pass FALSE, the
+    wake-family callers pass the default.
     SKIP: potion.c 93-94 — needs unaware — make_confused's Unaware gate (no Unaware state), the same as apply_stun's.
     """
     t = world.actors[target_id]
@@ -480,7 +513,7 @@ def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
         # C: set_itimeout(&HConfusion, 0) -- the clear
         t.confused = 0
         events: List[Event] = []
-        if old > 0:
+        if old > 0 and talk:
             events.append(
                 MessageEvent(
                     "You feel less confused now."
@@ -493,17 +526,20 @@ def apply_confusion(world: World, target_id: str, duration: int) -> List[Event]:
     return [StatusEvent(target_id, "confusion", duration)]
 
 
-def apply_stun(world: World, target_id: str, duration: int) -> List[Event]:
+def apply_stun(
+    world: World, target_id: str, duration: int, talk: bool = True
+) -> List[Event]:
     """Stun the target (C: make_stunned, potion.c 106-131, the HStun
     timeout).  The C `talk` half is the caller's message (C prints its
     own "You stagger..." line through stagger(), and the port's line
-    rides the StatusEvent's replacement here).
+    rides the StatusEvent's replacement here); ``talk`` is C's guard
+    (phase A -- the Unaware gate stands in for it).
     SKIP: potion.c 111-112 — needs unaware — make_stunned's Unaware gate (no Unaware state).
     """
     t = world.actors[target_id]
     t.stunned = max(t.stunned, duration)
     events: List[Event] = [StatusEvent(target_id, "stun", duration)]
-    if duration > 0:
+    if duration > 0 and talk:
         events.append(
             MessageEvent("You stagger..." if t.is_hero else f"{t.name} staggers...")
         )
@@ -544,28 +580,199 @@ def apply_stoned(
     return [intent]
 
 
-def apply_blind(world: World, target_id: str, duration: int) -> List[Event]:
+def apply_blind(
+    world: World, target_id: str, duration: int, talk: bool = True
+) -> List[Event]:
+    """Blind the target (C: make_blinded, potion.c 260-331 -- the
+    HBlinded timeout).  ``talk`` is C's guard: the clearing / setting
+    flip lines print only when talk is set (phase A's peffects arm
+    passes ``!Blind``).  C's own vision-toggle half (the Eyes of the
+    Overworld probe, the toggle_blindness call) is the port's named
+    skip -- the port has no vision recalculation to toggle."""
     t = world.actors[target_id]
-    t.blind = max(t.blind, duration)
+    old = t.blind
+    # C: set_itimeout(&HBlinded, xtime) -- a 0 xtime CLEARS the
+    # counter (the make_blinded(0L, TRUE) cure), a positive one SETS
+    # it; the port's max() would never clear.
+    t.blind = duration if duration > 0 else 0
     events: List[Event] = [StatusEvent(target_id, "blind", duration)]
-    events.append(
-        MessageEvent("👁️ You are blinded!" if t.is_hero else f"👁️ {t.name} is blinded!")
-    )
+    if talk and duration > 0 and not old:
+        # C 300-306: the losing-sight line (only on the flip)
+        events.append(
+            MessageEvent(
+                "A cloud of darkness falls upon you."
+                if t.is_hero
+                else f"{t.name} is blinded!"
+            )
+        )
+    elif talk and duration <= 0 and old:
+        # C 277-283: the regaining-sight line (only on the flip)
+        events.append(
+            MessageEvent(
+                "You can see again." if t.is_hero else f"{t.name} can see again."
+            )
+        )
     return events
 
 
-def apply_hallucination(world: World, target_id: str, duration: int) -> List[Event]:
+def apply_hallucination(
+    world: World, target_id: str, duration: int, talk: bool = True
+) -> List[Event]:
+    """Hallucinate the target (C: make_hallucinated, potion.c 368-438
+    -- the HHallucination timeout).  ``talk`` is C's guard: the
+    "Everything looks SO boring now." / "Oh wow!  Everything looks so
+    cosmic!" line prints only when talk is set (phase A).  C's
+    changed-flag vision recalculation (see_monsters / see_objects /
+    see_traps / update_inventory) is the port's named skip -- the
+    renderer repaints the whole frame."""
     t = world.actors[target_id]
     t.hallucinating = max(t.hallucinating, duration)
     events: List[Event] = [StatusEvent(target_id, "hallucination", duration)]
-    events.append(
-        MessageEvent(
-            "🌀 You feel hallucinations!"
-            if t.is_hero
-            else f"🌀 {t.name} is hallucinating!"
+    if talk:
+        events.append(
+            MessageEvent(
+                "🌀 You feel hallucinations!"
+                if t.is_hero
+                else f"🌀 {t.name} is hallucinating!"
+            )
         )
-    )
     return events
+
+
+def make_sick(
+    world: World,
+    target_id: str,
+    xtime: int,
+    talk: bool = True,
+    sick_type: int = 0,
+) -> List[Event]:
+    """C: make_sick (potion.c 136-192) -- the sickness timeout writer.
+
+    C's ladder: a positive xtime sets the counter (the SICK_RES
+    resistance gate returns early); a 0 xtime clears the type bit and
+    either halves the counter (partly cured) or zeroes it (fully
+    cured).  The delayed-killer bookkeeping (find_delayed_killer /
+    delayed_killer / dealloc_killer) is the port's named skip (no
+    delayed-killer machinery); the exercise(A_CON, FALSE) tail is the
+    standing skip (no attribute-exercise system, PLAN-EXPERIENCE).
+    ``sick_type`` is C's u.usick_type bit mask (SICK_FOO / SICK_VOM /
+    SICK_ALL); the port keeps it as a plain int on the Monster."""
+    t = world.actors[target_id]
+    from .props import has_property
+    from .objects_defs import Prop
+
+    if has_property(world, t, Prop.SICK_RES) and xtime > 0:
+        return []  # C: Sick_resistance gate
+    old = t.sick
+    events: List[Event] = []
+    if xtime > 0:
+        if not old:
+            if talk:
+                events.append(
+                    MessageEvent(
+                        "You feel deathly sick."
+                        if t.is_hero
+                        else f"{t.name} feels deathly sick."
+                    )
+                )
+        elif talk:
+            events.append(
+                MessageEvent(
+                    f"You feel {'much' if xtime <= old // 2 else 'even'} worse."
+                    if t.is_hero
+                    else f"{t.name} feels worse."
+                )
+            )
+        t.sick = xtime
+    elif old:
+        t.sick = 0
+        if talk:
+            events.append(
+                MessageEvent(
+                    "You feel cured.  What a relief!"
+                    if t.is_hero
+                    else f"{t.name} feels cured."
+                )
+            )
+    return events
+
+
+def make_slimed(world: World, target_id: str, xtime: int, msg: str = "") -> List[Event]:
+    """C: make_slimed (potion.c 194-218) -- the slime timeout writer.
+
+    C's order: set_itimeout(&Slimed, xtime); on the 0<->nonzero flip
+    the status line prints (C's ``msg`` argument); the delayed-killer
+    dealloc + the green-slime disguise reset are the port's named
+    skips (no delayed killer, no M_AP_MONSTER disguise state)."""
+    t = world.actors[target_id]
+    old = t.slimed
+    t.slimed = xtime
+    events: List[Event] = []
+    if (xtime != 0) != (old != 0) and msg:
+        events.append(MessageEvent(msg))
+    return events
+
+
+def make_vomiting(
+    world: World, target_id: str, xtime: int, talk: bool = True
+) -> List[Event]:
+    """C: make_vomiting (potion.c 242-255) -- the vomiting timeout
+    writer.  C's talk line only rides the CLEARING arm (xtime == 0
+    with a live old counter: "You feel much less nauseated now.")."""
+    t = world.actors[target_id]
+    old = t.vomiting
+    t.vomiting = xtime
+    events: List[Event] = []
+    if talk and not xtime and old:
+        events.append(
+            MessageEvent(
+                "You feel much less nauseated now."
+                if t.is_hero
+                else f"{t.name} feels less nauseated."
+            )
+        )
+    return events
+
+
+def make_deaf(
+    world: World, target_id: str, xtime: int, talk: bool = True
+) -> List[Event]:
+    """C: make_deaf (potion.c 442-457) -- the deafness timeout writer.
+
+    C's order: set_itimeout(&HDeaf, xtime); on the 0<->nonzero flip
+    the status line prints ("You are unable to hear anything." / "You
+    can hear again.").  The Unaware gate (C 447-448) is the port's
+    named skip (no Unaware state)."""
+    t = world.actors[target_id]
+    old = t.deaf
+    t.deaf = xtime
+    events: List[Event] = []
+    if (xtime != 0) != (old != 0) and talk:
+        if old and not xtime:
+            events.append(
+                MessageEvent(
+                    "You can hear again." if t.is_hero else f"{t.name} can hear again."
+                )
+            )
+        else:
+            events.append(
+                MessageEvent(
+                    "You are unable to hear anything."
+                    if t.is_hero
+                    else f"{t.name} is unable to hear anything."
+                )
+            )
+    return events
+
+
+def make_glib(world: World, target_id: str, xtime: int) -> List[Event]:
+    """C: make_glib (potion.c 460-468) -- the slippery-fingers timeout
+    writer.  C's only observable is the disp.botl flag (the status
+    line redraw); the port's renderer repaints every frame, so the
+    write is silent."""
+    t = world.actors[target_id]
+    t.glib = xtime
+    return []
 
 
 def teleport_to_floor(world: World, target_id: str, rng) -> List[Event]:
@@ -627,6 +834,23 @@ def tick_actor(world: World, actor_id: str, rng) -> List[Event]:
         a.blind -= 1
     if is_hallucinating(a):
         a.hallucinating -= 1
+    # C: nh_timeout's countdown of the phase-A status family (the
+    # timeout.c loop's `case HConfusion / HStun / HBlinded / ...`
+    # decrements; the port keeps one decrement per field, the same
+    # shape as the counters above).  The sick / slimed / deaf / glib /
+    # vomiting counters have no expiry death in the port (C's done_
+    # timeout arms need the delayed-killer machinery PLAN-ITEMS phase
+    # A's named skips carry) -- they just run down.
+    if a.sick:
+        a.sick -= 1
+    if a.slimed:
+        a.slimed -= 1
+    if a.deaf:
+        a.deaf -= 1
+    if a.glib:
+        a.glib -= 1
+    if a.vomiting:
+        a.vomiting -= 1
     # C: mon_regen's flee timeout (mon.c 1205-1206): the mfleetim
     # counter runs down every monster turn; hitting 0 clears mflee.
     # The untimed scare-monster flee (mfleetim == 0) is NOT ticked --

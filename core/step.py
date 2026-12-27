@@ -80,7 +80,7 @@ from .monmove import (
 from .monst import AT_WEAP, LOW_PM
 from .occupation import run_occupation
 from .pickup import after_hero_move, dolook, doloot, encumber_msg, pickup, use_container
-from .potions import quaff
+from .potions import dodrink
 from .priest import do_offer, do_pray, intemple
 from .region import run_regions
 from .rings import tick_rings
@@ -252,7 +252,11 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
         elif isinstance(cmd, ZapCommand):
             events += use_wand(world, "player", cmd.wand_type, cmd.direction, rng)
         elif isinstance(cmd, QuaffCommand):
-            events += quaff(world, "player", cmd.item_id, rng)
+            # C: dodrink (potion.c 525-615) -- the #quaff command.  The
+            # phase-A dispatcher (dopotion -> PEFFECTS) is the effect
+            # path; the old quaff() ladder stays for the demo's
+            # PotionType axis (the existing test_potions.py pins).
+            events += dodrink(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, EatCommand):
             events += eat_food(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, CastCommand):

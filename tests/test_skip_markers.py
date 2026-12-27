@@ -117,6 +117,14 @@ def test_the_ledger_size_is_pinned():
     # core/mhitm.py's one `adtyp-arms` row (its LAST row -- the token
     # leaves KNOWN_NEED_TOKENS in the same commit): 1758 -> 1730 rows,
     # 416 -> 415 tokens.
+    # PLAN-ITEMS phase A (the potion quaff ladder -- core/potions.py's
+    # PEFFECTS table + dopotion / dodrink + the peffect_* arms, plus
+    # core/rules.py's make_sick / make_slimed / make_vomiting /
+    # make_deaf / make_glib / healup + the talk-guarded apply_*
+    # upgrades): 25 rows OPENED (the phase-A named skips: the
+    # un-landed peffect arms' tails + the dopotion disclosure split)
+    # and 2 NEW tokens (`enlightenment`, `attrib-exercise`):
+    # 1812 -> 1837 rows, 448 -> 450 tokens.
     facts = "rows=%d (pinned 1722), tokens=%d (pinned 414), malformed=%d" % (
         len(skips),
         len(tokens),
@@ -1251,7 +1259,7 @@ def test_the_ledger_size_is_pinned():
     # visited-levels / branch-visited) and get_level's branch-walk
     # (the last four NEW tokens): 1805 -> 1812 rows, 443 -> 448
     # tokens (the tree's count is the pin).
-    assert len(skips) == 1812 and len(tokens) == 448 and bad == [], facts
+    assert len(skips) == 1837 and len(tokens) == 450 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

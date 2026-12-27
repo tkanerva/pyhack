@@ -2,7 +2,25 @@
 
 Status: **PHASE 0 LANDED** (the ledger truth + the `objects.c` home +
 the `core/write.py` home rows; the pin moved 1708 -> 1805 rows /
-436 -> 443 tokens).  Phases P / A-J remain.  Written after Wave 288 against
+436 -> 443 tokens).  **PHASE P LANDED** (the `getlin` text question;
+see CHANGES.md).  **PHASE A LANDED (the portable half)**: the
+`PEFFECTS` table keyed by `ObjType.POT_*` + `dopotion` / `dodrink` +
+the 21 portable `peffect_*` arms + `healup` + the `make_sick` /
+`make_slimed` / `make_vomiting` / `make_deaf` / `make_glib` family +
+the five new `Monster` status fields (`sick` / `slimed` / `deaf` /
+`glib` / `vomiting`) + the six new `You` intrinsic-timeout fields
+(`hinvis` / `hsee_invisible` / `hfast` / `hlevitation` /
+`levitation_special` / `hdetect_monsters`) + the talk-guarded
+`apply_confusion` / `apply_stun` / `apply_blind` /
+`apply_hallucination` upgrades; the pin moved 1812 -> 1837 rows /
+448 -> 450 tokens (2 new tokens: `enlightenment`,
+`attrib-exercise`).  The arms that read un-ported machinery
+(enlightenment / speed / levitation / oil / acid's petrification
+tail / gain_level's cursed arm / see_invisible's fruitname /
+restore_ability's trouble-count / water's hliquid / invisibility's
+self-message) stay NAMED SKIPs -- the ledger rows in
+`core/potions.py` name them; phase A's remaining work is those tails
+plus the `dopotion` disclosure split.  Phases B-J remain.  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned by
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format

@@ -42,9 +42,23 @@ verified killed by `test_the_level_teleporter_trap_asks_trigger_it_
 then_destroys_it`.  Ledger pin **1805 -> 1812 rows / 443 -> 448
 tokens** (5 new tokens: `levname`, `branch-visited`, `branch-walk`,
 `vault-teleport`, `visited-levels`); suite **5390 passed / 64
-skipped**.  After
-P, the plan's own order: A (the potion quaff ladder, L), then C /
-F / G / I in parallel, B after A, D after C, E after C, H last.  **PLAN-STATE stays the fallback**
+skipped**.  **PHASE A LANDED (the portable half)** (the potion quaff
+ladder: C's `dodrink` -> `dopotion` -> `peffects` dispatch over the
+`ObjType.POT_*` axis; the `PEFFECTS` table + 21 portable `peffect_*`
+arms + `healup` + the `make_sick` / `make_slimed` / `make_vomiting` /
+`make_deaf` / `make_glib` family + the five new `Monster` status
+fields + the six new `You` intrinsic-timeout fields + the talk-guarded
+`apply_*` upgrades; the un-ported tails -- enlightenment / speed /
+levitation / oil / acid's petrification fix / gain_level's cursed arm
+/ see_invisible's fruitname / restore_ability's trouble-count /
+water's hliquid / invisibility's self-message -- stay NAMED SKIPs;
+ledger 1812 -> 1837 rows / 448 -> 450 tokens, 2 new tokens
+`enlightenment` + `attrib-exercise`; suite 5407 passed / 64 skipped;
+`tests/test_peffects.py` 17 pins, three mutation checks killed).
+After
+A, the plan's own order: A's remaining tails + the `dopotion`
+disclosure split, then C / F / G / I in parallel, B after A, D after
+C, E after C, H last.  **PLAN-STATE stays the fallback**
 (its own header: phase 0 the timer queue, or phase D the pickle save
 first); PLAN-EQUIPMENT is the companion plan (shares only phase P).
 The groups 3-8 queue below stays valid but is PARKED behind these.
@@ -259,13 +273,18 @@ interactions (Waves 251-256).
    first, not the (stale) a)-d) list below; the older candidates stay
    parked until the groups 3-8 queue is empty.
 
-   **PHASE P OF PLAN-ITEMS LANDED** (see §2): the work order is now
-   **PLAN-ITEMS phase A** (the potion quaff ladder, `core/potions.py`,
-   L) -- the plan's own order: A, then C / F / G / I in parallel,
-   B after A, D after C, E after C, H last.  PLAN-ITEMS.md's phase-A
-   section is the spec (the `sick` / `deaf` / `glib` fields, the
-   `itimeout` four, the `make_*` ten, `dodrink` / `dopotion` /
-   `peffects`, the `PEFFECTS` table, the tails, the pins).
+   **PHASE A OF PLAN-ITEMS LANDED (the portable half)** (see §2): the
+   work order is now **PLAN-ITEMS phase A's remaining tails** -- the
+   ten named skips in `core/potions.py` (the un-ported `peffect_*`
+   arms' machinery: enlightenment / speed_up / float_up /
+   burn_away_slime / fix_petrification / Can_rise_up / fruitname /
+   unfixable_trouble_count / hliquid / self_invis_message) plus the
+   `dopotion` disclosure split (the `potion_nothing` / `potion_unkn`
+   feel line + the dknown `makeknown` / `trycall` ladder).  Then the
+   plan's own order: C / F / G / I in parallel, B after A, D after C,
+   E after C, H last.  PLAN-ITEMS.md's phase-A section is the spec
+   (what landed is listed in its status header; the tails are the
+   `core/potions.py` SKIP rows).
 
    a) ARCHITECTURE.md's items 8-10: the endgame surface and the gods
       (item 8: the Amulet, the planes, `src/pray.c` -- `#pray` /
@@ -365,6 +384,25 @@ interactions (Waves 251-256).
    future wave ever needs them.
 
 ## 4. Key discoveries (lessons that still bind)
+
+**PLAN-ITEMS phase A lessons**
+
+- **The `you(mon)`-alias scanner (`test_monster_shape.py`'s
+  `test_no_bare_hero_field_access_anywhere`) does NOT accept
+  `hero = you(actor)` then `hero.field`**: the scanner's alias arm
+  checks the token BEFORE the `you(` call, so only a direct
+  `you(actor).field` access passes.  Write the accessor at every read
+  site (the existing code does; the phase-A arms had to be rewritten
+  to match).
+- **`apply_blind`'s 0-duration arm must CLEAR, not `max()`**: C's
+  `set_itimeout(&HBlinded, 0)` zeroes the counter (the
+  `make_blinded(0L, TRUE)` cure); the port's old `max(t.blind,
+  duration)` never cleared.  The see-invisible potion's cure half and
+  `healup`'s cureblind half both depend on the clear.
+- **The C-fidelity re-ground of the blind line**: C's `make_blinded`
+  prints "A cloud of darkness falls upon you." (potion.c 300-306),
+  not the port's old "👁️ You are blinded!"; `test_crystal_ball.py`'s
+  pin was re-grounded to C's line (the fidelity rule: C wins).
 
 **PLAN-ITEMS phase P lessons**
 

@@ -342,6 +342,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     after-shk-move air-levels airlevel+steed alignment altar-wrath
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
+    attrib-exercise
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
@@ -354,7 +355,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     discovery disease-state
     display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
-    encumber-msg engrave engulf experience exploding-wands
+    encumber-msg engrave enlightenment engulf experience exploding-wands
     feel-map finish_meating fly-state flying follow-msg
     fog-cloud free-epri frozen full-olet fumbling garlic gas-cloud gas-clouds
     gender-state genocide getlin getobj-prompt gift glass-gem

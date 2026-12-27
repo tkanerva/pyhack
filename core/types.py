@@ -1615,8 +1615,11 @@ class You:
     `ueninc`), the ability block (`ustr` `ucon` `udex` `uwis` `uint`
     `ucha`), the hunger state (`uhunger` `uhs` `fainted`), the
     confuse-monster charge (`umconf`), the two-weapon flag
-    (`twoweap`), the per-hero weapon-skill table (`skills`) and the
-    intrinsic-prop set (`intrinsics`).
+    (`twoweap`), the per-hero weapon-skill table (`skills`), the
+    intrinsic-prop set (`intrinsics`) and the phase-A intrinsic
+    timeout fields (`hinvis` `hsee_invisible` `hfast` `hlevitation`
+    `hdetect_monsters` + `levitation_special`; C's u.uprops[]
+    timeout half, PLAN-ITEMS phase A).
     """
 
     ulevel: int = 1  # hero level (C: u.ulevel; the XP
@@ -1727,6 +1730,36 @@ class You:
     # potions).  The worn-gear contribution is computed, never stored
     # (core.props.worn_properties / has_property).
     intrinsics: "set[Prop]" = field(default_factory=set)
+    # ---- the phase-A intrinsic timeout fields (PLAN-ITEMS, potion.c) ----
+    # C keeps these as u.uprops[P_XXX].intrinsic (a long timeout field
+    # per property, itimeout-clamped by set_itimeout / incr_itimeout,
+    # potion.c 55-86).  The port carries the ones the quaff ladder
+    # writes as plain ints on the hero extra; the query side is
+    # core.potions' is_* helpers (the port has no generic uprops
+    # reader yet -- PLAN-EQUIPMENT's phase unlocks that).
+    # C: HInvis -- the invisibility timeout (peffect_invisibility,
+    # potion.c 810-838: incr_itimeout(&HInvis, d(6 - 3*bcsign, 100) +
+    # 100); the FROMOUTSIDE bit of C's ring-of-invisibility half is
+    # the worn-gear contribution core.props already computes).
+    hinvis: int = 0
+    # C: HSee_invisible -- the see-invisible timeout (peffect_see_
+    # invisible, potion.c 840-878: rn1(100, 750))
+    hsee_invisible: int = 0
+    # C: HFast -- the speed timeout (peffect_speed -> speed_up,
+    # potion.c 1051-1070 + 2918-2928: rn1(10, 100 + 60*bcsign); the
+    # INTRINSIC bit of C's speed potion half is the worn-gear /
+    # species contribution)
+    hfast: int = 0
+    # C: HLevitation -- the levitation timeout (peffect_levitation,
+    # potion.c 1164-1221: rn1(50, 250) blessed / rn1(140, 10)
+    # uncursed; the I_SPECIAL bit is C's "descend at will" flag, the
+    # port keeps it as a bool)
+    hlevitation: int = 0
+    levitation_special: bool = False
+    # C: HDetect_monsters -- the monster-detection timeout
+    # (peffect_monster_detection, potion.c 913-952: rn2(100) + 100;
+    # the >= 300 "repeated uses become less effective" arm reads it)
+    hdetect_monsters: int = 0
     # C: u.ulycn -- the hero's were-beast form index: the ANIMAL-form
     # PM index lycanthropy turns the hero into (PM_WERERAT /
     # PM_WEREJACKAL / PM_WEREWOLF), NON_PM (-1) when the hero is not a
@@ -2040,6 +2073,18 @@ class Monster:
     confused: int = 0  # turns of confusion remaining
     blind: int = 0  # turns of blindness remaining
     hallucinating: int = 0  # turns of hallucinating remaining
+    # C: Sick / Slimed / Stoned / Vomiting / Deaf / Glib -- the status
+    # timeouts PLAN-ITEMS phase A adds (the make_* family, potion.c
+    # 88-468; C's u.usick_time / uslimedtime / u.deaftim / u.uglib and
+    # the H* timeout fields).  Each is a turn count ticked down by
+    # core.rules.tick_actor; the writers are core.potions' make_* and
+    # the status arms that feed them.  (Stoned already existed above
+    # with its stoned_killer companion; these five are new.)
+    sick: int = 0  # C: Sick -- turns of sickness remaining
+    slimed: int = 0  # C: Slimed -- turns until the slime takes hold
+    deaf: int = 0  # C: Deaf -- turns of deafness remaining
+    glib: int = 0  # C: Glib -- turns of slippery fingers remaining
+    vomiting: int = 0  # C: Vomiting -- turns of nausea remaining
     # C: HStun -- the hero's stun timeout (make_stunned, potion.c
     # 106-131; the scroll port's cursed destroy-armor arm is the
     # first live writer).  A stunned actor acts no command: C's

@@ -1,5 +1,56 @@
 # CHANGES.md — terse change log (newest first)
 
+# PLAN-ITEMS phase A: the potion quaff ladder (the portable half)
+
+**What landed** -- phase A of PLAN-ITEMS (gap-matrix row 9, the
+biggest single win in the group): C's `dodrink` -> `dopotion` ->
+`peffects` dispatch over the `ObjType.POT_*` axis, with 21 of the 26
+`peffect_*` arms ported and the five un-ported ones kept as named
+skips.
+
+- **`core/types.py`**: five new `Monster` status fields (`sick` /
+  `slimed` / `deaf` / `glib` / `vomiting` -- C's Sick / Slimed /
+  HDeaf / Glib / Vomiting timeouts) + six new `You` intrinsic-timeout
+  fields (`hinvis` / `hsee_invisible` / `hfast` / `hlevitation` /
+  `levitation_special` / `hdetect_monsters` -- C's u.uprops[] timeout
+  half).
+- **`core/rules.py`**: the `make_sick` / `make_slimed` /
+  `make_vomiting` / `make_deaf` / `make_glib` family (C potion.c
+  136-468) + `healup` (C 1427-1458) + the talk-guard upgrades to
+  `apply_confusion` / `apply_stun` / `apply_blind` /
+  `apply_hallucination` (C's `talk` argument is now the guard;
+  `apply_blind`'s 0-duration arm CLEARS the counter -- C's
+  `set_itimeout(&HBlinded, 0)`); `tick_actor` ticks the five new
+  counters.
+- **`core/potions.py`**: the `PEFFECTS` table keyed by
+  `ObjType.POT_*` (the plan's decision 2) + `dopotion` (C 617-641) +
+  `dodrink` (C 525-615, the Strangled refusal + the worn-potion
+  unwear) + the 21 portable `peffect_*` arms (healing / extra /
+  full / confusion / blindness / sickness / gain_ability /
+  gain_energy / acid / polymorph / sleeping / paralysis / booze /
+  hallucination / invisibility / see_invisible / water /
+  restore_ability / object_detection / monster_detection /
+  gain_level).  The un-ported tails (enlightenment, speed,
+  levitation, oil, acid's petrification fix, gain_level's cursed
+  arm, see_invisible's fruitname, restore_ability's trouble-count,
+  water's hliquid, invisibility's self-message) stay NAMED SKIPs.
+- **`core/step.py`**: the `QuaffCommand` arm now calls `dodrink`
+  (C's #quaff command) instead of the old `quaff` ladder.
+- **Tests**: `tests/test_peffects.py` (17 pins: the table coverage,
+  each arm's C-formula observable, the Strangled refusal, the
+  un-dispatched-row no-op); `test_monster_shape.py`'s frozen field
+  lists extended; `test_crystal_ball.py`'s blind pin re-grounded to
+  C's "A cloud of darkness falls upon you." line (the phase-A
+  `apply_blind` fidelity fix).
+- **Ledger**: 1812 -> 1837 rows / 448 -> 450 tokens (25 new rows, 2
+  new tokens: `enlightenment`, `attrib-exercise`).
+- **Suite**: 5407 passed / 64 skipped.  Mutation checks: the
+  `make_confused` duration formula, the `PEFFECTS` dispatch key and
+  the `apply_blind` clear arm each re-introduced and killed.
+
+**Next** -- phase A's remaining tails (the named skips above) + the
+`dopotion` disclosure split; then phase B (the dip / mix half).
+
 # PLAN-ITEMS phase P: the `getlin` text question, and the two `#teleport` bugs it exposed
 
 **What landed** -- phase P of PLAN-ITEMS (gap-matrix row 9's shared
