@@ -151,6 +151,16 @@ dovspell/dospellmenu) covers it -- pin stays 1828.
 (the memory + menu state), `core/scrolls.py`'s study section
 (~line 3925 onward), `tests/test_read_book.py` (the re-grounded
 pattern).
+  **Cleanup leftover:** the untracked empty
+  `tests/test_zz_scratch_counts.py` STILL needs hand-deletion
+  (`git clean -f tests/test_zz_scratch_counts.py`) -- the sandbox's
+  `rename_file` is broken (no `shutil`) and there is no delete
+  tool.  It is empty and untracked; harmless to the suite but it
+  trips `git status`.
+  **Tooling note:** after ANY edit to `tests/test_skip_markers.py`
+  (its pinned test carries a ~1200-line comment history and a
+  botched multi-step edit once dropped the assert silently), run
+  `run_pytest tests/test_skip_markers.py` BEFORE committing.
 
 **The prior work order (now the fallback queue): the groups 3-8
 queue (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  All
