@@ -19,22 +19,26 @@ truth + the `core/write.py` home), **Phase P** (the `getlin` TEXT
 question), **Phase A** (the potion quaff ladder, portable half +
 tails), **Phase B** (the dip / mix half), **Phase C** (the spellbook /
 memory / menu half -- code, then its test wave: 40 new pins + the
-`learn()` C-383 fidelity fix).  **NEXT: phase F / G / I** (all
-eligible -- F and G need only P, I needs only 0); then **D** and **E**
-(both need C, now done); **H last** (needs PLAN-EQUIPMENT phase A).
+`learn()` C-383 fidelity fix), **Phase I** (the discoveries listing --
+`core/o_init.py`'s `discoveries_lines` + the sort / relic machinery,
+15 new pins, the `disco-list` token retired, ONE new `sortloot` row
+open).  **NEXT: phase G** (`dowrite`, write.c 13-418, M -- needs only
+P, done) then **F** (engrave, M); then **D** and **E** (both need C,
+done); **H last** (needs PLAN-EQUIPMENT phase A).
 PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion plan
 (only phase P shared).  The groups 3-8 queue is PARKED behind these.
 
 **Phase status vs the plan's chain** (`0 -> P -> {A, C, F, G, I}`,
 `A -> B`, `C -> D`, `C -> E`, H last): 0 LANDED, P LANDED, A LANDED,
-B LANDED, C LANDED (code + tests).  Remaining: F (engrave.c player
-half), G (write.c `dowrite`), I (o_init.c discoveries list), D (the
-cast path + 5.0 spells), E (read.c doread + text tables), then H1-H3
-(zap.c) and J (closure sweep).
+B LANDED, C LANDED (code + tests), I LANDED.  Remaining: G (write.c
+`dowrite`), F (engrave.c player half), D (the cast path + 5.0
+spells), E (read.c doread + text tables), then H1-H3 (zap.c) and J
+(closure sweep).
 
-**Suite / ledger as of this wave:** 5488 passed / 64 skipped; ledger
-pin **1828 rows / 449 tokens** (unchanged by the test wave -- no SKIP
-markers added or closed); mypy + pyflakes clean.
+**Suite / ledger as of this wave:** 5503 passed / 64 skipped; ledger
+pin **1823 rows / 449 tokens** (the six `disco-list` rows closed, one
+`sortloot` row opened -- the token count unchanged); mypy + pyflakes
+clean.
 
 **SESSION NOTE (the phase-C test wave + the learn() fix -- LANDED and
 committed):**
@@ -62,12 +66,39 @@ committed):**
   `core/engrave.py` + `core/scrolls.py`'s engrave section (F),
   `core/o_init.py` (I), `NetHack/src/engrave.c`, `write.c`,
   `o_init.c` spans via `nethack_index/symbols/*.json`.
-- **Suggested pick for the next session: phase I (S effort)** -- the
-  `dodiscovered` / `doclassdisco` listing + the sort helpers in
-  `core/o_init.py`; it is the cheapest of the three (S), needs only
-  phase 0 (done), and closes the `disco-list` ledger rows.  Phase G
-  (`dowrite`, write.c 13-418, M) is the runner-up.  Phase F (engrave,
-  M) is the biggest of the three -- save it for a full wave.
+## 2a. SESSION NOTE (phase I -- the discoveries list -- LANDED)
+
+- `core/o_init.py` gained the discoveries listing as a PURE formatter
+  (`discoveries_lines`, the invent.display_inventory pattern), the
+  sort machinery (`DISCO_ORDER_LET` / `disco_sort` / `_sort_lines` /
+  `oclass_to_name` / `get_sortdisco`), the relic half (`UNIQ_OBJS` /
+  `_uniq_discovered` / `disco_fmt_uniq`) and `ObjTables.discosort`
+  (the port's flags.discosort, default 'o').  No new command class
+  yet -- the plan called for a render, and the front-end binding can
+  ride the next wave (phase G's `write` command touches the same
+  command surface).
+- The sortloot ('s') order is a NAMED SKIP: `sortloot_descr`
+  (o_init.c 566-591) needs `loot_classify`, which the port lacks;
+  the 's' order renders in discovery order.  ONE new ledger row
+  (`sortloot` token); the six `disco-list` rows closed and the token
+  retired in the same commit.
+- `tests/test_discoveries.py` (15 pins).  The mutation check caught
+  a MASKED sort pin (the discovery order had been accidentally
+  alphabetical) -- strengthened to a non-alphabetical discovery
+  order, then the mutation died.  House lesson: when a sort pin uses
+  items whose discovery order already matches the sorted order, the
+  mutation is masked by construction.
+- READ FIRST for the next wave: `PLAN-ITEMS.md` §5 (phase G:
+  write.c's `dowrite` 13-418 + the `write` command; phase F:
+  engrave.c 51-64 / 187-406 / 473-931 / 961-1763 / 1786-1790),
+  `core/write.py` (phase 0's home -- G fills it), `core/engrave.py`
+  + `core/scrolls.py`'s engrave section (F), the C spans via
+  `nethack_index/symbols/*.json`.
+- **Suggested pick for the next session: phase G (M effort)** --
+  `dowrite` (write.c 13-418): the "What type of scroll...?" TEXT
+  question (phase P landed), the scroll-type ladder, the inscription
+  write.  Phase F (engrave, M) is the biggest of the three -- save
+  it for a full wave.
 
 **The prior work order (the fallback queue): the groups 3-8 queue
 (PLAN-SKELETON)** -- PLAN-APPLY is COMPLETE (Wave 279).  The queue's

@@ -1289,7 +1289,16 @@ def test_the_ledger_size_is_pinned():
     # the read.c study + book arms): 1841 -> 1828 rows;
     # tokens unchanged (449 -- `spells` keeps its 2 rows,
     # `spell-menu` its interactive cast-menu row).
-    assert len(skips) == 1828 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase I (the discoveries listing -- core/o_init.py's
+    # discoveries_lines / disco_fmt_uniq / oclass_to_name /
+    # get_sortdisco + the DISCO_ORDER_LET sort machinery): 6 rows
+    # CLOSED (the six `disco-list` rows of the module docstring --
+    # the token's LAST rows, so it left KNOWN_NEED_TOKENS in the
+    # same commit) and 1 opened (`sortloot`, the sortloot_descr
+    # 566-591 key the port has no loot_classify for): 1828 -> 1823
+    # rows, 449 tokens (the `sortloot` row REPLACES `disco-list`'s --
+    # the token count stays 449).
+    assert len(skips) == 1823 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

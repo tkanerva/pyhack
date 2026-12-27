@@ -1,3 +1,51 @@
+# PLAN-ITEMS phase I: the discoveries listing (`\` / `#knownclass`)
+
+**What landed** -- the group-9 plan's phase I (o_init.c's discoveries
+list, effort S), the cheapest of the three eligible phases:
+
+- **`core/o_init.py`**: the discoveries listing as a PURE formatter
+  (the invent.display_inventory pattern -- a render, not a turn):
+  `discoveries_lines(world, lets)` covers C's `dodiscovered`
+  (o_init.c 763-873, the full `\` listing: the "Discoveries, <order>"
+  header, the "Unique items or Relics" pseudo-class 798-812, the
+  class walk 816-855 over `INV_ORDER` + VENOM_CLASS, the four sort
+  orders 782-785) and `doclassdisco`'s default arm (1079-1121, the
+  per-class listing under "Discovered <class> in <order>" with the
+  "You haven't discovered any <class> yet." empty arm).  The sort
+  machinery: `DISCO_ORDER_LET` / `DISCO_ORDERS_DESCR` (594-606),
+  `disco_sort` (the 775-776 repair), `_sort_lines` (discovered_cmp
+  552-564 + disco_output_sorted 740-760 -- case-insensitive, prefix-
+  ignoring, stable), `oclass_to_name` (876-885), `get_sortdisco`
+  (1209-1220).  The relic half: `UNIQ_OBJS` (uniq_objs 543-549),
+  `_uniq_discovered` (the 803-804 gate -- the Amulet of Yendor's
+  encountered-only disjunct), `disco_fmt_uniq` (724-737, the
+  "papyrus spellbook" tail).  `ObjTables.discosort` is the port's
+  flags.discosort (default 'o').
+- **Named skips / divergences** (all documented at the sites): the
+  sortloot ('s') order needs `loot_classify` (no home in the port) --
+  ONE new ledger row `SKIP: o_init.c 566-591 -- needs sortloot`, and
+  the 's' order renders in discovery order; the artifact
+  pseudo-class (disp_artifact_discoveries) waits for artifact.c;
+  choose_disco_sort / the class-pick menu are the windowport's
+  interactive half (the front-end sets the option); disco_typename's
+  Samurai brackets wait for the role port; the BUFSZ truncation and
+  append_price_quote are Python-native divergences.
+- **Ledger**: the SIX `disco-list` rows closed (the token's LAST
+  rows -- it left `KNOWN_NEED_TOKENS` in the same commit) and ONE row
+  opened (`sortloot`): 1828 -> 1823 rows, 449 tokens unchanged.
+- **Tests**: NEW `tests/test_discoveries.py` (15 pins -- the sort
+  repair, get_sortdisco's two forms, oclass_to_name, the empty arm,
+  the header, the class grouping, the 'c' / 'a' orders, the stable
+  prefix-ignoring sort, the relic section incl. the Amulet
+  disjunct, disco_fmt_uniq's spellbook tail, the uniq_objs table,
+  the per-class arms, the 'u'/'r' relic listing, the lootsort
+  fallback, the invalid-glyph refusal).  Mutation checks: the Amulet
+  disjunct, the sort and the empty arm all killed their pins (the
+  sort pin was STRENGTHENED after the first check was masked -- the
+  discovery order had been accidentally alphabetical).
+- **Suite**: 5488 -> 5503 passed (64 skipped); mypy + pyflakes +
+  black clean.
+
 # PLAN-ITEMS phase C (tests + the learn() fidelity fix): the spellbook
 # pins, the memory pins, and C-383's unconditional exercise
 

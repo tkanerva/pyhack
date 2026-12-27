@@ -18,24 +18,23 @@ architecture):
 - `wand_nothing_dir` -- C: objects[WAN_NOTHING].oc_dir, randomized
 
 
-PLAN-ITEMS phase 0 (the group's to-do list; every span verified
-against nethack_index/symbols/o_init.json) -- the discoveries LIST
-(C's ``\\`` command) is not ported, and the tileset shuffle is a
-named divergence:
+PLAN-ITEMS phase I (the discoveries listing, o_init.c 552-1220)
+landed: `discoveries_lines` (the ``\\`` / `#knownclass` render, the
+invent.display_inventory pattern), the sort machinery
+(`DISCO_ORDER_LET` / `DISCO_ORDERS_DESCR` / `disco_sort` /
+`oclass_to_name` / `get_sortdisco`), the relic pseudo-class
+(`UNIQ_OBJS` / `disco_fmt_uniq`) and the per-class gather.  The
+windowport interactive half (choose_disco_sort's menu, the
+#knownclass class-pick menu) is a NAMED DIVERGENCE: the front-end
+sets the sort option / picks the class and the core renders.
 
-  SKIP: o_init.c 763-873 -- needs disco-list -- dodiscovered (the \\ command's listing; no discoveries listing)
-  SKIP: o_init.c 890-1127 -- needs disco-list -- doclassdisco (the #knownclass listing; no discoveries listing)
-  SKIP: o_init.c 552-591 -- needs disco-list -- discovered_cmp / sortloot_descr (the sort keys of the listing; no discoveries listing)
-  SKIP: o_init.c 610-760 -- needs disco-list -- choose_disco_sort / disco_typename / disco_append_typename / disco_fmt_uniq / disco_output_sorted (the listing's render half; no discoveries listing)
-  SKIP: o_init.c 876-885 -- needs disco-list -- oclass_to_name (the class name of the listing header; no discoveries listing)
-  SKIP: o_init.c 1209-1220 -- needs disco-list -- get_sortdisco (the sort option of the listing; no discoveries listing)
+  SKIP: o_init.c 566-591 -- needs sortloot -- sortloot_descr's loot-classification sort key (no loot_classify in the port; the 's' order falls back to discovery order)
 
   NAMED DIVERGENCE (no ledger row): shuffle_tiles (34-50) -- the
   tileset shuffle is ui/web/tiles.py's, not the core's.
 
-Dropped (window port, not game logic): the #known / #knownclass /
-rename_disco display commands, tile shuffling, and savefile I/O
-(savenames/restnames).
+Dropped (window port, not game logic): the rename_disco display
+command, tile shuffling, and savefile I/O (savenames/restnames).
 """
 
 from __future__ import annotations
@@ -80,6 +79,12 @@ class ObjTables:
         self.color: List[int] = [o.color for o in OBJECTS]
         self.material: List[int] = [int(o.material) for o in OBJECTS]
         self.wand_nothing_dir: int = NODIR
+        # C: flags.discosort -- the discoveries-listing sort letter
+        # ('o' / 's' / 'c' / 'a', o_init.c 594-599).  The port hangs
+        # the option on the per-game state the listing reads (the
+        # front-end sets it; C's choose_disco_sort menu is the named
+        # divergence at the listing site).
+        self.discosort: str = "o"
         init_objects(self, rng)
 
     # convenience: current description of an otyp (C: OBJ_DESCR)
@@ -401,3 +406,257 @@ def typename(state: ObjTables, otyp: "ObjType | int") -> str:
         return OBJECTS[otyp].name
     descr = state.descr[otyp]
     return descr if descr is not None else "strange object"
+
+
+# ------------------------------------------------------------
+# The discoveries listing (PLAN-ITEMS phase I; C: o_init.c 552-1220)
+# ------------------------------------------------------------
+
+# C: disco_order_let / disco_orders_descr (o_init.c 594-606) -- the
+# four sort orders of the discoveries listing.  The letters are also
+# flags.discosort's values (the port: core.options.OptionsState.
+# discosort, default 'o' -- C's dodiscovered 775-776 repairs an unset
+# or invalid value to 'o').  C's choose_disco_sort menu (610-657) is
+# the windowport's interactive half; the port's front-end sets the
+# option and the core renders (a NAMED DIVERGENCE, the module
+# docstring).
+DISCO_ORDER_LET = "osca"
+DISCO_ORDERS_DESCR = (
+    "by order of discovery within each class",
+    "sortloot order (by class with some sub-class groupings)",
+    "alphabetical within each class",
+    "alphabetical across all classes",
+)
+
+# C: uniq_objs (o_init.c 543-549) -- the relics / invocation items the
+# listing gathers into its own pseudo-class.  Order is C's: the Amulet
+# first, then the three major-oracular items ("same order as major
+# oracularity; alphabetical when fully IDed").
+UNIQ_OBJS: Tuple["ObjType", ...] = (
+    ObjType.AMULET_OF_YENDOR,
+    ObjType.BELL_OF_OPENING,
+    ObjType.SPE_BOOK_OF_THE_DEAD,
+    ObjType.CANDELABRUM_OF_INVOCATION,
+)
+
+
+def disco_sort(sort: str) -> str:
+    """C: dodiscovered 775-776's repair -- the current sort letter,
+    defaulted to 'o' when unset or not one of DISCO_ORDER_LET.  The
+    repaired value is not written back (C's flags.discosort
+    assignment is the option store's business)."""
+    if not sort or sort not in DISCO_ORDER_LET:
+        return "o"
+    return sort
+
+
+def oclass_to_name(oclass: int) -> str:
+    """C: oclass_to_name (o_init.c 876-885) -- the lower-cased
+    let_to_name of a class (the per-class "haven't discovered any %s
+    yet." line of doclassdisco 1106)."""
+    from .invent import let_to_name  # local: invent owns the name
+
+    return let_to_name(oclass, False, False).lower()
+
+
+def _obj_known(state: ObjTables, otyp: int) -> bool:
+    """C: objects[otyp].oc_name_known -- the runtime flag when the
+    table's own name_known is not already true (C's obj_name_known
+    macro reads the live objects[] row; discover_object sets it)."""
+    row = OBJECTS[otyp]
+    if row.name_known and not row.uses_known:
+        return True
+    return otyp in state.name_known
+
+
+def _uniq_discovered(state: ObjTables, uidx: int) -> bool:
+    """C: dodiscovered 803-804's unique-item gate -- the relic counts
+    when its name is known, or when it has been ENCOUNTERED and is
+    not the Amulet of Yendor (C's `uidx != AMULET_OF_YENDOR`
+    disjunct: an encountered-but-unknown Amulet does not count)."""
+    if _obj_known(state, uidx):
+        return True
+    return uidx in state.encountered and uidx != ObjType.AMULET_OF_YENDOR.value
+
+
+def disco_fmt_uniq(state: ObjTables, uidx: int) -> str:
+    """C: disco_fmt_uniq (o_init.c 724-737) -- one relic line: the
+    known name or the current description, with C's " spellbook" tail
+    for an encountered-but-unknown spellbook (the uniques section
+    wants "papyrus spellbook" where the spellbooks class section
+    shows "spellbook (papyrus)")."""
+    row = OBJECTS[uidx]
+    known = _obj_known(state, uidx)
+    out = "  " + (row.name if known else (state.descr[uidx] or "strange object"))
+    if not known and int(row.oclass) == int(ObjClass.SPBOOK):
+        out += " spellbook"
+    return out
+
+
+def _disco_line(state: ObjTables, otyp: int) -> str:
+    """One discovery line, C: dodiscovered 844-847 -- the `* ` / `  `
+    prefix (known vs encountered-only) and the typename.  The
+    lootsort arm's sortloot_descr key (566-591) is a named skip (no
+    loot_classify in the port); the 's' order falls back to discovery
+    order."""
+    prefix = "  " if otyp in state.encountered else "* "
+    return prefix + typename(state, otyp)
+
+
+def _sort_lines(lines: List[str], sort: str) -> List[str]:
+    """C: discovered_cmp (o_init.c 552-564) + disco_output_sorted's
+    qsort (740-760): case-insensitive alphabetical, stable, IGNORING
+    the `* ` / `  ` prefix (C compares s + 2).  Only the 'c' / 'a'
+    orders sort; 'o' (and the 's' fallback) keeps discovery order."""
+    if sort in ("c", "a"):
+        lines.sort(key=lambda ln: ln[2:].casefold())
+    return lines
+
+
+def _class_otyps(state: ObjTables, oclass: int) -> List[int]:
+    """The discovered, interesting otyps of one class in discovery
+    order (C: dodiscovered 826-828's inner walk -- the svd.disco[]
+    entries of the class range, filtered by interesting_to_discover;
+    the class test is C's ``objects[i].oc_class == oclass``)."""
+    out: List[int] = []
+    for otyp in state.disco:
+        if otyp is not None and int(OBJECTS[otyp].oclass) == oclass:
+            if interesting_to_discover(state, otyp):
+                out.append(otyp)
+    return out
+
+
+def discoveries_lines(world, lets: str = "") -> List[str]:
+    """C: dodiscovered (o_init.c 763-873, the full ``\\`` listing) and
+    doclassdisco's default arm (1079-1121, the per-class listing)
+    through the port's render-only shape (the invent.display_inventory
+    pattern): a pure function returning the lines a front-end prints.
+
+    ``lets`` is C's class filter -- a string of class glyphs (the
+    `)` `[` `"` `=` `(` refresh commands) or the pseudo-classes 'u'
+    (relics; C's 'r' is the unseen synonym, doclassdisco 1047-1048);
+    "" is the full listing.  The class order is C's flags.inv_order
+    (the port: core.invent.INV_ORDER) with VENOM_CLASS appended
+    (C 817-819: "several classes are omitted from packorder; one is
+    of interest here").
+
+    The empty arms are C's own: the full listing's
+    "You haven't discovered anything yet..." (857) and the
+    per-class "You haven't discovered any <class> yet." (1106).
+
+    Divergences (all named at the sites):
+
+    - the sortloot ('s') order: sortloot_descr (566-591) needs
+      loot_classify, which the port does not have; the 's' order
+      renders in discovery order instead (the module docstring's
+      `sortloot` SKIP row).
+    - the artifact pseudo-class (disp_artifact_discoveries, 813-814 /
+      1064-1078): no artifact.c yet, so the count is always 0 and 'a'
+      is not offered.
+    - choose_disco_sort (610-657) and doclassdisco's class-pick menu
+      (919-1039): the windowport's interactive half; the front-end
+      sets the sort option / picks the class.
+    - disco_typename's Samurai brackets (660-689): the role is not
+      ported; the listing shows obj_typename as-is.
+    - the BUFSZ truncation of disco_append_typename (693-721) and
+      append_price_quote: Python strings do not truncate, and the
+      shop price machinery is not ported."""
+    from .invent import INV_ORDER, let_to_name
+
+    state = world.obj_tables
+    sort = disco_sort(state.discosort)
+    lines: List[str] = []
+
+    # the relics pseudo-class (C: dodiscovered 798-812; doclassdisco
+    # 1047-1063's 'u' arm prints the same block under its header)
+    uniq_ct = 0
+    uniq_lines: List[str] = []
+    for uidx in (int(o.value) for o in UNIQ_OBJS):
+        if _uniq_discovered(state, uidx):
+            uniq_ct += 1
+            uniq_lines.append(disco_fmt_uniq(state, uidx))
+    if lets:
+        if "u" in lets or "r" in lets:
+            lines.append("Unique items or Relics")
+            if uniq_ct:
+                lines.extend(uniq_lines)
+            else:
+                lines.append("You haven't discovered any unique items or relics yet.")
+            return lines
+        return _class_lines(world, lets, sort)
+
+    lines.append("Discoveries, " + DISCO_ORDERS_DESCR[DISCO_ORDER_LET.index(sort)])
+    lines.append("")
+    if uniq_ct:
+        lines.append("Unique items or Relics")
+        lines.extend(uniq_lines)
+
+    # the class walk (C: dodiscovered 816-855): inv_order + venom;
+    # per class the discovered otyps, in the sort order
+    classes = list(INV_ORDER)
+    if int(ObjClass.VENOM) not in classes:
+        classes.append(int(ObjClass.VENOM))
+    alphabetized = sort in ("a", "c")
+    alphabyclass = sort == "c"
+    ct = uniq_ct  # C: ct starts at the pseudo-class counts (821)
+    all_lines: List[str] = []
+    for oclass in classes:
+        otyps = _class_otyps(state, oclass)
+        if not otyps:
+            continue
+        ct += len(otyps)
+        if alphabetized and not alphabyclass:
+            # 'a': one alphabetized list across all classes, no
+            # per-class headers (C: 837's `!alphabetized || alphabyclass`)
+            all_lines.extend(_disco_line(state, o) for o in otyps)
+            continue
+        if not lets:
+            lines.append(let_to_name(oclass, False, False))
+        lines.extend(_disco_line(state, o) for o in otyps)
+    if alphabetized and not alphabyclass:
+        _sort_lines(all_lines, sort)
+        lines.extend(all_lines)
+
+    if not ct:
+        return ["You haven't discovered anything yet..."]
+    return lines
+
+
+def _class_lines(world, lets: str, sort: str) -> List[str]:
+    """C: doclassdisco's default arm (1079-1121) -- one class's
+    discoveries under C's "Discovered <class> in <order>" header.
+    ``lets`` is one class glyph (the front-end picked it from C's
+    class-pick menu, the named divergence above)."""
+    from .invent import let_to_name
+    from .objects import def_char_to_objclass
+
+    state = world.obj_tables
+    oclass = def_char_to_objclass(lets[0])
+    if oclass >= MAXOCLASSES:
+        # C: impossible("doclassdisco: invalid object class '%s'")
+        # (1082-1083); the port fails loudly like o_init's other
+        # data-error guards
+        raise ValueError(f"doclassdisco: invalid object class {lets[0]!r}")
+    order = (
+        "order of discovery"
+        if sort == "o"
+        else ("'sortloot' order" if sort == "s" else "alphabetical order")
+    )
+    lines = [f"Discovered {let_to_name(oclass, False, False)} in {order}"]
+    otyps = _class_otyps(state, oclass)
+    if not otyps:
+        lines.append(f"You haven't discovered any {oclass_to_name(oclass)} yet.")
+        return lines
+    out = [_disco_line(state, o) for o in otyps]
+    _sort_lines(out, sort)
+    lines.extend(out)
+    return lines
+
+
+def get_sortdisco(state: ObjTables, cnf: bool = True) -> str:
+    """C: get_sortdisco (o_init.c 1209-1220) -- the discoveries-sort
+    option's answer: the letter (cnf True, C's "%c") or the full
+    description (cnf False).  An unset / invalid sort repairs to 'o'
+    (C's strchr / disco_order_let walk)."""
+    sort = disco_sort(state.discosort)
+    return sort if cnf else DISCO_ORDERS_DESCR[DISCO_ORDER_LET.index(sort)]
