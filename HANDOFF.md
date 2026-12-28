@@ -26,24 +26,26 @@ open), **Phase G** (the magic marker's write ladder -- `core/write.py`'s
 `dowrite` + the MAGIC_MARKER apply arm, 22 pins, the `write-command`
 token retired), **Phase F1** (the engrave gates + the small half --
 11 gates ported into `core/engrave.py`, `read_engr_at` re-homed from
-`core/pickup.py`, 22 pins, 12 ledger rows closed).  **NEXT: phase F2**
+`core/pickup.py`, 22 pins, 12 ledger rows closed).  **Phase F2 LANDED**
 (the engrave command: `doengrave` + `engrave` + the ctx helpers +
-`EngraveCommand` + the `E` key, M); then **D** and **E** (both need C,
-done); **H last** (needs PLAN-EQUIPMENT phase A).
+`EngraveCommand` + the `E` key, 20 pins).  **NEXT: phase D** (spell.c's
+cast path + the 5.0 spells, M); then **E** (read.c `doread`, C read);
+**H last** (needs PLAN-EQUIPMENT phase A).
 PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion plan
 (only phase P shared).  The groups 3-8 queue is PARKED behind these.
 
 **Phase status vs the plan's chain** (`0 -> P -> {A, C, F, G, I}`,
 `A -> B`, `C -> D`, `C -> E`, H last): 0 LANDED, P LANDED, A LANDED,
-B LANDED, C LANDED (code + tests), I LANDED, G LANDED, F1 LANDED.
-Remaining: F2 (the engrave command), D (the cast path + 5.0 spells), E
-(read.c doread + text tables), then H1-H3 (zap.c) and J (closure
-sweep).
+B LANDED, C LANDED (code + tests), I LANDED, G LANDED, F1 LANDED,
+F2 LANDED (the engrave command; `engrave` token retired).  Remaining:
+D (the cast path + 5.0 spells), E (read.c doread + text tables), then
+H1-H3 (zap.c) and J (closure sweep).
 
-**Suite / ledger as of the F1 wave:** 5553 passed / 64 skipped; ledger
-pin **1809 rows / 449 tokens** (12 rows closed: the 11 engrave rows
-whose arms landed + the dothrow.c 138 row; 0 opened); mypy + pyflakes
-clean.
+**Suite / ledger as of the F2 wave:** 5573 passed / 64 skipped; ledger
+pin **1808 rows / 448 tokens** (the `engrave` token's last 3 rows
+CLOSED + 2 opened: the doengrave altar / grave named skips at
+engrave.c 1022 / 1030-1036 -- standing `prayer` / `grave` tokens);
+mypy + pyflakes clean.
 
 **SESSION NOTE (the phase-F1 wave -- LANDED and committed):**
 
@@ -101,6 +103,55 @@ clean.
   The WAN-sfx arm (`doengrave_sfx_item_WAN`) can stay a named skip.
   The `engrave` occupation (C 1288-1515) runs inside one call (the
   port has no occupation stack -- a documented divergence).
+
+## 2c. SESSION NOTE (phase F2 -- the engrave command -- LANDED)
+
+The F2 wave was left UNCOMMITTED by the previous session (all 8 code
+files + the CHANGES.md entry done, HANDOFF untouched).  This session
+verified it end-to-end and landed it:
+
+- **Code (verified, black-formatted, committed):** `core/engrave.py`
+  gained the command half -- `_DoengraveCtx` (C struct 9-40),
+  `_ctx_init` (545-581), `_sfx_item_wan` (583-744; the `zapnodir` +
+  WAN_POLYMORPH random-text arms are named skips), `_wan_vanish`,
+  `_zappable` (zap.c 2527-2536, WAND_WREST_CHANCE 121), `_sfx_item`
+  (746-898), `_ctx_verb` (900-931), `_engrave_occupation` (the C
+  occupation 1288-1515 as a generator), `doengrave` (961-1285), and the
+  pure prompt helpers `engrave_prompt` / `engrave_add_question`.
+  `EngraveCommand` in `core/commands.py`; the step arm (the doapply
+  house shape -- ECMD_OK / ECMD_FAIL early-outs spend no turn); the `E`
+  key in both front-ends (console `_engrave_confirm`, web
+  `_engrave_yn_step` / `_engrave_text_step`).
+- **Ledger:** 1809 -> 1808 rows / 449 -> 448 tokens.  The `engrave`
+  token's last 3 rows CLOSED; it left `KNOWN_NEED_TOKENS` and its
+  `LANDED_SYSTEMS` entry is now the oracle (same commit, both halves).
+  2 NEW rows opened, both standing tokens: `prayer` / altar_wrath
+  (engrave.c 1022) and `grave` / disturb_grave (1030-1036).
+- **Tests:** `tests/test_engrave_command.py` (20 pins: the gates, the
+  cancels, the bare finger / marker / wand-of-digging / dagger /
+  diamond ladders, the refusals, the 'q' Never mind, the overwrite,
+  the literate conduct, the mix-up lottery, the prompt helpers, the
+  step-arm turn spending).
+- **Gates:** mypy exit 0; pyflakes clean; black run; full suite
+  **5573 passed / 64 skipped**.
+- The previous session's leftover `.trash_f2_*.py` scratch files were
+  already gone from the tree at session start (no recovery owed).
+
+**READ FIRST for the next wave (phase D):** `PLAN-ITEMS.md` §5 phase D
+-- spell.c's `percent_success` (2172-2292) lifted whole,
+`spell_skilltype` (855-859) + `skill_based_spellbook_id` (863-906)
+(the `You.skills` state exists -- `core/weapon.py`'s `skill_level`, so
+this is a RE-GROUNDING wave: `test_spells.py`'s 100-sided boundary
+pins move deliberately with C's span cited at each pin), the command
+trio `docast` (819-829) / `rejectcasting` (686-708) / `dowizcast`
+(786-815), and the 5.0 spells `cast_protection` (1103-1177),
+`cast_chain_lightning` (1002-1100) + `propagate_chain_lightning`
+(951-1000), `spell_backfire` (1180-1217).  The aimed spells
+(`spell_aim_step` 1606-1615, `throwspell` 1654-1702, `tport_spell`
+1706-1757, ...) are a SEPARATE new token `spell-targeting` -- they can
+ride D or split; the plan lists them under phase D.  Then phase E
+(read.c `doread` + the text tables -- the port's `read_scroll` is C's
+`doread` fused with `seffects`; E splits them).
 
 ## 2a. SESSION NOTE (the REVIEW fix wave -- the rnl gate, the 'c' sort,
 ## the clobber pin, the nits -- LANDED)
@@ -244,11 +295,11 @@ ironbars halves) and the `steed` / `martial` follow-ups.  Waves
 
 ## 3. Files to read first (for the next wave)
 
-1. **`PLAN-ITEMS.md` §5** -- the phase specs (F2: engrave.c's
-   `doengrave` 961-1285 + `engrave` 1288-1515 + the ctx helpers
-   545-931 + the `E` command -- F1's gates already landed; then D:
-   spell.c's cast path, E: read.c's doread + text tables).  §6's
-   dependency graph and §7's per-wave gates bind.
+1. **`PLAN-ITEMS.md` §5** -- the phase specs (F2 LANDED -- engrave.c's
+   `doengrave` / `engrave` / the ctx helpers / the `E` command are in
+   `core/engrave.py`; NEXT: D -- spell.c's cast path, then E: read.c's
+   doread + text tables).  §6's dependency graph and §7's per-wave
+   gates bind.
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never

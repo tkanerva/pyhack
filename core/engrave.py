@@ -46,9 +46,12 @@ u_can_engrave, read_engr_at re-homed from core.pickup, see_engraving
 / feel_engraving / blengr).  What is still not ported (wave F2, the
 ``-e`` command):
 
-  SKIP: engrave.c 961-1285 -- needs engrave -- doengrave (the ``-e`` command; no engrave command)
-  SKIP: engrave.c 1288-1515 -- needs engrave -- engrave (the engraving prompt + write; no engrave command)
-  SKIP: engrave.c 545-931 -- needs engrave -- doengrave_ctx_init / doengrave_sfx_item_WAN / doengrave_sfx_item / doengrave_ctx_verb (the engraving's context + the tool-suffix text; no engrave command)
+Wave F2 landed the command half: doengrave (961-1285) + the engrave
+  occupation (1288-1515) + the ctx helpers (545-931: doengrave_ctx_init
+  / doengrave_sfx_item_WAN / doengrave_sfx_item / doengrave_ctx_verb),
+  wired as ``EngraveCommand`` (the ``E`` key in both front-ends).  The
+  ``engrave`` ledger token retires with this wave (its last 3 rows
+  closed).
 
   NAMED DIVERGENCE (no ledger row): the save / sanity half
   (sanitize_engravings 1519-1527, forget_engravings 1530-1543,
@@ -73,27 +76,36 @@ u_can_engrave, read_engr_at re-homed from core.pickup, see_engraving
 
 from __future__ import annotations
 
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import Generator, List, Optional
 
 from .display import newsym
-from .events import MessageEvent
-from .hacklib import is_blind
+from .events import DiscoveryEvent, Event, MessageEvent
+from .experience import more_experienced
+from .hacklib import is_blind, is_hallucinating, mungspaces
+from .hacklib_inflection import upstart, vtense
+from .invent import HANDS_SYM, doname, type_name_known, useup
 from .mondata import (
     AT_HUGS,
     attacktype,
     cantwield,
     ceiling_hider,
     is_animal,
+    is_demon,
+    is_vampire,
     is_whirly,
     sticks,
 )
-from .monst_defs import MZ_HUGE
-from .objects import ObjClass, ObjType, Prop, Skill
+from .monst_defs import BodyPart, MZ_HUGE
+from .objects import ObjClass, ObjType, Prop, Skill, object_type
+from .objects_defs import W_ARMH
 from .props import has_property
+from .rules import process_events
 from .types import (
     Engraving,
     Item,
     Map,
+    Monster,
     Pos,
     TerrainType,
     Tile,
@@ -104,7 +116,8 @@ from .types import (
     is_pool,
     you,
 )
-from .weapon import P_BASIC, bimanual
+from .weapon import P_BASIC, bimanual, dry_a_towel, is_blade, is_wet_towel
+from .worn import is_boots, which_armor
 
 # C: engrave.h -- the engraving types (struct engr.engr_type).  These
 # are this NetHack's names and values: DUST 1, ENGRAVE 2, BURN 3, MARK 4,
@@ -616,3 +629,1085 @@ def feel_engraving(world: World, pos: Pos) -> None:
     if engr is not None and engr_can_be_felt(engr):
         map_engraving(world, pos)
         newsym(world, pos)
+
+
+# ------------------------------------------------------------
+# PLAN-ITEMS phase F wave F2 -- the engrave command
+# (engrave.c 545-931 the ctx helpers, 961-1285 doengrave,
+#  1288-1515 the engrave occupation)
+# ------------------------------------------------------------
+
+
+@dataclass
+class _DoengraveCtx:
+    """C: struct _doengrave_ctx (engrave.c 9-40) -- the doengrave
+    context, reduced to the port's shapes.
+
+    C's four char buffers (``buf`` / ``ebuf`` / ``fbuf`` / ``qbuf``)
+    collapse to plain ``str`` fields (the port's no-buffers rule);
+    ``writer`` / ``everb`` / ``eloc`` stay the C strings they are.
+    The occupation's own state (``svc.context.engraving``) lives in
+    the ``_engrave_occupation`` generator's frame (the C struct's
+    twin), not here."""
+
+    dengr: bool = False  # C: wipe out the current engraving
+    doblind: bool = False  # C: the engraving blinds the hero
+    doknown: bool = False  # C: identify the stylus
+    eow: bool = False  # C: overwrite oep
+    ptext: bool = True  # C: prompt for the engrave text
+    teleengr: bool = False  # C: move the old engraving
+    zapwand: bool = False  # C: remove a wand charge
+    disprefresh: bool = False  # C: the display needs a refresh
+    adding: bool = False  # C: adding to an existing engraving
+    hero_told_it_vanished: bool = False
+    time: bool = False  # C: de->ret == ECMD_TIME (the turn spent)
+    type: int = E_DUST  # C: de->type (the engraving type)
+    otype: int = 0  # C: de->oetype (the current engraving's type)
+    jello: bool = False  # C: engraving in slime
+    frosted: bool = False  # C: engraving on ice
+    len: int = 0  # C: de->len (the non-space char count)
+    buf: str = ""  # C: de->buf (the final / poly engraving text)
+    post_engr_text: str = ""  # C: de->post_engr_text
+    writer: str = ""  # C: de->writer (the tool's name)
+    everb: str = ""  # C: de->everb (the present-tense verb)
+    eloc: str = ""  # C: de->eloc (where the engraving is)
+    otmp: Optional[Item] = None  # C: de->otmp (the stylus)
+    oep: Optional[Engraving] = None  # C: de->oep (the current engraving)
+
+
+def _fingertip(world: World, hero: Monster) -> str:
+    """C: body_part(FINGERTIP) -- the hero's fingertip name
+    (mbodypart, polyself.c 1971-2140)."""
+    from .mondata import mbodypart  # local import: mondata reads no cycle
+
+    mdat = hero.mdata
+    if mdat is None:
+        return "fingertip"
+    return mbodypart(mdat, BodyPart.FINGERTIP)
+
+
+def _hand_name(world: World, hero: Monster) -> str:
+    """C: body_part(HAND) -- the hero's hand name."""
+    from .mondata import mbodypart  # local import: mondata reads no cycle
+
+    mdat = hero.mdata
+    if mdat is None:
+        return "hand"
+    return mbodypart(mdat, BodyPart.HAND)
+
+
+def _mon_nam(mon: Optional[Monster]) -> str:
+    """C: mon_nam(m) -- "the <name>" (the steed._mon_nam shape)."""
+    from .steed import _mon_nam as _nam  # local import: cycle breaker
+
+    if mon is None:
+        return "it"
+    return _nam(mon)
+
+
+def _yname(hero: Monster, item: Item) -> str:
+    """C: yname (objnam.c 2388-2404) -- "your <name>" (the possessive
+    name; C's shk_your over cxname).  The port's divergence: the
+    ``doname`` stand-in carries the stack count (C's cxname does not)
+    -- documented, not a bug."""
+    return "your " + doname(hero, item)
+
+
+def _yname2(hero: Monster, item: Item) -> str:
+    """C: Yname2 -- yname with the first letter capitalised (the
+    sentence subject: "Your dagger gets dull.")."""
+    return upstart(_yname(hero, item))
+
+
+def _yobjnam2(hero: Monster, item: Item, verb: str) -> str:
+    """C: Yobjnam2(obj, verb) -- the capitalised possessive name with
+    the verb conjugated ("Your towel gets")."""
+    name = _yname(hero, item)
+    return f"{upstart(name)} {vtense(name, verb)}"
+
+
+def _ctx_init(world: World, hero_id: str, de: _DoengraveCtx) -> None:
+    """C: doengrave_ctx_init (src/engrave.c 545-581) -- zero the
+    context, read the engraving under the hero's feet, and set the
+    demon / vampire blood type and the jello / frosted flags."""
+    hero = world.actors[hero_id]
+    ep = engr_at(world.map, hero.pos[0], hero.pos[1])
+    de.oep = ep
+    if ep is not None:
+        de.otype = ep.type
+    mdat = hero.mdata
+    if mdat is not None and (is_demon(mdat) or is_vampire(mdat)):
+        de.type = E_ENGR_BLOOD
+    stuck = you(hero).ustuck
+    if you(hero).uswallow and stuck is not None:
+        holder = world.actors.get(stuck)
+        hdat = holder.mdata if holder is not None else None
+        de.jello = not (hdat is not None and (is_animal(hdat) or is_whirly(hdat)))
+    de.frosted = is_ice(world.map.tile_at(hero.pos).typ)
+
+
+def _wan_vanish(world: World, de: _DoengraveCtx) -> None:
+    """C 668-678: the CANCELLATION / MAKE_INVISIBLE vanish arm (the
+    WAN_COLD fall-through's target) -- the "vanishes!" line and the
+    ``dengr`` flag."""
+    from .throw import surface  # local import: throw is the owner
+
+    if de.oep is not None and de.oep.type != E_HEADSTONE:
+        if not is_blind(world.hero):
+            de.post_engr_text = (
+                f"The engraving on the {surface(world, world.hero.pos)} vanishes!"
+            )
+            de.hero_told_it_vanished = True
+        de.dengr = True
+
+
+def _sfx_item_wan(world: World, de: _DoengraveCtx) -> None:
+    """C: doengrave_sfx_item_WAN (src/engrave.c 583-744) -- the wand
+    arms of the tool-suffix ladder: the post-engraving text and the
+    flags (``type`` / ``ptext`` / ``dengr`` / ``teleengr`` /
+    ``doblind`` / ``doknown``).
+
+    Two named skips inside: the NODIR wands' ``zapnodir(otmp)`` call
+    (the NODIR sfx itself is unported) and the WAN_POLYMORPH arm's
+    random-engraving text (``random_engraving`` / ``blengr`` /
+    ``xcrypt`` need the engrave / rumors text files, which the port
+    does not carry)."""
+    from .throw import surface  # local import: throw is the owner
+
+    hero = world.hero
+    pos = hero.pos
+    otmp = de.otmp
+    if otmp is None:
+        return
+    otyp = int(otmp.otyp)
+    blind = is_blind(hero)
+    deaf = hero.deaf
+    tile = world.map.tile_at(pos)
+    if otyp == int(ObjType.WAN_STRIKING):
+        de.post_engr_text = "The wand unsuccessfully fights your attempt to write!"
+    elif otyp == int(ObjType.WAN_SLOW_MONSTER):
+        if not blind:
+            de.post_engr_text = f"The bugs on the {surface(world, pos)} slow down!"
+    elif otyp == int(ObjType.WAN_SPEED_MONSTER):
+        if not blind:
+            de.post_engr_text = f"The bugs on the {surface(world, pos)} speed up!"
+    elif otyp == int(ObjType.WAN_MAGIC_MISSILE):
+        de.ptext = True
+        if not blind:
+            de.post_engr_text = f"The {surface(world, pos)} is riddled by bullet holes!"
+    elif otyp in (int(ObjType.WAN_SLEEP), int(ObjType.WAN_DEATH)):
+        if not blind:
+            de.post_engr_text = f"The bugs on the {surface(world, pos)} stop moving!"
+    elif otyp == int(ObjType.WAN_COLD):
+        if not blind:
+            de.post_engr_text = "A few ice cubes drop from the wand."
+        if de.oep is not None and de.oep.type == E_BURN:
+            # C 664-666: the FALLTHROUGH into the vanish arm
+            _wan_vanish(world, de)
+    elif otyp in (int(ObjType.WAN_CANCELLATION), int(ObjType.WAN_MAKE_INVISIBLE)):
+        _wan_vanish(world, de)
+    elif otyp == int(ObjType.WAN_TELEPORTATION):
+        if de.oep is not None and de.oep.type != E_HEADSTONE:
+            if not blind:
+                de.post_engr_text = (
+                    f"The engraving on the {surface(world, pos)} vanishes!"
+                )
+                de.hero_told_it_vanished = True
+            de.teleengr = True
+    elif otyp == int(ObjType.WAN_DIGGING):
+        de.ptext = True
+        de.type = E_ENGRAVE
+        if not type_name_known(world, otyp):
+            de.doknown = True
+        if blind and not deaf:
+            de.post_engr_text = "You hear drilling!"
+        elif blind:
+            de.post_engr_text = "You feel tremors."
+        elif tile.typ == TerrainType.GRAVE:
+            de.post_engr_text = "Chips fly out from the headstone."
+        elif de.frosted:
+            de.post_engr_text = "Ice chips fly up from the ice surface!"
+        elif tile.typ == TerrainType.DRAWBRIDGE_DOWN:
+            de.post_engr_text = "Splinters fly up from the bridge."
+        else:
+            de.post_engr_text = "Gravel flies up from the floor."
+    elif otyp == int(ObjType.WAN_FIRE):
+        de.ptext = True
+        de.type = E_BURN
+        if not type_name_known(world, otyp):
+            de.doknown = True
+        de.post_engr_text = (
+            "You feel the wand heat up." if blind else "Flames fly from the wand."
+        )
+    elif otyp == int(ObjType.WAN_LIGHTNING):
+        de.ptext = True
+        de.type = E_BURN
+        if not type_name_known(world, otyp):
+            de.doknown = True
+        if not blind:
+            de.post_engr_text = "Lightning arcs from the wand."
+            de.doblind = True
+        else:
+            de.post_engr_text = (
+                "You hear crackling!" if not deaf else "Your hair stands up!"
+            )
+    # the NODIR wands (the zapnodir sfx) and WAN_POLYMORPH are the
+    # named skips above; WAN_NOTHING / UNDEAD_TURNING / OPENING /
+    # LOCKING / PROBING and the default arm are C's ``break``.
+
+
+def _zappable(world: World, hero_id: str, wand: Item, rng) -> bool:
+    """C: zappable (src/zap.c 2527-2536) -- can the hero wrench one
+    last charge out of the wand?  A cancelled wand (``spe < 0``) or a
+    failed wrest (``rn2(WAND_WREST_CHANCE)``, 121) refuses; the last
+    charge's wrest line prints here; the charge is spent either way
+    (C: ``wand->spe--`` before the return)."""
+    if wand.spe < 0 or (wand.spe == 0 and not _rn2(rng, 121)):
+        return False
+    wand.spe -= 1
+    return True
+
+
+def _sfx_item(world: World, hero_id: str, de: _DoengraveCtx, rng) -> tuple:
+    """C: doengrave_sfx_item (src/engrave.c 746-898) -- the tool-suffix
+    ladder: the per-class effects (the gem / ring hardness, the boots,
+    the too-large / too-silly refusals, the wand charge + sfx, the
+    blade / marker / towel arms).  Returns ``(events, ok)`` -- C's
+    boolean (FALSE = the command exits early; ``de.time`` carries the
+    ECMD_TIME).
+
+    ``check_unpaid`` (799) is the standing shop-billing skip; the
+    ``flags.verbose`` gate on the identification lines (695 / 718 /
+    729) reads TRUE (the port has no options system -- the demo's
+    default)."""
+    from .scrolls import wand_explode  # local import: scrolls -> mklev -> mkroom
+    from .throw import surface  # local import: throw is the owner
+
+    hero = world.actors[hero_id]
+    otmp = de.otmp
+    if otmp is None:
+        return [], True
+    otyp = int(otmp.otyp)
+    oclass = int(otmp.oclass)
+    blind = is_blind(hero)
+    pos = hero.pos
+    events: List[Event] = []
+    if oclass == int(ObjClass.GEM) or oclass == int(ObjClass.RING):
+        # C 757-765: the hard gems / rings carve (oc_tough)
+        if object_type(otyp).tough:
+            de.type = E_ENGRAVE
+        return events, True
+    if oclass == int(ObjClass.ARMOR):
+        if is_boots(otmp):
+            # C 766-770: boots write in DUST (the default type)
+            return events, True
+    if oclass in (int(ObjClass.ARMOR), int(ObjClass.BALL), int(ObjClass.ROCK)):
+        # C 771-778: the too-large arm (the ARMOR fall-through + BALL / ROCK)
+        events.append(MessageEvent("You can't engrave with such a large object!"))
+        de.ptext = False
+        return events, True
+    if oclass in (int(ObjClass.FOOD), int(ObjClass.SCROLL), int(ObjClass.SPBOOK)):
+        # C 780-786: the too-silly arm
+        events.append(
+            MessageEvent(
+                f"{_yname2(hero, otmp)} would get "
+                f"{'all frosty' if de.frosted else 'too dirty'}."
+            )
+        )
+        de.ptext = False
+        return events, True
+    if oclass == int(ObjClass.WAND):
+        # C 797-823: the charge + the sfx ladder
+        if _zappable(world, hero_id, otmp, rng):
+            if otmp.cursed and not _rn2(rng, 100):
+                # C 800-804: the cursed backfire
+                events += wand_explode(world, hero, otmp, 0, rng)
+                de.time = True
+                return events, False
+            de.zapwand = True
+            if not can_reach_floor(world, True):
+                de.ptext = False
+            _sfx_item_wan(world, de)
+        else:
+            # C 809-822: the failed wrest
+            de.ptext = False
+            if can_reach_floor(world, True):
+                if otmp.spe < 0:
+                    de.zapwand = True
+                else:
+                    events.append(MessageEvent("The wand is too worn out to engrave."))
+        return events, True
+    if oclass == int(ObjClass.WEAPON):
+        # C 825-840: the blade arm (the artifact fire brand is the
+        # standing artifact skip; the welded / too-dull refusals are C's)
+        from . import wield  # local import: wield reads no cycle
+
+        if is_blade(otmp):
+            if wield.welded(world, hero, otmp):
+                events.append(
+                    MessageEvent(
+                        f"{_yname2(hero, otmp)} can only scratch the "
+                        f"{surface(world, pos)}."
+                    )
+                )
+            elif otmp.spe <= -3:
+                events.append(
+                    MessageEvent(f"{_yname2(hero, otmp)} too dull for engraving.")
+                )
+            else:
+                de.type = E_ENGRAVE
+        return events, True
+    if oclass == int(ObjClass.TOOL):
+        blindfold = which_armor(world, hero, W_ARMH)
+        if blindfold is not None and blindfold is otmp:
+            # C 843-848: the worn blindfold refusal (ECMD_FAIL)
+            events.append(
+                MessageEvent(
+                    "That is a bit difficult to engrave with, don't you think?"
+                )
+            )
+            return events, False
+        if otyp == int(ObjType.MAGIC_MARKER):
+            # C 850-855
+            if otmp.spe <= 0:
+                events.append(MessageEvent("Your marker has dried out."))
+            else:
+                de.type = E_MARK
+            return events, True
+        if otyp == int(ObjType.TOWEL):
+            # C 856-878: the towel arm
+            de.ptext = False
+            if de.oep is not None:
+                if de.oep.type in (E_DUST, E_ENGR_BLOOD, E_MARK):
+                    if is_wet_towel(otmp):
+                        dry_a_towel(otmp, -1, True)
+                    if not blind:
+                        events.append(MessageEvent("You wipe out the message here."))
+                        de.dengr = True
+                    else:
+                        events.append(
+                            MessageEvent(
+                                f"{_yobjnam2(hero, otmp, 'get')} "
+                                f"{'frosty' if de.frosted else 'dusty'}."
+                            )
+                        )
+                else:
+                    events.append(
+                        MessageEvent(
+                            f"{_yname2(hero, otmp)} can't wipe out this engraving."
+                        )
+                    )
+            else:
+                events.append(
+                    MessageEvent(
+                        f"{_yobjnam2(hero, otmp, 'get')} "
+                        f"{'frosty' if de.frosted else 'dusty'}."
+                    )
+                )
+            return events, True
+        return events, True
+    # AMULET / CHAIN / POTION / COIN / RANDOM (the fingers) / the
+    # default arm: C's ``break``.  VENOM / ILLOBJ are unreachable
+    # through getobj (stylus_ok refuses them); C's lines stay unported.
+    return events, True
+
+
+def _ctx_verb(de: _DoengraveCtx) -> None:
+    """C: doengrave_ctx_verb (src/engrave.c 900-931) -- the
+    present-tense verb (``everb``) and location (``eloc``) pair for
+    the engraving type."""
+    if de.type == E_DUST:
+        de.everb = "add to the writing in" if de.adding else "write in"
+        de.eloc = "frost" if de.frosted else "dust"
+    elif de.type == E_HEADSTONE:
+        de.everb = "add to the epitaph on" if de.adding else "engrave on"
+    elif de.type == E_ENGRAVE:
+        de.everb = "add to the engraving in" if de.adding else "engrave in"
+    elif de.type == E_BURN:
+        if de.adding:
+            de.everb = (
+                "add to the text melted into"
+                if de.frosted
+                else "add to the text burned into"
+            )
+        else:
+            de.everb = "melt into" if de.frosted else "burn into"
+    elif de.type == E_MARK:
+        de.everb = "add to the graffiti on" if de.adding else "scribble on"
+    elif de.type == E_ENGR_BLOOD:
+        de.everb = "add to the scrawl on" if de.adding else "scrawl on"
+    else:
+        de.everb = "add to the weird writing on" if de.adding else "write strangely on"
+
+
+def _engrave_type_for(world: World, hero_id: str, de: _DoengraveCtx) -> int:
+    """The type the stylus ladder sets (C's ``doengrave_sfx_item``):
+    the pure preview the prompt helpers read.  It runs the SAME
+    deterministic arms as the command (no draws -- the type ladder is
+    draw-free), so the prompt and the command cannot disagree."""
+    otmp = de.otmp
+    if otmp is None:
+        return de.type
+    otyp = int(otmp.otyp)
+    oclass = int(otmp.oclass)
+    if oclass == int(ObjClass.GEM) or oclass == int(ObjClass.RING):
+        return E_ENGRAVE if object_type(otyp).tough else de.type
+    if oclass == int(ObjClass.ARMOR):
+        return E_DUST if is_boots(otmp) else de.type
+    if oclass == int(ObjClass.WAND):
+        if otyp == int(ObjType.WAN_DIGGING):
+            return E_ENGRAVE
+        if otyp in (int(ObjType.WAN_FIRE), int(ObjType.WAN_LIGHTNING)):
+            return E_BURN
+        return de.type
+    if oclass == int(ObjClass.WEAPON):
+        return E_ENGRAVE if is_blade(otmp) else de.type
+    if oclass == int(ObjClass.TOOL) and otyp == int(ObjType.MAGIC_MARKER):
+        return E_MARK if otmp.spe > 0 else de.type
+    return de.type
+
+
+def _prompt_type(world: World, hero_id: str, de: _DoengraveCtx) -> bool:
+    """The ``ptext`` half of the sfx ladder, previewed for the prompt
+    helpers (the type half rides ``_engrave_type_for``): False when C
+    would not prompt (the too-large / too-silly / towel / worn-out /
+    dried-marker arms).  Draw-free (the wrest lottery is NOT previewed
+    -- the command re-runs it for real)."""
+    otmp = de.otmp
+    if otmp is None:
+        return True
+    otyp = int(otmp.otyp)
+    oclass = int(otmp.oclass)
+    if oclass == int(ObjClass.ARMOR) and not is_boots(otmp):
+        return False
+    if oclass in (int(ObjClass.BALL), int(ObjClass.ROCK)):
+        return False
+    if oclass in (int(ObjClass.FOOD), int(ObjClass.SCROLL), int(ObjClass.SPBOOK)):
+        return False
+    if oclass == int(ObjClass.WAND):
+        # a cancelled wand does not prompt (C 809-822); the charged
+        # and the last-charge wands do (the type arms keep ptext TRUE)
+        return otmp.spe >= 0
+    if oclass == int(ObjClass.TOOL) and otyp == int(ObjType.TOWEL):
+        return False
+    if oclass == int(ObjClass.TOOL) and otyp == int(ObjType.MAGIC_MARKER):
+        return otmp.spe > 0
+    return True
+
+
+def _preview_ctx(world: World, hero_id: str, stylus_id: Optional[str]) -> _DoengraveCtx:
+    """The context the two pure prompt helpers read: the ctx_init half
+    (the engraving underfoot, the blood / jello / frost flags) plus
+    the stylus.  Draw-free and world-mutating-free.  ``stylus_id`` is
+    C's getobj answer: None / an unknown id leaves ``otmp`` None (the
+    command would cancel); ``HANDS_SYM`` is C's ``hands_obj`` (the
+    bare finger -- no item, but the prompt ladder still runs)."""
+    de = _DoengraveCtx()
+    if stylus_id is not None and stylus_id != HANDS_SYM:
+        otmp = world.items.get(stylus_id)
+        if otmp is not None and otmp.carrier == hero_id:
+            de.otmp = otmp
+    _ctx_init(world, hero_id, de)
+    return de
+
+
+def engrave_prompt(
+    world: World, hero_id: str, stylus_id: Optional[str]
+) -> Optional[str]:
+    """C's getlin query (engrave.c 1209-1211): "What do you want to
+    %s the %s here?" -- the pure gate the front-ends ask with (the
+    ``write_prompt`` precedent).  None when C would not prompt (the
+    ``ptext`` ladder refuses: the too-large / too-silly / towel /
+    worn-out-wand / dried-marker arms), so the command runs without a
+    text question."""
+    de = _preview_ctx(world, hero_id, stylus_id)
+    if stylus_id is None:
+        # C's getobj cancel: no prompt at all
+        return None
+    if de.otmp is None and not _prompt_type(world, hero_id, de):
+        return None
+    de.type = _engrave_type_for(world, hero_id, de)
+    de.adding = de.oep is not None and not de.eow
+    # C 1192: eloc is the surface() for every type; ctx_verb overrides
+    # it only for DUST (frost / dust)
+    from .throw import surface  # local import: throw is the owner
+
+    de.eloc = surface(world, world.actors[hero_id].pos)
+    _ctx_verb(de)
+    return f"What do you want to {de.everb} the {de.eloc} here?"
+
+
+def engrave_add_question(
+    world: World, hero_id: str, stylus_id: Optional[str]
+) -> Optional[str]:
+    """C's yn_function query (engrave.c 1142-1143): "Do you want to add
+    to the current engraving?" -- the pure gate the front-ends ask
+    with.  None when C would not ask (no engraving underfoot, a
+    different type, a HEADSTONE -- C's no-choice arm -- or a blind
+    hero; C's guard at 1136-1141)."""
+    hero = world.actors[hero_id]
+    de = _preview_ctx(world, hero_id, stylus_id)
+    if stylus_id is None:
+        return None
+    if de.oep is None:
+        return None
+    if de.oep.type == E_HEADSTONE:
+        # C 1136-1138: no choice, only append -- C does not ask
+        return None
+    if not _prompt_type(world, hero_id, de):
+        return None
+    de.type = _engrave_type_for(world, hero_id, de)
+    if de.type == de.oep.type and (
+        not is_blind(hero) or de.oep.type in (E_BURN, E_ENGRAVE)
+    ):
+        return "Do you want to add to the current engraving?"
+    return None
+
+
+def _engrave_occupation(
+    world: World,
+    hero_id: str,
+    stylus_id: Optional[str],
+    text: str,
+    engr_type: int,
+    pos: Pos,
+) -> Generator[List[Event], None, List[Event]]:
+    """C: engrave (src/engrave.c 1288-1515) -- the multi-turn
+    engraving occupation, one round per ``send`` (the core.occupation
+    generator protocol).
+
+    The C body, in order: the teleport / lost-stylus guards, the
+    ``dulling_wep`` / ``marker`` classification, the rate (10 chars,
+    1 for the slow methods, ``min(10, spe * 2)`` for the marker), the
+    end-of-action character count, the stylus wear (the -1 per 2
+    characters dulling, the marker's ink cost), the finish-verb
+    ladder, the existing-engraving append, the ``make_engr_at`` write,
+    and the completion tails ("You finish ...", "You are only able to
+    write ...", "You cannot write any more.").
+
+    Named skips: C's ``splitobj`` stack-split arm (1367-1373) -- the
+    port's stylus is one item, never split (the documented minimal
+    model); the ``impossible()`` sanity arms (1336-1340, 1396-1398)
+    are no-ops (the port's ladder cannot reach them); the ``prinv`` /
+    ``update_inventory`` feedback (1410-1415) is silent (the port's
+    renderer repaints the frame)."""
+    from .occupation import OccupationStopped
+
+    hero = world.actors[hero_id]
+    stylus = world.items.get(stylus_id) if stylus_id is not None else None
+    if stylus is not None and stylus.carrier != hero_id:
+        stylus = None
+    carving = engr_type in (E_ENGRAVE, E_HEADSTONE)
+    dulling_wep = (
+        carving
+        and stylus is not None
+        and int(stylus.oclass) == int(ObjClass.WEAPON)
+        and (int(stylus.otyp) != int(ObjType.ATHAME) or stylus.cursed)
+    )
+    marker = (
+        stylus is not None
+        and int(stylus.otyp) == int(ObjType.MAGIC_MARKER)
+        and engr_type == E_MARK
+    )
+    actionct = 0
+    nextc = 0  # C: svc.context.engraving.nextc -- the write cursor
+    ev: List[Event] = []
+    try:
+        while True:
+            yield ev
+            ev = []
+            # C 1308-1312: the teleport guard
+            if hero.pos != pos:
+                ev.append(MessageEvent("You are unable to continue engraving."))
+                return ev
+            # C 1313-1326: the lost-stylus guard (the bare finger has
+            # no stylus; a carried stylus that left the pack ends it)
+            if stylus_id is not None and stylus_id != HANDS_SYM and stylus is None:
+                ev.append(MessageEvent("You are unable to continue engraving."))
+                return ev
+            firsttime = actionct == 0
+            actionct += 1
+            # C 1342-1351: the rate
+            rate = 10
+            if (
+                carving
+                and stylus is not None
+                and (
+                    dulling_wep
+                    or int(stylus.oclass) in (int(ObjClass.RING), int(ObjClass.GEM))
+                )
+            ):
+                rate = 1
+            elif marker and stylus is not None:
+                rate = min(rate, stylus.spe * 2)
+            # C 1353-1359: the end-of-action character (rate non-space
+            # chars; spaces are free).  C's endc walks from nextc; the
+            # port's cursor advances across actions (the C
+            # svc.context.engraving.nextc pointer).
+            i = rate
+            end = nextc
+            while end < len(text) and i > 0:
+                if text[end] != " ":
+                    i -= 1
+                end += 1
+            truncate = False
+            # C 1361-1431: the stylus wear
+            if dulling_wep and stylus is not None:
+                if firsttime:
+                    ev.append(MessageEvent(f"{_yname2(hero, stylus)} gets dull."))
+                if actionct % 2 == 1:
+                    if stylus.spe <= -3:
+                        truncate = True
+                    elif end < len(text) or actionct == 1:
+                        stylus.spe -= 1
+            elif marker and stylus is not None:
+                ink_cost = max(rate // 2, 1)
+                if stylus.spe < ink_cost:
+                    ink_cost = stylus.spe
+                    truncate = True
+                stylus.spe -= ink_cost
+                if stylus.spe == 0:
+                    ev.append(MessageEvent("Your marker dries out."))
+                    truncate = True
+            # C 1433-1454: the finish verb
+            if engr_type == E_DUST:
+                finishverb = (
+                    "writing in the frost"
+                    if is_ice(world.map.tile_at(pos).typ)
+                    else "writing in the dust"
+                )
+            elif engr_type in (E_HEADSTONE, E_ENGRAVE):
+                finishverb = "engraving"
+            elif engr_type == E_BURN:
+                finishverb = (
+                    "melting your message into the ice"
+                    if is_ice(world.map.tile_at(pos).typ)
+                    else "burning your message into the floor"
+                )
+            elif engr_type == E_MARK:
+                finishverb = "defacing the dungeon"
+            elif engr_type == E_ENGR_BLOOD:
+                finishverb = "scrawling"
+            else:
+                finishverb = "your weird engraving"
+            # C 1456-1489: the append + the write
+            existing = engr_at(world.map, pos[0], pos[1])
+            buf = existing.text if existing is not None else ""
+            space_left = 1024 - len(buf) - 1  # C: BUFSZ - 1
+            if end > space_left:
+                ev.append(MessageEvent("You run out of room to write."))
+                end = space_left
+                truncate = True
+            if truncate and end < len(text):
+                # C 1472-1474: the truncation line shows the text up
+                # to endc (C's *endc = '\0' before the print)
+                ev.append(MessageEvent(f'You are only able to write "{text[:end]}".'))
+            else:
+                truncate = False
+            # C 1481-1482: strncat appends only the NEW characters
+            # (nextc..endc), not the whole prefix
+            buf = buf + text[nextc:end]
+            make_engr_at(world.map, pos[0], pos[1], buf, engr_type)
+            # C 1491-1514: the busy / done split (C's nextc = endc)
+            if end < len(text):
+                nextc = end
+                continue  # C: return 1 -- still busy
+            # finished
+            if truncate:
+                ev.append(MessageEvent("You cannot write any more."))
+            elif not firsttime:
+                ev.append(MessageEvent(f"You finish {finishverb}."))
+            return ev
+    except OccupationStopped:
+        # C's stop_occupation: the half-engraved text stays (the
+        # engraving was written character by character); no cleanup
+        # events.
+        return []
+
+
+def doengrave(
+    world: World,
+    hero_id: str,
+    stylus_id: Optional[str],
+    text: Optional[str],
+    rng,
+    confirm: Optional[bool] = True,
+) -> tuple:
+    """C: doengrave (src/engrave.c 961-1285) -- the ``E`` command.
+
+    ``stylus_id`` is C's getobj("write with", stylus_ok) answer: None
+    is C's ECMD_CANCEL (no turn), ``invent.HANDS_SYM`` ("-") is C's
+    ``hands_obj`` (the bare finger), anything else a carried item.
+    ``text`` is C's getlin answer (None / "" = C's getlin cancel,
+    ECMD_TIME -- a turn, no line).  ``confirm`` answers C's "Do you
+    want to add to the current engraving?" yn_function (1142-1148):
+    True is 'y' (append / the default), False is 'n' (overwrite /
+    wipe), None is C's 'q' (Never mind, ECMD_OK -- no turn).
+
+    Returns ``(events, spent)`` -- the doapply house shape (``spent``
+    is C's ECMD_TIME).  The engraving itself runs as the
+    ``_engrave_occupation`` generator (C's ``set_occupation(engrave,
+    "engraving", 0)``); the command turn does the setup and the
+    prompt's work only, as in C.
+
+    Named skips inside (the module docstring carries the spans):
+    ``altar_wrath`` (1022), ``disturb_grave`` (1034), ``learnwand``
+    (1061 -- the discovery rides the DiscoveryEvent), ``rloc_engr``
+    (1066 -- the teleport-warded engraving move), the ``check_unpaid``
+    (799) and ``zapnodir`` (598) halves, and the occupation's
+    ``splitobj`` stack split (1370)."""
+    from .occupation import start_occupation
+    from .throw import surface  # local import: throw is the owner
+
+    hero = world.actors[hero_id]
+    # C 970-971: the u_can_engrave gate (ECMD_FAIL, no turn)
+    refusal = u_can_engrave(world)
+    if refusal is not None:
+        return [refusal], False
+    de = _DoengraveCtx()
+    _ctx_init(world, hero_id, de)
+    # C 983-987: the getobj answer (None = ECMD_CANCEL, no turn)
+    if stylus_id is None:
+        return [], False
+    hands = stylus_id == HANDS_SYM
+    if hands:
+        otmp: Optional[Item] = None
+    else:
+        otmp = world.items.get(stylus_id)
+        if otmp is None or otmp.carrier != hero_id:
+            # C: getobj only answers with a carried object or the hands
+            return [], False
+    de.otmp = otmp
+    # C 989-994: the writer string (the finger's "your fingertip")
+    if otmp is None:
+        de.writer = "your " + _fingertip(world, hero)
+    else:
+        de.writer = _yname(hero, otmp)
+    # C 999-1002: the tied-up-hands refusal (ECMD_OK, no turn)
+    from .objects_defs import W_WEP
+
+    uwep = which_armor(world, hero, W_WEP)
+    if (
+        not freehand(world)
+        and otmp is not None
+        and otmp is not uwep
+        and not otmp.owornmask
+    ):
+        return (
+            [
+                MessageEvent(
+                    f"You have no free {_hand_name(world, hero)} to write with!"
+                )
+            ],
+            False,
+        )
+    # C 1004-1008: the jello arm (ECMD_OK, no turn)
+    if de.jello:
+        stuck = you(hero).ustuck
+        holder = world.actors.get(stuck) if stuck is not None else None
+        return (
+            [
+                MessageEvent(f"You tickle {_mon_nam(holder)} with {de.writer}."),
+                MessageEvent("Your message dissolves..."),
+            ],
+            False,
+        )
+    # C 1009-1018: the can_reach_floor gate
+    initial_msg_given = False
+    events: List[Event] = []
+    if not can_reach_floor(world, True):
+        if otmp is None or int(otmp.oclass) != int(ObjClass.WAND):
+            return [cant_reach_floor(world, hero.pos, False, True, False)], False
+        events.append(
+            MessageEvent(
+                "You gesture, with your wand, towards the "
+                f"{surface(world, hero.pos)} below you."
+            )
+        )
+        initial_msg_given = True
+    # C 1019-1024: the altar arm (ECMD_OK, no turn; altar_wrath is the
+    # standing named skip)
+    tile = world.map.tile_at(hero.pos)
+    if tile.typ == TerrainType.ALTAR:
+        if not initial_msg_given:
+            events.append(
+                MessageEvent(f"You make a motion towards the altar with {de.writer}.")
+            )
+        # SKIP: engrave.c 1022 -- needs prayer -- altar_wrath
+        return events, False
+    # C 1025-1037: the grave arm (ECMD_OK, no turn; disturb_grave is
+    # the standing named divergence)
+    if tile.typ == TerrainType.GRAVE:
+        if hands:
+            events.append(
+                MessageEvent(
+                    "You would only make a small smudge on the "
+                    f"{surface(world, hero.pos)}."
+                )
+            )
+            return events, False
+        # SKIP: engrave.c 1030-1036 -- needs grave -- disturb_grave
+        return events, False
+    # C 1040-1041: the tool-suffix ladder
+    sfx_events, ok = _sfx_item(world, hero_id, de, rng)
+    events += sfx_events
+    if not ok:
+        return events, de.time
+    # C 1043-1053: the grave type arm (a headstone, or a non-carved
+    # text that cannot be wiped)
+    if tile.typ == TerrainType.GRAVE:
+        if de.type == E_ENGRAVE or de.type == 0:
+            de.type = E_HEADSTONE
+        else:
+            de.type = E_DUST
+            de.dengr = False
+            de.teleengr = False
+            de.buf = ""
+    # C 1060-1064: the identification arm (learnwand is the standing
+    # named skip; the discovery rides the DiscoveryEvent)
+    if de.doknown and otmp is not None:
+        process_events(
+            world,
+            [
+                DiscoveryEvent(
+                    otyp=int(otmp.otyp),
+                    item_id=otmp.id,
+                    mark_known=True,
+                    mark_encountered=True,
+                )
+            ],
+            rng,
+        )
+        if type_name_known(world, int(otmp.otyp)):
+            more_experienced(world, 0, 10)
+    # C 1065-1079: the teleengr arm (rloc_engr is the standing named
+    # skip; the old engraving is simply cleared)
+    if de.teleengr:
+        del_engr_at(world.map, hero.pos[0], hero.pos[1])
+        de.oep = None
+        de.disprefresh = True
+    # C 1080-1092: the dengr arm
+    if de.dengr:
+        del_engr_at(world.map, hero.pos[0], hero.pos[1])
+        de.oep = None
+        de.disprefresh = True
+    # C 1094-1108: the buf arm (the poly / random text made here)
+    if de.buf:
+        make_engr_at(world.map, hero.pos[0], hero.pos[1], de.buf, de.type)
+        if not is_blind(hero):
+            events.append(MessageEvent(f'The engraving now reads: "{de.buf}".'))
+            de.disprefresh = True
+        de.ptext = False
+    # C 1109-1119: the wand-to-dust arm
+    if de.zapwand and de.otmp is not None and de.otmp.spe < 0:
+        from .objnam import The, xname
+
+        events.append(
+            MessageEvent(
+                f"{The(xname(world, de.otmp))} "
+                f'{"" if is_blind(hero) else "glows violently, then "}turns to dust.'
+            )
+        )
+        if tile.typ != TerrainType.GRAVE:
+            events.append(
+                MessageEvent(
+                    "You are not going to get anywhere trying to write in the "
+                    f"{'frost' if de.frosted else 'dust'} with your dust."
+                )
+            )
+        useup(world, hero_id, de.otmp)
+        de.otmp = None
+        de.ptext = False
+    # C 1121-1127: the early exit for the implements that do not prompt
+    if not de.ptext:
+        if (
+            de.otmp is not None
+            and int(de.otmp.oclass) == int(ObjClass.WAND)
+            and not can_reach_floor(world, True)
+        ):
+            events.append(cant_reach_floor(world, hero.pos, False, True, True))
+        de.time = True
+        return events, True
+    # C 1132-1190: the add / overwrite ladder over the current engraving
+    if de.oep is not None:
+        c = "n"
+        if de.type == E_HEADSTONE:
+            c = "y"
+        elif de.type == de.oep.type and (
+            not is_blind(hero) or de.oep.type in (E_BURN, E_ENGRAVE)
+        ):
+            # C 1142-1148: the yn_function (the front-end asked it)
+            if confirm is None:
+                # C's 'q': Never mind (ECMD_OK, no turn)
+                return events + [MessageEvent("Never mind.")], False
+            c = "y" if confirm else "n"
+        if c == "n" or is_blind(hero):
+            if de.oep.type in (E_DUST, E_ENGR_BLOOD, E_MARK):
+                if not is_blind(hero):
+                    events.append(
+                        MessageEvent(
+                            "You wipe out the message that was "
+                            + (
+                                "written in the frost"
+                                if de.oep.type == E_DUST and de.frosted
+                                else (
+                                    "written in the dust"
+                                    if de.oep.type == E_DUST
+                                    else (
+                                        "scrawled in blood"
+                                        if de.oep.type == E_ENGR_BLOOD
+                                        else "written"
+                                    )
+                                )
+                            )
+                            + " here."
+                        )
+                    )
+                    del_engr_at(world.map, hero.pos[0], hero.pos[1])
+                    de.oep = None
+                    de.disprefresh = True
+                else:
+                    # C 1167-1168: defer the deletion until the
+                    # engraving is known to happen
+                    de.eow = True
+            elif de.type in (E_DUST, E_MARK, E_ENGR_BLOOD):
+                events.append(
+                    MessageEvent(
+                        "You cannot wipe out the message that is "
+                        + (
+                            "melted into"
+                            if de.oep.type == E_BURN and de.frosted
+                            else (
+                                "burned into"
+                                if de.oep.type == E_BURN
+                                else "engraved in"
+                            )
+                        )
+                        + f" the {surface(world, hero.pos)} here."
+                    )
+                )
+                de.time = True
+                return events, True
+            elif de.type != de.oep.type or c == "n":
+                if not is_blind(hero) or can_reach_floor(world, True):
+                    events.append(
+                        MessageEvent("You will overwrite the current message.")
+                    )
+                de.eow = True
+        # C 1184-1189: the append room check -- the port's Engraving
+        # has no BUFSZ limit (the minimal model); the "no room" arm is
+        # a named skip.
+    # C 1192-1206: the verb + the "You ... the ... with ..." line
+    de.eloc = surface(world, hero.pos)
+    de.adding = de.oep is not None and not de.eow
+    _ctx_verb(de)
+    if not hands and de.otmp is not None:
+        prefix = "1 of " if de.type == E_ENGRAVE and de.otmp.quan > 1 else ""
+        events.append(
+            MessageEvent(
+                f"You {de.everb} the {de.eloc} with {prefix}{doname(hero, de.otmp)}."
+            )
+        )
+    else:
+        events.append(
+            MessageEvent(
+                f"You {de.everb} the {de.eloc} with your {_fingertip(world, hero)}."
+            )
+        )
+    # C 1209-1232: the getlin answer (the front-end asked it; None / ""
+    # is C's getlin cancel, ECMD_TIME)
+    if text is None or not text.strip():
+        if de.zapwand and de.otmp is not None:
+            if not is_blind(hero):
+                name = doname(hero, de.otmp)
+                events.append(
+                    MessageEvent(
+                        f"The {name} {vtense(name, 'glow')}, "
+                        f"then {vtense(name, 'fade')}."
+                    )
+                )
+        else:
+            events.append(MessageEvent("Never mind."))
+        de.time = True
+        return events, True
+    ebuf = mungspaces(text)
+    if not ebuf:
+        if de.zapwand and de.otmp is not None:
+            if not is_blind(hero):
+                name = doname(hero, de.otmp)
+                events.append(
+                    MessageEvent(
+                        f"The {name} {vtense(name, 'glow')}, "
+                        f"then {vtense(name, 'fade')}."
+                    )
+                )
+        else:
+            events.append(MessageEvent("Never mind."))
+        de.time = True
+        return events, True
+    # C 1216-1232: the length check (an all-space line is C's len == 0)
+    de.len = sum(1 for ch in ebuf if ch != " ")
+    if de.len == 0:
+        if de.zapwand and de.otmp is not None:
+            if not is_blind(hero):
+                name = doname(hero, de.otmp)
+                events.append(
+                    MessageEvent(
+                        f"The {name} {vtense(name, 'glow')}, "
+                        f"then {vtense(name, 'fade')}."
+                    )
+                )
+        else:
+            events.append(MessageEvent("Never mind."))
+        de.time = True
+        return events, True
+    # C 1235-1238: the literate conduct
+    if de.len != 1 or ("x" not in ebuf and "X" not in ebuf):
+        if you(hero).uconduct.literate == 0:
+            world.conduct_log.append(f'became literate by engraving "{ebuf}"')
+        you(hero).uconduct.literate += 1
+    # C 1242-1250: the mix-up lottery (the draws are C's order)
+    chars = list(ebuf)
+    for idx, ch in enumerate(chars):
+        if ch == " ":
+            continue
+        mixed = False
+        if (de.type == E_DUST or de.type == E_ENGR_BLOOD) and not _rn2(rng, 25):
+            mixed = True
+        elif is_blind(hero) and not _rn2(rng, 11):
+            mixed = True
+        elif hero.confused > 0 and not _rn2(rng, 7):
+            mixed = True
+        elif hero.stunned > 0 and not _rn2(rng, 4):
+            mixed = True
+        elif is_hallucinating(hero) and not _rn2(rng, 2):
+            mixed = True
+        if mixed:
+            chars[idx] = chr(32 + rng.randint(1, 94))
+    ebuf = "".join(chars)
+    # C 1253-1257: the eow overwrite
+    if de.eow:
+        del_engr_at(world.map, hero.pos[0], hero.pos[1])
+        de.oep = None
+        de.disprefresh = True
+    # C 1259-1266: the occupation (the engraving runs from here)
+    start_occupation(
+        world,
+        _engrave_occupation(world, hero_id, stylus_id, ebuf, de.type, hero.pos),
+        "engraving",
+    )
+    # C 1268-1269: the post-engraving text
+    if de.post_engr_text:
+        events.append(MessageEvent(de.post_engr_text))
+    # C 1270-1275: the blindness tail (flashburn owns the same line +
+    # the resists_blnd gate; a local import breaks the zap -> engrave
+    # cycle)
+    if de.doblind:
+        from .zap import flashburn  # local import: zap imports engrave
+
+        events += flashburn(world, rng.randint(1, 50))
+    # C 1279-1285: the exit
+    if de.disprefresh:
+        newsym(world, hero.pos)
+    de.time = True
+    return events, True

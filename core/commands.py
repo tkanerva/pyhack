@@ -480,12 +480,38 @@ class DipCommand:
     potion_id: str
 
 
+@dataclass(frozen=True)
+class EngraveCommand:
+    """Engrave writing on the floor (C: 'E' -> doengrave, src/engrave.c;
+    PLAN-ITEMS phase F wave F2).
+
+    C's doengrave asks getobj("write with", stylus_ok) and then
+    getlin("What do you want to %s the %s here?"); the port's
+    front-end hands both answers down.  ``stylus_id`` is the getobj
+    answer -- None is C's getobj cancel (ECMD_CANCEL, no turn),
+    ``core.invent.HANDS_SYM`` ("-") is C's ``hands_obj`` (the bare
+    finger), anything else a carried item.  ``text`` is the getlin
+    answer (None / "" is C's getlin cancel, ECMD_TIME -- a turn, no
+    line).  ``confirm`` answers C's "Do you want to add to the current
+    engraving?" yn_function (engrave.c 1142-1148): True is 'y' (the
+    default), False is 'n' (overwrite / wipe), None is C's 'q' (Never
+    mind, ECMD_OK -- no turn); the front-end asks it only when
+    ``core.engrave.engrave_add_question`` says C would.  A turn is
+    spent (C's ECMD_TIME); the refusals spend none (the core's
+    ``spent`` flag, the doapply house shape)."""
+
+    stylus_id: Optional[str] = None
+    text: Optional[str] = None
+    confirm: Optional[bool] = True
+
+
 Command = Union[
     MoveCommand,
     WaitCommand,
     ZapCommand,
     QuaffCommand,
     DipCommand,
+    EngraveCommand,
     CastCommand,
     ReadCommand,
     EatCommand,

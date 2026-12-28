@@ -22,6 +22,7 @@ from core.commands import (
     Command,
     ContainerCommand,
     DropCommand,
+    EngraveCommand,
     FireCommand,
     KickCommand,
     ListCommand,
@@ -276,7 +277,9 @@ def _apply_confirm(
     item = world.items.get(cmd.item_id)
     if item is not None and int(item.otyp) == int(ObjType.MAGIC_MARKER):
         # C's getobj("write on", write_ok) -- the shared ITEM question
-        paper_q = prompts.Question(key="a", want=prompts.ITEM, word="write on", item_id=cmd.item_id)
+        paper_q = prompts.Question(
+            key="a", want=prompts.ITEM, word="write on", item_id=cmd.item_id
+        )
         paper = _ask(world, paper_q, "", log)
         if not isinstance(paper, ApplyCommand) or paper.paper_id is None:
             return None
@@ -298,6 +301,46 @@ def _apply_confirm(
     if answer in ("n", "no"):
         return ApplyCommand(cmd.item_id, cmd.dx, cmd.dy, False)
     return None
+
+
+def _engrave_confirm(
+    world: World, cmd: EngraveCommand, log: Optional[List[str]] = None
+) -> Optional[EngraveCommand]:
+    """C's two follow-up questions of doengrave (src/engrave.c;
+    PLAN-ITEMS phase F wave F2), asked the way the console asks every
+    question it owns: C's "Do you want to add to the current engraving?"
+    yn_function (1142-1148, default 'y'; the pure gate is
+    ``core.engrave.engrave_add_question`` -- None when C would not ask,
+    so the command runs as-is), then C's getlin "What do you want to
+    %s the %s here?" (1209-1211, the pure gate is
+    ``core.engrave.engrave_prompt`` -- None when C would not prompt).
+
+    The yn's answers are C's three: 'y' (or anything else, C's
+    default) appends, 'n' overwrites / wipes, and ESC / 'q' is Never
+    mind -- C's ECMD_OK (no turn), so the cancelled command rides back
+    with ``confirm=None`` and the step spends nothing on it (the
+    '#kick' steed-query precedent).  A cancelled getlin line is C's
+    getlin cancel (ECMD_TIME): the caller's wait spends the turn."""
+    from core import engrave as _engrave
+
+    question = _engrave.engrave_add_question(world, "player", cmd.stylus_id)
+    confirm: Optional[bool] = True
+    if question is not None:
+        _say(log, question + " [y/n]: ")
+        answer = input().strip().lower()
+        if answer in ("n", "no"):
+            confirm = False
+        elif answer in ("q", "quit", ""):
+            # C's 'q' / ESC: Never mind (ECMD_OK, no turn)
+            return EngraveCommand(stylus_id=cmd.stylus_id, confirm=None)
+    prompt = _engrave.engrave_prompt(world, "player", cmd.stylus_id)
+    if prompt is not None:
+        answer = input(prompt + " ")
+        if not answer.strip():
+            # C's getlin cancel: ECMD_TIME, no line -- the wait spends it
+            return EngraveCommand(stylus_id=cmd.stylus_id, text=None, confirm=confirm)
+        return EngraveCommand(stylus_id=cmd.stylus_id, text=answer, confirm=confirm)
+    return EngraveCommand(stylus_id=cmd.stylus_id, confirm=confirm)
 
 
 def _teleport_command(
@@ -323,11 +366,7 @@ def _teleport_command(
 
     trap = t_at(world, world.hero.pos)
     trigger: Optional[bool] = None
-    if (
-        trap is not None
-        and trap.seen
-        and trap.trap_type is TrapType.LEVEL_TELEPORTER
-    ):
+    if trap is not None and trap.seen and trap.trap_type is TrapType.LEVEL_TELEPORTER:
         answer = input("There is a level teleporter here. Trigger it? [y/n]: ")
         answer = answer.strip().lower()
         if answer in ("y", "yes"):
@@ -799,6 +838,11 @@ def read_command(
         # is a chest here; unlock its lock?" -- C's qbuf, lock.c
         # 470-474 / 540-545), whichever way the tool was chosen
         return _or_wait(_apply_confirm(world, chosen, log))
+    if isinstance(chosen, EngraveCommand):
+        # C's two follow-up questions (engrave.c 1142-1148 the yn,
+        # 1209-1211 the getlin), asked the way the console asks every
+        # question it owns -- the _apply_confirm magic-marker precedent
+        return _or_wait(_engrave_confirm(world, chosen, log))
     if isinstance(chosen, ReadCommand):
         # C: the coordinate-prompting scrolls ask getpos after getobj
         # read the letter (read.c 1898-1906 / 3087-3102, teleport.c

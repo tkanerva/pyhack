@@ -97,6 +97,7 @@ from core.commands import (
     ApplyCommand,
     Command,
     ContainerCommand,
+    EngraveCommand,
     KickCommand,
     ListCommand,
     LookCommand,
@@ -456,6 +457,11 @@ class Game:
         # the (marker, paper) pair held while the getlin TEXT question
         # is open (None when no write is pending)
         self._write_state: Optional[Tuple[str, str]] = None
+        # the engrave ladder's state (PLAN-ITEMS phase F wave F2): the
+        # (stylus, confirm) pair held while C's "Do you want to add to
+        # the current engraving?" yn and the "What do you want to ...
+        # here?" getlin are open (None when no engrave is pending)
+        self._engrave_state: Optional[Tuple[Optional[str], Optional[bool]]] = None
 
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
@@ -613,6 +619,27 @@ class Game:
         """
         question = self.question
         assert question is not None
+        if question.key == "#engrave" and question.want == prompts.YN:
+            # C's "Do you want to add to the current engraving?"
+            # yn_function (engrave.c 1142-1148): 'n' overwrites / wipes,
+            # anything else (C's default 'y') appends, ESC / 'q' is
+            # Never mind (C's ECMD_OK, no turn).  The yn is the port's
+            # own question kind (the '#teleport' trigger's shape) --
+            # prompts.answer's YN branch is kick / teleport-specific, so
+            # the key is read here.
+            stylus_id, _ = self._engrave_state or (None, None)
+            if key in ("n", "N"):
+                confirm: Optional[bool] = False
+            elif key in ("q", "Q") or key in prompts.CANCEL_KEYS:
+                confirm = None
+            else:
+                confirm = True
+            self._engrave_state = (stylus_id, confirm)
+            self.question = None
+            if confirm is None:
+                # C's 'q': Never mind (ECMD_OK, no turn)
+                return self.state()
+            return self._engrave_text_step(stylus_id, confirm)
         outcome = prompts.reply(self.world, question, key)
         self.question = outcome.question
         self.log.extend(outcome.lines)
@@ -664,6 +691,22 @@ class Game:
                     item_id=marker_id, paper_id=paper_id, write_text=outcome.text
                 )
             )
+        if self._engrave_state is not None and question.want == prompts.TEXT:
+            # C: doengrave's getlin (engrave.c 1209-1211) -- the typed
+            # line IS the answer; ESC is C's getlin cancel (ECMD_TIME,
+            # no line -- the #teleport precedent)
+            stylus_id, confirm = self._engrave_state
+            self._engrave_state = None
+            return self.run(
+                EngraveCommand(stylus_id=stylus_id, text=outcome.text, confirm=confirm)
+            )
+        if isinstance(outcome.command, EngraveCommand):
+            # C: doengrave's two follow-up questions (engrave.c
+            # 1142-1148 the yn, 1209-1211 the getlin) -- the yn opens
+            # first when C would ask it (the pure gate), then the getlin
+            # when C would prompt (the pure gate); a plain engrave
+            # (no engraving underfoot, no prompt) runs as-is
+            return self._engrave_yn_step(outcome.command)
         if question.key == "#kick" and question.want == prompts.DIRECTION:
             # C's dokick.c 1273-1280 (Wave 276): the MOUNTED hero's
             # kick is answered by C's "Kick your steed?" yn_function
@@ -743,7 +786,10 @@ class Game:
             asked = self.open_read_coord(outcome.command)
             if asked is not None:
                 return asked
-        if isinstance(outcome.command, ApplyCommand) and outcome.command.paper_id is not None:
+        if (
+            isinstance(outcome.command, ApplyCommand)
+            and outcome.command.paper_id is not None
+        ):
             # C: dowrite's getlin (write.c 125-127) -- the "What type
             # of %s do you want to write?" TEXT question (PLAN-ITEMS
             # phase G); the answer fills write_text and the command runs
@@ -758,6 +804,39 @@ class Game:
             )
             return self.state()
         return self.run(outcome.command)
+
+    def _engrave_yn_step(self, cmd: EngraveCommand) -> Dict[str, object]:
+        """C's "Do you want to add to the current engraving?" yn
+        (engrave.c 1142-1148), as a question on the page -- the
+        '#teleport' trigger's YN shape.  When C would not ask (the pure
+        gate answers None), the getlin step opens directly."""
+        from core import engrave as _engrave
+
+        question = _engrave.engrave_add_question(self.world, "player", cmd.stylus_id)
+        if question is None:
+            return self._engrave_text_step(cmd.stylus_id, True)
+        self._engrave_state = (cmd.stylus_id, None)
+        self.question = prompts.Question(key="#engrave", want=prompts.YN)
+        self.log.append(question)
+        return self.state()
+
+    def _engrave_text_step(
+        self, stylus_id: Optional[str], confirm: Optional[bool]
+    ) -> Dict[str, object]:
+        """C's "What do you want to %s the %s here?" getlin
+        (engrave.c 1209-1211), as the shared TEXT question.  When C
+        would not prompt (the pure gate answers None), the command runs
+        as-is (no text -- C's ptext-False arms)."""
+        from core import engrave as _engrave
+
+        prompt = _engrave.engrave_prompt(self.world, "player", stylus_id)
+        if prompt is None:
+            return self.run(
+                EngraveCommand(stylus_id=stylus_id, text=None, confirm=confirm)
+            )
+        self._engrave_state = (stylus_id, confirm)
+        self.question = prompts.text_question("#engrave", prompt)
+        return self.state()
 
     def open_read_coord(self, cmd: ReadCommand) -> Optional[Dict[str, object]]:
         """C: the coordinate-prompting scrolls ask getpos after getobj

@@ -1319,7 +1319,17 @@ def test_the_ledger_size_is_pinned():
     # tokens (the `engrave` token keeps its 3 remaining rows --
     # doengrave / engrave / the ctx helpers, F2 -- so it does not
     # retire yet).
-    assert len(skips) == 1809 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase F wave F2 (the engrave command -- core/engrave.py's
+    # doengrave + the engrave occupation + the ctx helpers, wired as
+    # EngraveCommand with the `E` key in both front-ends): the `engrave`
+    # token's LAST 3 rows CLOSED (engrave.c 961-1285 / 1288-1515 /
+    # 545-931) and 2 opened (the doengrave altar / grave arms' named
+    # skips: engrave.c 1022 `prayer` / altar_wrath and 1030-1036 `grave`
+    # / disturb_grave -- both standing tokens): 1809 -> 1808 rows,
+    # 449 -> 448 tokens -- `engrave` left KNOWN_NEED_TOKENS and its
+    # LANDED_SYSTEMS entry (core/engrave.py) is now the oracle for the
+    # closed rows.
+    assert len(skips) == 1808 and len(tokens) == 448 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

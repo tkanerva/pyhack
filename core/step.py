@@ -20,6 +20,7 @@ from .commands import (
     DipCommand,
     DropCommand,
     EatCommand,
+    EngraveCommand,
     FireCommand,
     KickCommand,
     ListCommand,
@@ -53,6 +54,7 @@ from .ball import drag_ball, move_bc, punished
 from .attrib import exerchk
 from .teleport import dotele
 from .doors import close_door, open_door
+from .engrave import doengrave
 from .drop import doddrop
 from .energy import tick_energy
 from .polymorph import tick_polymorph
@@ -404,6 +406,27 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             if not _spent:
                 return events + _apply_events  # C: ECMD_OK / ECMD_FAIL
             events += _apply_events
+        elif isinstance(cmd, EngraveCommand):
+            # C: 'E' -> doengrave (src/engrave.c 961-1285; PLAN-ITEMS
+            # phase F wave F2) -- the engrave command: the stylus +
+            # the typed line ride in the command (the front-end asked
+            # them); the engraving itself runs as the
+            # core.engrave._engrave_occupation generator (the eat /
+            # dig occupation pattern).  doengrave's ECMD_OK / ECMD_FAIL
+            # early-outs (the u_can_engrave gate, the getobj cancel,
+            # the altar / grave arms, C's 'q' Never mind) spend NO turn
+            # -- the same before-the-clock return as the apply arm.
+            _eng_events, _eng_spent = doengrave(
+                world,
+                "player",
+                cmd.stylus_id,
+                cmd.text,
+                rng,
+                cmd.confirm,
+            )
+            if not _eng_spent:
+                return events + _eng_events  # C: ECMD_OK / ECMD_FAIL
+            events += _eng_events
         elif isinstance(cmd, PrayCommand):
             events += do_pray(world)
         elif isinstance(cmd, OfferCommand):

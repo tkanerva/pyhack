@@ -1,3 +1,69 @@
+# PLAN-ITEMS phase F2: the engrave command
+
+**What landed** -- the group-9 plan's phase F wave 2 (the engrave
+command half; engrave.c's `doengrave` + the `engrave` occupation +
+the ctx helpers):
+
+- **`core/engrave.py`**: `_DoengraveCtx` (the C `struct
+  _doengrave_ctx`, 9-40 -- the four char buffers collapse to str
+  fields), `_ctx_init` (doengrave_ctx_init 545-581), `_sfx_item_wan`
+  (doengrave_sfx_item_WAN 583-744 -- the wand message / flag arms;
+  the `zapnodir` call + the WAN_POLYMORPH random-text arms are named
+  skips), `_wan_vanish` (668-678), `_zappable` (zap.c 2527-2536 --
+  the WAND_WREST_CHANCE 121 wrest lottery), `_sfx_item`
+  (doengrave_sfx_item 746-898 -- the gem / ring hardness, the boots,
+  the too-large / too-silly refusals, the wand charge + sfx, the
+  blade / marker / towel arms), `_ctx_verb` (doengrave_ctx_verb
+  900-931), `_engrave_occupation` (the C `engrave` occupation
+  1288-1515 -- the rate / nextc cursor / dulling-wep / marker-ink
+  arms, the finish-verb ladder, the append + write, the completion
+  tails; the `splitobj` stack split + the `impossible` sanity arms
+  are named skips), and `doengrave` (961-1285 -- the whole command:
+  the u_can_engrave gate, the getobj / getlin answers, the freehand /
+  jello / can_reach_floor / altar / grave arms, the sfx ladder, the
+  identification + teleengr / dengr / buf / wand-to-dust arms, the
+  add / overwrite ladder with C's 'q' Never mind, the literate
+  conduct, the mix-up lottery, the occupation start, the post-engr
+  text + the flashburn blindness tail).  The pure prompt helpers
+  `engrave_prompt` (the C 1209-1211 getlin query) +
+  `engrave_add_question` (the C 1142-1148 yn) gate the front-ends'
+  questions.
+- **`core/commands.py`**: `EngraveCommand` (the `E` command --
+  stylus_id / text / confirm).
+- **`core/step.py`**: the `EngraveCommand` arm (the doapply house
+  shape -- the ECMD_OK / ECMD_FAIL early-outs spend no turn).
+- **`ui/prompts.py`**: the `E` key's ITEM_COMMANDS row
+  (`engrave_ok` = C's stylus_ok), the hands entry (C's hands_obj),
+  and the `_after_item` arm building `EngraveCommand`.
+- **`ui/console.py`**: `_engrave_confirm` -- C's two follow-up
+  questions (the yn, then the getlin), asked the way the console asks
+  every question it owns; the 'q' / ESC cancel rides back with
+  `confirm=None` (C's ECMD_OK, no turn).
+- **`ui/web/server.py`**: the engrave ladder -- the `_engrave_yn_step`
+  / `_engrave_text_step` state machine (the '#teleport' trigger's YN
+  shape + the shared TEXT question).
+
+**Tests** -- `tests/test_engrave_command.py` (20 pins): the
+u_can_engrave gate, the getobj cancel, the bare-finger DUST engrave
+(+ the occupation's write), the getlin cancel (both lines, C's
+order), the marker's MARK + ink burn, the wand of digging's ENGRAVE +
+charge burn + "Gravel flies up", the dagger's carving + dulling
+(the 8-action finish line), the diamond's hardness, the food /
+boulder refusals, the 'q' Never mind, the overwrite wipe, the
+cannot-wipe-out arm, the literate conduct (+ the 'x' signature
+negative), the blind mix-up lottery, the prompt helpers, and the
+step arm's turn spending.
+
+**Ledger** -- 1809 -> 1808 rows / 449 -> 448 tokens: the `engrave`
+token's LAST 3 rows CLOSED (engrave.c 961-1285 / 1288-1515 /
+545-931) and 2 opened (the doengrave altar / grave arms' named
+skips: engrave.c 1022 `prayer` / altar_wrath + 1030-1036 `grave` /
+disturb_grave -- both standing tokens).  `engrave` left
+KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same commit.
+
+**Gates** -- mypy clean, pyflakes clean, black clean, full suite
+**5573 passed / 64 skipped**.
+
 # PLAN-ITEMS phase F1: the engrave gates + the small half
 
 **What landed** -- the group-9 plan's phase F wave 1 (engrave.c's

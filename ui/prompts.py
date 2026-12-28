@@ -90,6 +90,7 @@ from core.commands import (
     ContainerCommand,
     DropCommand,
     EatCommand,
+    EngraveCommand,
     FireCommand,
     KickCommand,
     MoveCommand,
@@ -262,9 +263,7 @@ class StillOpen:
 # what answering a Question produces: the next question, the command the
 # answers add up to, a refusal, a still-open question with lines, the
 # finished coordinate, the finished text -- or None for "never mind"
-Answer = Union[
-    Question, Command, Refusal, StillOpen, getpos.GetposResult, str, None
-]
+Answer = Union[Question, Command, Refusal, StillOpen, getpos.GetposResult, str, None]
 
 
 # ============================================================
@@ -368,6 +367,18 @@ class ItemCommand:
     hands: bool = False  # C: the callback SUGGESTS HANDS_SYM ('-')
 
 
+def engrave_ok(item: Item) -> bool:
+    """C: engrave.c#stylus_ok -- the getobj("write with") callback for
+    `E`.  C SUGGESTs the weapons / wands / gems / rings and the towel
+    / magic marker, DOWNPLAYs the rest; the port's collapse (the
+    write_ok / apply_ok precedent): the callback answers the SUGGEST
+    set and a letter outside it is C's EXCLUDE_SELECTABLE refusal
+    (``_after_item`` carries the line)."""
+    from core.engrave import stylus_ok
+
+    return stylus_ok(item) == 1
+
+
 def apply_ok(item: Item) -> bool:
     """C: apply.c#apply_ok -- the getobj callback for `a`.  C suggests
     every tool, wand and spellbook (the doapply branches this port has
@@ -403,6 +414,10 @@ ITEM_COMMANDS: Dict[str, ItemCommand] = {
     # phase B -- the other apply branches are SKIP: apply.c 4244-4309
     # in core.lock / core.priest's ledgers)
     "a": ItemCommand("use or apply", apply_ok),
+    # C: 'E' -> doengrave, getobj("write with", stylus_ok)
+    # (engrave.c 983; PLAN-ITEMS phase F wave F2).  The hands entry
+    # ("-") is C's hands_obj -- the bare finger -- so `hands=True`.
+    "E": ItemCommand("write with", engrave_ok, hands=True),
 }
 
 # the item commands that need no direction: one Command from the
@@ -884,10 +899,18 @@ def _after_item(question: Question, item: Optional[Item], key: str = "") -> Answ
             return Refusal(silly_thing(question.word))
         return ContainerCommand(item_id=question.item_id, action=action)
     if item is None:
-        # C's hands_obj (getobj's '-' entry): the two callbacks that
-        # answer SUGGEST for it are wield and quiver, which is the only
-        # way this port can reach the console's lone `w` / `Q`
-        return WieldCommand() if question.key == "w" else QuiverCommand()
+        # C's hands_obj (getobj's '-' entry): the callbacks that answer
+        # SUGGEST for it are wield, quiver and engrave ("write with" --
+        # C's hands_obj is the bare finger, engrave.c 989), which is
+        # the only way this port can reach the console's lone `w` / `Q`
+        # / the `E` finger spelling
+        if question.key == "w":
+            return WieldCommand()
+        if question.key == "E":
+            from core.invent import HANDS_SYM
+
+            return EngraveCommand(stylus_id=HANDS_SYM)
+        return QuiverCommand()
     build = SIMPLE.get(question.key)
     if build is not None:
         return build(item.id)
@@ -906,6 +929,13 @@ def _after_item(question: Question, item: Optional[Item], key: str = "") -> Answ
         if item.spell_type not in SPELL_ZAPS:
             return CastCommand(item.id)
         return Question(question.key, DIRECTION, question.word, item.id)
+    if question.key == "E":
+        # C: doengrave's getobj("write with", stylus_ok) answer
+        # (engrave.c 983-987).  The command carries the stylus; the
+        # "Do you want to add to the current engraving?" yn and the
+        # "What do you want to ... here?" getlin are the NEXT questions
+        # (the front-end asks them -- the write-ladder precedent).
+        return EngraveCommand(stylus_id=item.id)
     if question.word == "write on":
         # C: dowrite's getobj("write on", write_ok) answer (write.c
         # 97-100).  The class gate is C's write_ok EXCLUDE: a non-

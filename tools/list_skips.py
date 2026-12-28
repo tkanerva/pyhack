@@ -115,10 +115,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     "containers": "core/types.py Item.contents + core/pickup.py (use_container / doloot)",
     # the engraving model (Wave 222 added the wipe: wipe_engr_at /
     # wipeout_text, engrave.c 272-291 / 121-184, driven by
-    # zap.mon_spell_hits_spot.  The `engrave` token stays in
-    # KNOWN_NEED_TOKENS for the doengrave / read_engr_at player-facing
-    # half; only the wipe rows closed.)
-    "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at / wipe_engr_at)",
+    # zap.mon_spell_hits_spot; PLAN-ITEMS phase F wave F2 added the
+    # player-facing half -- doengrave / the engrave occupation / the
+    # ctx helpers -- so the token's LAST 3 rows closed and it left
+    # KNOWN_NEED_TOKENS in the same commit)
+    "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at / wipe_engr_at / doengrave)",
     # the magic marker's write ladder (PLAN-ITEMS phase G: the last
     # `write-command` rows closed -- core/write.py's dowrite)
     "write-command": "core/write.py (cost / write_ok / dowrite / new_book_description)",
@@ -358,7 +359,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     discovery disease-state
     display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
-    encumber-msg engrave enlightenment engulf experience exploding-wands
+    encumber-msg enlightenment engulf experience exploding-wands
     feel-map finish_meating fly-state flying follow-msg
     fog-cloud free-epri frozen full-olet fumbling garlic gas-cloud gas-clouds
     gender-state genocide getlin getobj-prompt gift glass-gem
