@@ -16,6 +16,7 @@ lottery, and the pure prompt helpers the front-ends ask with.
 from conftest import SeqRng, make_hero, make_world
 from core.commands import EngraveCommand
 from core.engrave import (
+    BUFSZ,
     E_DUST,
     E_ENGRAVE,
     E_MARK,
@@ -285,6 +286,150 @@ def test_the_cannot_wipe_out_arm():
         "You cannot wipe out the message that is engraved in the floor here.",
     ]
     assert w.map.tile_at((6, 4)).engr.text == "Elbereth"
+
+
+# ------------------------------------------------------------
+# the review-fix wave (PLAN-REVIEW-FIX.md) -- findings 1-3 pins
+# ------------------------------------------------------------
+
+
+def _towel(spe=1):
+    return _item(ObjType.TOWEL, ObjClass.TOOL, "towel", "t", spe=spe)
+
+
+def test_the_blind_towel_wipes_the_dust_engraving():
+    """PLAN-REVIEW-FIX finding 1 (C 856-870): a BLIND hero's wet
+    towel over a DUST engraving -- the "gets dusty." line prints AND
+    ``de->dengr = TRUE`` is unconditional (outside the !Blind test),
+    so the engraving is wiped (the C 1080 dengr arm)."""
+    w = _world(items=[_towel(spe=1)])
+    w.hero.blind = 5
+    w.map.tile_at((6, 4)).engr = Engraving(text="Elbereth", type=E_DUST)
+    events, spent = doengrave(w, "player", "towel_t", "grom", SeqRng())
+    assert spent is True
+    msgs = _messages(events)
+    assert msgs[0].endswith("dusty.")
+    assert "You wipe out the message here." not in msgs
+    assert w.map.tile_at((6, 4)).engr is None
+    # the wet towel dried out (is_wet_towel -> dry_a_towel(-1))
+    assert w.items["towel_t"].spe == 0
+
+
+def test_the_sighted_towel_wipes_the_dust_engraving():
+    """PLAN-REVIEW-FIX finding 1, the regression side (C 865-870):
+    the sighted arm keeps "You wipe out the message here." + the
+    deletion (ptext FALSE -> the early exit, ECMD_TIME)."""
+    w = _world(items=[_towel(spe=1)])
+    w.map.tile_at((6, 4)).engr = Engraving(text="Elbereth", type=E_DUST)
+    events, spent = doengrave(w, "player", "towel_t", "grom", SeqRng())
+    assert spent is True
+    assert _messages(events) == ["You wipe out the message here."]
+    assert w.map.tile_at((6, 4)).engr is None
+    assert w.occupation is None
+
+
+def test_the_wrest_line_rides_the_last_charge():
+    """PLAN-REVIEW-FIX finding 2 (C zap.c 2532-2533): a spe==0 wand
+    that wrestles (rn2(121) == 0) prints "You wrest one last charge
+    from the worn-out wand." BEFORE the engraving work, spends the
+    charge (spe -> -1), and the C 1109 wand-to-dust arm fires
+    (zapwand + spe < 0): the wand turns to dust and is used up."""
+    wand = _item(ObjType.WAN_DIGGING, ObjClass.WAND, "wand of digging", "w", spe=0)
+    w = _world(items=[wand])
+    w.obj_tables.name_known.add(ObjType.WAN_DIGGING.value)
+    events, spent = doengrave(w, "player", "wand_of_digging_w", "hi", SeqRng(0))
+    assert spent is True
+    msgs = _messages(events)
+    assert msgs[0] == "You wrest one last charge from the worn-out wand."
+    assert msgs[-1] == (
+        "You are not going to get anywhere trying to write in the dust "
+        "with your dust."
+    )
+    # spe 0 -> -1, the C 1109 arm used the wand up
+    assert "wand_of_digging_w" not in w.items
+    assert w.occupation is None
+
+
+def test_the_failed_wrest_wears_out_the_wand():
+    """PLAN-REVIEW-FIX finding 2, the failure side (C zap.c 2530:
+    rn2(121) != 0 refuses; C 820: "The wand is too worn out to
+    engrave."): no wrest line, spe unchanged."""
+    wand = _item(ObjType.WAN_DIGGING, ObjClass.WAND, "wand of digging", "w", spe=0)
+    w = _world(items=[wand])
+    w.obj_tables.name_known.add(ObjType.WAN_DIGGING.value)
+    events, spent = doengrave(w, "player", "wand_of_digging_w", "hi", SeqRng(1))
+    assert spent is True
+    assert _messages(events) == ["The wand is too worn out to engrave."]
+    assert w.items["wand_of_digging_w"].spe == 0
+    assert w.occupation is None
+
+
+def test_the_append_room_guard_refuses_at_bufsz():
+    """PLAN-REVIEW-FIX finding 3 (C 1184-1189): a 'y' append over an
+    existing engraving of BUFSZ - 1 (255) chars -- "There is no room
+    to add anything else here." (ECMD_TIME), no occupation, the old
+    engraving untouched."""
+    assert BUFSZ == 256
+    w = _world()
+    w.map.tile_at((6, 4)).engr = Engraving(text="x" * (BUFSZ - 1), type=E_DUST)
+    events, spent = doengrave(
+        w, "player", HANDS_SYM, "grom", SeqRng(24, 24, 24, 24), confirm=True
+    )
+    assert spent is True
+    assert _messages(events) == ["There is no room to add anything else here."]
+    assert w.occupation is None
+    assert w.map.tile_at((6, 4)).engr.text == "x" * (BUFSZ - 1)
+
+
+def test_the_append_room_guard_allows_254_chars():
+    """PLAN-REVIEW-FIX finding 3, the boundary side: a 254-char
+    engraving still appends (the ladder guard is >= BUFSZ - 1) and
+    a single char lands whole (the occupation's space_left at 254
+    is exactly BUFSZ - 254 - 1 = 1)."""
+    w = _world()
+    w.map.tile_at((6, 4)).engr = Engraving(text="x" * (BUFSZ - 2), type=E_DUST)
+    events, spent = doengrave(w, "player", HANDS_SYM, "g", SeqRng(24), confirm=True)
+    assert spent is True
+    assert _messages(events) == [
+        "You add to the writing in the dust with your fingertip."
+    ]
+    assert w.occupation is not None
+    run_occupation(w, SeqRng())
+    assert w.map.tile_at((6, 4)).engr.text == "x" * (BUFSZ - 2) + "g"
+
+
+def test_the_occupation_runs_out_of_room_at_bufsz():
+    """PLAN-REVIEW-FIX finding 3, the occupation side (C 1463-1468):
+    space_left is BUFSZ - len(buf) - 1, so appending to a 250-char
+    engraving hits "You run out of room to write." at the 255
+    boundary and truncates the new text."""
+    w = _world()
+    w.map.tile_at((6, 4)).engr = Engraving(text="x" * 250, type=E_DUST)
+    events, spent = doengrave(
+        w, "player", HANDS_SYM, "grommm", SeqRng(24, 24, 24, 24, 24, 24), confirm=True
+    )
+    assert spent is True
+    occ = run_occupation(w, SeqRng())
+    msgs = _messages(occ)
+    assert "You run out of room to write." in msgs
+    assert 'You are only able to write "gromm".' in msgs
+    ep = w.map.tile_at((6, 4)).engr
+    assert ep is not None
+    assert len(ep.text) == BUFSZ - 1
+    assert ep.text == "x" * 250 + "gromm"
+
+
+def test_the_blind_towel_wipes_the_mark_engraving():
+    """PLAN-REVIEW-FIX finding 1, the MARK member (C 861-862): the
+    (DUST, ENGR_BLOOD, MARK) set wipes blind too -- a MARK engraving
+    underfoot goes, the towel's "gets dusty." line prints."""
+    w = _world(items=[_towel(spe=0)])
+    w.hero.blind = 5
+    w.map.tile_at((6, 4)).engr = Engraving(text="hi", type=E_MARK)
+    events, spent = doengrave(w, "player", "towel_t", "grom", SeqRng())
+    assert spent is True
+    assert _messages(events)[0].endswith("dusty.")
+    assert w.map.tile_at((6, 4)).engr is None
 
 
 # ------------------------------------------------------------

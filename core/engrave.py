@@ -97,7 +97,7 @@ from .mondata import (
     sticks,
 )
 from .monst_defs import BodyPart, MZ_HUGE
-from .objects import ObjClass, ObjType, Prop, Skill, object_type
+from .objects import ObjClass, ObjType, Prop, Skill, W_WEP, object_type
 from .objects_defs import W_ARMH
 from .props import has_property
 from .rules import process_events
@@ -133,6 +133,9 @@ E_ENGR_BLOOD = 5  # C: ENGR_BLOOD -- written in blood
 E_HEADSTONE = 6  # C: HEADSTONE -- a grave's headstone
 N_ENGRAVE = 6  # C: N_ENGRAVE -- the count (rnd(N_ENGRAVE - 1) is the
 #                     roll C would make for an unknown tool: 1..5)
+
+BUFSZ = 256  # C: global.h:397 -- the getlin buffer size (the engrave /
+# doengrave room guards count against BUFSZ - 1)
 
 
 def engr_at(map_: Map, x: int, y: int) -> Optional[Engraving]:
@@ -698,6 +701,8 @@ def _hand_name(world: World, hero: Monster) -> str:
 
 def _mon_nam(mon: Optional[Monster]) -> str:
     """C: mon_nam(m) -- "the <name>" (the steed._mon_nam shape)."""
+    # house note: the private import is the cycle-breaker precedent
+    # (steed -> mondata, not the other way); keep the private import.
     from .steed import _mon_nam as _nam  # local import: cycle breaker
 
     if mon is None:
@@ -856,16 +861,21 @@ def _sfx_item_wan(world: World, de: _DoengraveCtx) -> None:
     # LOCKING / PROBING and the default arm are C's ``break``.
 
 
-def _zappable(world: World, hero_id: str, wand: Item, rng) -> bool:
+def _zappable(wand: Item, rng) -> tuple[List[Event], bool]:
     """C: zappable (src/zap.c 2527-2536) -- can the hero wrench one
-    last charge out of the wand?  A cancelled wand (``spe < 0``) or a
-    failed wrest (``rn2(WAND_WREST_CHANCE)``, 121) refuses; the last
-    charge's wrest line prints here; the charge is spent either way
-    (C: ``wand->spe--`` before the return)."""
-    if wand.spe < 0 or (wand.spe == 0 and not _rn2(rng, 121)):
-        return False
+    last charge out of the wand?  A cancelled wand (``spe < 0``) or
+    a wrest roll (``rn2(WAND_WREST_CHANCE)``, 121 -- C refuses on a
+    NONZERO roll, so only a 0 wrestles) refuses (no event); on the
+    last charge the wrest line prints here (C 2532)
+    before the charge is spent (``wand->spe--``).  Returns
+    ``(events, ok)`` -- the _sfx_item house shape."""
+    if wand.spe < 0 or (wand.spe == 0 and _rn2(rng, 121)):
+        return [], False
+    events: List[Event] = []
+    if wand.spe == 0:
+        events.append(MessageEvent("You wrest one last charge from the worn-out wand."))
     wand.spe -= 1
-    return True
+    return events, True
 
 
 def _sfx_item(world: World, hero_id: str, de: _DoengraveCtx, rng) -> tuple:
@@ -918,7 +928,9 @@ def _sfx_item(world: World, hero_id: str, de: _DoengraveCtx, rng) -> tuple:
         return events, True
     if oclass == int(ObjClass.WAND):
         # C 797-823: the charge + the sfx ladder
-        if _zappable(world, hero_id, otmp, rng):
+        zap_events, zappable_ok = _zappable(otmp, rng)
+        if zappable_ok:
+            events += zap_events  # C 798: the wrest line prints first
             if otmp.cursed and not _rn2(rng, 100):
                 # C 800-804: the cursed backfire
                 events += wand_explode(world, hero, otmp, 0, rng)
@@ -983,7 +995,6 @@ def _sfx_item(world: World, hero_id: str, de: _DoengraveCtx, rng) -> tuple:
                         dry_a_towel(otmp, -1, True)
                     if not blind:
                         events.append(MessageEvent("You wipe out the message here."))
-                        de.dengr = True
                     else:
                         events.append(
                             MessageEvent(
@@ -991,6 +1002,9 @@ def _sfx_item(world: World, hero_id: str, de: _DoengraveCtx, rng) -> tuple:
                                 f"{'frosty' if de.frosted else 'dusty'}."
                             )
                         )
+                    # C 870: unconditional -- the !Blind test above
+                    # selects only the message, not the wipe
+                    de.dengr = True
                 else:
                     events.append(
                         MessageEvent(
@@ -1044,7 +1058,11 @@ def _engrave_type_for(world: World, hero_id: str, de: _DoengraveCtx) -> int:
     """The type the stylus ladder sets (C's ``doengrave_sfx_item``):
     the pure preview the prompt helpers read.  It runs the SAME
     deterministic arms as the command (no draws -- the type ladder is
-    draw-free), so the prompt and the command cannot disagree."""
+    draw-free), so the prompt and the command cannot disagree.
+
+    Sync hazard: this re-derives _sfx_item's type-setting arms (and
+    _prompt_type re-derives its ptext arms) -- a future arm change in
+    _sfx_item must be mirrored here, or the prompt drifts."""
     otmp = de.otmp
     if otmp is None:
         return de.type
@@ -1293,7 +1311,7 @@ def _engrave_occupation(
             # C 1456-1489: the append + the write
             existing = engr_at(world.map, pos[0], pos[1])
             buf = existing.text if existing is not None else ""
-            space_left = 1024 - len(buf) - 1  # C: BUFSZ - 1
+            space_left = BUFSZ - len(buf) - 1  # C 1463: BUFSZ - strlen(buf) - 1
             if end > space_left:
                 ev.append(MessageEvent("You run out of room to write."))
                 end = space_left
@@ -1323,6 +1341,27 @@ def _engrave_occupation(
         # engraving was written character by character); no cleanup
         # events.
         return []
+
+
+def _getlin_cancel(events: List[Event], de: _DoengraveCtx, hero: Monster) -> None:
+    """C: engrave.c 1221-1232 -- the ONE getlin-cancel tail (the
+    ``len == 0 || ESC`` check): the zapwand "glow, then fade" line
+    when the wand charge was spent (blind heroes get no line), else
+    ``Never_mind``; the turn is spent (ECMD_TIME).  The three
+    doengrave guards (the raw cancel, the mungspaces-empty, the
+    non-space-count-zero) all share this tail."""
+    if de.zapwand and de.otmp is not None:
+        if not is_blind(hero):
+            name = doname(hero, de.otmp)
+            events.append(
+                MessageEvent(
+                    f"The {name} {vtense(name, 'glow')}, "
+                    f"then {vtense(name, 'fade')}."
+                )
+            )
+    else:
+        events.append(MessageEvent("Never mind."))
+    de.time = True
 
 
 def doengrave(
@@ -1384,8 +1423,6 @@ def doengrave(
     else:
         de.writer = _yname(hero, otmp)
     # C 999-1002: the tied-up-hands refusal (ECMD_OK, no turn)
-    from .objects_defs import W_WEP
-
     uwep = which_armor(world, hero, W_WEP)
     if (
         not freehand(world)
@@ -1594,9 +1631,13 @@ def doengrave(
                         MessageEvent("You will overwrite the current message.")
                     )
                 de.eow = True
-        # C 1184-1189: the append room check -- the port's Engraving
-        # has no BUFSZ limit (the minimal model); the "no room" arm is
-        # a named skip.
+        elif len(de.oep.text) >= BUFSZ - 1:
+            # C 1184-1189: the append room check -- the `else` of the
+            # `c == 'n' || Blind` block (a 'y' append over a
+            # BUFSZ - 1-or-longer engraving has no room)
+            events.append(MessageEvent("There is no room to add anything else here."))
+            de.time = True
+            return events, True
     # C 1192-1206: the verb + the "You ... the ... with ..." line
     de.eloc = surface(world, hero.pos)
     de.adding = de.oep is not None and not de.eow
@@ -1617,51 +1658,19 @@ def doengrave(
     # C 1209-1232: the getlin answer (the front-end asked it; None / ""
     # is C's getlin cancel, ECMD_TIME)
     if text is None or not text.strip():
-        if de.zapwand and de.otmp is not None:
-            if not is_blind(hero):
-                name = doname(hero, de.otmp)
-                events.append(
-                    MessageEvent(
-                        f"The {name} {vtense(name, 'glow')}, "
-                        f"then {vtense(name, 'fade')}."
-                    )
-                )
-        else:
-            events.append(MessageEvent("Never mind."))
-        de.time = True
+        _getlin_cancel(events, de, hero)
         return events, True
     ebuf = mungspaces(text)
     if not ebuf:
-        if de.zapwand and de.otmp is not None:
-            if not is_blind(hero):
-                name = doname(hero, de.otmp)
-                events.append(
-                    MessageEvent(
-                        f"The {name} {vtense(name, 'glow')}, "
-                        f"then {vtense(name, 'fade')}."
-                    )
-                )
-        else:
-            events.append(MessageEvent("Never mind."))
-        de.time = True
+        _getlin_cancel(events, de, hero)
         return events, True
     # C 1216-1232: the length check (an all-space line is C's len == 0)
     de.len = sum(1 for ch in ebuf if ch != " ")
     if de.len == 0:
-        if de.zapwand and de.otmp is not None:
-            if not is_blind(hero):
-                name = doname(hero, de.otmp)
-                events.append(
-                    MessageEvent(
-                        f"The {name} {vtense(name, 'glow')}, "
-                        f"then {vtense(name, 'fade')}."
-                    )
-                )
-        else:
-            events.append(MessageEvent("Never mind."))
-        de.time = True
+        _getlin_cancel(events, de, hero)
         return events, True
-    # C 1235-1238: the literate conduct
+    # C 1235-1238: the literate conduct (C's `!u.uconduct.literate++`
+    # split: the == 0 test logs, then the counter increments)
     if de.len != 1 or ("x" not in ebuf and "X" not in ebuf):
         if you(hero).uconduct.literate == 0:
             world.conduct_log.append(f'became literate by engraving "{ebuf}"')

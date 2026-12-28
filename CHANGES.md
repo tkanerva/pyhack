@@ -1,3 +1,51 @@
+# PLAN-REVIEW-FIX: the engrave review wave (the towel dengr gate, the wrest line, the BUFSZ 256 room arms, the getlin-tail collapse)
+
+**What landed** -- the review of the F1/F2 engrave commits
+(`645b935` / `14ae7b7` / `ed4b5bd`) against `NetHack/src/engrave.c`
++ `zap.c`, executed per `PLAN-REVIEW-FIX.md`.  Four fidelity fixes
++ the nit batch; no ledger rows close or open (every fix is inside
+an already-closed span; the pin stays at 1808 rows / 448 tokens):
+
+- **The towel `dengr` gate (finding 1, C 859-878).**  `de.dengr =
+  True` moved out of the `!Blind` branch in `_sfx_item`'s TOWEL arm:
+  the `!Blind` test selects only the message, and C 870 is
+  unconditional -- a blind hero with a wet towel now wipes a
+  DUST / ENGR_BLOOD / MARK engraving (the C 1080 dengr arm fires).
+- **The wrest line + the inverted wrest lottery (finding 2, C
+  zap.c 2527-2536).**  `_zappable` now returns `(events, ok)` (the
+  `_sfx_item` house shape) and appends "You wrest one last charge
+  from the worn-out wand." when `spe == 0` wrestles, wired into
+  `_sfx_item`'s WAND arm so it prints before any post-engraving
+  text (C 798).  Review caught a polarity bug the plan's pins
+  exposed: the port refused on `not rn2(121)`, C refuses on a
+  NONZERO `rn2(WAND_WREST_CHANCE)` -- only a 0 wrestles -- so the
+  roll's sign flipped too.
+- **BUFSZ is 256, not 1024 (finding 3, global.h:397).**  Module
+  constant `BUFSZ = 256` now backs both room arms: the occupation's
+  `space_left` (C 1463) and the C 1184-1189 "no room" arm, ported
+  as the `elif` of the add/overwrite ladder's `c == 'n' || Blind`
+  block -- a 'y' append over a 255+ char engraving refuses with
+  "There is no room to add anything else here." (ECMD_TIME).  The
+  named-skip comment is gone.
+- **The getlin-cancel tail (finding 4, C 1221-1232).**  The three
+  near-identical blocks (raw cancel / mungspaces-empty /
+  non-space-count-zero) now share one `_getlin_cancel` helper.
+- **Nits.**  `W_WEP` moved to the top-level import (`core.objects`
+  re-exports it); sync-hazard comment at `_engrave_type_for`;
+  house-note comment at `_mon_nam`; the literate `!...literate++`
+  split documented.
+
+**Tests** -- `tests/test_engrave_command.py` (20 -> 28 pins): the
+blind / sighted towel wipes (DUST + MARK), the wrest success
+(+ the C 1109 wand-to-dust tail) and failure, the 255-char
+no-room refusal + the 254-char boundary, and the occupation's
+255-boundary truncation.  Mutation checks: re-nesting the towel
+`dengr`, dropping the wrest line, and restoring `1024` each kill
+their pins.
+
+**Gates** -- mypy clean, pyflakes clean, black run, full suite
+**5581 passed / 64 skipped** (5573 + 8 new pins).
+
 # PLAN-ITEMS phase F2: the engrave command
 
 **What landed** -- the group-9 plan's phase F wave 2 (the engrave

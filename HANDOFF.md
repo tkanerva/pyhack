@@ -13,16 +13,11 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: `PLAN-REVIEW-FIX.md`** -- the review of the F1/F2
-engrave commits (`645b935` / `14ae7b7` / `ed4b5bd`) against
-engrave.c found 4 fidelity bugs + nits: (1) the towel arm's
-`de.dengr` mis-nested under `!Blind` (C 870 is unconditional -- a
-blind hero never wipes), (2) `_zappable` drops C's "wrest one last
-charge" line (zap.c 2532-2533), (3) `BUFSZ` is 256 not 1024 (the
-occupation's `space_left` + the unported C 1184-1189 "no room" arm),
-(4) the getlin-cancel tail written out three times.  Execute that
-plan (each fix + a pin, then the §7 gates), THEN resume the work
-order.
+**THE IMMEDIATE TASK: none -- the review-fix wave LANDED.**
+`PLAN-REVIEW-FIX.md` is executed (4 fidelity fixes + nits, 8 new
+pins in `tests/test_engrave_command.py`, gates green; see the
+session note below).  Resume the work order: **NEXT: phase D**
+(spell.c's cast path + the 5.0 spells).
 
 **THE WORK ORDER: PLAN-ITEMS** -- gap-matrix row 9 (Items & objects)
 made DEEP (`PLAN-ITEMS.md`).  Landed so far: **Phase 0** (the ledger
@@ -52,11 +47,33 @@ F2 LANDED (the engrave command; `engrave` token retired).  Remaining:
 D (the cast path + 5.0 spells), E (read.c doread + text tables), then
 H1-H3 (zap.c) and J (closure sweep).
 
-**Suite / ledger as of the F2 wave:** 5573 passed / 64 skipped; ledger
+**Suite / ledger as of the review-fix wave:** 5581 passed / 64 skipped; ledger
 pin **1808 rows / 448 tokens** (the `engrave` token's last 3 rows
-CLOSED + 2 opened: the doengrave altar / grave named skips at
+CLOSED + 2 opened (unchanged by the review-fix wave): the doengrave altar / grave named skips at
 engrave.c 1022 / 1030-1036 -- standing `prayer` / `grave` tokens);
 mypy + pyflakes clean.
+
+**SESSION NOTE (the review-fix wave -- LANDED and committed):**
+
+`PLAN-REVIEW-FIX.md` §1-§7 executed in order: (1) the towel
+`de.dengr` gate moved out of the `!Blind` branch (C 870 is
+unconditional) -- pinned blind + sighted + MARK; (2) `_zappable`
+now returns `(events, ok)` and prints C 2532's wrest line at C 798
+-- and the review surfaced the inverted wrest lottery underneath
+(the port refused on `not rn2(121)`, C refuses on a NONZERO roll;
+only a 0 wrestles), pinned both sides + the C 1109 wand-to-dust
+tail; (3) `BUFSZ = 256` (global.h:397) now backs the occupation's
+`space_left` (C 1463) and the ported C 1184-1189 "no room" arm
+(as the `elif` of the `c == 'n' || Blind` block) -- pinned at 255
+and 254, plus the occupation's 255 truncation; (4) the thrice-
+written getlin-cancel tail collapsed into `_getlin_cancel`.
+Nits: `W_WEP` to the top-level import (`core.objects` re-exports
+it), sync-hazard comment at `_engrave_type_for`, house-note at
+`_mon_nam`, literate `!...literate++` split documented.  Mutation
+checks killed the towel pin (blind DUST + MARK), the wrest pin,
+and the occupation-room pin respectively.  Ledger untouched
+(1808 rows / 448 tokens).  Gates: mypy clean, pyflakes clean,
+black run, full suite **5581 passed / 64 skipped**.
 
 **SESSION NOTE (the phase-F1 wave -- LANDED and committed):**
 
@@ -115,19 +132,15 @@ mypy + pyflakes clean.
   The `engrave` occupation (C 1288-1515) runs inside one call (the
   port has no occupation stack -- a documented divergence).
 
-## 2R. SESSION NOTE (the F1/F2 review -- the fix plan WRITTEN, not yet executed)
+## 2R. SESSION NOTE (the F1/F2 review -- CLOSED by the review-fix wave)
 
 The three commits `645b935` (F1), `14ae7b7` (F2), `ed4b5bd` (docs)
-were reviewed line-by-line against `NetHack/src/engrave.c`
-(187-229 / 251-406 / 473-542 / 545-931 / 961-1285 / 1288-1515) and
-`zap.c` (2527-2536).  The wave's structure is sound (the ctx collapse,
-the prompt-helper split, the occupation-as-generator shape, the ledger
-mechanics -- all check out).  `PLAN-REVIEW-FIX.md` carries the fix
-plan: 4 fidelity bugs (the towel `dengr` gate, the missing wrest line,
-`BUFSZ` 256-vs-1024 + the unported C 1184-1189 arm, the thrice-written
-getlin tail) + 6 nits + the gates / commit recipe.  NO code was
-changed this session -- the next session executes `PLAN-REVIEW-FIX.md`
-§1-§7 in order, then returns to the phase-D work order above.
+were reviewed line-by-line against `NetHack/src/engrave.c` and
+`zap.c` 2527-2536.  `PLAN-REVIEW-FIX.md` carried the fix plan (4
+fidelity bugs + 6 nits); the next session executed it -- see the
+review-fix session note at the top of §2.  The wave's structure
+was sound (the ctx collapse, the prompt-helper split, the
+occupation-as-generator shape, the ledger mechanics).
 
 ## 2c. SESSION NOTE (phase F2 -- the engrave command -- LANDED)
 
