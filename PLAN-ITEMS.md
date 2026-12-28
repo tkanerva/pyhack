@@ -29,15 +29,20 @@ C LANDED** (the spellbook / memory / menu half -- code AND its test
 wave: `study_book` / `learn` / `cursed_book` / `confused_book` /
 `deadbook` / `take_gold` + the `core/spells.py` memory half + the
 pure menu formatters; 40 new pins; 1841 -> 1828 rows; the `learn()`
-C-383 fidelity fix).  **PHASE F1 LANDED** (the engrave gates + the
+C-383 fidelity fix).  **PHASE F LANDED** (F1: the engrave gates + the
 small half -- `core/engrave.py`'s `can_reach_floor` / `cant_reach_floor`
 / `sengr_at` / `u_wipe_engr` / `engr_can_be_felt` / `freehand` /
 `stylus_ok` / `u_can_engrave` / `read_engr_at` (re-homed from
 `core/pickup.py`) / `see_engraving` / `feel_engraving` + `core/throw.py`
 wiring the `dothrow.c 138` wipe; 22 new pins in
-`tests/test_engrave_gates.py`; 1821 -> 1809 rows, tokens stay 449 --
-F2 (`doengrave` + `engrave` + the ctx helpers + the `E` command) next).
-**PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D-J remain (F next).  Written after Wave 288 against
+`tests/test_engrave_gates.py`; 1821 -> 1809 rows.  F2: the command half
+-- `doengrave` (engrave.c 961-1285) + the `engrave` occupation
+(1288-1515) + the ctx helpers (545-931) + `EngraveCommand` + the `E`
+key in both front-ends; 20 new pins in
+`tests/test_engrave_command.py`; the `engrave` token's last 3 rows
+closed and the token retired, 2 standing rows opened (the altar-wrath
+and grave-disturb arms); 1809 -> 1808 rows / 449 -> 448 tokens).
+**PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D, E, H-J remain (D or E next).  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned by
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format
@@ -608,15 +613,18 @@ names → the whole quaff surface.
   genocide's class prompt, `cant_revive`'s gate, the
   `display_stinking_cloud_positions` highlight set.
 
-### Phase F — engrave.c: the player-facing half (M) — **F1 LANDED** (gates + small half), F2 next (the command)
+### Phase F — engrave.c: the player-facing half (M) — **LANDED** (F1: the gates + the small half; F2: the command)
 
 - **F1 status**: the gates + the small half landed (the bullets below,
   minus the command); `read_engr_at` re-homed from `core/pickup.py`
   (its C 339/345 `!Blind || can_reach_floor` guard ported
-  faithfully); 22 pins (`tests/test_engrave_gates.py`).  F2 = the
-  command half
-  (`doengrave` + `engrave` + the ctx helpers + `EngraveCommand` + the
-  `E` key); the `engrave` token retires when F2 closes its last 3 rows.
+  faithfully); 22 pins (`tests/test_engrave_gates.py`).  **F2 status**:
+  the command half landed --
+  `doengrave` + `engrave` + the ctx helpers + `EngraveCommand` + the
+  `E` key in both front-ends; 20 pins
+  (`tests/test_engrave_command.py`); the `engrave` token retired in the
+  same commit that closed its last 3 rows (2 standing rows re-opened:
+  the 1022 prayer/altar-wrath arm, the 1030-1036 grave/disturb arm).
 - **The command** (961-1515): `doengrave` + `engrave` + the context
   helpers (545-931: `doengrave_ctx_init`, `doengrave_sfx_item_WAN`,
   `doengrave_sfx_item`, `doengrave_ctx_verb`) — the `E` command:
