@@ -177,7 +177,6 @@ docstrings point at them):
   SKIP: zap.c 5042-5049 — needs shop-billing — dobuzz's ``pay_for_damage`` tail (the shop's charge for damage)
   SKIP: zap.c 4887-4896 — needs mon-worn-gear — the monster reflection arm (``mon_reflects``: the reflect line, the reversal, gas_hit = FALSE); nothing in the subset wears anything
   SKIP: zap.c 4266 — needs mon-worn-gear — the ``defended(mon, AD_x)`` disjuncts of zhitm's resistance tests (4266, 4275, 4293, 4332, 4361, 4381, 4388)
-  SKIP: zap.c 3523-3558 — needs spell-skill — ``spell_hit_bonus`` (the port's spell books carry no skill state: zap_hit's ``spell_bonus`` is always 0)
   SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
   SKIP: zap.c 1170-1236 — needs revival — ``unturn_dead`` (the carried corpse / egg revival of WAN_UNDEAD_TURNING)
   SKIP: zap.c 3445-3490 — needs weffects — the unported ``weffects()`` wand cases: WAN_MAKE_INVISIBLE (bhitm 348-369), WAN_LOCKING / WAN_OPENING (370-432), WAN_PROBING (376-381), WAN_SLOW_MONSTER / SPEED_MONSTER (218-242), zapnodir (2553-2616), zap_dig (3473-3474)
@@ -248,7 +247,7 @@ from .mondata import (
     is_demon,
     nonliving,
 )
-from .objects import W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
+from .objects import ObjType, W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
 from .props import has_property
 from .polymorph import can_polymorph, newcham
@@ -628,6 +627,9 @@ class ZapSpec:
     range: int = 0  # 0 = the C 7 + rnd(7) roll (in zap())
     noun: str = "bolt"  # beam noun for the miss lines (C: zap_str)
     source: Optional[Item] = None
+    # the spellbook otyp of the cast (C: the pseudo object's otyp) --
+    # zap() folds it into the BZ_U_SPELL beam type; 0 for wands.
+    spell_otyp: int = 0
 
 
 # effect(world, caster, target, spec, rng) -> generator of intent batches
@@ -1096,14 +1098,50 @@ ZAP_EFFECTS: Dict[ZapEffect, EffectFn] = {
 # ------------------------------------------------------------
 
 
+def spell_hit_bonus(world: World, caster: Monster, spell_otyp: int) -> int:
+    """C: spell_hit_bonus (zap.c 3523-3558) -- the hero's to-hit bonus
+    for a spell: the skill in the spell's school (restricted /
+    unskilled -4, basic 0, skilled +2, expert +3) plus the DEX
+    ladder (-3 below 4, -2 below 6, -1 below 8, 0 below 14, +dex-14
+    above).  ``spell_otyp`` is C's ``type`` (the spellbook otyp:
+    zap.c 4814 ``SPE_MAGIC_MISSILE + damgtype``)."""
+    from .rules import current_ability
+    from .spells import spell_skilltype
+    from .weapon import P_BASIC, P_EXPERT, P_ISRESTRICTED, P_SKILLED, P_UNSKILLED
+
+    skills = you(caster).skills
+    skill = (
+        skills.skill[spell_skilltype(spell_otyp)]
+        if skills is not None
+        else P_ISRESTRICTED
+    )
+    hit_bon = {
+        P_ISRESTRICTED: -4,
+        P_UNSKILLED: -4,
+        P_BASIC: 0,
+        P_SKILLED: 2,
+        P_EXPERT: 3,
+    }.get(
+        skill, 0
+    )  # P_MASTER / P_GRAND_MASTER: no case in C (hit_bon 0)
+    dex = current_ability(caster, "dex")
+    if dex < 4:
+        hit_bon -= 3
+    elif dex < 6:
+        hit_bon -= 2
+    elif dex < 8:
+        hit_bon -= 1
+    elif dex >= 14:
+        hit_bon += dex - 14
+    return hit_bon
+
+
 def zap_hit(ac: int, spell_bonus: int, rng) -> bool:
     """C: zap_hit (zap.c 4718-4734) -- will a zap/spell/breath attack
     score a hit against armor class `ac`?  `spell_bonus` is C's
-    `spell_hit_bonus(type)` (3523-3558: the spell-skill + DEX ladder);
-    the port's books carry no skill, so callers pass 0 (the parameter
-    is the future's hook, PLAN-BREATH decision 8).
-
-    SKIP: zap.c 3523-3558 — needs spell-skill — ``spell_hit_bonus``'s skill + DEX ladder (the port's spell books carry no skill state; ``spell_bonus`` is always 0)
+    `spell_hit_bonus(type)` (3523-3558), computed by the caller
+    (dobuzz, from the beam's spell otyp); 0 for wands, breath and the
+    hero square (C 4976 passes 0 unconditionally).
 
     Draw pattern (the SeqRng budget, §6):
     - ONE `rn2(20)` always;
@@ -1937,7 +1975,7 @@ def _buzz_hero(
       body `hero.ac`; the PLAN-BREATH §6 trap).  C's roll is
       UNCONDITIONAL on the hero's square (4976: `!forcemiss &&
       zap_hit((int) u.uac, 0)` -- the spell_hit_bonus gate is the
-      MONSTER square's, and the port's bonus is 0 anyway);
+      MONSTER square's only, so the bonus is 0 here by C's own rule);
     - on a hit `range -= 2` (the caller's loop, C 4977) and the
       "The <flash> hits you!" line (C 4978-4979, the port's sentence
       shape); `Prop.REFLECTING` -> "But the <flash> reflects from your
@@ -2141,8 +2179,15 @@ def dobuzz(
     # fltyp / damgtype (C 4802: zaptype(type), fltyp % 10) are phase C's
     # (zhitu reads them); the hero square's lightning arm reads the
     # flash_str / % 10 of btype directly
-    spell_type = 1 if is_hero_spell(btype) else 0  # the spell_hit_bonus gate
-    # (the bonus itself is 0: no spell skill in the port, see zap_hit)
+    # C: spell_type = is_hero_spell(type) ? SPE_MAGIC_MISSILE +
+    # damgtype : 0 (zap.c 4814), damgtype = zaptype(type) % 10 =
+    # btype % 10 for a hero spell.  The five RAY spellbook rows are
+    # contiguous from SPE_MAGIC_MISSILE (objects.h 1296-1307:
+    # "magic missile ... finger of death must be in this order; see
+    # buzz()"), so SPE_MAGIC_MISSILE + digit IS the spell's otyp.
+    spell_type = (
+        int(ObjType.SPE_MAGIC_MISSILE) + (btype % 10) if is_hero_spell(btype) else 0
+    )
 
     if direction is None:
         # C: called with dx = dy = 0 for vertical bolts -- range 1
@@ -2192,7 +2237,10 @@ def dobuzz(
                 # (the forcemiss gate is C's `!forcemiss`, 4886;
                 # forcemiss is muse.c's monster-wand-flavour skip -- no
                 # call site sets it yet)
-                if not forcemiss and zap_hit(find_mac(world, mon), spell_type, rng):
+                spell_bonus = (
+                    spell_hit_bonus(world, caster, spell_type) if spell_type else 0
+                )
+                if not forcemiss and zap_hit(find_mac(world, mon), spell_bonus, rng):
                     yield from ZAP_EFFECTS[spec.effect](world, caster, mon, spec, rng)
                     yield [_hit_line(world, caster, mon, btype, rng)]
                     range_ -= 2  # C 4965: THROUGH the monster
@@ -2258,8 +2306,10 @@ def zap(
     hook)."""
     # The non-damage effects (polymorph, cancellation, ...) have no
     # ZT digit in C (8 and 9 are unassigned, zap.c 53) -- digit 8
-    # falls to `default` in every switch.
-    btype = bz_u_wand(_ZT_DIGIT.get(spec.effect, 8))
+    # falls to `default` in every switch.  A cast (spec.spell_otyp)
+    # folds into BZ_U_SPELL (10..19), a wand into BZ_U_WAND (0..9).
+    digit = _ZT_DIGIT.get(spec.effect, 8)
+    btype = bz_u_spell(digit) if spec.spell_otyp else bz_u_wand(digit)
     _value, events = run_effects(
         world,
         dobuzz(

@@ -80,8 +80,10 @@ def test_spell_otyp_maps_the_cast_axis_and_drops_lightning():
     assert SPELL_OTYP[SpellType.MAGIC_MISSILE] == MM_OTYP
     assert SPELL_OTYP[SpellType.DEATH] == FOOD_OTYP
     assert SPELL_OTYP[SpellType.HEALING] == HEAL_OTYP
-    # nine book-carrying spells, no blank paper / novel / Book of the Dead
-    assert len(SPELL_OTYP) == 9
+    # eleven book-carrying spells (PLAN-ITEMS phase D added PROTECTION
+    # and CHAIN_LIGHTNING, the two 5.0 spells), no blank paper / novel
+    # / Book of the Dead
+    assert len(SPELL_OTYP) == 11
 
 
 def test_spell_idx_finds_the_slot_or_answers_minus_one():
@@ -274,9 +276,13 @@ def test_sortspells_keeps_the_current_order():
 
 def test_spell_menu_rows_format_the_magic_missile_row():
     """C: dospellmenu's row format (2103-2132), "%-20s  %2d   %-12s
-    %3d%% %9s".  The demo hero (INT 15, level 1) reading a level-2 book:
-    fail = 100 - (15*11//2 - (2-1)*4) = 100 - 78 = 22; retention 100%."""
+    %3d%% %9s".  PLAN-ITEMS phase D: percent_success (2172-2292) for the
+    demo hero (Wizard, INT 15, level 1, no gear, no spell skill):
+    splcaster = spelbase 1 + spelsbon -4 (magic missile is the
+    Wizard's spelspec) = -3; difficulty = (2-1)*4 - (0*6 + 0 + 1) = 3,
+    so chance = 82 - isqrt(900*3+2000) = 14, then
+    14*(20-(-3))/15 - (-3) = 24.  fail = 100 - 24 = 76; retention 100%."""
     w = make_world()
     _mem(w, known=KEEN)
     rows = spell_menu_rows(w)
-    assert rows == ["magic missile          2   attack        22%      100%"]
+    assert rows == ["magic missile          2   attack        76%      100%"]

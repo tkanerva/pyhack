@@ -120,6 +120,9 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # ctx helpers -- so the token's LAST 3 rows closed and it left
     # KNOWN_NEED_TOKENS in the same commit)
     "engrave": "core/engrave.py (engr_at / make_engr_at / del_engr_at / wipe_engr_at / doengrave)",
+    # PLAN-ITEMS phase D: percent_success / skill_based_spellbook_id /
+    # spell_hit_bonus landed -- the last `spell-skill` rows closed
+    "spell-skill": "core/spells.py (percent_success / spell_skilltype) + core/zap.py (spell_hit_bonus)",
     # the magic marker's write ladder (PLAN-ITEMS phase G: the last
     # `write-command` rows closed -- core/write.py's dowrite)
     "write-command": "core/write.py (cost / write_ok / dowrite / new_book_description)",
@@ -351,7 +354,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     bear-traps beg beliefs bhit bhitpos bill-sentinel branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
-    caitiff cancellation candles ceiling cham chest-trap
+    caitiff cancellation candles ceiling cham chant chest-trap
     cloud cold commands command-queue conf-erode-flip
     conflict containers corpse corpse-look corpses
     conduct credit credit-report cursed-items customer-name
@@ -407,10 +410,10 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
     shopkeeper-catch shortsighted silver-haters sink sleep-duration slime
     sling snuff-candle sokoban sound sound-effect sound-effects
-    special-levels special-rooms special-stock speed-system spell-skill spells splitting
+    special-levels special-rooms special-stock speed-system spells splitting
     spot-effects
     stamina stashed-gold statue-trap status-hilite status-updates stoning strategy
-    stun swallowed-monster telekinesis
+    stun swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     book-text item-sanity pudding-merge sortloot spell-menu spell-targeting

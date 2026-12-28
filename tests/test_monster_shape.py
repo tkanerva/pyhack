@@ -144,6 +144,9 @@ YOU_FIELDS = [
     "fainted",
     "umconf",
     "uedibility",  # C: u.uedibility (the food-detection wave, detect.c 519)
+    "uspellprot",  # C: u.uspellprot (the SPE_PROTECTION AC bonus, spell.c 1103-1177)
+    "uspmtime",  # C: u.uspmtime (the spell-protection duration, spell.c 1169-1170)
+    "usptime",  # C: u.usptime (the spell-protection countdown, spell.c 1171-1172)
     "polymorph_timer",  # C: u.mtimedone (the polymorph wave, polyself.c 813)
     "rehumanized",  # the form-death rehumanize flag (the polymorph wave, decision 6)
     "spells",  # C: svs.spl_book[] (the spellbook study wave, spell.c 393-436)

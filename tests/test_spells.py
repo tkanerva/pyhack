@@ -19,11 +19,15 @@ C ground truth, in call order:
     * percent_success(spell) (2173-2283) and "You fail to cast the spell
       correctly.", which costs HALF the energy (1371-1378).
 
-  Only the energy gate is exercised here: the port's success chance is a
-  single hundred-sided draw (the presets in this file read 86 - 4 *
-  spell level: 82 / 78 / 74 / 62 / 58 for level 1 / 2 / 3 / 6 / 7),
-  while C's percent_success is a role + casting-stat + level + armour +
-  spell-skill formula.
+  Only the energy gate is exercised here: PLAN-ITEMS phase D lifted
+  percent_success whole (spell.c 2172-2292), so the presets read the
+  C formula -- a level-1 Wizard with no spell skill lands at 24% for
+  magic missile (difficulty 3: 82 - isqrt(900*3+2000) = 14, then
+  14*(20-(-3))/15 - (-3) = 24), and level-3+ spells at that level are
+  legitimately 0% (the difficulty outruns the INT base).  The pins
+  below give the hero the skill the C formula needs for the effect
+  they exercise; the unskilled-fizzle half-energy arm is pinned in
+  test_spells_percent_success.py.
 
   spelleffects then pays for the spell (`u.uen -= energy`, 1397), builds
   a throw-away `pseudo` spellbook object with quan = 20 "... so useup
@@ -58,7 +62,9 @@ at the test that pins it, with C's dice spelled out beside it.
 """
 
 from core import Direction
+from core.objects import Skill
 from core.spells import cast_spell
+from core.weapon import P_BASIC, P_EXPERT, Skills
 from core.types import (
     Item,
     ObjectType,
@@ -111,7 +117,7 @@ def test_port_beam_continues_through_the_first_monster():
     (3506-3507).
 
     The draws, one comment per position (the phase-B order):
-    - 2: the failure check (2 <= 78, this being a level-2 spell);
+    - 2: the failure check (2 <= 24, this being a level-2 spell);
     - 4: the beam range rn1(7,7) -- the orc at distance 3 is inside;
     - 1: the goblin's zap_hit chance (3 - 1 < 7, a hit);
     - 5: the goblin's 1d6 -- 8 - 5 = 3;
@@ -125,6 +131,15 @@ def test_port_beam_continues_through_the_first_monster():
             make_monster(kind="orc", pos=(9, 4)),
         ],
     )
+    # PLAN-ITEMS phase D: spell_hit_bonus (zap.c 3523-3558) is now
+    # live -- the demo hero's unskilled attack skill and DEX 12 give
+    # -4, which the goblin (ac 7) survives (2 < 7 - 4) but the orc
+    # (ac 5) does not (2 < 5 - 4 is False).  The pin's through-the-
+    # monster walk needs the hit, so give the hero P_BASIC attack
+    # skill (bonus 0).
+    _skills = Skills()
+    _skills.skill[int(Skill.P_ATTACK_SPELL)] = P_BASIC
+    you(w.hero).skills = _skills
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 4, 1, 5, 1, 2))
     assert w.actors["goblin_0"].hp == 3
     assert w.actors["orc_0"].hp == 13
@@ -150,7 +165,7 @@ def test_port_beam_stops_at_stone():
 
     Draws (the port's accounting, derived from the walk, NOT guessed
     -- an earlier draft of this pin miscounted and the observed
-    behaviour is the truth here): the failure check (2 <= 78), the
+    behaviour is the truth here): the failure check (2 <= 24), the
     range rn1(7,7) (8), then the reversed beam hits the hero TWICE --
     each hit costing one zap_hit rn2(20) (chance 1) and one d6 (5),
     for 25 total.  The exact square-by-square shape is
@@ -192,7 +207,14 @@ def test_sleep_spell():
     (4961-4962).
     """
     w = world_with_book(SpellType.SLEEP, monsters=[make_monster(pos=(8, 4))], uen=15)
-    # draws: the failure check (2 <= 74), the range rn1(7,7) (3) and
+    # PLAN-ITEMS phase D: unskilled, a level-3 spell at level 1 is 0%
+    # in C (difficulty 7: 82 - isqrt(900*7+2000) = -21), so the pin
+    # gives the hero P_BASIC enchantment skill: difficulty 1,
+    # 82 - isqrt(2900) = 29, then 29*(20-1)/15 - 1 = 35.
+    _skills = Skills()
+    _skills.skill[int(Skill.P_ENCHANTMENT_SPELL)] = P_BASIC
+    you(w.hero).skills = _skills
+    # draws: the failure check (2 <= 35), the range rn1(7,7) (3) and
     # the zap_hit chance (1: a hit) -- the port's sleep duration itself
     # draws nothing
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 1))
@@ -246,7 +268,15 @@ def test_death_spell_ignored_by_undead():
     w = world_with_book(
         SpellType.DEATH, monsters=[make_monster(is_undead=True, pos=(8, 4))], uen=35
     )
-    # draws: the failure check (2 <= 58), the range rn1(7,7) (3) and
+    # PLAN-ITEMS phase D: an unskilled level-1 caster is 0% on a
+    # level-7 spell in C (difficulty 23), so the pin gives the hero
+    # level 10 and P_EXPERT attack skill: difficulty 2,
+    # 82 - isqrt(3800) = 21, then 21*(20-1)/15 - 1 = 25.
+    you(w.hero).ulevel = 10
+    _skills = Skills()
+    _skills.skill[int(Skill.P_ATTACK_SPELL)] = P_EXPERT
+    you(w.hero).skills = _skills
+    # draws: the failure check (2 <= 25), the range rn1(7,7) (3) and
     # the zap_hit chance (1: a hit) -- no damage dice, exactly as in C,
     # where a resisted zhitm rolls none (the per-monster zap_hit
     # rn2(20) is rolled BEFORE the resistance check, C 4886)
@@ -271,7 +301,7 @@ def test_port_book_charge_model_consumes_the_book():
     obj->spe.
     """
     w = world_with_book(SpellType.MAGIC_MISSILE, monsters=[make_monster(pos=(8, 4))])
-    # draws: the failure check (2 <= 78), the range rn1(7,7) (3), the
+    # draws: the failure check (2 <= 24), the range rn1(7,7) (3), the
     # zap_hit chance (1: a hit), the damage (1d6 = 5)
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3, 1, 5))
     assert w.items == {}
@@ -293,7 +323,7 @@ def test_cast_spell_drains_energy():
     hunger on a successful cast (1321-1368) and exercises wisdom (1399).
     """
     w = world_with_book(SpellType.MAGIC_MISSILE, uen=15)
-    # draws: the failure check (2 <= 78) and the range (3) -- no monster
+    # draws: the failure check (2 <= 24) and the range (3) -- no monster
     # in the line.  C's bolt would not simply die out here: the east edge
     # fails isok() and bounces back off it (zap.c 4848, 5017-5020) and
     # can then hit the caster himself.
@@ -310,7 +340,13 @@ def test_cast_high_level_spell_drains_more():
     monster it affects -- the shape the port's line walker also has.
     """
     w = world_with_book(SpellType.POLYMORPH, uen=35)
-    # draws: the failure check (2 <= 62) and the range (3) -- no monster
+    # PLAN-ITEMS phase D: P_EXPERT matter skill (difficulty 1:
+    # 82 - isqrt(2900) = 29, then 29*(20-1)/15 - 1 = 35) -- an
+    # unskilled level-1 caster is 0% on a level-6 spell in C.
+    _skills = Skills()
+    _skills.skill[int(Skill.P_MATTER_SPELL)] = P_EXPERT
+    you(w.hero).skills = _skills
+    # draws: the failure check (2 <= 35) and the range (3) -- no monster
     # in the line
     cast_spell(w, "player", "book_0", Direction.E, SeqRng(2, 3))
     assert you(w.hero).uen == 5  # 35 - 30 = 5

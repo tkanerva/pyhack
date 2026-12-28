@@ -196,6 +196,8 @@ class SpellType(Enum):
     CANCELLATION = auto()
     TELEPORT = auto()
     HEALING = auto()
+    PROTECTION = auto()  # C: SPE_PROTECTION (spell.c 1103-1177)
+    CHAIN_LIGHTNING = auto()  # C: SPE_CHAIN_LIGHTNING (spell.c 951-1100)
 
 
 @dataclass
@@ -1716,6 +1718,19 @@ class You:
     # shares the function); the field is filed now so the wave adds no
     # shape.  Never reset within a level -- C clears it at new-game time.
     uedibility: int = 0
+    # C: u.uspellprot (you.h) -- the SPE_PROTECTION armor bonus
+    # (spell.c 1103-1177): find_ac subtracts it (core.worn.uac), and
+    # cast_protection grows it by the diminishing-returns ladder.
+    uspellprot: int = 0
+    # C: u.uspmtime (you.h) -- the spell-protection duration the
+    # last cast_protection set (10, or 20 when expert in the
+    # protection school); uspmtime is the "refresh on recast" timer
+    # C ticks down alongside usptime.
+    uspmtime: int = 0
+    # C: u.usptime (you.h) -- the spell-protection countdown: set
+    # from uspmtime on the first cast, then ticked down per turn
+    # (timeout.c).  0 = no live protection timer.
+    usptime: int = 0
     # C: u.mtimedone -- the polymorph TIMER (polyself.c 813): turns
     # until rehumanize; rn1(500, 500) on every form change, prorated
     # by the level ratio.  Written by core.polymorph.polymon / polyman,

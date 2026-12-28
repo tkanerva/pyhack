@@ -1,3 +1,75 @@
+# PLAN-ITEMS phase D: spell.c's cast path and the 5.0 spells (the percent_success ladder, the 5.0 spells, spell_hit_bonus)
+
+**What landed** -- PLAN-ITEMS §5 phase D, executed in five gated
+sub-waves.  Ledger **1808 -> 1804 rows / 448 -> 449 tokens**;
+`spell-skill` retired, `chant` added, `swallow` waited-for again.
+Suite **5617 passed / 64 skipped** (was 5581), mypy + pyflakes clean,
+black run.
+
+- **`percent_success` (2172-2292) lifted whole** (`core/spells.py`):
+  the role table (`ROLES[world.hero_role]`: spelbase / spelheal /
+  spelshld / spelarmr / spelstat / spelspec / spelsbon), the ACURR
+  stat, the gear arms (`_worn_otyp` + the metal small-armor bonuses
+  UARMBON_H/G/F = 4/6/2, spell.c 99-108), the quarterstaff -3, the
+  shield-weight quartering, and the skill / level difficulty with
+  `math.isqrt(900*difficulty + 2000)`.  The demo hero (Wizard, INT
+  15, level 1, no gear, no skill) lands at **24 for magic missile**
+  (not the old demo collapse's 78); high-level spells at level 1 are
+  legitimately 0%.  `spell_success_chance` / `_demo_success_chance`
+  are gone; `spell_menu_rows` and the `spellretention` accuracy
+  ladder now read the real formula / You.skills.  `cast_spell` pays
+  the fizzle's **HALF** energy (C 1371-1378 -- the pre-D port spent
+  none) and exercises the spell skill on a successful cast
+  (spelleffects 1597-1599).
+- **`spell_skilltype` (855-859) + `skill_based_spellbook_id`
+  (863-906)** -- the row's `subtyp` and the wizard-only discovery
+  ladder over the SPBOOK class (name half only; paupers map
+  unskilled to level 0).  `spell-skill` rows 55-56 close.
+- **The 5.0 spells.**  `cast_protection` (1103-1177): the
+  diminishing-returns `gain = loglev - uspellprot / (4 - min(3,
+  natac))` ladder, `uspmtime` 20 for an expert in the protection
+  school else 10, `usptime` seeded on first cast.  `You` gains
+  `uspellprot` / `uspmtime` / `usptime` (filed in the frozen
+  YOU_FIELDS list).  `spell_backfire` (1180-1217): the rn2(10)
+  confusion / stun lottery, durations added to the existing
+  counters.  `propagate_chain_lightning` / `cast_chain_lightning`
+  (951-1100): the FIFO queue over the C movementdirs order
+  (0 W, 1 NW, 2 N, 3 NE, 4 E, 5 SE, 6 S, 7 SW), strength-2 seeds,
+  refuel-to-3 on vulnerable hits, the 100-entry cap, damage through
+  `_zap_lightning` at 2 dice.  The uswallow engulfer-damage arm is
+  a named skip.
+- **`rejectcasting` (686-708) + `docast` (818-829)** -- the refusal
+  (Stunned, free hand / quarterstaff; `can_chant` is a named skip
+  -- no chant state) and the memorised-spell entry (first live slot
+  with a book in hand).  `dowizcast` (786-815) stays a wizard-token
+  skip, split out of the old bundled row.
+- **`spell_hit_bonus` (zap.c 3523-3558)** -- the skill + DEX ladder
+  wired into `dobuzz`'s monster squares.  `zap()` now folds casts
+  into `BZ_U_SPELL` (10..19) when `spec.spell_otyp` is set (the
+  port previously folded every spec into `BZ_U_WAND`), and dobuzz
+  recovers the spellbook otyp as `SPE_MAGIC_MISSILE + (btype % 10)`
+  -- the five RAY spellbook rows are contiguous (objects.h
+  1296-1307).  The hero square and wands keep bonus 0 (C 4976).
+
+**Pins re-grounded to C** (each cites its span): the magic-missile
+menu row (fail 22% -> 76%), the sleep / polymorph / death cast pins
+(given the skill / level the C formula needs), the beam-continuation
+pin (the hero's -4 spell_hit_bonus legitimately misses the orc),
+and the `SPELL_OTYP` length (9 -> 11).  New: `tests/test_spells_
+percent_success.py` (13), `tests/test_spells_cast_protection.py`
+(18), `tests/test_spells_hit_bonus.py` (5) -- percentile boundary,
+fizzle half-energy, protection's gain / timer table, backfire's
+lottery, chain-lightning arcs, the hit-bonus ladders.  Mutation
+checks: the `>` -> `>=` percentile flip and the skilled 2 -> 0
+bonus flip each killed their pins, both reverted.
+
+**Still open from phase D:** the aimed spells (`spell-targeting`
+token: spell_aim_step / throwspell / tport_spell -- the plan lists
+them under phase D but they need `getpos` wiring; split off, keep
+for phase D2).  `spells` token keeps 4 rows (initialspell,
+losespells in uhitm, the teleport-away arm, role.c's oc_skill
+write) -- NOT retired.
+
 # PLAN-REVIEW-FIX: the engrave review wave (the towel dengr gate, the wrest line, the BUFSZ 256 room arms, the getlin-tail collapse)
 
 **What landed** -- the review of the F1/F2 engrave commits

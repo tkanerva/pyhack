@@ -1329,7 +1329,15 @@ def test_the_ledger_size_is_pinned():
     # 449 -> 448 tokens -- `engrave` left KNOWN_NEED_TOKENS and its
     # LANDED_SYSTEMS entry (core/engrave.py) is now the oracle for the
     # closed rows.
-    assert len(skips) == 1808 and len(tokens) == 448 and bad == [], facts
+    # PLAN-ITEMS phase D (spell.c's cast path + the 5.0 spells):
+    # percent_success + skill_based_spellbook_id (2 spells.py rows),
+    # rejectcasting + docast (1), the 5.0 spells (1) and
+    # spell_hit_bonus (zap.py's last spell-skill row, plus the row
+    # split out of 786-829 for dowizcast) CLOSED -- 5 rows net, and
+    # 2 opened (the can_chant / chain-lightning uswallow arms):
+    # 1808 -> 1804 rows; `spell-skill` retired, `chant` added and
+    # `swallow` waited-for again: 448 -> 449 tokens.
+    assert len(skips) == 1804 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

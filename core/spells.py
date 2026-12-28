@@ -19,19 +19,21 @@ C check order (spelleffects_check -> spelleffects), kept:
 1. the energy check (`u.uen < SPELL_LEV_PW(lev)`) -- no time, no draw,
    no charge
 2. the failure roll (`rnd(100) > percent_success`) -- a fizzle costs
-   the turn but NOT the energy (C: the drain is in spelleffects, after
-   the check) and no book page (3.x: the page is used up after a
-   successful cast)
+   the turn and HALF the energy (C: `u.uen -= *energy / 2`,
+   spelleffects_check 1371-1378) and no book page (3.x: the page is
+   used up after a successful cast)
 3. the cast: the "you cast" line, the effect, the energy drain, the
    page
 
 Simplifications (documented, not bugs):
 
-- percent_success is reduced to the demo: the INT base (C:
-  11 * INT / 2) minus the unskilled-caster difficulty growth
-  (C: (spellev - 1) * 4), clamped to a percentile -- C's role skill
-  tables, encumbrance penalties and spell-specific machinery are
-  dropped (the demo hero has no role skill state)
+- percent_success is lifted whole (PLAN-ITEMS phase D, spell.c
+  2172-2292): the role table (core.role.ROLES[world.hero_role]), the
+  ACURR stat, the gear arms (core.worn.which_armor /
+  core.attrib._worn_otyp + is_metallic), the shield weight and the
+  spell-skill term (You.skills).  skill_based_spellbook_id (863-906)
+  and spell_skilltype (855-859) land with it; the fizzle spends HALF
+  the energy (spell.c 1371-1378), not none.
 - spell_damage_bonus: the INT/level bonus of C zap.c
   spell_damage_bonus, with the INT <= 9 "never reduce below 1" floor
   dropped (unreachable: the demo hero's INT is fixed)
@@ -51,12 +53,12 @@ core.scrolls.  What the port's `cast_spell` still does NOT carry: the
 interactive cast menu / the cast path / the 5.0 spells / the
 aimed-spell targeting.
 
+  SKIP: spell.c 786-815 -- needs wizard -- dowizcast (the wizard-mode cast-any-spell menu)
   SKIP: spell.c 2020-2168 -- needs spell-menu -- dovspell / dospellmenu (the interactive cast menu; the port casts by book id)
-  SKIP: spell.c 2172-2292 -- needs spell-skill -- percent_success (the full success ladder; the port's spell_success_chance is the reduced demo form)
-  SKIP: spell.c 863-906 -- needs spell-skill -- skill_based_spellbook_id (the role skill table; no role skill state)
-  SKIP: spell.c 686-708 -- needs spells -- rejectcasting (the casting refusal; no book state)
-  SKIP: spell.c 786-829 -- needs wizard -- dowizcast / docast (the wizard cast; wizard mode only)
-  SKIP: spell.c 951-1217 -- needs spells -- propagate_chain_lightning / cast_chain_lightning / cast_protection / spell_backfire (the 5.0 spells; the port's beam spells are the 3.x forms)
+  (percent_success + skill_based_spellbook_id landed -- PLAN-ITEMS phase D)
+  (rejectcasting + docast + the 5.0 spells landed -- PLAN-ITEMS phase D;
+   dowizcast stays a wizard-token skip: the #wizcast menu has no
+   interactive equivalent in the port yet)
   SKIP: spell.c 1606-1757 -- needs spell-targeting -- spell_aim_step / can_center_spell_location / display_spell_target_positions / throwspell / tport_spell (the aimed-spell targeting; the port casts straight)
 """
 
@@ -66,22 +68,47 @@ from typing import Dict, List, Optional
 
 from enum import IntEnum
 
+import math
+from .attrib import A_INT, _worn_otyp
 from .energy import drain_energy, spell_lev_pw
-from .events import DamageEvent, Event, MessageEvent
+from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .invent import consume_obj_charge, useup
-from .objects import ObjType, Skill, object_type
-from .rules import heal, process_events, roll, run_effects
+from .objects import (
+    Material,
+    ObjClass,
+    ObjType,
+    Skill,
+    W_ARMG,
+    W_ARMH,
+    W_ARMF,
+    W_ARMS,
+    object_type,
+)
+from .role import ROLES
+from .rules import current_ability, heal, process_events, roll, run_effects
 from .types import (
     DamageType,
     Direction,
+    DoorMask,
     Item,
     Monster,
     ObjectType,
     SpellMem,
     SpellType,
+    TerrainType,
     ZapEffect,
     World,
     you,
+)
+from .weapon import (
+    P_BASIC,
+    P_EXPERT,
+    P_GRAND_MASTER,
+    P_ISRESTRICTED,
+    P_MASTER,
+    P_SKILLED,
+    P_UNSKILLED,
+    use_skill,
 )
 from .zap import ZAP_EFFECTS, ZapSpec, zap
 
@@ -103,6 +130,8 @@ SPELL_LEVELS: Dict[SpellType, int] = {
     SpellType.CANCELLATION: 7,
     SpellType.TELEPORT: 3,
     SpellType.HEALING: 1,
+    SpellType.PROTECTION: 1,  # C: the SPE_PROTECTION row (level 1)
+    SpellType.CHAIN_LIGHTNING: 2,  # C: the SPE_CHAIN_LIGHTNING row
 }
 
 # C: the spelleffects() "these spells are all duplicates of wand
@@ -165,7 +194,258 @@ SPELL_OTYP: Dict[SpellType, int] = {
     SpellType.CANCELLATION: int(ObjType.SPE_CANCELLATION),
     SpellType.TELEPORT: int(ObjType.SPE_TELEPORT_AWAY),
     SpellType.HEALING: int(ObjType.SPE_HEALING),
+    SpellType.PROTECTION: int(ObjType.SPE_PROTECTION),
+    SpellType.CHAIN_LIGHTNING: int(ObjType.SPE_CHAIN_LIGHTNING),
 }
+
+
+# C: spell.c 909-936 -- the chain lightning queue.  Directions are
+# the C movementdirs order (hack.h 639-648, minus DIR_DOWN / DIR_UP):
+# 0 W, 1 NW, 2 N, 3 NE, 4 E, 5 SE, 6 S, 7 SW.
+CHAIN_LIGHTNING_LIMIT = 100
+_CL_XDIR = (-1, -1, 0, 1, 1, 1, 0, -1)
+_CL_YDIR = (0, -1, -1, -1, 0, 1, 1, 1)
+
+
+def _cl_pos_ok(world: World, x: int, y: int) -> bool:
+    """C: CHAIN_LIGHTNING_POS (spell.c 922-925): in bounds, and
+    (SPACE_POS -- typ > DOOR -- or POOL / MOAT / DRAWBRIDGE_UP /
+    LAVAPOOL), or a door that is neither closed nor locked."""
+    if not world.map.in_bounds((x, y)):
+        return False
+    tile = world.map.tile_at((x, y))
+    typ = int(tile.typ)
+    if typ > int(TerrainType.DOOR) or typ in (
+        int(TerrainType.POOL),
+        int(TerrainType.MOAT),
+        int(TerrainType.DRAWBRIDGE_UP),
+        int(TerrainType.LAVAPOOL),
+    ):
+        return True
+    if tile.typ == TerrainType.DOOR and not (
+        tile.door_mask & (DoorMask.CLOSED | DoorMask.LOCKED)
+    ):
+        return True
+    return False
+
+
+def _cl_monster_at(world: World, x: int, y: int):
+    """C: m_at(x, y) -- the monster on the square, hero excluded."""
+    mon = world.monster_at((x, y))
+    if mon is not None and mon.id == world.hero.id:
+        return None
+    return mon
+
+
+def _cl_elec_resistant(world: World, mon) -> bool:
+    """C: resists_elec(mon) || defended(mon, AD_ELEC) -- the port's
+    resistance choke (rules.resists, DamageType.LIGHTNING) stands in
+    for both (defended needs mon-worn-gear; named in zap.py)."""
+    from .rules import resists
+
+    return resists(mon, DamageType.LIGHTNING, world)
+
+
+def _propagate_chain_lightning(world: World, queue, zap, rng, events):
+    """C: propagate_chain_lightning (spell.c 951-1000) -- step one
+    square forward, then enqueue unless the square is invalid, the
+    monster is peaceful, the queue is full, or the zap is out of
+    power; a vulnerable hit refuels strength to 3, a resistant hit
+    zeroes it, and a last square with no monster and no strength is
+    discarded.  The tmp_at() draw is display-only and dropped."""
+    zap = list(zap)
+    zap[1] += _CL_XDIR[zap[0]]
+    zap[2] += _CL_YDIR[zap[0]]
+    if len(queue) >= CHAIN_LIGHTNING_LIMIT:
+        return
+    if not _cl_pos_ok(world, zap[1], zap[2]):
+        return
+    mon = _cl_monster_at(world, zap[1], zap[2])
+    if mon is not None and mon.mpeaceful:
+        return
+    if mon is not None and not _cl_elec_resistant(world, mon):
+        zap[3] = 3
+    elif mon is not None:
+        zap[3] = 0
+    if mon is None and not zap[3]:
+        return
+    for q in queue:
+        if q[1] == zap[1] and q[2] == zap[2]:
+            return
+    queue.append(tuple(zap))
+
+
+def cast_chain_lightning(world: World, caster: Monster, rng) -> List[Event]:
+    """C: cast_chain_lightning (spell.c 1002-1100) -- seed the queue
+    from the caster in all eight directions, then drain it: each zap
+    damages its monster (zhitm AD_ELEC, 2 dice -- the port's
+    _zap_lightning at power 2, C 1041), then propagates forward with
+    one less strength, and left / right with strength capped by the
+    hit-refuel rule.  Each propagation past a monster past strength
+    2 spends one Pw (C 1086-1087).  The uswallow arm (damage the
+    engulfer) is a named skip: the port returns no events."""
+    # SKIP: spell.c 1009-1011 — needs swallow — cast_chain_lightning's uswallow arm (damage the engulfer)
+    if you(caster).uswallow:
+        return []
+    from .zap import ZapSpec, _zap_lightning
+    from .rules import run_effects
+
+    events: List[Event] = []
+    queue: List[tuple] = []
+    for direction in range(8):
+        _propagate_chain_lightning(
+            world, queue, [direction, caster.pos[0], caster.pos[1], 2], rng, events
+        )
+    head = 0
+    while head < len(queue):
+        delay_tail = len(queue)
+        while head < delay_tail:
+            zap = list(queue[head])
+            head += 1
+            mon = _cl_monster_at(world, zap[1], zap[2])
+            if mon is not None:
+                spec = ZapSpec(effect=ZapEffect.LIGHTNING, power=2, damage_bonus=0)
+                _value, effect_events = run_effects(
+                    world, _zap_lightning(world, caster, mon, spec, rng), rng
+                )
+                events += effect_events
+                events.append(StatusEvent(mon.id, "wake", 0))
+            if not zap[3]:
+                continue
+            zap[3] -= 1
+            _propagate_chain_lightning(world, queue, zap, rng, events)
+            if zap[3] < 2:
+                zap[3] = 0
+            elif you(caster).uen > 0:
+                you(caster).uen -= 1
+            zap[0] = (zap[0] + 7) % 8  # DIR_LEFT
+            _propagate_chain_lightning(world, queue, zap, rng, events)
+            zap[0] = (zap[0] + 2) % 8  # DIR_RIGHT2
+            _propagate_chain_lightning(world, queue, zap, rng, events)
+    return events
+
+
+def cast_protection(world: World, caster: Monster, rng) -> List[Event]:
+    """C: cast_protection (spell.c 1103-1177) -- the SPE_PROTECTION
+    AC bonus: ``gain = loglev - uspellprot / (4 - min(3, natac))``,
+    where loglev is log2(ulevel)+1 and natac is the natural AC
+    factored back out of uspellprot, scaled by (10 - natac) / 10.
+    A positive gain adds to uspellprot, sets uspmtime (20 for an
+    expert in the protection school, else 10) and seeds usptime when
+    unset; a zero-or-negative gain is the "skin feels warm" arm.
+    C's hcolor(NH_GOLDEN) shimmer line is the only display half --
+    the port renders the atmosphere as a plain named skip, but the
+    gain / timer arithmetic is whole."""
+    from .worn import uac
+
+    natac = uac(world, caster) + you(caster).uspellprot
+    loglev = 0
+    lvl = you(caster).ulevel
+    while lvl:
+        loglev += 1
+        lvl //= 2
+    natac = (10 - natac) // 10  # convert to positive and scale down
+    gain = loglev - you(caster).uspellprot // (4 - min(3, natac))
+    events: List[Event] = []
+    if gain > 0:
+        if not caster.blind:
+            if you(caster).uspellprot:
+                events.append(
+                    MessageEvent("The golden haze around you becomes more dense.")
+                )
+            else:
+                events.append(
+                    MessageEvent(
+                        "The air around you begins to shimmer with golden haze."
+                    )
+                )
+        you(caster).uspellprot += gain
+        prot_skill = _hero_skill(world, spell_skilltype(int(ObjType.SPE_PROTECTION)))
+        you(caster).uspmtime = 20 if prot_skill == P_EXPERT else 10
+        if not you(caster).usptime:
+            you(caster).usptime = you(caster).uspmtime
+    else:
+        events.append(MessageEvent("Your skin feels warm for a moment."))
+    return events
+
+
+def spell_backfire(world: World, caster: Monster, spell_otyp: int, rng) -> List[Event]:
+    """C: spell_backfire (spell.c 1180-1217) -- attempting to cast a
+    forgotten spell: a rn2(10) lottery over confusion / stun splits,
+    durations scaled by (spellev + 1) * 3 and added to the existing
+    counters (C 1188-1193's 3.6.0 increase-instead-of-override rule).
+    Returns the StatusEvent intents for the caller to process."""
+    from .rules import apply_confusion, apply_stun
+
+    duration = (object_type(spell_otyp).oc2 + 1) * 3
+    old_stun = caster.stunned
+    old_conf = caster.confused
+    roll = _rn2(rng, 10)
+    events: List[Event] = []
+    if roll <= 3:
+        events += apply_confusion(world, caster.id, old_conf + duration, talk=False)
+    elif roll <= 6:
+        events += apply_confusion(
+            world, caster.id, old_conf + 2 * duration // 3, talk=False
+        )
+        events += apply_stun(world, caster.id, old_stun + duration // 3, talk=False)
+    elif roll <= 8:
+        events += apply_stun(world, caster.id, old_stun + 2 * duration // 3, talk=False)
+        events += apply_confusion(
+            world, caster.id, old_conf + duration // 3, talk=False
+        )
+    else:
+        events += apply_stun(world, caster.id, old_stun + duration, talk=False)
+    return events
+
+
+def rejectcasting(world: World) -> Optional[str]:
+    """C: rejectcasting (spell.c 686-708) -- the casting refusal
+    before a spell is picked: Stunned, then (can_chant, a named
+    skip -- the port has no chant state), then no free hand (and no
+    quarterstaff).  Returns the refusal message, or None when casting
+    may proceed (C's TRUE/FALSE)."""
+    from .engrave import freehand
+    from .objects import W_WEP
+
+    hero = world.hero
+    if hero.stunned > 0:
+        return "You are too impaired to cast a spell."
+    # SKIP: spell.c 693 — needs chant — can_chant(&gy.youmonst) (the port has no chant state)
+    wep = _worn_otyp(hero, W_WEP)
+    if not freehand(world) and wep != int(ObjType.QUARTERSTAFF):
+        return "Your arms are not free to cast!"
+    return None
+
+
+def docast(world: World, rng) -> List[Event]:
+    """C: docast (spell.c 818-829) -- the #cast command: pick a
+    memorised spell out of svs.spl_book[] (the port's You.spells,
+    via spell_idx / known_spells) and cast it (spelleffects
+    FALSE/FALSE).  The interactive getspell menu is the spell-menu
+    token's skip; this entry takes the first castable memorised
+    spell, and the rejectcasting refusal comes first (C 726)."""
+    refusal = rejectcasting(world)
+    if refusal is not None:
+        return [MessageEvent(refusal)]
+    if num_spells(world) == 0:
+        return [MessageEvent("You don't know any spells right now.")]
+    for entry in you(world.hero).spells:
+        if entry is not None and entry.known > 0:
+            book_id = _find_memorised_book(world, entry.sp_otyp)
+            if book_id is not None:
+                return cast_spell(world, world.hero.id, book_id, None, rng)
+            # no book in hand: the memorised cast has no book to spend
+            return [MessageEvent("You don't have such a book.")]
+    return [MessageEvent("You don't know any spells right now.")]
+
+
+def _find_memorised_book(world: World, sp_otyp: int) -> Optional[str]:
+    """The id of the spellbook otyp in the hero's pack, or None."""
+    for item in world.hero.inventory:
+        if item.otyp == sp_otyp and item.otype == ObjectType.BOOK:
+            return item.id
+    return None
 
 
 def _find_book(world: World, caster_id: str, book_id: str) -> Optional[Item]:
@@ -198,16 +478,157 @@ def spell_damage_bonus(caster: Monster) -> int:
     return 3
 
 
-def spell_success_chance(caster: Monster, spell_level: int) -> int:
-    """C: percent_success (src/spell.c) reduced to the demo: the INT
-    base (C: 11 * INT / 2) minus the difficulty growth of an unskilled
-    caster (C: (spellev - 1) * 4, the skill/level terms of C's
-    difficulty formula at the demo's fixed values), clamped to a
-    percentile.  C's role skill tables, the encumbrance penalties and
-    the spell-specific machinery are dropped (the demo hero has no
-    role skill state)."""
-    chance = you(caster).uint * 11 // 2 - (spell_level - 1) * 4
+def spell_skilltype(otyp: int) -> int:
+    """C: spell_skilltype (spell.c 855-859) -- the spell's skill
+    category (``objects[otyp].oc_skill``)."""
+    return object_type(otyp).subtyp
+
+
+def _hero_skill(world: World, skill: int) -> int:
+    """C: P_SKILL(skill) -- the hero's skill level in the spell's
+    category, read off You.skills (restricted when no skill state is
+    present, the pre-skill_init state)."""
+    skills = you(world.hero).skills
+    if skills is None:
+        return P_ISRESTRICTED
+    return skills.skill[skill]
+
+
+# C: spell.c 99-108 -- the metal small-armor interference bonuses.
+UARMBON_H = 4  # Metal helmets interfere with the mind
+UARMBON_G = 6  # Casting channels through the hands
+UARMBON_F = 2  # All metal interferes to some degree
+
+
+def percent_success(world: World, spell_otyp: int) -> int:
+    """C: percent_success (spell.c 2172-2292) lifted whole -- the
+    intrinsic ability (the role table + the gear arms) combined with
+    the learned ability (ACURR of the role's stat, the level / skill
+    difficulty, the shield weight).  ``spell_otyp`` is C's spellid(spell)
+    (the spellbook otyp, not the memory slot).  The demo hero (Wizard,
+    INT 15, level 1, no gear, no spell skill) lands at 24 for magic
+    missile -- NOT the old demo collapse's 78 (the C role / difficulty
+    arithmetic is the ground truth)."""
+    from .objects import W_ARM, W_ARMC, W_WEP
+    from .role import PM_KNIGHT, role_if
+
+    hero = world.hero
+    role = ROLES[world.hero_role]
+    skilltype = spell_skilltype(spell_otyp)
+    # Knights don't get metal armor penalty for clerical spells
+    paladin_bonus = role_if(world, PM_KNIGHT) and skilltype == int(Skill.P_CLERIC_SPELL)
+
+    # Calculate intrinsic ability (splcaster)
+    splcaster = role.spelbase
+    special = role.spelheal
+    statused = current_ability(hero, "int" if role.spelstat == A_INT else "wis")
+
+    def _worn(m: int) -> Optional[int]:
+        return _worn_otyp(hero, m)
+
+    def _metal(m: int) -> bool:
+        from .worn import _row
+
+        otyp = _worn(m)
+        row = _row(object_type(otyp)) if otyp is not None else None
+        return row is not None and Material.IRON <= row.material <= Material.MITHRIL
+
+    cloak = _worn(W_ARMC)
+    shield = _worn(W_ARMS)
+    wep = _worn(W_WEP)
+
+    if _metal(W_ARM) and not paladin_bonus:
+        splcaster += role.spelarmr // 2 if cloak == int(ObjType.ROBE) else role.spelarmr
+    elif cloak == int(ObjType.ROBE):
+        splcaster -= role.spelarmr
+    if shield is not None:
+        splcaster += role.spelshld
+
+    if wep == int(ObjType.QUARTERSTAFF):
+        splcaster -= 3  # Small bonus
+
+    if not paladin_bonus:
+        if _metal(W_ARMH):
+            splcaster += UARMBON_H
+        if _metal(W_ARMG):
+            splcaster += UARMBON_G
+        if _metal(W_ARMF):
+            splcaster += UARMBON_F
+
+    if spell_otyp == role.spelspec:
+        splcaster += role.spelsbon
+
+    if spell_otyp in (
+        int(ObjType.SPE_HEALING),
+        int(ObjType.SPE_EXTRA_HEALING),
+        int(ObjType.SPE_CURE_BLINDNESS),
+        int(ObjType.SPE_CURE_SICKNESS),
+        int(ObjType.SPE_RESTORE_ABILITY),
+        int(ObjType.SPE_REMOVE_CURSE),
+    ):
+        splcaster += special
+
+    if splcaster > 20:
+        splcaster = 20
+
+    # Calculate learned ability
+    chance = 11 * statused // 2
+    skill = max(_hero_skill(world, skilltype), P_UNSKILLED) - 1  # unskilled => 0
+    spellev = object_type(spell_otyp).oc2
+    difficulty = (spellev - 1) * 4 - (skill * 6 + you(hero).ulevel // 3 + 1)
+    if difficulty > 0:
+        chance -= math.isqrt(900 * difficulty + 2000)
+    else:
+        learning = 15 * -difficulty // spellev
+        chance += min(20, learning)
+
+    if chance < 0:
+        chance = 0
+    if chance > 120:
+        chance = 120
+
+    if (
+        shield is not None
+        and object_type(shield).weight > object_type(ObjType.SMALL_SHIELD).weight
+    ):
+        if spell_otyp == role.spelspec:
+            chance //= 2
+        else:
+            chance //= 4
+
+    chance = chance * (20 - splcaster) // 15 - splcaster
     return max(0, min(100, chance))
+
+
+def skill_based_spellbook_id(world: World) -> None:
+    """C: skill_based_spellbook_id (spell.c 863-906) -- wizards learn
+    what spellbooks look like based on their skill in the spell's
+    school: every SPBOOK row at or below the skill's known-up-to
+    level is discovered (name half only -- no wisdom exercise, no
+    encountered mark).  Paupers need more skill: unskilled maps to
+    level 0 for them, 1 otherwise."""
+    from .o_init import discover_object
+    from .role import PM_WIZARD, role_if
+
+    if not role_if(world, PM_WIZARD):
+        return
+    bases = world.obj_tables.bases
+    spbook_class = int(ObjClass.SPBOOK)
+    for booktype in range(bases[spbook_class], bases[spbook_class + 1]):
+        skill = spell_skilltype(booktype)
+        if skill == int(Skill.P_NONE):
+            continue
+        level = _hero_skill(world, skill)
+        if level == P_BASIC:
+            known_up_to_level = 3
+        elif level == P_SKILLED:
+            known_up_to_level = 5
+        elif level in (P_EXPERT, P_MASTER, P_GRAND_MASTER):
+            known_up_to_level = 7
+        else:  # P_UNSKILLED / P_ISRESTRICTED
+            known_up_to_level = 0 if you(world.hero).uroleplay.pauper else 1
+        if object_type(booktype).oc2 <= known_up_to_level:
+            discover_object(world.obj_tables, booktype, True, False, False)
 
 
 def _fireball(world: World, caster: Monster, rng) -> List[Event]:
@@ -283,10 +704,12 @@ def cast_spell(
         ]
 
     # 2. C: the failure roll -- `rnd(100) > percent_success(spell)` --
-    # a fizzle costs the turn, NOT the energy (the drain in C is in
-    # spelleffects, after the check) and no book page
-    chance = spell_success_chance(caster, lev)
+    # a fizzle costs the turn and HALF the energy (spelleffects_check
+    # 1371-1378: `u.uen -= *energy / 2`), and no book page
+    book_otyp = int(SPELL_OTYP.get(st, 0))
+    chance = percent_success(world, book_otyp) if book_otyp else 100
     if rng.randint(1, 100) > chance:
+        drain_energy(world, caster_id, cost // 2)
         return [
             MessageEvent(
                 "You fail to cast the spell correctly."
@@ -352,6 +775,7 @@ def cast_spell(
                 damage_bonus=spell_damage_bonus(caster),
                 source=book,
                 noun=noun,
+                spell_otyp=book_otyp,
             )
             events += zap(world, caster_id, direction, spec, rng)
     elif st in SELF_ZAPS:
@@ -369,11 +793,30 @@ def cast_spell(
         # C: the SPE_HEALING potion-effect family (no wand counterpart:
         # caster-side only)
         pending += heal(world, caster_id, HEALING_POWER)
+    elif st == SpellType.PROTECTION:
+        # C: SPE_PROTECTION -> cast_protection (spell.c 1103-1177) --
+        # the diminishing-returns AC bonus; hero-only (the port's
+        # cast_protection reads You), other casters get the else arm
+        if caster.is_hero:
+            pending += cast_protection(world, caster, rng)
+        else:
+            events.append(MessageEvent(f"The {spell_name} spell does nothing."))
+    elif st == SpellType.CHAIN_LIGHTNING:
+        # C: SPE_CHAIN_LIGHTNING -> cast_chain_lightning (951-1100) --
+        # the omnidirectional queue walk (D3)
+        pending += cast_chain_lightning(world, caster, rng)
     else:
         events.append(MessageEvent(f"The {spell_name} spell does nothing."))
 
     # the energy drain + the page (C: after the effect)
     drain_energy(world, caster_id, cost)
+    # C: spelleffects 1597-1599 -- gain skill for a successful cast
+    # (`use_skill(skill, spellev(spell))`; only for the hero, who
+    # carries the skill state)
+    if caster.is_hero and caster_id == world.hero.id:
+        skills = you(caster).skills
+        if skills is not None and book_otyp:
+            use_skill(skills, spell_skilltype(book_otyp), lev)
     consume_obj_charge(world, caster_id, book)
     if book.spe <= 0:
         useup(world, caster_id, book)
@@ -545,10 +988,9 @@ def spellretention(world: World, otyp: int) -> str:
     skill in the spell's category (expert 2%, skilled 5%, basic 10%,
     unskilled 25%).  Pure formatter (C writes into an outbuf).
 
-    The port has no per-spell skill state yet, so the skill reads
-    P_UNSKILLED (the demo's fixed value -- the 25%-interval ladder);
-    the skill-dependent precision is the phase-D (percent_success)
-    work."""
+    The precision follows the hero's skill in the spell's category
+    (You.skills via _hero_skill, spell.c 2294-2336): expert 2%,
+    skilled 5%, basic 10%, unskilled (and restricted) 25%."""
     entry_slot = spell_idx(world, otyp)
     if entry_slot < 0:
         return "(gone)"
@@ -561,8 +1003,10 @@ def spellretention(world: World, otyp: int) -> str:
         return "100%"
     # C: percent = (turnsleft - 1) / (KEEN / 100) + 1
     percent = (turnsleft - 1) // (KEEN // 100) + 1
-    # C: the unskilled ladder is 25% intervals
-    accuracy = 25
+    # C: the precision ladder (2294-2336): expert 2%, skilled 5%,
+    # basic 10%, unskilled / restricted 25%
+    skill = max(_hero_skill(world, spell_skilltype(entry.sp_otyp)), P_UNSKILLED)
+    accuracy = {P_EXPERT: 2, P_SKILLED: 5, P_BASIC: 10}.get(skill, 25)
     # C: round up to the high end of this range
     percent = accuracy * ((percent - 1) // accuracy + 1)
     return f"{percent - accuracy + 1}%-{percent}%"
@@ -705,9 +1149,7 @@ def sortspells(world: World, mode: SortMode) -> List[int]:
     return sorted(live, key=functools.cmp_to_key(_cmp))
 
 
-def spell_menu_rows(
-    world: World, mode: SortMode = SortMode.SORTBY_LETTER
-) -> List[str]:
+def spell_menu_rows(world: World, mode: SortMode = SortMode.SORTBY_LETTER) -> List[str]:
     """C: dospellmenu's row format (spell.c 2103-2132) -- the spell
     list as the menu / the #showspells dump renders it: one row per
     live memory slot, in ``mode``'s order.  The row is C's
@@ -726,19 +1168,10 @@ def spell_menu_rows(
         name = row.name
         level = row.oc2
         mnemonic = spelltypemnemonic(row.subtyp)
-        # C: the fail column is 100 - percent_success; the port's
-        # success chance is the reduced demo form
-        st = entry.sp_id
-        fail = 0 if st is None else 100 - _demo_success_chance(world, st, level)
+        # C: the fail column is 100 - percent_success
+        fail = 100 - percent_success(world, entry.sp_otyp)
         retention = spellretention(world, entry.sp_otyp)
         rows.append(
             f"{name:<20}  {level:2d}   {mnemonic:<12} {fail:3d}% {retention:>9}"
         )
     return rows
-
-
-def _demo_success_chance(world: World, st: SpellType, lev: int) -> int:
-    """The demo's success chance (the same formula as
-    spell_success_chance, read off the SpellType + level)."""
-    chance = you(world.hero).uint * 11 // 2 - (lev - 1) * 4
-    return max(0, min(100, chance))

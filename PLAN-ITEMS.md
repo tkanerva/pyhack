@@ -559,7 +559,7 @@ names → the whole quaff surface.
   order (`spell_cmp`'s tie-breaks), the `SpellMem.known` transitions.
 - **Closes**: the `spells` token's standing rows.
 
-### Phase D — spell.c: the cast path and the 5.0 spells (M)
+### Phase D — spell.c: the cast path and the 5.0 spells (M) — **LANDED** (the aimed spells split off as `spell-targeting` / phase D2)
 
 - **`percent_success`** (2172-2292) lifted whole: the INT / WIS /
   skill terms, the `spellev` difficulty growth, the role-skill table
