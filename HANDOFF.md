@@ -13,6 +13,17 @@ still bind.
 
 ## 2. Status
 
+**THE IMMEDIATE TASK: `PLAN-REVIEW-FIX.md`** -- the review of the F1/F2
+engrave commits (`645b935` / `14ae7b7` / `ed4b5bd`) against
+engrave.c found 4 fidelity bugs + nits: (1) the towel arm's
+`de.dengr` mis-nested under `!Blind` (C 870 is unconditional -- a
+blind hero never wipes), (2) `_zappable` drops C's "wrest one last
+charge" line (zap.c 2532-2533), (3) `BUFSZ` is 256 not 1024 (the
+occupation's `space_left` + the unported C 1184-1189 "no room" arm),
+(4) the getlin-cancel tail written out three times.  Execute that
+plan (each fix + a pin, then the §7 gates), THEN resume the work
+order.
+
 **THE WORK ORDER: PLAN-ITEMS** -- gap-matrix row 9 (Items & objects)
 made DEEP (`PLAN-ITEMS.md`).  Landed so far: **Phase 0** (the ledger
 truth + the `core/write.py` home), **Phase P** (the `getlin` TEXT
@@ -103,6 +114,20 @@ mypy + pyflakes clean.
   The WAN-sfx arm (`doengrave_sfx_item_WAN`) can stay a named skip.
   The `engrave` occupation (C 1288-1515) runs inside one call (the
   port has no occupation stack -- a documented divergence).
+
+## 2R. SESSION NOTE (the F1/F2 review -- the fix plan WRITTEN, not yet executed)
+
+The three commits `645b935` (F1), `14ae7b7` (F2), `ed4b5bd` (docs)
+were reviewed line-by-line against `NetHack/src/engrave.c`
+(187-229 / 251-406 / 473-542 / 545-931 / 961-1285 / 1288-1515) and
+`zap.c` (2527-2536).  The wave's structure is sound (the ctx collapse,
+the prompt-helper split, the occupation-as-generator shape, the ledger
+mechanics -- all check out).  `PLAN-REVIEW-FIX.md` carries the fix
+plan: 4 fidelity bugs (the towel `dengr` gate, the missing wrest line,
+`BUFSZ` 256-vs-1024 + the unported C 1184-1189 arm, the thrice-written
+getlin tail) + 6 nits + the gates / commit recipe.  NO code was
+changed this session -- the next session executes `PLAN-REVIEW-FIX.md`
+§1-§7 in order, then returns to the phase-D work order above.
 
 ## 2c. SESSION NOTE (phase F2 -- the engrave command -- LANDED)
 
