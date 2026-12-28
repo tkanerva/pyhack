@@ -208,7 +208,6 @@ docstrings point at them):
   SKIP: dothrow.c 33 — needs artifacts — the AutoReturn macro's Mjollnir (Valkyrie) arm (only the wielded aklys arm is live)
   SKIP: dothrow.c 122-126 — needs artifacts — the ``is_art(obj, ART_MJOLLNIR) && obj != uwep`` "must be wielded" refusal
   SKIP: dothrow.c 127-132 — needs artifacts — the Mjollnir ``ACURR(A_STR) < STR19(25)`` half of "It's too heavy." (the BOULDER half IS ported)
-  SKIP: dothrow.c 138 — needs engrave — ``u_wipe_engr(2)`` (the engrave module has no wipe)
   SKIP: dothrow.c 139-149 — needs stoning — the bare-handed cockatrice-corpse ``instapetrify`` arm
   SKIP: dothrow.c 150-154 — needs weldmsg — the ``welded(obj)`` ``weldmsg`` refusal (canletgo's second arm refuses it first)
   SKIP: dothrow.c 168 — needs stun — the ``Stunned`` term of the multishot entry gate (the Confusion half IS read)
@@ -333,7 +332,7 @@ from typing import (
     Tuple,
 )
 
-from . import drop, invent, mkobj, weapon, wield
+from . import drop, engrave, invent, mkobj, weapon, wield
 from .attrib import A_DEX, A_STR, exercise
 from .bhit import BhitType, bhit, closed_door
 from .drop import canletgo, flooreffects
@@ -920,6 +919,9 @@ def _throw_obj_gen(
     if not dx and not dy and not dz:
         yield [MessageEvent("You cannot throw an object at yourself.")]
         return []
+    # C 138: the engraving underfoot is wiped (u_wipe_engr(2)) -- the
+    # wave-F1 engrave port; can_reach_floor-gated inside
+    yield from _apply_now(list(engrave.u_wipe_engr(world, 2, rng)))
     # C 170: the wet towel dries (silent -- C's verbose is FALSE)
     if weapon.is_wet_towel(item):
         weapon.dry_a_towel(item, -1, False)

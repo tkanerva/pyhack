@@ -166,7 +166,6 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from .engrave import E_BURN, E_DUST, E_ENGRAVE, E_ENGR_BLOOD, E_HEADSTONE, E_MARK
 from .events import DiscoveryEvent, Event, MessageEvent
 from .hacklib import is_blind
 from .hacklib_inflection import an, makeplural
@@ -207,7 +206,6 @@ from .types import (
     Item,
     Monster,
     Pos,
-    TerrainType,
     World,
     is_lava,
     is_pool,
@@ -1580,8 +1578,8 @@ def look_here(world: World, obj_cnt: int = 0, picked_some: bool = False) -> List
 
 def read_engr(world: World, pos: Pos) -> List[Event]:
     """C: read_engr_at (src/engrave.c 319-406) -- the engraving under
-    the hero's feet, read aloud.  Returns C's lines (the sensing line
-    plus the "You read the words: \"...\"." tail) or nothing.
+    the hero's feet, read aloud.  The wave-F1 home is
+    ``core.engrave.read_engr_at`` (this is the move hook's delegate).
 
     The port's minimal engraving model (one text copy, no wear, no
     eread flag -- core.engrave's docstring) means C's remembered /
@@ -1590,58 +1588,9 @@ def read_engr(world: World, pos: Pos) -> List[Event]:
     period (C's elen < 2 arm, the common case for the demo's signs).
     C's ``nomul(0)`` run-stop (402-403) is the port's per-turn render.
     """
-    tile = world.map.tile_at(pos)
-    engr = tile.engr
-    if engr is None or not engr.text:
-        return []
-    blind = is_blind(world.hero)
-    surface_name = (
-        "ice" if tile.typ == TerrainType.ICE else "dust"
-    )  # C 334's is_ice arm (no ice: dust)
-    events: List[Event] = []
-    if engr.type == E_DUST:
-        if not blind:
-            events.append(
-                MessageEvent(f"Something is written here in the {surface_name}.")
-            )
-    elif engr.type in (E_ENGRAVE, E_HEADSTONE):
-        # C 337-342: the can_reach_floor guard is C's TRUE here (no
-        # swallowed / stuck state), so a blind hero still senses it
-        events.append(
-            MessageEvent(
-                f"Something is engraved here on the " f"{_surface_of(world, pos)}."
-            )
-        )
-    elif engr.type == E_BURN:
-        events.append(
-            MessageEvent(
-                f"Some text has been {'melted' if tile.typ == TerrainType.ICE else 'burned'} "
-                f"into the {_surface_of(world, pos)} here."
-            )
-        )
-    elif engr.type == E_MARK:
-        if not blind:
-            events.append(
-                MessageEvent(
-                    f"There's some graffiti on the {_surface_of(world, pos)} here."
-                )
-            )
-    elif engr.type == E_ENGR_BLOOD:
-        if not blind:
-            events.append(MessageEvent("You see a message scrawled in blood here."))
-    else:
-        # C's impossible() arm (367-369): the port has no engraving
-        # types beyond E_HEADSTONE
-        events.append(MessageEvent("Something is written here in a very strange way."))
-    if events:
-        # C 397: the words themselves (C's endpunct rule reduces to
-        # the period -- the minimal model keeps no pristine copy)
-        events.append(
-            MessageEvent(
-                f"You {'feel the words' if blind else 'read'}: \"{engr.text}\"."
-            )
-        )
-    return events
+    from .engrave import read_engr_at  # local import: engrave is the owner
+
+    return list(read_engr_at(world, pos))
 
 
 def _surface_of(world: World, pos: Pos) -> str:

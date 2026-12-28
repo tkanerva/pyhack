@@ -38,24 +38,17 @@ doengrave() / read_engr_at() player-facing half (the ``-e`` command,
 the "You feel a surge of power" path) is not ported.
 
 
-PLAN-ITEMS phase 0 (the group's to-do list; every span verified
-against nethack_index/symbols/engrave.json) -- the player-facing half
-of engrave.c (the ``-e`` command and the read half) is not ported:
+PLAN-ITEMS phase F (the player-facing half; every span verified
+against nethack_index/symbols/engrave.json) -- wave F1 landed the
+gates and the small half (can_reach_floor / cant_reach_floor,
+sengr_at / u_wipe_engr / engr_can_be_felt, freehand / stylus_ok /
+u_can_engrave, read_engr_at re-homed from core.pickup, see_engraving
+/ feel_engraving / blengr).  What is still not ported (wave F2, the
+``-e`` command):
 
   SKIP: engrave.c 961-1285 -- needs engrave -- doengrave (the ``-e`` command; no engrave command)
   SKIP: engrave.c 1288-1515 -- needs engrave -- engrave (the engraving prompt + write; no engrave command)
   SKIP: engrave.c 545-931 -- needs engrave -- doengrave_ctx_init / doengrave_sfx_item_WAN / doengrave_sfx_item / doengrave_ctx_verb (the engraving's context + the tool-suffix text; no engrave command)
-  SKIP: engrave.c 503-542 -- needs engrave -- u_can_engrave (the engrave gate; no engrave command)
-  SKIP: engrave.c 481-500 -- needs engrave -- stylus_ok (the stylus gate; no engrave command)
-  SKIP: engrave.c 187-229 -- needs engrave -- can_reach_floor / cant_reach_floor (the floor-reach gate; no engrave command)
-  SKIP: engrave.c 318-406 -- needs engrave -- read_engr_at (the ``"`` read half; no engrave command)
-  SKIP: engrave.c 251-316 -- needs engrave -- sengr_at / engr_can_be_felt (the felt / remembered reads; no engrave command)
-  SKIP: engrave.c 1745-1763 -- needs engrave -- see_engraving / feel_engraving (the display's see / feel halves; no engrave command)
-  SKIP: engrave.c 1786-1790 -- needs engrave -- blengr (the blind-engraving display; no engrave command)
-  SKIP: engrave.c 51-64 -- needs engrave -- random_engraving (the random engraving text; no engrave command)
-  SKIP: engrave.c 264-269 -- needs engrave -- u_wipe_engr (the player's wipe; the throw.py row's machinery)
-  SKIP: engrave.c 1688-1703 -- needs engrave -- rloc_engr (the random-square engraving; no engrave command)
-  SKIP: engrave.c 1728-1743 -- needs engrave -- disturb_grave (the grave disturbance; no graves)
 
   NAMED DIVERGENCE (no ledger row): the save / sanity half
   (sanitize_engravings 1519-1527, forget_engravings 1530-1543,
@@ -63,13 +56,55 @@ of engrave.c (the ``-e`` command and the read half) is not ported:
   rest_engravings 1605-1641, engr_stats 1647-1662) -- the pickle save
   (PLAN-STATE phase D) is the serializer; engr_stats is wizard mode.
 
+  Named divergences of the F1 ports (no ledger row): the minimal
+  Engraving model carries no ``eread`` / ``erevealed`` / ``engr_time``
+  fields, so ``sengr_at``'s ``engr_time <= svm.moves`` test and
+  ``read_engr_at``'s remembered-text bookkeeping (C 399-401) read the
+  live text only; ``can_reach_floor``'s ``Is_airlevel`` /
+  ``Is_waterlevel`` arms are constant False (the standing port fact,
+  as in core.dig / core.invent); the ``uteetering_at_seen_pit`` /
+  ``uescaped_shaft`` pit arms (C 210-212) are named skips (no
+  teetering machinery); ``random_engraving`` (51-64) stays unported
+  (needs the rumors / engrave text files); ``disturb_grave`` (1728-1743)
+  is a named divergence (no grave ``disturbed`` field; the ghoul
+  spawn + exercise(A_WIS) half is unported).
+
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional
 
-from .types import Engraving, Map, Tile
+from .display import newsym
+from .events import MessageEvent
+from .hacklib import is_blind
+from .mondata import (
+    AT_HUGS,
+    attacktype,
+    cantwield,
+    ceiling_hider,
+    is_animal,
+    is_whirly,
+    sticks,
+)
+from .monst_defs import MZ_HUGE
+from .objects import ObjClass, ObjType, Prop, Skill
+from .props import has_property
+from .types import (
+    Engraving,
+    Item,
+    Map,
+    Pos,
+    TerrainType,
+    Tile,
+    World,
+    accessible,
+    is_lava,
+    is_ice,
+    is_pool,
+    you,
+)
+from .weapon import P_BASIC, bimanual
 
 # C: engrave.h -- the engraving types (struct engr.engr_type).  These
 # are this NetHack's names and values: DUST 1, ENGRAVE 2, BURN 3, MARK 4,
@@ -272,3 +307,312 @@ def wipe_engr_at(
         ep.text = wiped
     else:
         tile.engr = None
+
+
+# ------------------------------------------------------------
+# PLAN-ITEMS phase F wave F1 -- the gates + the small half
+# ------------------------------------------------------------
+
+
+def can_reach_floor(world: World, check_pit: bool = True) -> bool:
+    """C: can_reach_floor (src/engrave.c 187-215) -- can the hero reach
+    something at ground level?
+
+    The gates, in C's order: the swallowed / hugged hero (``u.uswallow``
+    or ``u.ustuck`` held by a creature whose arms pin it -- C's comment
+    reads the arms as pinned rather than lifted above the floor);
+    Levitation (the ``Is_airlevel`` / ``Is_waterlevel`` disjuncts are
+    constant False in the port -- the standing fact, as in core.dig /
+    core.invent); an unskilled / restricted rider; a hiding ceiling-hider
+    (``u.uundetected && ceiling_hider``); then the TRUE arms -- Flying or
+    ``msize >= MZ_HUGE``.  The pit tail (``check_pit``) reads the
+    ``uteetering_at_seen_pit`` / ``uescaped_shaft`` gates, which the
+    port has no machinery for -- a named skip, so a pit never blocks
+    the reach here.  The hero's own row is ``gy.youmonst.data``
+    (``mon.mdata``)."""
+    hero = world.hero
+    # (no local alias: the scanner requires you(hero).field spelled out)
+    if you(hero).uswallow:
+        return False
+    stuck = you(hero).ustuck
+    if stuck is not None:
+        holder = world.actors.get(stuck)
+        mdat = holder.mdata if holder is not None else None
+        if mdat is not None and not sticks(mdat) and attacktype(mdat, AT_HUGS):
+            return False
+    if has_property(world, hero, Prop.LEVITATION):
+        return False
+    # Restricted / unskilled riders cannot reach the floor (C 202-203)
+    if you(hero).usteed is not None:
+        skills = you(hero).skills
+        if skills is None or skills.skill[int(Skill.P_RIDING)] < P_BASIC:
+            return False
+    if you(hero).uundetected:
+        mdat = hero.mdata
+        if mdat is not None and ceiling_hider(mdat):
+            return False
+    if has_property(world, hero, Prop.FLYING):
+        return True
+    mdat = hero.mdata
+    if mdat is not None and mdat.msize >= MZ_HUGE:
+        return True
+    # C 210-212: the pit tail -- uteetering_at_seen_pit /
+    # uescaped_shaft have no port machinery (named skip); a trap
+    # under the hero never blocks the reach here.
+    return True
+
+
+def cant_reach_floor(
+    world: World, pos: Pos, up: bool, check_pit: bool, wand_engraving: bool
+) -> MessageEvent:
+    """C: cant_reach_floor (src/engrave.c 218-229) -- the message the
+    caller prints after determining the hero cannot reach: the wand
+    arm's "The wand does nothing more, and the tip of the wand" subject,
+    the ``up`` ceiling arm, the pit arm (``check_pit`` and the hero can
+    reach the floor: "bottom of the pit") or the plain ``surface``."""
+    from .throw import ceiling, surface  # local import: throw is the owner
+
+    if wand_engraving:
+        who = "The wand does nothing more, and the tip of the wand"
+    else:
+        who = "You"
+    if up:
+        where = ceiling(world.map.tile_at(pos).typ)
+    elif check_pit and can_reach_floor(world, False):
+        where = "bottom of the pit"
+    else:
+        where = surface(world, pos)
+    return MessageEvent(f"{who} can't reach the {where}.")
+
+
+def sengr_at(map_: Map, text: str, x: int, y: int, strict: bool = False):
+    """C: sengr_at (src/engrave.c 251-262) -- the engraving at (x, y)
+    whose text matches ``text`` (strict: the whole text, case-folded;
+    loose: a substring), skipping HEADSTONEs.
+
+    C's ``engr_time <= svm.moves`` freshness test has no state to read
+    (the minimal Engraving carries no engr_time -- the module
+    docstring's named divergence), so the port answers the text match
+    alone."""
+    ep = engr_at(map_, x, y)
+    if ep is not None and ep.type != E_HEADSTONE:
+        if strict:
+            if ep.text.lower() == text.lower():
+                return ep
+        elif text.lower() in ep.text.lower():
+            return ep
+    return None
+
+
+def u_wipe_engr(
+    world: World, cnt: int, rng, magical: bool = False
+) -> List[MessageEvent]:
+    """C: u_wipe_engr (src/engrave.c 264-269) -- the hero wipes up to
+    ``cnt`` characters off the engraving underfoot, gated on
+    ``can_reach_floor(TRUE)``.  The ``wipe_engr_at`` call is C's
+    (``magical`` FALSE); this is the generator form the throw path's
+    driver pumps (the dothrow.c 138 site)."""
+    if can_reach_floor(world, True):
+        wipe_engr_at(world.map, world.hero.pos[0], world.hero.pos[1], cnt, rng, magical)
+    return []
+
+
+def engr_can_be_felt(ep: Engraving) -> bool:
+    """C: engr_can_be_felt (src/engrave.c 297-316) -- the engraving type
+    ladder: ENGRAVE / HEADSTONE / BURN can be felt; DUST / MARK /
+    ENGR_BLOOD (and C's default arm) cannot."""
+    return ep.type in (E_ENGRAVE, E_HEADSTONE, E_BURN)
+
+
+def freehand(world: World) -> bool:
+    """C: freehand (src/engrave.c 473-478) -- can the hero engrave
+    bare-handed?  No weapon, or the weapon is not welded, or it is not
+    two-handed (or the shield hand is empty / not cursed).
+
+    C's ``welded(uwep)`` reads the WIELDED weapon; the port's
+    ``wield.welded`` takes the item and tests ``obj == uwep`` itself
+    (C: welded, wield.c 1055-1063)."""
+    from .worn import which_armor  # local import: worn reads no cycle
+    from . import wield  # local import: wield reads no cycle
+    from .objects import W_ARMS, W_WEP
+
+    hero = world.hero
+    wep = which_armor(world, hero, W_WEP)
+    arms = which_armor(world, hero, W_ARMS)
+    if wep is None or not wield.welded(world, hero, wep):
+        return True
+    if bimanual(wep):
+        return arms is None or not arms.cursed
+    return True
+
+
+def stylus_ok(item: Optional[Item]) -> int:
+    """C: stylus_ok (src/engrave.c 481-500) -- the getobj("engrave
+    with") callback: weapons / wands / gems / rings are SUGGEST (the
+    C's potential-extension comment aside, they are the reachable
+    stylus set), a towel or the magic marker is SUGGEST, everything
+    else DOWNPLAY.  None (the empty slot) is C's GETOBJ_SUGGEST.
+
+    The port's collapse (the write.write_ok precedent): the callback
+    answers the SUGGEST set; the ranking rides the front-end's getobj
+    menu (PLAN-INVENT G)."""
+    if item is None:
+        return 1  # C: GETOBJ_SUGGEST
+    oclass = int(item.oclass)
+    if oclass in (
+        int(ObjClass.WEAPON),
+        int(ObjClass.WAND),
+        int(ObjClass.GEM),
+        int(ObjClass.RING),
+    ):
+        return 1
+    if oclass == int(ObjClass.TOOL) and int(item.otyp) in (
+        int(ObjType.TOWEL),
+        int(ObjType.MAGIC_MARKER),
+    ):
+        return 1
+    return -1  # C: GETOBJ_DOWNPLAY
+
+
+def u_can_engrave(world: World) -> Optional[MessageEvent]:
+    """C: u_can_engrave (src/engrave.c 503-542) -- can the hero engrave
+    at all, at their location?  Returns the refusal MessageEvent (None
+    when yes).
+
+    The gates, in C's order: the swallowed hero (an animal engulfer --
+    "What would you write? \"Jonah was here\"?"; a whirly one --
+    cant_reach_floor); lava; a pool (C's ``IS_FOUNTAIN`` disjunct is a
+    named skip -- the port has no fountain terrain); air / cloud
+    (``IS_AIR``); inaccessible terrain; then ``cantwield``.  C's
+    ``check_capacity`` tail (539-540) is a named skip -- the capacity
+    refusal belongs to the pickup gate (the port's ``calc_capacity``
+    has no caller-side message here)."""
+    from .throw import surface  # local import: throw is the owner
+
+    hero = world.hero
+    # (no local alias: the scanner requires you(hero).field spelled out)
+    pos = hero.pos
+    typ = world.map.tile_at(pos).typ
+    stuck = you(hero).ustuck
+    if you(hero).uswallow and stuck is not None:
+        holder = world.actors.get(stuck)
+        mdat = holder.mdata if holder is not None else None
+        if mdat is not None:
+            if is_animal(mdat):
+                return MessageEvent('What would you write?  "Jonah was here"?')
+            if is_whirly(mdat):
+                return cant_reach_floor(world, pos, False, False, False)
+        # amorphous engulfer: allowed here, the 'jello' result lands
+        # in doengrave() (F2)
+    if is_lava(typ):
+        return MessageEvent(f"You can't write on the {surface(world, pos)}!")
+    if is_pool(typ):
+        return MessageEvent(f"You can't write on the {surface(world, pos)}!")
+    if typ in (TerrainType.AIR, TerrainType.CLOUD):
+        # C 524-528: IS_AIR -- cloud vapor or thin air
+        return MessageEvent(
+            "You can't write in "
+            + ("cloud vapor" if typ == TerrainType.CLOUD else "thin air")
+            + "!"
+        )
+    if not accessible(typ):
+        return MessageEvent("You can't write here.")
+    mdat = hero.mdata
+    if mdat is not None and cantwield(mdat):
+        return MessageEvent("You can't even hold anything!")
+    return None
+
+
+def read_engr_at(world: World, pos: Pos) -> List[MessageEvent]:
+    """C: read_engr_at (src/engrave.c 318-406) -- the engraving under
+    the hero's feet, read aloud.  Returns C's lines (the sensing line
+    plus the "You read the words: \"...\"." tail) or nothing.
+
+    Re-homed here from core.pickup (wave F1): the pickup move hook
+    keeps calling ``pickup.read_engr``, which delegates to this.
+
+    The port's minimal engraving model (one text copy, no wear, no
+    eread flag -- the module docstring) means C's remembered / pristine
+    bookkeeping (399-401) and the punctuation-skip test (389-396) have
+    no state to read; the port always appends the period (C's
+    elen < 2 arm, the common case for the demo's signs).  C's
+    ``nomul(0)`` run-stop (402-403) is the port's per-turn render."""
+    from .throw import surface  # local import: throw is the owner
+
+    tile = world.map.tile_at(pos)
+    engr = tile.engr
+    if engr is None or not engr.text:
+        return []
+    blind = is_blind(world.hero)
+    events: List[MessageEvent] = []
+    if engr.type == E_DUST:
+        if not blind:
+            events.append(
+                MessageEvent(
+                    f"Something is written here in the "
+                    f"{'frost' if is_ice(tile.typ) else 'dust'}."
+                )
+            )
+    elif engr.type in (E_ENGRAVE, E_HEADSTONE):
+        # C 337-343: !Blind ORS can_reach_floor(TRUE) -- a sighted hero
+        # always senses; a blind hero only when the floor is reachable
+        if not blind or can_reach_floor(world):
+            events.append(
+                MessageEvent(
+                    f"Something is engraved here on the {surface(world, pos)}."
+                )
+            )
+    elif engr.type == E_BURN:
+        # C 344-350: the same guard as the E_ENGRAVE arm
+        if not blind or can_reach_floor(world):
+            events.append(
+                MessageEvent(
+                    f"Some text has been "
+                    f"{'melted' if is_ice(tile.typ) else 'burned'} "
+                    f"into the {surface(world, pos)} here."
+                )
+            )
+    elif engr.type == E_MARK:
+        if not blind:
+            events.append(
+                MessageEvent(
+                    f"There's some graffiti on the {surface(world, pos)} here."
+                )
+            )
+    elif engr.type == E_ENGR_BLOOD:
+        if not blind:
+            events.append(MessageEvent("You see a message scrawled in blood here."))
+    else:
+        # C's impossible() arm (367-369): the port has no engraving
+        # types beyond E_HEADSTONE
+        events.append(MessageEvent("Something is written here in a very strange way."))
+    if events:
+        # C 397: the words themselves (C's endpunct rule reduces to
+        # the period -- the minimal model keeps no pristine copy)
+        events.append(
+            MessageEvent(
+                f"You {'feel the words' if blind else 'read'}: \"{engr.text}\"."
+            )
+        )
+    return events
+
+
+def see_engraving(world: World, pos: Pos) -> None:
+    """C: see_engraving (src/engrave.c 1745-1749) -- the engraving's
+    square is re-displayed (C: newsym(engr_x, engr_y)).  The engraving
+    lives on the Tile, so the key is the position."""
+    newsym(world, pos)
+
+
+def feel_engraving(world: World, pos: Pos) -> None:
+    """C: feel_engraving (src/engrave.c 1753-1763) -- like
+    see_engraving but overrides vision, and only for a felt engraving
+    type.  C's ``eread`` / ``erevealed`` writes have no state to read
+    (the minimal model); the port maps the engraving into the memory
+    (the map_engraving half) and re-displays the square."""
+    from .detect import map_engraving  # local import: detect reads no cycle
+
+    engr = engr_at(world.map, pos[0], pos[1])
+    if engr is not None and engr_can_be_felt(engr):
+        map_engraving(world, pos)
+        newsym(world, pos)

@@ -1,3 +1,54 @@
+# PLAN-ITEMS phase F1: the engrave gates + the small half
+
+**What landed** -- the group-9 plan's phase F wave 1 (engrave.c's
+gates + the small half; F2 = the command):
+
+- **`core/engrave.py`**: `can_reach_floor` (engrave.c 187-215 --
+  swallowed / hug-holder / levitation / unskilled-rider /
+  ceiling-hider gates, then Flying or MZ_HUGE; the pit tail is a
+  named skip -- no uteetering machinery), `cant_reach_floor`
+  (218-229 -- the refusal line ladder), `sengr_at` (251-262),
+  `u_wipe_engr` (264-269), `engr_can_be_felt` (297-316), `freehand`
+  (473-478), `stylus_ok` (481-500 -- the wand / blade / marker /
+  finger ladder), `u_can_engrave` (503-542 -- Jonah / whirly / lava /
+  pool / air / inaccessible / cantwield gates; the IS_FOUNTAIN
+  disjunct + check_capacity tails named skips), `read_engr_at`
+  (318-406 -- re-homed from `core/pickup.py`, which now delegates;
+  the E_ENGRAVE / BURN arms' C 339/345 `!Blind || can_reach_floor`
+  guard ported faithfully -- the previous draft claimed "C's TRUE
+  here", which would let a blind, levitating hero sense the words),
+  `see_engraving` / `feel_engraving` (1745-1763).  The module
+  docstring's SKIP list shrank to the 3 F2 rows (doengrave 961-1285,
+  engrave 1288-1515, the ctx helpers 545-931).
+- **`core/throw.py`**: `_throw_obj_gen` wires `u_wipe_engr(world, 2,
+  rng)` right after the zero-direction refusal -- the dothrow.c 138
+  row closes.
+- **`core/pickup.py`**: `read_engr_at` now delegates to
+  `core.engrave`.
+- **`core/types.py`**: `is_ice` (ICE terrain + the drawbridge DB_ICE
+  arm -- read_engr_at's burn / ice ladder needed it).
+- **House rule enforced**: no `u = you(hero)` alias in the new code
+  (the bare-access scanner; `you(hero).field` spelled out at every
+  read, a non-You local only for the mypy-narrowed `ustuck` id).
+
+**Tests** -- `tests/test_engrave_gates.py` (22 pins): the
+can_reach_floor ladder (plain / swallowed / hug-holder negative /
+levitation / flying / unskilled rider), cant_reach_floor's message
+ladder, sengr_at strict + loose, u_wipe_engr underfoot + the reach
+gate, engr_can_be_felt, stylus_ok, u_can_engrave (plain / swallowed
+animal / lava / pool / air / inaccessible), read_engr_at (dust
+ladder, burn / ice arm, blind engrave still sensed, the blind+levitating engrave / burn
+arms NOT sensed -- the C 339/345 guard's two-sided bracket).
+
+**Ledger** -- 1821 -> 1809 rows / 449 -> 449 tokens (12 rows CLOSED:
+the 11 engrave rows whose arms landed + the dothrow.c 138 row; 0
+opened -- the `engrave` token keeps its 3 remaining rows for F2).
+Suite **5553 passed, 64 skipped**; mypy + pyflakes clean; black run.
+
+**Next** -- phase F2 (the command: `doengrave` + `engrave` + the ctx
+helpers + `EngraveCommand` + the `E` key in both front-ends, M),
+then D and E, H last.
+
 # PLAN-ITEMS phase G: the magic marker's write ladder (`dowrite`)
 
 **What landed** -- the group-9 plan's phase G (write.c's `dowrite`

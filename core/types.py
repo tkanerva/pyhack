@@ -588,6 +588,16 @@ def is_lava(typ: TerrainType) -> bool:
     return typ in (TerrainType.LAVAPOOL, TerrainType.LAVAWALL)
 
 
+def is_ice(typ: TerrainType, drawbridgemask: int = 0) -> bool:
+    """C: is_ice (src/dbridge.c 86-97) -- the square is ice: the ICE
+    terrain, or a raised drawbridge whose ``drawbridgemask`` carries
+    DB_ICE under the bridge.  The second argument is the tile's
+    drawbridgemask (C reads levl[x][y]); a plain ICE query omits it."""
+    if typ == TerrainType.ICE:
+        return True
+    return typ == TerrainType.DRAWBRIDGE_UP and (drawbridgemask & DB_UNDER) == DB_ICE
+
+
 # C: rm.h -- the levl[x][y].ladder mask of a STAIRS tile: which way
 # the staircase goes.  A STAIRS tile with stair_dir == 0 is a bug;
 # worldgen always sets it (PLAN-STAIRS.md decision 1).

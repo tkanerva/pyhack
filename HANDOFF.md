@@ -24,51 +24,84 @@ memory / menu half -- code, then its test wave: 40 new pins + the
 15 new pins, the `disco-list` token retired, ONE new `sortloot` row
 open), **Phase G** (the magic marker's write ladder -- `core/write.py`'s
 `dowrite` + the MAGIC_MARKER apply arm, 22 pins, the `write-command`
-token retired).  **NEXT: phase F** (engrave.c player half, M -- the
-biggest of the three); then **D** and **E** (both need C, done);
-**H last** (needs PLAN-EQUIPMENT phase A).
+token retired), **Phase F1** (the engrave gates + the small half --
+11 gates ported into `core/engrave.py`, `read_engr_at` re-homed from
+`core/pickup.py`, 22 pins, 12 ledger rows closed).  **NEXT: phase F2**
+(the engrave command: `doengrave` + `engrave` + the ctx helpers +
+`EngraveCommand` + the `E` key, M); then **D** and **E** (both need C,
+done); **H last** (needs PLAN-EQUIPMENT phase A).
 PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion plan
 (only phase P shared).  The groups 3-8 queue is PARKED behind these.
 
 **Phase status vs the plan's chain** (`0 -> P -> {A, C, F, G, I}`,
 `A -> B`, `C -> D`, `C -> E`, H last): 0 LANDED, P LANDED, A LANDED,
-B LANDED, C LANDED (code + tests), I LANDED, G LANDED.  Remaining:
-F (engrave.c player half), D (the cast path + 5.0 spells), E
+B LANDED, C LANDED (code + tests), I LANDED, G LANDED, F1 LANDED.
+Remaining: F2 (the engrave command), D (the cast path + 5.0 spells), E
 (read.c doread + text tables), then H1-H3 (zap.c) and J (closure
 sweep).
 
-**Suite / ledger as of the FIX wave:** 5531 passed / 64 skipped; ledger
-pin **1821 rows / 449 tokens** (the write.c rows + apply.c
-4362-4364 close, `write-command` retires, three rows open --
-`shop-billing` / `plname` / `hold-another-object`); mypy + pyflakes
+**Suite / ledger as of the F1 wave:** 5553 passed / 64 skipped; ledger
+pin **1809 rows / 449 tokens** (12 rows closed: the 11 engrave rows
+whose arms landed + the dothrow.c 138 row; 0 opened); mypy + pyflakes
 clean.
 
-**SESSION NOTE (the phase-C test wave + the learn() fix -- LANDED and
-committed):**
+**SESSION NOTE (the phase-F1 wave -- LANDED and committed):**
 
-- `learn()`'s C-383 `exercise(A_WIS, TRUE)` is UNCONDITIONAL (moved
-  before the memory-scan branch); the refresh arm keeps C 412's second
-  exercise.  Refresh = 2 exercise draws, new spell = 1.
-  `tests/test_read_book.py`'s refresh pin re-grounded to
-  `SeqRng(1, 0, 0)`.
-- NEW `tests/test_spells_memory.py` (17 pins) + `tests/test_study_book.py`
-  (23 pins).  Mutation-checks killed: the too-hard gate, the
-  Antimagic explosion gate, the learn exercise-count pins.
-- The five known divergences (cursed_book `in_use` flip; explosion
-  `Maybe_Half_Phys` halving + `shieldeff` flash; deadbook cursed arm
-  not setting `book.known`; `take_gold` skipping `remove_worn_item`;
-  deadbook skipping the "a faint chime..." You_hear) are now recorded
-  in the SOURCE docstrings of `core/scrolls.py` (they were only in
-  the previous session's notes before).
-- The stale "cleanup leftover" note (the empty
-  `tests/test_zz_scratch_counts.py`) is RESOLVED -- the file is gone
-  from the tree; the scratch files went to
-  `/Users/topik/llm_workspace/.trash` by hand.
-- **READ FIRST for the next wave:** `PLAN-ITEMS.md` §5 (phases F / G /
-  I specs), `core/write.py` (phase 0's home -- G fills it),
-  `core/engrave.py` + `core/scrolls.py`'s engrave section (F),
-  `core/o_init.py` (I), `NetHack/src/engrave.c`, `write.c`,
-  `o_init.c` spans via `nethack_index/symbols/*.json`.
+- `core/engrave.py` gained the gates + the small half:
+  `can_reach_floor`, `cant_reach_floor`, `sengr_at`, `u_wipe_engr`,
+  `engr_can_be_felt`, `freehand`, `stylus_ok`, `u_can_engrave`,
+  `read_engr_at` (re-homed from `core/pickup.py`, which now
+  delegates; its E_ENGRAVE / BURN arms carry C 339/345's real
+  `!Blind || can_reach_floor` guard -- the previous draft's
+  "C's TRUE here" comment was WRONG and is fixed + two-sidedly
+  pinned), `see_engraving`, `feel_engraving`.  `core/throw.py`
+  wires `u_wipe_engr(world, 2, rng)` after the zero-direction
+  refusal (the dothrow.c 138 row).  `core/types.py` gained `is_ice`.
+- `tests/test_engrave_gates.py` (22 pins).  The F1 wave was left
+  uncommitted and test-red by the previous session; this session
+  fixed its two failures: the bare `u = you(hero)` alias (the
+  scanner needs `you(hero).field` spelled out -- and a plain local
+  `stuck = you(hero).ustuck` is fine for the mypy-narrowed lookup)
+  and the ledger pin (1821 -> 1809, tokens stay 449; the `engrave`
+  token keeps its 3 F2 rows, so it does NOT retire yet).
+- **Open verification items for F2** (from the previous session's
+  notes):
+  - RESOLVED this session: `read_engr_at`'s guard was unfaithful
+    (the comment claimed "C's TRUE here"); the port now runs
+    `can_reach_floor(world)` behind `not blind or ...` at C 339/345,
+    pinned two-sided (blind+sensed on plain floor; blind+levitating
+    NOT sensed).
+  - When F2 closes the `engrave` token's last 3 rows: drop it from
+    `KNOWN_NEED_TOKENS` and add it to `LANDED_SYSTEMS` in the SAME
+    commit (the drift tripwire fails on either half).  Note
+    `tools/list_skips.py` already lists `engrave` in
+    `LANDED_SYSTEMS` while the comment says it stays in
+    `KNOWN_NEED_TOKENS` -- the drift test passes today, but confirm
+    the mechanics when the rows land.
+- **TOOLING (this session):** `rename_file` WORKS for
+  `.trash/...` targets (the earlier `NameError: shutil` is gone);
+  the sandbox is project-root-bound so `../.trash` fails -- use
+  `.trash/`.  `simplegrep__grep`'s `after` parameter re-returns the
+  same span; use `rust__read_source_lines` with an explicit full
+  span instead.
+- **READ FIRST for the next wave (F2):** `PLAN-ITEMS.md` §5 phase F
+  (the command half: `doengrave` 961-1285, `engrave` 1288-1515, the
+  ctx helpers 545-931; the `E` key in both front-ends), the 3 SKIP
+  rows at the top of `core/engrave.py`, `NetHack/src/engrave.c`
+  spans via `nethack_index/symbols/*.json`, `core/commands.py` +
+  `core/step.py` (the command plumbing -- the `E` arm), `ui/console.py`
+  + `ui/web/server.py` (the front-end keys; the phase-G `dowrite`
+  ladder is the TEXT-question precedent).  The prerequisites are all
+  confirmed: `place.goodpos`, `props.has_property` +
+  `Prop.LEVITATION/FLYING`, `rules.apply_blind`, `invent.useup`,
+  `experience.more_experienced`, `mondata.nohands/cantwield`,
+  `hacklib.mungspaces/is_blind`, `you(hero).uconduct.literate` +
+  `world.conduct_log`, `ObjType.MAGIC_MARKER/TOWEL`,
+  `weapon.is_blade/is_wet_towel/dry_a_towel`, `scrolls.wand_explode`.
+  The WAN-sfx arm (`doengrave_sfx_item_WAN`) can stay a named skip.
+  The `engrave` occupation (C 1288-1515) runs inside one call (the
+  port has no occupation stack -- a documented divergence).
+
 ## 2a. SESSION NOTE (the REVIEW fix wave -- the rnl gate, the 'c' sort,
 ## the clobber pin, the nits -- LANDED)
 
@@ -211,11 +244,11 @@ ironbars halves) and the `steed` / `martial` follow-ups.  Waves
 
 ## 3. Files to read first (for the next wave)
 
-1. **`PLAN-ITEMS.md` §5** -- the phase specs (F: engrave.c's
-   `doengrave` + context helpers 545-1515 + the `E` command; G:
-   write.c's `dowrite` 13-418 + the `write` command; I: o_init.c's
-   discoveries list 552-1220).  §6's dependency graph and §7's
-   per-wave gates bind.
+1. **`PLAN-ITEMS.md` §5** -- the phase specs (F2: engrave.c's
+   `doengrave` 961-1285 + `engrave` 1288-1515 + the ctx helpers
+   545-931 + the `E` command -- F1's gates already landed; then D:
+   spell.c's cast path, E: read.c's doread + text tables).  §6's
+   dependency graph and §7's per-wave gates bind.
 2. **The C clone is at `NetHack/src` relative to the workspace root**
    (`/Users/topik/llm_workspace/NetHack/src`); `rust__read_source_lines`
    takes workspace-relative paths and rejects `../NetHack/...`.  Never

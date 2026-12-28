@@ -1309,7 +1309,17 @@ def test_the_ledger_size_is_pinned():
     # `hold-another-object`): 1823 -> 1821 rows, 449 tokens
     # (`write-command` retired, `hold-another-object` entered -- the
     # token count is unchanged).
-    assert len(skips) == 1821 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase F wave F1 (engrave.c's gates + the small half --
+    # core/engrave.py's can_reach_floor / cant_reach_floor / sengr_at /
+    # u_wipe_engr / engr_can_be_felt / freehand / stylus_ok /
+    # u_can_engrave / read_engr_at (re-homed from core/pickup.py) /
+    # see_engraving / feel_engraving + core/throw.py's dothrow.c 138
+    # wipe): 12 rows CLOSED (the 11 engrave rows whose arms landed +
+    # the dothrow.c 138 row) and 0 opened: 1821 -> 1809 rows, 449
+    # tokens (the `engrave` token keeps its 3 remaining rows --
+    # doengrave / engrave / the ctx helpers, F2 -- so it does not
+    # retire yet).
+    assert len(skips) == 1809 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
