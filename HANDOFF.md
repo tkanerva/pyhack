@@ -230,7 +230,7 @@ need the map-wand / stair-wand machinery (no map wands exist yet --
 likely named skips or a small live subset).  Then H2 (transforms,
 revival, terrain) and H3 (the wish).
 
-**2h. SESSION NOTE (H1b-2b -- LANDED).**  `core/zap.py` gained the
+**2h. SESSION NOTE (H1b-2b -- LANDED, committed at `bfec41b`).**  `core/zap.py` gained the
 three beam-hit switches -- `bhitm` (zap.c 159-573), `bhito` (2132-
 2438) and `bhitpile` (2441-2520) -- all LIST-RETURNING ENTRY POINTS
 (the purity gate scans only PRODUCERS, so they stay outside it, like
