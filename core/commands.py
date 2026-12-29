@@ -43,6 +43,11 @@ class CastCommand:
     # path -- a directional spell cast without a direction hits the
     # caster; the self effects (healing, teleport, cancellation) need
     # no direction at all)
+    coord: Optional["GetposResult"] = None  # C: throwspell's getpos
+    # answer for the skilled fireball / cone-of-cold arm (spell.c
+    # 1654-1702): the front-end asks the COORD question and hands the
+    # GetposResult down, the ReadCommand.coord precedent; None is the
+    # unskilled / ESC arm
 
 
 @dataclass(frozen=True)

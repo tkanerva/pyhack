@@ -559,7 +559,7 @@ names → the whole quaff surface.
   order (`spell_cmp`'s tie-breaks), the `SpellMem.known` transitions.
 - **Closes**: the `spells` token's standing rows.
 
-### Phase D — spell.c: the cast path and the 5.0 spells (M) — **LANDED** (the aimed spells split off as `spell-targeting` / phase D2)
+### Phase D — spell.c: the cast path and the 5.0 spells (M) — **LANDED** (the aimed spells split off as `spell-targeting` / phase D2 — **LANDED**, see the D2 entry below)
 
 - **`percent_success`** (2172-2292) lifted whole: the INT / WIS /
   skill terms, the `spellev` difficulty growth, the role-skill table
@@ -580,6 +580,24 @@ names → the whole quaff surface.
   the chain-lightning arc draws, the protection's AC bonus, the
   aimed-spell's target set.
 - **Closes**: `spell-skill` (2 rows).
+
+### Phase D2 — spell.c: the aimed spells (S) — **LANDED**
+
+- **`spell_aim_step` (1606-1615), `can_center_spell_location`
+  (1618-1624), `display_spell_target_positions` (1626-1651)** —
+  `core/spells.py` (the highlight window as `World.getpos_state.
+  spell_target_set`; `walk_path` (dothrow.c 656-735) in
+  `core/throw.py`).
+- **`throwspell` (1654-1702)** over `core/getpos.py`: the front-end
+  COORD ask with `getpos_sethilite` installed (`CastCommand.coord`
+  + `spells.cast_coord_prompt`); the skilled fireball arm
+  (spelleffects 1421-1452) bursts with `_fireball_burst`.  The
+  water gates collapse to the constant False (no `uinwater`).
+- **`tport_spell` (1706-1757)** over `You.spells` (the hideaway
+  pair; the return value is the reverse operation).
+- **Pins**: 22 (`tests/test_spells_targeting.py`).  **Closes**:
+  the `spell-targeting` token (its last row, 1804 -> 1803 rows,
+  449 -> 448 tokens).
 
 ### Phase E — read.c: `doread`, the text tables and the leftovers (L)
 

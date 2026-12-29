@@ -125,7 +125,7 @@ def test_the_ledger_size_is_pinned():
     # un-landed peffect arms' tails + the dopotion disclosure split)
     # and 2 NEW tokens (`enlightenment`, `attrib-exercise`):
     # 1812 -> 1837 rows, 448 -> 450 tokens.
-    facts = "rows=%d (pinned 1821), tokens=%d (pinned 449), malformed=%d" % (
+    facts = "rows=%d (pinned 1803), tokens=%d (pinned 448), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1337,7 +1337,14 @@ def test_the_ledger_size_is_pinned():
     # 2 opened (the can_chant / chain-lightning uswallow arms):
     # 1808 -> 1804 rows; `spell-skill` retired, `chant` added and
     # `swallow` waited-for again: 448 -> 449 tokens.
-    assert len(skips) == 1804 and len(tokens) == 449 and bad == [], facts
+    # PLAN-ITEMS phase D2 (the aimed spells -- spell.c 1606-1757):
+    # the last `spell-targeting` row (spell_aim_step /
+    # can_center_spell_location / display_spell_target_positions /
+    # throwspell / tport_spell, over core.getpos, plus the skilled
+    # fireball arm's throwspell / _fireball_burst) CLOSED, and no
+    # rows opened: 1804 -> 1803 rows; `spell-targeting` retired to
+    # LANDED_SYSTEMS (449 -> 448 tokens).
+    assert len(skips) == 1803 and len(tokens) == 448 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

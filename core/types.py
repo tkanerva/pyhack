@@ -2063,6 +2063,14 @@ class GetposState:
     getloc_moveskip: bool = False
     autodescribe: bool = False
     rushrun: bool = False
+    # C: display_spell_target_positions (spell.c 1627-1651) -- the
+    # highlight set throwspell installs through getpos_sethilite:
+    # the squares can_center_spell_location accepts, drawn as the
+    # DISP_BEAM goodpos marker while the aim prompt is open.  The
+    # port's display half (the glyphs) has no window layer; the SET
+    # is the observable, so it lives here and the front-end draws it
+    # from there (PLAN-ITEMS phase D2).
+    spell_target_set: List[Pos] = field(default_factory=list)
 
 
 @dataclass

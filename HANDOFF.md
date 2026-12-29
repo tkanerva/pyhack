@@ -13,79 +13,87 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: none -- PLAN-ITEMS phase D LANDED.**
-`percent_success` lifted whole, the 5.0 spells
-(`cast_protection` / `spell_backfire` / chain lightning), `rejectcasting`
-+ `docast`, and `spell_hit_bonus` wired into `dobuzz`.  Suite **5617
-passed / 64 skipped**; ledger **1804 rows / 449 tokens**; mypy +
-pyflakes clean; black run.  See the session note below for what
-landed and what stayed open.
+**THE IMMEDIATE TASK: PLAN-ITEMS phase E — read.c: `doread`, the text
+tables and the leftovers (L).**  Read the phase section in
+PLAN-ITEMS.md (search "### Phase E"), then work in this order:
+1. **The split**: `doread` (330-648) becomes the entry point (the
+   getobj result, `pickup_prev`, the 609-611 scroll-vs-book route,
+   the "As you read the scroll, it disappears." line and its
+   `nodisappear` exceptions, the `useup`); `seffects` (2194-2292)
+   is the dispatch table.  `read_scroll` keeps its name as `doread`'s
+   Python alias (the existing pins).
+2. **The text tables** (88-312): `erode_obj_text`, `tshirt_text`,
+   `hawaiian_motif`, `hawaiian_design`, `apron_text`,
+   `candy_wrapper_text`, `assign_candy_wrapper` — C's strings verbatim
+   (a data module or the top of `core/scrolls.py`).
+3. **The recharge tail** (79-86, 652-725): `cap_spe`, `stripspe`,
+   `p_glow1-3`, `charge_ok` — the `tool-state` rows.
+4. **`forget`** (1020-1041) — the amnesia scroll's real forget (needs
+   phase C's spell memory, landed): C's Maud ladder and the
+   `forget_engravings` / `forget_objects` calls.
+5. **The genocide pair** (2638-3017): `do_class_genocide` (the
+   blessed class arm, needs the TEXT question for the class prompt),
+   `do_genocide`'s getlin ladder.
+6. **The cloud / wizard / particular**: `do_stinking_cloud`
+   (3082-3106) + `display_stinking_cloud_positions` (1088-1113)
+   over the landed `getpos`; `cant_revive` (3112-3135);
+   `create_particular_parse` / `create_particular_creation` /
+   `create_particular` (3137-3409) — wizard mode.
+7. **The `display` closure**: the 16 `display` rows in `scrolls.py`
+   are triaged: the colour-word ones get the `hcolor` table (phase
+   J), the redraw ones become named divergences.
+Pins: the text tables' strings, `forget`'s ladder, the class
+genocide's class prompt, `cant_revive`'s gate,
+`display_stinking_cloud_positions`' highlight set.
 
-**THE WORK ORDER: PLAN-ITEMS** -- gap-matrix row 9 (Items & objects)
-made DEEP (`PLAN-ITEMS.md`).  Landed: **0, P, A, B, C, I, G, F1, F2,
-D**.  Remaining: **D2 (the aimed spells)** -- spell.c 1606-1757
-(`spell_aim_step` / `can_center_spell_location` /
-`display_spell_target_positions` / `throwspell` / `tport_spell`) over
-the landed `core/getpos.py` -- then **E** (read.c `doread`, the text
-tables, `forget`, genocide), then **H last** (needs PLAN-EQUIPMENT
-phase A).  PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the
-companion plan.  The groups 3-8 queue is PARKED behind these.
+**PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2.**
+Remaining: **E**, then **H last** (needs PLAN-EQUIPMENT phase A).
+PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion
+plan.  The groups 3-8 queue is PARKED behind these.
 
-## 2d. SESSION NOTE (phase D -- spell.c's cast path + the 5.0 spells -- LANDED)
+## 2d. SESSION NOTE (phase D2 -- the aimed spells -- LANDED)
 
-- `core/spells.py`: `percent_success` (2172-2292) whole -- the role
-  table, ACURR, gear arms (`_worn_otyp` + `UARMBON_H/G/F` 4/6/2),
-  shield-weight quartering, skill/level difficulty with `math.isqrt`.
-  The demo hero lands at **24 for magic missile** (was the demo
-  collapse's 78); high-level spells at level 1 are legitimately 0%.
-  `spell_skilltype` (855-859) + `skill_based_spellbook_id` (863-906);
-  `spell_menu_rows` / `spellretention` now read the real formula.
-  `cast_spell` pays the fizzle's HALF energy (C 1371-1378) and
-  exercises the skill on a successful cast (1597-1599).
-  `cast_protection` (1103-1177) with new `You.uspellprot / uspmtime /
-  usptime` fields (filed in the frozen YOU_FIELDS list);
-  `spell_backfire` (1180-1217) via `apply_confusion / apply_stun`
-  (talk=False, durations added to existing counters);
-  `rejectcasting` (686-708) + `docast` (818-829) -- `can_chant` is
-  a named `chant` skip (no chant state); `propagate_chain_lightning`
-  / `cast_chain_lightning` (951-1100) as a FIFO queue over the C
-  movementdirs order (0 W, 1 NW, 2 N, 3 NE, 4 E, 5 SE, 6 S, 7 SW),
-  damage through `_zap_lightning` at 2 dice.
-- `core/zap.py`: `spell_hit_bonus` (3523-3558) -- the skill + DEX
-  ladder -- wired into `dobuzz`'s monster squares.  `zap()` now
-  folds casts into `BZ_U_SPELL` (10..19) when `spec.spell_otyp` is
-  set (previously every spec folded into `BZ_U_WAND`); dobuzz
-  recovers the otyp as `SPE_MAGIC_MISSILE + (btype % 10)` -- the
-  five RAY spellbook rows are contiguous (objects.h 1296-1307).
-  Hero square and wands keep bonus 0 (C 4976).
-- Ledger: 1808 -> 1804 rows / 448 -> 449 tokens.  `spell-skill`
-  RETIRED (dropped from KNOWN_NEED_TOKENS, entered in LANDED_SYSTEMS
-  -- same commit, both halves).  `chant` added; `swallow` re-added
-  to KNOWN_NEED_TOKENS (its chain-lightning uswallow arm is open,
-  though the token still has a LANDED_SYSTEMS entry -- the oracle
-  test tolerates a token that is both).
-- Pins: 36 new (`tests/test_spells_percent_success.py` 13,
-  `tests/test_spells_cast_protection.py` 18,
-  `tests/test_spells_hit_bonus.py` 5) + re-grounded pins in
-  `test_spells.py` / `test_spells_memory.py` (menu fail 22% -> 76%,
-  sleep / polymorph / death given the skill the formula needs, the
-  beam-continuation pin given P_BASIC attack skill, `SPELL_OTYP`
-  length 9 -> 11).  Mutation checks killed the percentile-boundary
-  (`>` -> `>=`) and skilled-bonus (2 -> 0) flips; both reverted.
-- **Open from phase D (D2, the aimed spells):** the `spell-targeting`
-  token's rows stay in `core/spells.py` (1606-1757).  `throwspell`
-  needs `getpos` wiring (the port has `core/getpos.py`); `tport_spell`
-  is the wizard-mode teleport-away hide/ADD pair over `You.spells`.
-  `dowizcast` (786-815) is a wizard-token row, still open.
-  `spells` token keeps 4 rows (initialspell, losespells in uhitm,
-  teleport-away arm, role.c oc_skill write) -- NOT retired.
+- `core/spells.py`: `spell_aim_step` (1606-1615, ZAP_POS or an
+  open DOOR/SDOOR), `can_center_spell_location` (1618-1624),
+  `display_spell_target_positions` (1626-1651) -- the highlight
+  window as `World.getpos_state.spell_target_set` (the window layer
+  draws it), `throwspell` (1654-1702) over `core/getpos.py` (the
+  front-end COORD ask with `getpos_sethilite` installed; gates in
+  C's order; the water gates collapse to the constant False), and
+  `tport_spell` (1706-1757) over `You.spells` (the hideaway pair,
+  the return value is the reverse operation).  `walk_path`
+  (dothrow.c 656-735) landed in `core/throw.py` (Bresenham, fixed
+  dominant-axis iteration).
+- The skilled fireball arm (spelleffects 1421-1452): at P_SKILLED+
+  `cast_spell` asks throwspell and bursts with `_fireball_burst`
+  (C's explode walk: `rnd(8)+1` centres, offset `rnd(3)-2`, bounce
+  back to the picked centre off-map / unseen / wall / swallowed);
+  the unskilled arm keeps the demo's adjacent `_fireball`.
+  `CastCommand.coord` carries the pick through `core/step.py`, the
+  console's `_cast_coord_command` and the web's `open_cast_coord`
+  (+ the `reply` COORD branch keyed on question key "Z").
+  `spells.cast_coord_prompt` is the pure gate both front-ends ask.
+  Cone-of-cold keeps its beam arm.
+- Verification: **5639 passed / 64 skipped** (was 5617); mypy +
+  pyflakes clean; black run; ledger **1804 -> 1803 rows / 449 ->
+  448 tokens**, `spell-targeting` retired to LANDED_SYSTEMS.
+  22 new pins (`tests/test_spells_targeting.py`).  Two mutation
+  checks killed their pins (the ZAP_POS `>= POOL` boundary, the
+  ADD arm's `known=KEEN`) and were reverted; a first mutation
+  survived and produced a new POOL-boundary pin.
+- **Open from phase D2:** the cone-of-cold explode radius (the
+  fireball's own damage table, phase H scope); `spells` keeps 4
+  rows (initialspell, losespells in uhitm, teleport-away arm,
+  role.c oc_skill write); `dowizcast` stays a wizard-token skip.
+  Phase E's `do_stinking_cloud` should reuse the
+  `display_spell_target_positions` / `GetposState.spell_target_set`
+  pattern.
 
 ## 3. How to work a wave (standing house rules)
 
 1. **Plan first, then execute.**  Read the PLAN section + the C
    spans (verify line numbers against the clone) before writing
-   code; the previous session's `previous_result.md` post-mortem
-   is in the prompt history.
+   code.
 2. **C is ground truth.**  Where a pinned test disagrees, C wins
    and the test is re-grounded with C's span cited at the pin.
    Compute re-grounded numbers from the formula, not by observing
@@ -116,6 +124,10 @@ companion plan.  The groups 3-8 queue is PARKED behind these.
    rows (and the `test_spell_otyp` length pin moves).
    `is_metallic()` takes an ITEM (it reads `_row(item).material`),
    not an Object row -- use `_row(object_type(otyp))` on a row.
+   `tile_at` is not assignable -- set `.typ` / `.door_mask` on the
+   returned tile, or write `w.map.tiles[y][x]`.
+   `viz_clear` is read at `vision_recalc`, not lazily: pins that
+   need an unseen square must recalc after the sight change.
 8. **Unfinished-session detection:** if the tree is dirty at
    session start, finish the missing things, note it in HANDOFF,
    and commit before starting new work.

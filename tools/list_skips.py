@@ -123,6 +123,11 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # PLAN-ITEMS phase D: percent_success / skill_based_spellbook_id /
     # spell_hit_bonus landed -- the last `spell-skill` rows closed
     "spell-skill": "core/spells.py (percent_success / spell_skilltype) + core/zap.py (spell_hit_bonus)",
+    # PLAN-ITEMS phase D2 (the aimed spells): spell_aim_step /
+    # can_center_spell_location / display_spell_target_positions /
+    # throwspell / tport_spell landed -- the last `spell-targeting`
+    # row (spell.c 1606-1757) closed
+    "spell-targeting": "core/spells.py (spell_aim_step / can_center_spell_location / display_spell_target_positions / throwspell / tport_spell) + core/throw.py (walk_path)",
     # the magic marker's write ladder (PLAN-ITEMS phase G: the last
     # `write-command` rows closed -- core/write.py's dowrite)
     "write-command": "core/write.py (cost / write_ok / dowrite / new_book_description)",
@@ -416,7 +421,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stun swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
-    book-text item-sanity pudding-merge sortloot spell-menu spell-targeting
+    book-text item-sanity pudding-merge sortloot spell-menu
     dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera

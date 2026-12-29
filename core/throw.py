@@ -431,6 +431,54 @@ O = ObjType  # noqa: E741 -- short alias for table lookups
 # ------------------------------------------------------------
 
 
+def walk_path(
+    src: Tuple[int, int],
+    dest: Tuple[int, int],
+    check_proc: Callable[[int, int], bool],
+) -> Tuple[int, int]:
+    """C: walk_path (dothrow.c 656-735) -- Bresenham's line algorithm
+    from ``src`` to ``dest``, calling ``check_proc(x, y)`` for each
+    location except the starting one.  If the proc answers False the
+    walk stops and the returned square is the location *before* the
+    failed callback; on success the returned square is ``dest``.
+
+    The port's ``check_proc`` is a bare two-argument predicate (C's
+    ``genericptr_t arg`` has no callers needing a payload yet);
+    ``throwspell`` (spell.c 1697) is the only caller today.  The
+    step ordering mirrors C exactly: the dominant axis advances
+    first, the error term adds the minor delta shifted left, and the
+    minor axis steps when the error exceeds the dominant delta."""
+    dx = dest[0] - src[0]
+    dy = dest[1] - src[1]
+    x_change = -1 if dx < 0 else 1
+    y_change = -1 if dy < 0 else 1
+    dx, dy = abs(dx), abs(dy)
+    x, y = src
+    prev_x, prev_y = x, y
+    err = 0
+    if dx < dy:
+        for _ in range(dy):
+            prev_x, prev_y = x, y
+            y += y_change
+            err += dx << 1
+            if err > dy:
+                x += x_change
+                err -= dy << 1
+            if not check_proc(x, y):
+                return (prev_x, prev_y)
+    else:
+        for _ in range(dx):
+            prev_x, prev_y = x, y
+            x += x_change
+            err += dy << 1
+            if err > dx:
+                y += y_change
+                err -= dx << 1
+            if not check_proc(x, y):
+                return (prev_x, prev_y)
+    return dest
+
+
 def _rnd(rng, n: int) -> int:
     """C ``rnd(n)``: a roll in 1..n."""
     return rng.randint(1, n)

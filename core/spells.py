@@ -59,17 +59,20 @@ aimed-spell targeting.
   (rejectcasting + docast + the 5.0 spells landed -- PLAN-ITEMS phase D;
    dowizcast stays a wizard-token skip: the #wizcast menu has no
    interactive equivalent in the port yet)
-  SKIP: spell.c 1606-1757 -- needs spell-targeting -- spell_aim_step / can_center_spell_location / display_spell_target_positions / throwspell / tport_spell (the aimed-spell targeting; the port casts straight)
+  (the aimed spells landed -- PLAN-ITEMS phase D2: spell_aim_step /
+   can_center_spell_location / display_spell_target_positions /
+   throwspell / tport_spell, over core.getpos; the fireball's skilled
+   arm asks the COORD question and bursts at the picked square)
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from enum import IntEnum
 
 import math
-from .attrib import A_INT, _worn_otyp
+from .attrib import A_INT, A_WIS, exercise, _worn_otyp
 from .energy import drain_energy, spell_lev_pw
 from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .invent import consume_obj_charge, useup
@@ -85,6 +88,7 @@ from .objects import (
     object_type,
 )
 from .role import ROLES
+from .hacklib import distmin
 from .rules import current_ability, heal, process_events, roll, run_effects
 from .types import (
     DamageType,
@@ -93,9 +97,11 @@ from .types import (
     Item,
     Monster,
     ObjectType,
+    Pos,
     SpellMem,
     SpellType,
     TerrainType,
+    is_stwall,
     ZapEffect,
     World,
     you,
@@ -110,6 +116,11 @@ from .weapon import (
     P_UNSKILLED,
     use_skill,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .getpos import GetposResult
+
 from .zap import ZAP_EFFECTS, ZapSpec, zap
 
 HEALING_POWER = 12  # the demo's flat healing (C: the healing spell's rnd)
@@ -631,10 +642,262 @@ def skill_based_spellbook_id(world: World) -> None:
             discover_object(world.obj_tables, booktype, True, False, False)
 
 
+# ------------------------------------------------------------
+# The aimed spells (C: spell.c 1606-1757, PLAN-ITEMS phase D2)
+# ------------------------------------------------------------
+#
+# C's throwspell is the getpos ask behind the fireball / cone-of-cold
+# skilled arm (spelleffects 1422-1452): pick a square within 10 moves
+# that can_center_spell_location accepts, walk the Bresenham path
+# through spell_aim_step, and the blast drops at the square the walk
+# reached (u.dx / u.dy -- the port's throwspell returns the drop
+# square as data, and the caller carries it).  The port has no
+# `uinwater` state (the standing `uinwater` token -- the two water
+# gates collapse to the constant False, exactly the house precedent
+# for the Is_waterlevel arm in zap.py) and no water levels, so both
+# opening gates are unreachable here; the swallow / mind-lock / wall
+# arms and the exercise(A_WIS, FALSE) abuse are live.
+#
+# display_spell_target_positions has no window layer to draw on, so
+# its observable is the highlight SET (the squares
+# can_center_spell_location accepts, minus the hero's own), kept on
+# World.getpos_state.spell_target_set for the front-end to draw.
+# throwspell installs it through getpos_sethilite exactly as C does,
+# and getpos_refresh clears it (the DISP_END arm).
+
+
+def _isok(world: World, x: int, y: int) -> bool:
+    """C: isok (cmd.c 4334-4338) -- x is 1..COLNO-1 (column 0 is the
+    never-drawn left edge), y is 0..ROWNO-1."""
+    return 1 <= x <= world.map.width - 1 and 0 <= y <= world.map.height - 1
+
+
+def spell_aim_step(world: World, x: int, y: int) -> bool:
+    """C: spell_aim_step (spell.c 1606-1615) -- walk_path's callback
+    for the aimed blast: the square must be isok and a ZAP_POS
+    (typ >= POOL) square, or an open DOOR (the closed / locked / secret
+    arms are !ZAP_POS and stop the walk)."""
+    if not _isok(world, x, y):
+        return False
+    tile = world.map.tile_at((x, y))
+    # C's IS_DOOR covers DOOR and SDOOR (both secret-door arms need
+    # D_ISOPEN to pass; DOOR is ZAP_POS anyway, so the clause only
+    # ever bites the SDOOR)
+    return tile.typ >= TerrainType.POOL or (
+        tile.typ in (TerrainType.DOOR, TerrainType.SDOOR)
+        and bool(tile.door_mask & DoorMask.ISOPEN)
+    )
+
+
+def can_center_spell_location(world: World, pos: Pos) -> bool:
+    """C: can_center_spell_location (spell.c 1618-1624) -- within 10
+    moves of the hero, isok, visible, and not a stone / wall square."""
+    from .vision import can_see
+
+    return (
+        distmin(world.hero.pos, pos) <= 10
+        and _isok(world, pos[0], pos[1])
+        and can_see(world, pos)
+        and not is_stwall(world.map.tile_at(pos).typ)
+    )
+
+
+def display_spell_target_positions(world: World, on_off: bool) -> None:
+    """C: display_spell_target_positions (spell.c 1626-1651) -- on:
+    highlight every square within 10 of the hero that
+    can_center_spell_location accepts, except the hero's own (the
+    ``u_at`` skip, so the map stays readable); off: clear the set
+    (C's ``tmp_at(DISP_END, 0)``).  The port's display half is the
+    highlight SET (World.getpos_state.spell_target_set) -- the window
+    layer draws it; the acceptance half is the C predicate whole."""
+    if not on_off:
+        world.getpos_state.spell_target_set = []
+        return
+    hx, hy = world.hero.pos
+    world.getpos_state.spell_target_set = [
+        (hx + dx, hy + dy)
+        for dx in range(-10, 11)
+        for dy in range(-10, 11)
+        if (hx + dx, hy + dy) != (hx, hy)
+        and can_center_spell_location(world, (hx + dx, hy + dy))
+    ]
+
+
+def cast_coord_prompt(world: World, book: Item) -> Optional[str]:
+    """C: the skilled fireball / cone-of-cold arm's aim prompt
+    (spell.c 1421-1422 / 1668, ``"Where do you want to cast the
+    spell?"``), or None when this book does not ask.
+
+    Only FIREBALL asks through throwspell in the port's current
+    scope (cone-of-cold keeps its beam arm -- see the module
+    docstring's simplification note); the gate is the same skill
+    test cast_spell runs: the hero's fireball-school skill at
+    P_SKILLED or above.  A PURE helper both front-ends call after
+    getobj chose the book, so both ask the same line and the
+    GetposResult rides CastCommand.coord (the
+    ``scrolls.scroll_coord_prompt`` precedent)."""
+    if book.spell_type != SpellType.FIREBALL:
+        return None
+    hero = world.hero
+    if not hero.is_hero:
+        return None
+    if _hero_skill(world, spell_skilltype(SPELL_OTYP[SpellType.FIREBALL])) < P_SKILLED:
+        return None
+    return "Where do you want to cast the spell?"
+
+
+def throwspell(
+    world: World, coord: Optional["GetposResult"] = None, rng=None
+) -> Tuple[List[Event], Optional[Pos]]:
+    """C: throwspell (spell.c 1654-1702) -- choose the location where
+    an aimed spell takes effect.  Returns ``(events, drop)``: ``drop``
+    is the square the blast takes effect at (C's u.dx / u.dy), or None
+    when the aim fails (C's return 0).
+
+    The interactive half: the front-end asks the COORD question with
+    the hilite callbacks installed (``getpos_sethilite``), so
+    ``coord`` is the GetposResult the player answered -- the
+    ``ReadCommand.coord`` precedent (the scrolls' explosion centre).
+    A failed ask (``coord`` None, or its result < 0 -- C's ESC) is
+    the silent return 0.  The opening water gates are the constant
+    False (the port has no uinwater / water levels), so they do not
+    appear here.
+
+    The gates, in C's order, after the prompt: distmin > 10
+    ("The spell dissipates over the distance!"), swallowed ("The
+    spell is cut short!" + exercise(A_WIS, FALSE) -- the turn still
+    counts, hence drop None but the caller knows the aim ran), the
+    mind-lock arm (an unseen, unspotted square or a stone wall --
+    "Your mind fails to lock onto that location!"), then walk_path
+    through spell_aim_step, which may stop the blast short of the
+    picked square (a wall the path crosses)."""
+    from .getpos import getpos_sethilite
+    from .throw import walk_path
+    from .vision import can_see
+
+    hero = world.hero
+    hx, hy = hero.pos
+    # C: getpos_sethilite(display_spell_target_positions,
+    #                    can_center_spell_location)
+    getpos_sethilite(
+        world,
+        lambda on_off: display_spell_target_positions(world, on_off),
+        lambda x, y: can_center_spell_location(world, (x, y)),
+    )
+    if coord is None or not coord.ok:
+        return [], None
+    target = (coord.x, coord.y)
+    if distmin(hero.pos, target) > 10:
+        return [MessageEvent("The spell dissipates over the distance!")], None
+    if you(hero).uswallow:
+        events: List[Event] = [MessageEvent("The spell is cut short!")]
+        events += exercise(world, A_WIS, False, rng)
+        return events, None
+    monster = world.monster_at(target) if _isok(world, target[0], target[1]) else None
+    if (
+        target != hero.pos
+        and not can_see(world, target)
+        and (monster is None or not _canspotmon(world, monster))
+    ) or (
+        _isok(world, target[0], target[1]) and is_stwall(world.map.tile_at(target).typ)
+    ):
+        return [MessageEvent("Your mind fails to lock onto that location!")], None
+    drop = walk_path(hero.pos, target, lambda x, y: spell_aim_step(world, x, y))
+    return [], drop
+
+
+def _canspotmon(world: World, monster: Monster) -> bool:
+    """C: canspotmon (monst.c) -- the hero can spot the monster: it is
+    in sight (cansee) and not invisible-to-the-hero.  The port's
+    visibility gate is can_see; the invisibility half has no live
+    reader yet (the `invis` token), so the gate is the can_see half,
+    documented, not the whole C predicate."""
+    from .vision import can_see
+
+    return can_see(world, monster.pos)
+
+
+# C: teleport.c 996-1023 / spell.c 1706-1757 -- the wizard-mode ^T
+# tport_spell hide / ADD pair.  The port's spell memory is
+# You.spells (a list of Optional[SpellMem], empty slots None --
+# C's spellid(i) == NO_SPELL); the saved hidden spell rides
+# _tport_hideaway (the C file-static), and the return values are
+# C's NOOP_SPELL / HIDE_SPELL / ADD_SPELL / UNHIDESPELL /
+# REMOVESPELL constants.  The teleport-away book's level is
+# SpellType.TELEPORT's SPELL_LEVELS row (the port's oc_level
+# analogue; the object table's row is the same data).
+NOOP_SPELL = 0
+HIDE_SPELL = 1
+ADD_SPELL = 2
+UNHIDESPELL = 3
+REMOVESPELL = 4
+
+_tport_hideaway: Dict[str, object] = {"spell": None, "index": -1}
+
+
+def tport_spell(world: World, what: int) -> int:
+    """C: tport_spell (spell.c 1706-1757) -- add / hide / remove /
+    unhide teleport-away on the hero's spell memory, on behalf of
+    dotelecmd's wizard-mode menu.  The scan is C's: the first slot
+    whose sp_id is teleport-away or empty (the ``MAXSPELL``-full
+    impossible is unreachable while ``len(You.spells)`` is the
+    MAXSPELL).  The hide stores the slot's SpellMem (with its
+    retention) and blanks it; the ADD writes a KEEN teleport-away
+    into an empty slot; remove / unhide restore the saved entry.
+    The returned value is the operation needed to reverse the
+    change (C's contract)."""
+    hero = world.hero
+    mem = you(hero).spells
+    idx = -1
+    for i, entry in enumerate(mem):
+        if entry is None or entry.sp_id == SpellType.TELEPORT:
+            idx = i
+            break
+    if idx < 0:
+        return NOOP_SPELL  # C: impossible("tport_spell: spellbook full")
+    entry = mem[idx]
+    if entry is None:
+        if what in (HIDE_SPELL, REMOVESPELL):
+            _tport_hideaway["index"] = -1
+        elif what == UNHIDESPELL:
+            saved = _tport_hideaway["spell"]
+            saved_idx = _tport_hideaway["index"]
+            assert isinstance(saved, SpellMem) and isinstance(saved_idx, int)
+            mem[saved_idx] = saved
+            _tport_hideaway["index"] = -1
+        elif what == ADD_SPELL:
+            _tport_hideaway["spell"] = entry
+            _tport_hideaway["index"] = idx
+            mem[idx] = SpellMem(
+                sp_id=SpellType.TELEPORT,
+                sp_lev=SPELL_LEVELS[SpellType.TELEPORT],
+                sp_otyp=SPELL_OTYP[SpellType.TELEPORT],
+                known=KEEN,
+            )
+            return REMOVESPELL
+    else:  # entry.sp_id == SpellType.TELEPORT
+        if what in (ADD_SPELL, UNHIDESPELL):
+            _tport_hideaway["index"] = -1
+        elif what == REMOVESPELL:
+            # the ADD arm saved the empty slot itself (None is the
+            # port's NO_SPELL), so the restore writes it back verbatim
+            saved = _tport_hideaway["spell"]
+            assert saved is None or isinstance(saved, SpellMem)
+            mem[idx] = saved
+            _tport_hideaway["index"] = -1
+        elif what == HIDE_SPELL:
+            _tport_hideaway["spell"] = entry
+            _tport_hideaway["index"] = idx
+            mem[idx] = None
+            return UNHIDESPELL
+    return NOOP_SPELL
+
+
 def _fireball(world: World, caster: Monster, rng) -> List[Event]:
-    """The demo's fireball (C: the SPE_FIREBALL explode reduced to the
-    established simplification): everything adjacent to the caster
-    takes 1d6 fire.  The dice are rolled per victim, in actor order.
+    """The fireball's blast, centred on the caster's square (C: the
+    SPE_FIREBALL explode reduced to the established simplification):
+    everything adjacent to the caster takes 1d6 fire.  The dice are
+    rolled per victim, in actor order.
 
     PLAN-ZAP-PURE: the damage leaves as DamageEvent INTENTS (the
     closing ``process_events`` applies them exactly once -- the old
@@ -661,8 +924,58 @@ def _fireball(world: World, caster: Monster, rng) -> List[Event]:
     return events
 
 
+def _fireball_burst(world: World, drop: Pos, rng) -> List[Event]:
+    """C: the SPE_FIREBALL explode at the picked square (spell.c
+    1426-1451, the throwspell arm): the blast walks ``rnd(8) + 1``
+    centres, each offset ``rnd(3) - 2`` from the previous, bouncing
+    back to the picked centre when the offset leaves the map / sight
+    / a stone wall (or the hero is swallowed); the square under each
+    centre takes 1d6 fire (the demo's flat die -- C's
+    ``explode(... otyp - SPE_MAGIC_MISSILE + 10 ...)`` damage table
+    is the fireball's own radius arm, out of the demo's scope; the
+    blast's SHAPE -- the centre walk and its bounces -- is C's).
+
+    PLAN-ZAP-PURE: DamageEvent INTENTS, applied once by the closing
+    process_events."""
+    from .vision import can_see
+
+    events: List[Event] = []
+    hit_anyone = False
+    centre = drop
+    steps = roll(rng, 8) + 1  # C: n = rnd(8) + 1 (spell.c 1425)
+    for _ in range(steps):
+        target = (centre[0] + roll(rng, 3) - 2, centre[1] + roll(rng, 3) - 2)
+        if (
+            not _isok(world, target[0], target[1])
+            or not can_see(world, target)
+            or is_stwall(world.map.tile_at(target).typ)
+            or you(world.hero).uswallow
+        ):
+            target = centre
+        hit = world.monster_at(target)
+        if hit is not None and not hit.is_hero and hit.alive:
+            events.append(
+                DamageEvent(
+                    target=hit.id,
+                    amount=roll(rng, 6),
+                    damage_type=DamageType.FIRE,
+                    source="spell:fireball",
+                )
+            )
+            hit_anyone = True
+        centre = target
+    if not hit_anyone:
+        events.append(MessageEvent("The fireball bursts harmlessly."))
+    return events
+
+
 def cast_spell(
-    world: World, caster_id: str, book_id: str, direction: Optional[Direction], rng
+    world: World,
+    caster_id: str,
+    book_id: str,
+    direction: Optional[Direction],
+    rng,
+    coord: Optional["GetposResult"] = None,
 ) -> List[Event]:
     """C: the spelleffects() pipeline (see the module docstring for
     the check order): find the book, check the Pw, roll the failure
@@ -735,9 +1048,29 @@ def cast_spell(
     pending: List[Event] = []
 
     if st == SpellType.FIREBALL:
-        # area effect (C: the SPE_FIREBALL explode; no direction --
-        # the demo's adjacent burst ignores it)
-        pending += _fireball(world, caster, rng)
+        # C: the SPE_FIREBALL skilled arm (spell.c 1421-1452) -- the
+        # role skill at P_SKILLED or above asks throwspell for a drop
+        # square and bursts there (the explode walk, _fireball_burst);
+        # the unskilled arm falls through to the demo's adjacent
+        # burst (_fireball).  The front-end asks the COORD question
+        # (CastCommand.coord, the ReadCommand precedent) and the
+        # cast_spell call carries the answer; a missing answer is
+        # the silent ESC refusal.  The drop's blast rides `pending`
+        # (intents, applied once by process_events).
+        if (
+            caster.is_hero
+            and _hero_skill(world, spell_skilltype(book_otyp)) >= P_SKILLED
+        ):
+            aim_events, drop = throwspell(world, coord, rng)
+            events += aim_events
+            if drop is not None:
+                pending += _fireball_burst(world, drop, rng)
+            # else: C's throwspell returned 0 -- the aim ran and
+            # named why (or the ESC silence); the energy / page
+            # below still land, as C drains them after the effect
+            # block
+        else:
+            pending += _fireball(world, caster, rng)
     elif st in SPELL_ZAPS:
         # the beam spells (C: ubuzz(BZ_U_SPELL(...), u.ulevel / 2 + 1)):
         # the power is the caster's level / 2 + 1 dice, the damage

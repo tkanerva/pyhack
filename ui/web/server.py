@@ -95,6 +95,7 @@ from core import GameOverEvent, MessageEvent, display, invent, step
 from core.calendar import getnow, midnight, night, phase_of_the_moon
 from core.commands import (
     ApplyCommand,
+    CastCommand,
     Command,
     ContainerCommand,
     EngraveCommand,
@@ -645,11 +646,17 @@ class Game:
         self.log.extend(outcome.lines)
         if question.want == prompts.COORD:
             # the coordinate question's answer (C: getpos returned): the
-            # scroll that asked it builds its ReadCommand now
+            # scroll that asked it builds its ReadCommand now (the
+            # skilled fireball's aim builds a CastCommand with the
+            # coord, the same precedent)
             item_id = self._read_item_id
             self._read_item_id = None
             if outcome.coord is None or item_id is None:
                 return self.state()
+            if question.key == "Z":
+                return self.run(
+                    CastCommand(book_id=item_id, direction=None, coord=outcome.coord)
+                )
             return self.run(ReadCommand(item_id, outcome.coord))
         if question.key == "#teleport":
             # C: dotele's two front questions (src/teleport.c
@@ -786,6 +793,10 @@ class Game:
             asked = self.open_read_coord(outcome.command)
             if asked is not None:
                 return asked
+        if isinstance(outcome.command, CastCommand):
+            asked = self.open_cast_coord(outcome.command)
+            if asked is not None:
+                return asked
         if (
             isinstance(outcome.command, ApplyCommand)
             and outcome.command.paper_id is not None
@@ -836,6 +847,30 @@ class Game:
             )
         self._engrave_state = (stylus_id, confirm)
         self.question = prompts.text_question("#engrave", prompt)
+        return self.state()
+
+    def open_cast_coord(self, cmd: CastCommand) -> Optional[Dict[str, object]]:
+        """C: throwspell's getpos ask behind the skilled fireball
+        (spell.c 1421-1422 / 1654-1702), the web twin of the console's
+        ``_cast_coord_command``: the core's pure helper names the aim
+        line (None for every other book / the unskilled arm), and the
+        COORD question's answer rides the CastCommand's ``coord``."""
+        from core import spells
+
+        item = self.world.items.get(cmd.book_id)
+        if item is None:
+            return None
+        line = spells.cast_coord_prompt(self.world, item)
+        if line is None:
+            return None
+        self.log.append(line)
+        hero = self.world.hero
+        question, lines = prompts.coordinate_question(
+            self.world, "Z", hero.pos[0], hero.pos[1], goal="the desired position"
+        )
+        self.log.extend(lines)
+        self.question = question
+        self._read_item_id = cmd.book_id
         return self.state()
 
     def open_read_coord(self, cmd: ReadCommand) -> Optional[Dict[str, object]]:

@@ -1,3 +1,61 @@
+# PLAN-ITEMS phase D2: the aimed spells (spell.c 1606-1757, throwspell / tport_spell)
+
+**What landed** -- PLAN-ITEMS §5 phase D2.  Ledger **1804 -> 1803
+rows / 449 -> 448 tokens**; `spell-targeting` retired to
+LANDED_SYSTEMS.  Suite **5639 passed / 64 skipped** (was 5617),
+mypy + pyflakes clean, black run.
+
+- **`spell_aim_step` (1606-1615) / `can_center_spell_location`
+  (1618-1624) / `display_spell_target_positions` (1626-1651)**
+  (`core/spells.py`): the walk_path callback (isok + ZAP_POS, or a
+  DOOR/SDOOR with D_ISOPEN -- DOOR is ZAP_POS so the clause bites
+  the secret door), the centre gate (distmin <= 10, isok, cansee,
+  !IS_STWALL), and the highlight window as the SET on
+  `World.getpos_state.spell_target_set` (the window layer draws it;
+  the hero's square is skipped, C's `u_at`).  `walk_path`
+  (dothrow.c 656-735) landed in `core/throw.py` -- Bresenham, fixed
+  dominant-axis iteration, returning the square before a refused
+  callback.
+- **`throwspell` (1654-1702)** over the landed `core/getpos.py`:
+  the front-end asks the COORD question with `getpos_sethilite`
+  installed (the `ReadCommand.coord` precedent -- `CastCommand.coord`
+  now carries it, wired through `core/step.py`, the console's
+  `_cast_coord_command` and the web's `open_cast_coord` + the
+  `reply` COORD branch keyed on question key "Z"); the gates in C's
+  order (distmin > 10 dissipates, swallowed cuts short with
+  `exercise(A_WIS, FALSE)`, the mind-lock arm, then the walk that
+  may stop short of the picked square).  The opening water gates
+  collapse to the constant False (no `uinwater` / water levels --
+  the standing `uinwater` token; the `Is_waterlevel` precedent in
+  zap.py).  `cast_coord_prompt` is the pure gate both front-ends
+  ask (`spells.cast_coord_prompt`).
+- **The skilled fireball arm** (spelleffects 1421-1452): at
+  P_SKILLED or above, `cast_spell` asks throwspell and bursts with
+  `_fireball_burst` -- C's explode walk (`rnd(8) + 1` centres, each
+  offset `rnd(3) - 2`, bouncing back to the picked centre when the
+  offset is off-map / unseen / a wall / swallowed); the unskilled
+  arm keeps the demo's adjacent `_fireball`.  Cone-of-cold keeps
+  its beam arm (its explode radius is the fireball's own table).
+- **`tport_spell` (1706-1757)** over `You.spells`: the first slot
+  that is teleport-away or empty; HIDE stores the SpellMem (with
+  its retention) and blanks the slot, ADD writes a KEEN teleport-away
+  and returns REMOVESPELL, REMOVE / UNHIDE restore the saved entry;
+  the return value is the reverse operation.  The saved entry rides
+  a module-level hideaway pair (the C file-static).
+- Two mutation checks killed their pins (the ZAP_POS `>= POOL`
+  boundary and `known=KEEN` in the ADD arm) and were reverted; one
+  first mutation survived and produced a new POOL-boundary pin.
+
+**Pins re-grounded / added** (22 pins, `tests/test_spells_targeting.py`):
+walk_path's major-axis rule, the SDOOR clause, the highlight set's
+isok window, throwspell's swallow / mind-lock / short-walk arms,
+tport_spell's hide/unhide and add/remove round-trips, the skilled
+fireball's burst at the picked square and the ESC cast.
+
+Open: `spells` keeps 4 rows (initialspell, losespells in uhitm,
+teleport-away arm, role.c oc_skill write); `dowizcast` stays a
+wizard-token skip.
+
 # PLAN-ITEMS phase D: spell.c's cast path and the 5.0 spells (the percent_success ladder, the 5.0 spells, spell_hit_bonus)
 
 **What landed** -- PLAN-ITEMS §5 phase D, executed in five gated

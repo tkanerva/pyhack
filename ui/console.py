@@ -19,6 +19,7 @@ from typing import List, Optional, Tuple
 from core import display, drop, invent, lock, objnam
 from core.commands import (
     ApplyCommand,
+    CastCommand,
     Command,
     ContainerCommand,
     DropCommand,
@@ -214,6 +215,35 @@ def _riding(world: World) -> bool:
     from core.types import you
 
     return you(world.hero).usteed is not None
+
+
+def _cast_coord_command(
+    world: World, cmd: CastCommand, log: Optional[List[str]] = None
+) -> Optional[CastCommand]:
+    """C: throwspell's getpos ask behind the skilled fireball (spell.c
+    1421-1422 / 1654-1702): after getobj chose the book, the aim prompt
+    (``spells.cast_coord_prompt`` -- None for every other book and for
+    the unskilled arm) and the shared COORD question read the drop
+    square, which rides the returned CastCommand's ``coord``.  A cast
+    that asks nothing comes back unchanged."""
+    from core import spells
+
+    item = world.items.get(cmd.book_id)
+    if item is None:
+        return cmd
+    line = spells.cast_coord_prompt(world, item)
+    if line is None:
+        return cmd
+    _say(log, line)
+    question, lines = prompts.coordinate_question(
+        world, "Z", world.hero.pos[0], world.hero.pos[1], goal="the desired position"
+    )
+    for text in lines:
+        _say(log, text)
+    result = prompts.coordinate(world, question, _Console("", log))
+    if result is None:
+        return None
+    return CastCommand(book_id=cmd.book_id, direction=cmd.direction, coord=result)
 
 
 def _read_coord_command(
@@ -849,6 +879,12 @@ def read_command(
         # 872-905) -- the core's pure helpers name the line, the
         # shared COORD question reads the square
         return _or_wait(_read_coord_command(world, chosen, log))
+    if isinstance(chosen, CastCommand):
+        # C: the skilled fireball asks throwspell's getpos after
+        # getobj chose the book (spell.c 1421-1422 / 1654-1702) --
+        # the core's pure helper names the line, the shared COORD
+        # question reads the drop square
+        return _or_wait(_cast_coord_command(world, chosen, log))
     return _or_wait(chosen)
 
 
