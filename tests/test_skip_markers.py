@@ -125,7 +125,19 @@ def test_the_ledger_size_is_pinned():
     # un-landed peffect arms' tails + the dopotion disclosure split)
     # and 2 NEW tokens (`enlightenment`, `attrib-exercise`):
     # 1812 -> 1837 rows, 448 -> 450 tokens.
-    facts = "rows=%d (pinned 1940), tokens=%d (pinned 449), malformed=%d" % (
+    # PLAN-EQUIPMENT phase B wave B1 (the do_wear.c <Type>_on/_off
+    # switch -- toggle_stealth / toggle_displacement / the 16 stubs /
+    # dragon_armor_handling / Armor_gone / Ring_gone / adjust_attrib /
+    # fingers_or_gloves / the cantweararm body check): 17 prop-system
+    # rows CLOSED in core/worn.py (the 1241-1452 ring row re-opens
+    # narrower for the B2 stealth / invisibility tails) and 18
+    # narrower named-skip rows OPENED in the new arms (alignment x2,
+    # display x3, artifacts x3, breathing x2, hallucination,
+    # hero-terrain, glib, petrification, polymorph, slimed, and the
+    # NEW tokens strangulation x2); 1 worn-learn row closed in
+    # core/scrolls.py (adj_abon is live): 1940 - 17 + 1 + 18 - 1 = 1941
+    # rows, 449 + 3 = 452 tokens (glib, slimed, strangulation).
+    facts = "rows=%d (pinned 1941), tokens=%d (pinned 452), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1367,7 +1379,7 @@ def test_the_ledger_size_is_pinned():
     # + the writers / w_blocks / the source query in core/props.py): 3
     # rows CLOSED (attrib.c 863-877 / 879-900 / 904-1001, the innately /
     # is_innate / from_what source query): 1943 -> 1940 rows, 449 tokens.
-    assert len(skips) == 1940 and len(tokens) == 449 and bad == [], facts
+    assert len(skips) == 1941 and len(tokens) == 452 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

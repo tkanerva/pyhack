@@ -62,15 +62,26 @@ Included (implemented and tested):
   speed-boots bias; plus the obj.h helpers it reads (``is_elven_armor``
   / ``is_flimsy`` / ``wrapping_allowed``).  The only caller is
   makemon's funnel (C 1445, creation=TRUE).
+ - the per-type side effects (PLAN-EQUIPMENT phase B wave B1):
+   ``toggle_stealth`` / ``toggle_displacement``, the 16
+   ``<Type>_on`` / ``<Type>_off`` (Boots / Cloak / Helmet / Gloves /
+   Shield / Shirt / Armor / Amulet), ``dragon_armor_handling``,
+   ``Armor_gone`` / ``Ring_gone``, ``adj_abon`` (the C
+   ``adjust_attrib`` discovery half), ``fingers_or_gloves``, the
+   ``cantweararm`` / racial-exception body check, and the
+   ``welded`` predicate.
 
 STUBs (raise ``NotImplementedError``; the fill-in replaces a stub, not
 a call site -- the C API surface stays visible):
 
 - the per-type ``<Type>_on()`` / ``<Type>_off()`` side effects
   (Boots / Cloak / Helmet / Shield / Shirt / Gloves / Armor / Amulet /
-  Ring) -- intrinsic-property work, the prop-system port (PLAN-ARMOR.md
-  decision 7); the don/doff paths call the ``_type_on`` / ``_type_off``
-  hooks, which are no-ops until then;
+  Ring) landed with PLAN-EQUIPMENT phase B wave B1 (do_wear.c
+  105-1189, 1222-1458): the ``_type_on`` / ``_type_off`` dispatch
+  runs the per-otyp switch after ``setworn`` / after the slot clear,
+  through the phase-A props writers, with the computed-not-cached
+  prop derivation (the worn mask is the state).  The ring stealth /
+  invisibility tails and the blindfold slot are wave B2;
 - ``stop_donning`` -- the multi-turn don/doff occupation
   (PLAN-ARMOR.md phase 5).  The welded-weapon machinery left with
   PLAN-DROP phase C in core.wield (welded / weldmsg), and the 'A'
@@ -121,32 +132,17 @@ Named skips -- the deferred surface of the STUBs above (every span
 verified against nethack_index/symbols/do_wear.json; the prop-system
 port replaces each row with code, per PLAN-ARMOR.md decision 7):
 
-SKIP: do_wear.c 105-178 -- needs prop-system -- toggle_stealth / toggle_displacement, the stealth and displacement halves shared by Boots_on/off and Cloak_on/off
-SKIP: do_wear.c 186-323 -- needs prop-system -- Boots_on / Boots_off (speed / levitation / stealth / water walking / jumping and the search adjustment)
-SKIP: do_wear.c 325-431 -- needs prop-system -- Cloak_on / Cloak_off (stealth / displacement / protection / invisibility)
-SKIP: do_wear.c 433-564 -- needs prop-system -- Helmet_on / Helmet_off (telepathy / warning / clairvoyance and their message lines)
-SKIP: do_wear.c 575-702 -- needs prop-system -- Gloves_on / Gloves_off (climbing / swimming and the unguarded-hand / slapping arms)
-SKIP: do_wear.c 704-756 -- needs prop-system -- Shield_on / Shield_off (drain / shock resistance and the covered-hand arms)
-SKIP: do_wear.c 758-794 -- needs prop-system -- Shirt_on / Shirt_off (the covered-body / elven-cloak message lines)
-SKIP: do_wear.c 886-930 -- needs prop-system -- Armor_on / Armor_off (dragon-scale resistances / reflection / antimagic / strength bonus)
-SKIP: do_wear.c 962-1189 -- needs prop-system -- Amulet_on / Amulet_off (ESP / life saving / regeneration / invulnerability; the ESP arm needs insight)
-SKIP: do_wear.c 1241-1452 -- needs prop-system -- the unported tails of Ring_on / Ring_off (the ported ring effects live in core.rings via the _type_on / _type_off hooks)
 SKIP: do_wear.c 1687-1727 -- needs occupation -- stop_donning's multi-turn don/doff abort (the port's don/doff are one-turn; PLAN-ARMOR.md phase 5)
-SKIP: do_wear.c 2208-2428 -- needs prop-system -- accessory_or_armor_on's u.uprops[] / extrinsic / blocked bookkeeping around the _type_on / _type_off switch
-SKIP: do_wear.c 2047-2056 -- needs prop-system -- the cantweararm / racial-exception body checks (no intrinsic query yet)
 SKIP: do_wear.c 2119-2135 -- needs trap-type -- the foot-trap boots arm (the beartrap / infloor / lava / buried-ball refusal lines)
 SKIP: do_wear.c 2143-2154 -- needs welded-weapon -- the Glib and welded-gloves arms (welded machinery left with PLAN-DROP phase C)
+
+SKIP: do_wear.c 1241-1452 -- needs prop-system -- the Ring_on / Ring_off_or_gone stealth and invisibility tails (toggle_stealth / the transparent / unfade lines; phase B wave B2)
 
 Phase-0 residue rows (PLAN-EQUIPMENT phase 0 -- the do_wear.c /
 worn.c functions with no row yet, spans verified against
 nethack_index/symbols/do_wear.json and worn.json; the ported and
 folded names carry no row):
 
-SKIP: do_wear.c 59-65 -- needs prop-system -- fingers_or_gloves (the gloves-vs-fingers half; phase B)
-SKIP: do_wear.c 797-884 -- needs prop-system -- dragon_armor_handling (the dragon-scale source masks; phase B)
-SKIP: do_wear.c 938-960 -- needs prop-system -- Armor_gone (the armor-loss path; phase B)
-SKIP: do_wear.c 1222-1239 -- needs prop-system -- adjust_attrib (the ring / glove / helmet attribute half; phase B)
-SKIP: do_wear.c 1454-1458 -- needs prop-system -- Ring_gone (the ring-loss path; phase B)
 SKIP: do_wear.c 1460-1534 -- needs blindfold -- Blindf_on / Blindf_off (the blindfold slot; phase B)
 SKIP: do_wear.c 1538-1684 -- needs occupation -- set_wear / donning / doffing / cancel_doff / cancel_don (the multi-turn don/doff; phase C)
 SKIP: do_wear.c 1861-1870 -- needs doff-wear -- ia_dotakeoff (the interact take-off callback; phase C)
@@ -169,7 +165,7 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from .events import Event, MessageEvent
+from .events import DiscoveryEvent, Event, MessageEvent
 from . import invent
 from .items import wielded_of
 from .objnam import xname
@@ -221,6 +217,13 @@ from .objects import (
     W_RINGL,
     W_RINGR,
     W_WEP,
+)
+from .props import (
+    add_timeout,
+    clear_intrinsic,
+    has_property,
+    set_timeout,
+    timeout_left,
 )
 from .rings import ring_on, ring_off
 from .rules import process_events
@@ -1003,6 +1006,24 @@ def can_wear(world: World, mon: Monster, item) -> Optional[str]:
     if item.owornmask & (W_ARMOR | W_ACCESSORY):
         return "You are already wearing that."
 
+    # C do_wear.c 2047-2056: a cantweararm body refuses a cloak /
+    # shirt / suit unless the cloak exception applies (non-mummy
+    # cloak on a non-small form, or mummy wrapping on a form that
+    # allows wrapping), and only when no racial exception (< 1)
+    # rescues it.
+    if (
+        form is not None
+        and (is_cloak(item) or is_shirt(item) or is_suit(item))
+        and cantweararm(form)
+    ):
+        cloak_exception = is_cloak(item) and (
+            (_otyp(item) != O.MUMMY_WRAPPING.value and form.msize != MZ_SMALL)
+            or (_otyp(item) == O.MUMMY_WRAPPING.value and wrapping_allowed(form))
+        )
+        if not cloak_exception and racial_exception(mon, item) < 1:
+            which = "cloak" if is_cloak(item) else "shirt" if is_shirt(item) else "suit"
+            return f"The {which} will not fit on your body."
+
     mask = armor_slot(item)
     if mask:
         if mask == W_ARM:
@@ -1134,26 +1155,184 @@ def _off_msg(world: World, item, mask: int) -> str:
     return f"You were wearing {name}."
 
 
-def _type_on(world: World, mon: Monster, item, mask: int) -> List[Event]:
+def _other_worn_prop(world: World, mon: Monster, item, prop: Prop) -> bool:
+    """C's ``u.uprops[prop].extrinsic & ~WORN_<slot>`` test: does some
+    OTHER worn item (identity ``!= item``) convey ``prop`` through its
+    OBJECTS row oprop?  The port keeps no extrinsic mask (PLAN-EQUIPMENT
+    decision 3), so the ``oldprop`` gate of every ``<Type>_on`` /
+    ``<Type>_off`` is recomputed from the inventory scan -- on / off
+    feedback and discovery fire only when the prop was not already
+    held from another source."""
+    for it in mon.inventory:
+        if it is item or not it.owornmask or not it.otyp:
+            continue
+        if OBJECTS[it.otyp].oprop == int(prop):
+            return True
+    return False
+
+
+def _fumble_timed(world: World, mon: Monster) -> bool:
+    """C's ``HFumbling & ~TIMEOUT``: the FROMOUTSIDE (untimed)
+    fumbling half -- the port keeps no per-source bits (decision 3),
+    so the intrinsic set stands in for it.  The TIMED half is read
+    separately by ``timeout_left``: the don's guard must not see the
+    timer the don itself just started, and the doff's clear must not
+    be blocked by it either (C's ``& ~TIMEOUT`` masks the timer out
+    of both tests)."""
+    return Prop.FUMBLING in you(mon).intrinsics
+
+
+def _timed_fast(world: World, mon: Monster) -> bool:
+    """C's ``HFast & TIMEOUT``: a timed speed source is live."""
+    return timeout_left(world, mon, Prop.FAST) > 0 or you(mon).hfast > 0
+
+
+def _very_fast(world: World, mon: Monster) -> bool:
+    """C: Very_fast -- FAST holds from a timed source (potion / spell),
+    so a worn speed source is the weaker half of the two."""
+    return has_property(world, mon, Prop.FAST) and _timed_fast(world, mon)
+
+
+def _timed_levitation(world: World, mon: Monster) -> bool:
+    """C's ``HLevitation``: a timed levitation source is live."""
+    return timeout_left(world, mon, Prop.LEVITATION) > 0 or you(mon).hlevitation > 0
+
+
+def _discover(world: World, item, *, reveal_spe: bool = False) -> List[Event]:
+    """C: makeknown(otyp) + the ``known = 1`` AC tail, as a producer:
+    the DiscoveryEvent intent, applied by ``process_events`` through
+    ``apply_discovery``.  ``reveal_spe`` also sets Item.known (the
+    enchantment is evident from the status-line AC)."""
+    return [
+        DiscoveryEvent(
+            otyp=int(item.otyp),
+            item_id=item.id,
+            mark_known=True,
+            reveal_spe=reveal_spe,
+        )
+    ]
+
+
+def _known_tail(world: World, item) -> List[Event]:
+    """C's ``if (!uarmX->known) { uarmX->known = 1; update_inventory(); }``
+    tail of the armor ``<Type>_on`` functions: the worn piece's +/-
+    is evident from the status-line AC."""
+    if item.known:
+        return []
+    return _discover(world, item, reveal_spe=True)
+
+
+def _rnd(rng, n: int) -> int:
+    """C: rnd(n) -- 1..n inclusive."""
+    return rng.randint(1, n)
+
+
+def toggle_stealth(world: World, mon: Monster, item, on: bool) -> List[Event]:
+    """C: toggle_stealth (do_wear.c 105-140) -- the stealth feedback of
+    putting on / taking off a stealth-conferring item (boots / cloak /
+    ring).  Fires only when the stealth state actually changes: no
+    other worn source (``oldprop``), no intrinsic STEALTH, not blocked
+    (the port has no blocked-STEALTH source -- riding's BStealth is a
+    named skip).  Discovery (C's makeknown / learnring) rides along
+    with the message.  The riding ``x_monnam`` arm is a named skip:
+    the port's monster naming is phase E's, not yet landed."""
+    if _other_worn_prop(world, mon, item, Prop.STEALTH):
+        return []
+    if Prop.STEALTH in you(mon).intrinsics:
+        return []
+    events: List[Event] = _discover(world, item)
+    if on:
+        if not is_boots(item):
+            events.append(MessageEvent("You move very quietly."))
+        elif has_property(world, mon, Prop.LEVITATION) or mon.is_flying:
+            events.append(MessageEvent("You float imperceptibly."))
+        else:
+            events.append(MessageEvent("You walk very quietly."))
+    else:
+        events.append(MessageEvent("Sure are noisy."))
+    return events
+
+
+def toggle_displacement(world: World, mon: Monster, item, on: bool) -> List[Event]:
+    """C: toggle_displacement (do_wear.c 147-178) -- the displacement
+    feedback.  Fires only when the state actually changes (no other
+    worn source, no timed DISPLACED) and the hero can notice: seeing
+    (not blind, not swallowed, not invisible) or sensing nearby
+    monsters (telepathy / monster detection).  Discovery rides
+    along with the message."""
+    if _other_worn_prop(world, mon, item, Prop.DISPLACED):
+        return []
+    if timeout_left(world, mon, Prop.DISPLACED) > 0:
+        return []
+    # C's !u.uswallow (swallowed) has no state in the port; the
+    # blind / invisible halves are the live ones.
+    sees_self = not mon.blind and not has_property(world, mon, Prop.INVIS)
+    senses = has_property(world, mon, Prop.TELEPAT) or has_property(
+        world, mon, Prop.DETECT_MONSTERS
+    )
+    if not (sees_self or senses):
+        return []
+    events: List[Event] = _discover(world, item)
+    tail = "" if on else " no longer"
+    events.append(
+        MessageEvent(
+            f"You feel that monsters{tail} have difficulty pinpointing your location."
+        )
+    )
+    return events
+
+
+def _type_on(world: World, mon: Monster, item, mask: int, rng) -> List[Event]:
     """The per-type ``<Type>_on()`` side-effect hook (C: the switch in
-    accessory_or_armor_on after setworn()).  Rings dispatch to
-    core.rings.ring_on (PLAN-RING.md: the do_wear.c switch as a producer);
-    the other ``<Type>_on()`` effects (boots / cloak / helmet / shield /
-    shirt / gloves / suit / amulet) are still the no-op STUBs pending the
-    prop-system port (they return [])."""
+    accessory_or_armor_on after setworn(); PLAN-EQUIPMENT phase B).
+    Dispatches on the slot mask; the ``<Type>_on`` functions below
+    return their message / discovery events and the caller
+    (dowear) runs them through process_events."""
     if mask & W_RING:
         return ring_on(world, mon, item)
+    if mask & W_AMUL:
+        return Amulet_on(world, mon, item, rng)
+    if mask & W_ARMF:
+        return Boots_on(world, mon, item, rng)
+    if mask & W_ARMC:
+        return Cloak_on(world, mon, item, rng)
+    if mask & W_ARMH:
+        return Helmet_on(world, mon, item, rng)
+    if mask & W_ARMG:
+        return Gloves_on(world, mon, item, rng)
+    if mask & W_ARMS:
+        return Shield_on(world, mon, item, rng)
+    if mask & W_ARMU:
+        return Shirt_on(world, mon, item, rng)
+    if mask & W_ARM:
+        return Armor_on(world, mon, item, rng)
     return []
 
 
-def _type_off(world: World, mon: Monster, item, mask: int) -> List[Event]:
+def _type_off(world: World, mon: Monster, item, mask: int, rng) -> List[Event]:
     """The per-type ``<Type>_off()`` side-effect hook (C: the
     armoroff / Ring_off / Amulet_off switch after the slot is
-    cleared).  Rings dispatch to core.rings.ring_off (PLAN-RING.md);
-    the other ``<Type>_off()`` effects are still the no-op STUBs (they
-    return [])."""
+    cleared).  The caller (dotakeoff) has already cleared the
+    owornmask; the ``<Type>_off`` functions read the piece from
+    ``item`` and do not re-clear the slot."""
     if mask & W_RING:
         return ring_off(world, mon, item)
+    if mask & W_AMUL:
+        return Amulet_off(world, mon, item, rng)
+    if mask & W_ARMF:
+        return Boots_off(world, mon, item, rng)
+    if mask & W_ARMC:
+        return Cloak_off(world, mon, item, rng)
+    if mask & W_ARMH:
+        return Helmet_off(world, mon, item, rng)
+    if mask & W_ARMG:
+        return Gloves_off(world, mon, item, rng)
+    if mask & W_ARMS:
+        return Shield_off(world, mon, item, rng)
+    if mask & W_ARMU:
+        return Shirt_off(world, mon, item, rng)
+    if mask & W_ARM:
+        return Armor_off(world, mon, item, rng)
     return []
 
 
@@ -1175,7 +1354,7 @@ def dowear(world: World, mon_id: str, item_id: str, rng) -> List[Event]:
     mask = _wear_mask(world, mon, item)
     setworn(mon, item, mask)
     events: List[Event] = [MessageEvent(_on_msg(world, item, mask))]
-    events += _type_on(world, mon, item, mask)
+    events += _type_on(world, mon, item, mask, rng)
     # The ring side effects (core.rings) emit DiscoveryEvent intents; run
     # them through the core choke points (process_events ->
     # apply_discovery) so the object-identity mutation happens in the
@@ -1255,7 +1434,7 @@ def dotakeoff(world: World, mon_id: str, item_id: str, rng) -> List[Event]:
     setworn(mon, None, mask)
     off = _off_msg(world, item, mask)
     events: List[Event] = [MessageEvent(off)]
-    events += _type_off(world, mon, item, mask)
+    events += _type_off(world, mon, item, mask, rng)
     # as in dowear: apply the ring's DiscoveryEvent intents through the
     # core (process_events -> apply_discovery).
     return process_events(world, events, rng)
@@ -1749,138 +1928,522 @@ def destroy_arm(world: World, mon_id: str, rng) -> List[Event]:
 
 
 # ------------------------------------------------------------
-# STUBs -- the C API surface, filled by the named ports
+# ------------------------------------------------------------
+# The per-type side effects (PLAN-EQUIPMENT phase B: do_wear.c
+# 59-1452).  The <Type>_on functions run AFTER setworn() (the
+# caller set the slot); the <Type>_off functions run AFTER the
+# caller cleared it.  State changes go through the phase-A
+# props writers only; most of the C E<Prop> |= WORN_<slot>
+# writes are no-ops here -- the worn mask is the state and
+# props.worn_properties derives the prop on every query.
 # ------------------------------------------------------------
 
 
-def Boots_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Boots_on, do_wear.c 186-259): the footwear side
-    effects (speed / levitation / stealth / water walking).  Needs the
-    prop-system port."""
-    raise NotImplementedError("Boots_on: the property system is not ported yet")
+def fingers_or_gloves(world: World, mon: Monster, check_gloves: bool = True) -> str:
+    """C: fingers_or_gloves (do_wear.c 59-65) -- plural "fingers", or
+    "gloves" / "gauntlets" when gloves are worn and the caller
+    checks."""
+    if check_gloves:
+        gloves = which_armor(world, mon, W_ARMG)
+        if gloves is not None:
+            return (
+                "gauntlets"
+                if _otyp(gloves)
+                in (
+                    O.GAUNTLETS_OF_FUMBLING,
+                    O.GAUNTLETS_OF_POWER,
+                    O.GAUNTLETS_OF_DEXTERITY,
+                )
+                else "gloves"
+            )
+    return "fingers"
 
 
-def Boots_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Boots_off, do_wear.c 261-323): the footwear side effects."""
-    raise NotImplementedError("Boots_off: the property system is not ported yet")
+def Boots_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Boots_on (do_wear.c 186-259).  The bare-break boots
+    (low / iron shoes / high / jumping / kicking) do nothing
+    besides the ``known`` tail.  Speed boots: discovery + "You
+    feel yourself speed up." unless another worn source or a
+    timed FAST already holds (C's ``!oldprop && !(HFast &
+    TIMEOUT)``).  Elven boots: the stealth toggle.  Fumble
+    boots: a timed fumbling start (``incr_itimeout(&HFumbling,
+    rnd(20))``) unless another source already fumbling.
+    Levitation boots: the levitation transition (see
+    ``_levitation_on``)."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.SPEED_BOOTS.value:
+        if not _other_worn_prop(world, mon, item, Prop.FAST) and not _timed_fast(
+            world, mon
+        ):
+            events += _discover(world, item)
+            events.append(MessageEvent("You feel yourself speed up."))
+    elif otyp == O.ELVEN_BOOTS.value:
+        events += toggle_stealth(world, mon, item, True)
+    elif otyp == O.FUMBLE_BOOTS.value:
+        if not _other_worn_prop(world, mon, item, Prop.FUMBLING) and not _fumble_timed(
+            world, mon
+        ):
+            add_timeout(world, mon, Prop.FUMBLING, _rnd(rng, 20))
+    elif otyp == O.LEVITATION_BOOTS.value:
+        events += _levitation_on(world, mon, item)
+    # WATER_WALKING_BOOTS: the spoteffects / wasinwater arms are
+    # pool / sink machinery (no world-water state in the port);
+    # the computed WWALKING prop is the row's oprop.
+    # LOW_BOOTS / IRON_SHOES / HIGH_BOOTS / JUMPING_BOOTS /
+    # KICKING_BOOTS: bare breaks in C.
+    events += _known_tail(world, item)
+    return events
 
 
-def Cloak_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Cloak_on, do_wear.c 325-380): the cloak side effects
-    (stealth, invisibility, displacement, protection)."""
-    raise NotImplementedError("Cloak_on: the property system is not ported yet")
+def Boots_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Boots_off (do_wear.c 261-323).  Speed boots slow down
+    unless very fast (timed FAST).  Fumble boots clear the
+    fumbling (intrinsic and timed halves) when no other source
+    held it.  Levitation boots: the descent.  Water-walking
+    boots: the pool / lava re-check has no terrain model yet
+    (named skip); the other boots are bare breaks."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.SPEED_BOOTS.value:
+        if not _very_fast(world, mon):
+            events += _discover(world, item)
+            events.append(MessageEvent("You feel yourself slow down."))
+    elif otyp == O.ELVEN_BOOTS.value:
+        events += toggle_stealth(world, mon, item, False)
+    elif otyp == O.FUMBLE_BOOTS.value:
+        if not _other_worn_prop(world, mon, item, Prop.FUMBLING) and not _fumble_timed(
+            world, mon
+        ):
+            clear_intrinsic(world, mon, Prop.FUMBLING)
+            set_timeout(world, mon, Prop.FUMBLING, 0)
+    elif otyp == O.LEVITATION_BOOTS.value:
+        events += _levitation_off(world, mon, item)
+    # SKIP: do_wear.c 280-291 -- needs hero-terrain -- the WATER_WALKING_BOOTS off arm: pool / lava re-check (spoteffects(TRUE) on water / lava when not levitating / flying)
+    return events
 
 
-def Cloak_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Cloak_off, do_wear.c 382-431): the cloak side effects."""
-    raise NotImplementedError("Cloak_off: the property system is not ported yet")
-
-
-def Helmet_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Helmet_on, do_wear.c 433-515): the helmet side effects
-    (telepathy, warning, clairvoyance)."""
-    raise NotImplementedError("Helmet_on: the property system is not ported yet")
-
-
-def Helmet_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Helmet_off, do_wear.c 517-564): the helmet side effects."""
-    raise NotImplementedError("Helmet_off: the property system is not ported yet")
-
-
-def Shield_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shield_on, do_wear.c 704-730): the shield side effects
-    (drain / shock resistance)."""
-    raise NotImplementedError("Shield_on: the property system is not ported yet")
-
-
-def Shield_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shield_off, do_wear.c 732-756): the shield side effects."""
-    raise NotImplementedError("Shield_off: the property system is not ported yet")
-
-
-def Shirt_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shirt_on, do_wear.c 758-775): the shirt side effects
-    (none in the C table today, but the hook exists)."""
-    raise NotImplementedError("Shirt_on: the property system is not ported yet")
-
-
-def Shirt_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Shirt_off, do_wear.c 777-794): the shirt side effects."""
-    raise NotImplementedError("Shirt_off: the property system is not ported yet")
-
-
-def Gloves_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Gloves_on, do_wear.c 575-603): the gauntlet side effects
-    (fumbling, power, dexterity)."""
-    raise NotImplementedError("Gloves_on: the property system is not ported yet")
-
-
-def Gloves_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Gloves_off, do_wear.c 645-702): the gauntlet side effects."""
-    raise NotImplementedError("Gloves_off: the property system is not ported yet")
-
-
-def Armor_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Armor_on, do_wear.c 886-906): the suit side effects
-    (dragon-scale resistances / antimagic / reflection)."""
-    raise NotImplementedError("Armor_on: the property system is not ported yet")
-
-
-def Armor_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Armor_off, do_wear.c 908-930): the suit side effects."""
-    raise NotImplementedError("Armor_off: the property system is not ported yet")
-
-
-def Amulet_on(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Amulet_on, do_wear.c 962-1087): the amulet side effects
-    (ESP, life saving, ...)."""
-    raise NotImplementedError("Amulet_on: the property system is not ported yet")
-
-
-def Amulet_off(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: Amulet_off, do_wear.c 1089-1189): the amulet side effects."""
-    raise NotImplementedError("Amulet_off: the property system is not ported yet")
-
-
-def Ring_on(world: World, ring) -> List[Event]:
-    """C: Ring_on (src/do_wear.c) -- the side effects of putting on
-    ``ring`` (the caller has already set the owornmask).  Delegates to
-    core.rings.ring_on (PLAN-RING.md); the carrier is looked up from the
-    ring's container (C reads the global ``u.``; one mechanism for hero
-    and future monsters, PLAN-ARMOR.md decision 1).
-
-    Kept as the C API surface for the call sites the do_wear / read /
-    mhitu ports will add (C: read.c setworn(obj, mask), Ring_on(obj)).
-    """
-    mon = world.actors.get(ring.carrier) if ring.carrier else None
-    if mon is None:
+def _levitation_on(world: World, mon: Monster, item) -> List[Event]:
+    """C: Boots_on / Ring_on levitation arm (do_wear.c 235-248 /
+    1306-1315): the levitation transition, guarded by ``!oldprop
+    && !HLevitation && !(BLevitation & FROMOUTSIDE)`` -- the port
+    has no blocked-levitation state, so the FROMOUTSIDE half is
+    the intrinsic-set test."""
+    if _other_worn_prop(world, mon, item, Prop.LEVITATION):
         return []
-    return ring_on(world, mon, ring)
-
-
-def Ring_off(world: World, ring) -> List[Event]:
-    """C: Ring_off (src/do_wear.c) -- the side effects of taking off
-    ``ring`` (the caller has already cleared the owornmask).  Delegates
-    to core.rings.ring_off (PLAN-RING.md).  See Ring_on for the API-
-    surface note."""
-    mon = world.actors.get(ring.carrier) if ring.carrier else None
-    if mon is None:
+    if _timed_levitation(world, mon) or Prop.LEVITATION in you(mon).intrinsics:
         return []
+    events: List[Event] = _discover(world, item)
+    events.append(MessageEvent("You suddenly start floating!"))
+    return events
+
+
+def _levitation_off(world: World, mon: Monster, item) -> List[Event]:
+    """C: Boots_off / Ring_off_or_gone levitation arm (do_wear.c
+    300-311 / 1406-1414): the descent, when levitation was held
+    only by the piece just doffed."""
+    if _other_worn_prop(world, mon, item, Prop.LEVITATION):
+        return []
+    if _timed_levitation(world, mon) or Prop.LEVITATION in you(mon).intrinsics:
+        return []
+    events: List[Event] = _discover(world, item)
+    events.append(MessageEvent("You descend to the floor."))
+    return events
+
+
+def Cloak_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Cloak_on (do_wear.c 325-380).  Orcish / dwarvish /
+    magic-resistance / robe / leather: bare breaks.  Protection:
+    discovery only.  Elven: stealth toggle.  Displacement:
+    displacement toggle.  Mummy wrapping: when invisible and not
+    blind, the "You can no longer see through yourself." /
+    "You can see yourself!" line (the newsym display half is a
+    named skip).  Invisibility cloak: the "Suddenly you can ...
+    yourself." line when no other source held INVIS and the hero
+    is not blind.  Oilskin: the fits-tightly line.  Alchemy
+    smock: the acid half is ``worn_properties``' altprop (computed),
+    nothing to write."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.CLOAK_OF_PROTECTION.value:
+        events += _discover(world, item)
+    elif otyp == O.ELVEN_CLOAK.value:
+        events += toggle_stealth(world, mon, item, True)
+    elif otyp == O.CLOAK_OF_DISPLACEMENT.value:
+        events += toggle_displacement(world, mon, item, True)
+    elif otyp == O.MUMMY_WRAPPING.value:
+        # C checks HInvis || EInvis (the raw fields) -- the port's
+        # has_property would return False here: the wrapping itself
+        # blocks INVIS (w_blocks), which is the point of the arm.
+        if (
+            Prop.INVIS in you(mon).intrinsics
+            or timeout_left(world, mon, Prop.INVIS) > 0
+            or _other_worn_prop(world, mon, item, Prop.INVIS)
+        ) and not mon.blind:
+            events.append(
+                MessageEvent(
+                    "You can no longer see through yourself."
+                    if has_property(world, mon, Prop.SEE_INVIS)
+                    else "You can see yourself!"
+                )
+            )
+    elif otyp == O.CLOAK_OF_INVISIBILITY.value:
+        if not _other_worn_prop(world, mon, item, Prop.INVIS) and not mon.blind:
+            events += _discover(world, item)
+            events.append(
+                MessageEvent(
+                    "Suddenly you can see through yourself."
+                    if has_property(world, mon, Prop.SEE_INVIS)
+                    else "Suddenly you cannot see yourself."
+                )
+            )
+    elif otyp == O.OILSKIN_CLOAK.value:
+        events.append(MessageEvent(f"{xname(world, item)} fits very tightly."))
+    events += _known_tail(world, item)
+    return events
+
+
+def Cloak_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Cloak_off (do_wear.c 382-431).  The stealth /
+    displacement toggles, the mummy-wrapping and invisibility
+    cloak sight lines (``Invis`` is evaluated after the slot is
+    cleared, so the port reads the state the caller left);
+    everything else is a bare break."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.ELVEN_CLOAK.value:
+        events += toggle_stealth(world, mon, item, False)
+    elif otyp == O.CLOAK_OF_DISPLACEMENT.value:
+        events += toggle_displacement(world, mon, item, False)
+    elif otyp == O.MUMMY_WRAPPING.value:
+        if has_property(world, mon, Prop.INVIS) and not mon.blind:
+            events.append(
+                MessageEvent(
+                    "You can see through yourself."
+                    if has_property(world, mon, Prop.SEE_INVIS)
+                    else "You can no longer see yourself."
+                )
+            )
+    elif otyp == O.CLOAK_OF_INVISIBILITY.value:
+        if not _other_worn_prop(world, mon, item, Prop.INVIS) and not mon.blind:
+            events += _discover(world, item)
+            events.append(
+                MessageEvent(
+                    "Suddenly you can no longer see through yourself."
+                    if has_property(world, mon, Prop.SEE_INVIS)
+                    else "Suddenly you can see yourself."
+                )
+            )
+    return events
+
+
+def Helmet_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Helmet_on (do_wear.c 433-515).  Fedora: luck +1 when
+    the hero is an archaeologist.  Helm of caution: the
+    monster-seeing refresh is a display arm (named skip).
+    Brilliance: ``adj_abon`` (the INT spe is computed in
+    attrib.abon; the discovery half is adj_abon's).  Cornuthaum:
+    CHA +-1 computed in attrib.abon; discovery.  Opposite
+    alignment: falls through to the dunce-cap arm; the
+    alignment change itself is a named skip.  Dunce cap: curse
+    + vibrate / glow line + the "like sitting in a corner." /
+    "giddy" INT read + the Hallucination line.  The ``known``
+    tail runs for every arm."""
+    from .attrib import change_luck
+    from .role import PM_ARCHEOLOGIST, role_if
+
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.FEDORA.value:
+        if role_if(world, PM_ARCHEOLOGIST):
+            change_luck(mon, 1)
+    elif otyp == O.HELM_OF_BRILLIANCE.value:
+        events += adj_abon(world, mon, item, item.spe)
+    elif otyp == O.CORNUTHAUM.value:
+        events += _discover(world, item)
+    elif otyp in (O.HELM_OF_OPPOSITE_ALIGNMENT.value, O.DUNCE_CAP.value):
+        # SKIP: do_wear.c 468-471 -- needs alignment -- the uchangealign() of the opposite-alignment helm (no u.ualign writer; hero_align is a constant)
+        events += _dunce_cap_on(world, mon, item)
+    # SKIP: do_wear.c 448-450 -- needs display -- the HELM_OF_CAUTION see_monsters() refresh (no monster-seeing display model)
+    events += _known_tail(world, item)
+    return events
+
+
+def _dunce_cap_on(world: World, mon: Monster, item) -> List[Event]:
+    """C: Helmet_on's DUNCE_CAP arm (do_wear.c 475-504), shared
+    with the opposite-alignment helm's fall-through: curse the
+    piece, the vibrate / glow line, the INT-tracked feel line,
+    and the Hallucination "My brain hurts!" line."""
+    from .attrib import A_INT, abase, abon, acurr, atemp
+    from .mkobj import curse as _curse
+
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if not item.cursed:
+        if mon.blind:
+            events.append(MessageEvent(f"{xname(world, item)} vibrates for a moment."))
+        else:
+            events.append(
+                MessageEvent(f"{xname(world, item)} glows black for a moment.")
+            )
+        _curse(item)
+        if mon.blind:
+            item.bknown = False
+    if mon.hallucinating:
+        events.append(MessageEvent("My brain hurts!"))
+    elif otyp == O.DUNCE_CAP.value:
+        cur = acurr(mon, A_INT, world)
+        if cur <= abase(mon, A_INT) + abon(mon, A_INT, world) + atemp(mon, A_INT):
+            events.append(MessageEvent("You feel like sitting in a corner."))
+        else:
+            events.append(MessageEvent("You feel giddy."))
+    else:
+        events += _discover(world, item)
+    return events
+
+
+def Helmet_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Helmet_off (do_wear.c 517-564).  Fedora: luck -1 for
+    the archaeologist.  Cornuthaum: CHA is computed, nothing
+    stored.  Brilliance: ``adj_abon`` with the negated spe.
+    Opposite alignment: the alignment restore is a named skip.
+    Caution / telepathy: the see_monsters refresh is a named
+    skip.  Dunce cap: no side effect in the port."""
+    from .attrib import change_luck
+    from .role import PM_ARCHEOLOGIST, role_if
+
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.FEDORA.value:
+        if role_if(world, PM_ARCHEOLOGIST):
+            change_luck(mon, -1)
+    elif otyp == O.HELM_OF_BRILLIANCE.value:
+        events += adj_abon(world, mon, item, -item.spe)
+    # SKIP: do_wear.c 552-557 -- needs alignment -- the HELM_OF_OPPOSITE_ALIGNMENT uchangealign(u.ualignbase[A_CURRENT]) restore
+    # SKIP: do_wear.c 542-547 -- needs display -- the HELM_OF_TELEPATHY / HELM_OF_CAUTION see_monsters() refresh on doff
+    return events
+
+
+def Gloves_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Gloves_on (do_wear.c 575-603).  Fumble gauntlets: the
+    timed fumbling start.  Power gauntlets: discovery.  Dexterity
+    gauntlets: ``adj_abon``.  Leather gloves: bare break.  The
+    ``known`` tail runs for every arm."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.GAUNTLETS_OF_FUMBLING.value:
+        if not _other_worn_prop(world, mon, item, Prop.FUMBLING) and not _fumble_timed(
+            world, mon
+        ):
+            add_timeout(world, mon, Prop.FUMBLING, _rnd(rng, 20))
+    elif otyp == O.GAUNTLETS_OF_POWER.value:
+        events += _discover(world, item)
+    elif otyp == O.GAUNTLETS_OF_DEXTERITY.value:
+        events += adj_abon(world, mon, item, item.spe)
+    events += _known_tail(world, item)
+    return events
+
+
+def Gloves_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Gloves_off (do_wear.c 645-702).  Fumble gauntlets
+    clear fumbling (as Boots_off).  Power gauntlets: discovery.
+    Dexterity gauntlets: ``adj_abon`` negated.  The encumber
+    refresh runs last (C's encumber_msg); the Glib cure and the
+    wielded-corpse petrification check are named skips."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.GAUNTLETS_OF_FUMBLING.value:
+        if not _other_worn_prop(world, mon, item, Prop.FUMBLING) and not _fumble_timed(
+            world, mon
+        ):
+            clear_intrinsic(world, mon, Prop.FUMBLING)
+            set_timeout(world, mon, Prop.FUMBLING, 0)
+    elif otyp == O.GAUNTLETS_OF_POWER.value:
+        events += _discover(world, item)
+    elif otyp == O.GAUNTLETS_OF_DEXTERITY.value:
+        events += adj_abon(world, mon, item, -item.spe)
+    from .pickup import encumber_msg
+
+    events += encumber_msg(world)
+    # SKIP: do_wear.c 682-683 -- needs glib -- the Glib cure (make_glib(0)) when gloves fall off / are destroyed
+    # SKIP: do_wear.c 686-696 -- needs petrification -- the wielded cockatrice corpse check (wielding_corpse) after gloves come off
+    return events
+
+
+def Shield_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Shield_on (do_wear.c 704-730): every shield is a bare
+    break (the drain / shock / reflection props are the row's
+    oprop, computed); only the ``known`` tail does work."""
+    return _known_tail(world, item)
+
+
+def Shield_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Shield_off (do_wear.c 732-756): every shield is a bare
+    break."""
+    return []
+
+
+def Shirt_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Shirt_on (do_wear.c 758-775): every shirt is a bare
+    break; only the ``known`` tail does work."""
+    return _known_tail(world, item)
+
+
+def Shirt_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Shirt_off (do_wear.c 777-794): every shirt is a bare
+    break."""
+    return []
+
+
+def dragon_armor_handling(world: World, mon: Monster, item, puton: bool) -> List[Event]:
+    """C: dragon_armor_handling (do_wear.c 797-884): the
+    dragon-scale source masks.  Every resistance is the row's
+    oprop (computed through the worn mask), so the only live
+    work is the blue-scale speed messages; gold's hallucination
+    is a named skip.  ``on_purpose`` only gates the corpse
+    check (petrification, named skip) and is not threaded."""
+    if item is None:
+        return []
+    otyp = _otyp(item)
+    if otyp in (O.BLUE_DRAGON_SCALES.value, O.BLUE_DRAGON_SCALE_MAIL.value):
+        if puton:
+            if not _very_fast(world, mon):
+                return [
+                    MessageEvent(
+                        "You speed up a bit more."
+                        if has_property(world, mon, Prop.FAST)
+                        else "You speed up."
+                    )
+                ]
+        if not puton:
+            if not _very_fast(world, mon):
+                return [MessageEvent("You slow down.")]
+    # SKIP: do_wear.c 846-851 -- needs hallucination -- the GOLD_DRAGON_* make_hallucinated() on / off arm
+    return []
+
+
+def Armor_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Armor_on (do_wear.c 886-906): the ``known`` tail, then
+    the dragon-scale handling.  Gold scales' artifact light is a
+    named skip (no artifact system yet)."""
+    events: List[Event] = _known_tail(world, item)
+    events += dragon_armor_handling(world, mon, item, True)
+    # SKIP: do_wear.c 898-904 -- needs artifacts -- the gold dragon scales artifact_light begin_burn / "begin to shine" arm
+    return events
+
+
+def Armor_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Armor_off (do_wear.c 908-930): the dragon-scale
+    handling; the artifact-light end_burn is a named skip."""
+    # SKIP: do_wear.c 922-926 -- needs artifacts -- the artifact_light end_burn / "stop shining" arm
+    return dragon_armor_handling(world, mon, item, False)
+
+
+def Armor_gone(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Armor_gone (do_wear.c 938-960): the armor-loss path
+    (destruction / stealing) -- like Armor_off, but the slot is
+    emptied with setnotworn (the caller drops the piece) and
+    the loss is involuntary.  The dragon handling runs off;
+    the artifact-light end_burn is a named skip."""
+    # SKIP: do_wear.c 952-956 -- needs artifacts -- the artifact_light end_burn / "stop shining" arm
+    return dragon_armor_handling(world, mon, item, False)
+
+
+def Amulet_on(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Amulet_on (do_wear.c 962-1087).  ESP / life saving /
+    poison resistance / reflection / Yendor: bare breaks (the
+    props are the row's oprop).  Guarding: discovery.  Restful
+    sleep: a timed SLEEPY start (only when the new nap is
+    longer than the current timeout, or none).  Flying: the
+    flight transition messages.  Change / strangulation /
+    magical breathing / unchanging: named skips."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.AMULET_OF_GUARDING.value:
+        events += _discover(world, item)
+    elif otyp == O.AMULET_OF_RESTFUL_SLEEP.value:
+        newnap = _rnd(rng, 98) + 2
+        oldnap = timeout_left(world, mon, Prop.SLEEPY)
+        if newnap < oldnap or oldnap == 0:
+            set_timeout(world, mon, Prop.SLEEPY, newnap)
+    elif otyp == O.AMULET_OF_FLYING.value:
+        events += _flying_on(world, mon, item)
+    # SKIP: do_wear.c 978-994 -- needs breathing -- the AMULET_OF_MAGICAL_BREATHING region_danger() poison-gas arm
+    # SKIP: do_wear.c 996-999 -- needs slimed -- the AMULET_OF_UNCHANGING make_slimed(0) arm
+    # SKIP: do_wear.c 1000-1034 -- needs polymorph -- the AMULET_OF_CHANGE change_sex() / disintegrate arm
+    # SKIP: do_wear.c 1036-1046 -- needs strangulation -- the AMULET_OF_STRANGULATION Strangled = 6 arm (no Strangled state in the port)
+    return events
+
+
+def _flying_on(world: World, mon: Monster, item) -> List[Event]:
+    """C: Amulet_on's AMULET_OF_FLYING arm (do_wear.c 1056-1076):
+    the flight transition when the amulet is the only source
+    and the hero was not already flying."""
+    if _other_worn_prop(world, mon, item, Prop.FLYING):
+        return []
+    if Prop.FLYING in you(mon).intrinsics or mon.is_flying:
+        return []
+    events: List[Event] = _discover(world, item)
+    events.append(MessageEvent("You are now in flight."))
+    return events
+
+
+def Amulet_off(world: World, mon: Monster, item, rng) -> List[Event]:
+    """C: Amulet_off (do_wear.c 1089-1189).  ESP: the
+    monster-seeing refresh is a named skip.  Restful sleep:
+    clear the SLEEPY timeout when no other source holds it.
+    Flying: the landing message on the flight transition.
+    Magical breathing / strangulation: named skips.  The other
+    amulets are bare breaks."""
+    otyp = _otyp(item)
+    events: List[Event] = []
+    if otyp == O.AMULET_OF_RESTFUL_SLEEP.value:
+        if not _other_worn_prop(world, mon, item, Prop.SLEEPY) and not (
+            Prop.SLEEPY in you(mon).intrinsics
+        ):
+            set_timeout(world, mon, Prop.SLEEPY, 0)
+    elif otyp == O.AMULET_OF_FLYING.value:
+        events += _flying_off(world, mon, item)
+    # SKIP: do_wear.c 1097-1104 -- needs display -- the AMULET_OF_ESP see_monsters() refresh on doff
+    # SKIP: do_wear.c 1113-1132 -- needs breathing -- the AMULET_OF_MAGICAL_BREATHING underwater / poison-gas doff arm
+    # SKIP: do_wear.c 1134-1147 -- needs strangulation -- the AMULET_OF_STRANGULATION Strangled = 0 / breathe-easily arm
+    return events
+
+
+def _flying_off(world: World, mon: Monster, item) -> List[Event]:
+    """C: Amulet_off's AMULET_OF_FLYING arm (do_wear.c 1155-1175):
+    the landing message when the amulet was the only flight
+    source."""
+    if _other_worn_prop(world, mon, item, Prop.FLYING):
+        return []
+    if Prop.FLYING in you(mon).intrinsics:
+        return []
+    return [MessageEvent("You land.")]
+
+
+def Ring_gone(world: World, mon: Monster, ring, rng=None) -> List[Event]:
+    """C: Ring_gone (do_wear.c 1454-1458): the ring-loss path --
+    ``Ring_off_or_gone(obj, TRUE)``.  The port's ring_off runs
+    after the caller cleared the slot (destroy_arm / theft /
+    disintegration); the ``mon`` argument is the carrier
+    (Ring_off's carrier lookup)."""
     return ring_off(world, mon, ring)
 
 
 def welded(item) -> bool:
-    """STUB (C: welded): whether a weapon is welded to the hero's
-    hand (cursed + the weapon-weapon rules).  Needs the
-    remove-curse / welding machinery; the demo has no welding."""
-    raise NotImplementedError("welded: the welding machinery is not ported yet")
+    """C: welded (do_wear.c): whether a weapon is welded to the
+    hero's hand (cursed + the weapon rules).  PLAN-EQUIPMENT
+    phase B lands the predicate the gloves / suit gates read:
+    a cursed wielded weapon is welded; the demo has no welding
+    machinery beyond the curse flag."""
+    return bool(item is not None and item.owornmask & W_WEP and item.cursed)
 
 
 def stop_donning(world: World, mon: Monster) -> List[Event]:
-    """STUB (C: stop_donning, do_wear.c 1687-1727): abort a multi-turn
-    don/doff.  Needs the oc_delay don/doff occupation on top of
-    core.occupation (the occupation machinery itself is in;
-    PLAN-ARMOR.md phase 5)."""
+    """STUB (C: stop_donning, do_wear.c 1687-1727): abort a
+    multi-turn don/doff.  Needs the oc_delay don/doff occupation
+    on top of core.occupation (the occupation machinery itself
+    is in; PLAN-ARMOR.md phase 5)."""
     raise NotImplementedError(
         "stop_donning: the multi-turn don/doff occupation is not ported yet"
     )
@@ -1924,18 +2487,24 @@ def count_worn_armor(mon: Monster) -> int:
     return n
 
 
-def adj_abon(item) -> None:
-    """C: adj_abon (src/do_wear.c 3319-3336), the subset: the ABON
-    half is computed, never stored (PLAN-ARMOR.md: arm_bonus reads the
-    item's spe on every query), so this is the makeknown half -- a worn
-    gauntlets-of-dexterity / helm-of-brilliance whose spe moves teaches
-    its identity.  C calls makeknown(otyp) only when ``delta`` is
-    nonzero, and only when the piece is the worn one of exactly those
-    two types; the port's caller passes the delta as the guard."""
-    if _otyp(item) == O.GAUNTLETS_OF_DEXTERITY.value:
-        item.known = True
-    elif _otyp(item) == O.HELM_OF_BRILLIANCE.value:
-        item.known = True
+def adj_abon(world: World, mon: Monster, item, delta: int) -> List[Event]:
+    """C: adjust_attrib (src/do_wear.c 1222-1239), the gear half:
+    ``ABON(which) += val`` is computed, never stored
+    (attrib.abon reads the worn piece's spe on every query), so
+    the live half is the discovery -- C calls learnring(obj,
+    observable) when the attribute moved (delta != 0) or the
+    attribute is not at an extreme.  The port's discovery is the
+    DiscoveryEvent intent (makeknown + the item's known flag,
+    applied by process_events); the extremeattr check is dropped
+    (the port's abilities are unclamped in the gear cases).  Only
+    the two spe-gear types call this (helm of brilliance /
+    gauntlets of dexterity); ring ability changes go through
+    core.rings."""
+    if delta == 0:
+        return []
+    if _otyp(item) in (O.GAUNTLETS_OF_DEXTERITY.value, O.HELM_OF_BRILLIANCE.value):
+        return _discover(world, item, reveal_spe=True)
+    return []
 
 
 def count_worn_stuff(mon: Monster, verbose: bool = False) -> int:

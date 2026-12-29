@@ -1,3 +1,52 @@
+# PLAN-EQUIPMENT phase B wave B1: the do_wear.c `<Type>_on` / `<Type>_off` switch
+
+**What landed** -- the 16 side-effect stubs in `core/worn.py`
+become the C switch (do_wear.c 59-1189, 1222-1458), dispatched by
+`_type_on` / `_type_off` on the slot mask after `setworn` / after
+the slot clear.  Ledger **1940 -> 1941 rows / 449 -> 452 tokens**:
+17 `prop-system` rows closed (the 1241-1452 ring row re-opens
+narrower for the B2 stealth / invisibility tails), 18 narrower
+named-skip rows opened for the unported arms (alignment x2,
+display x3, artifacts x3, breathing x2, hallucination,
+hero-terrain, glib, petrification, polymorph, slimed, and the NEW
+tokens `strangulation` x2), and 1 `worn-learn` row closed in
+`core/scrolls.py` (adj_abon is live).
+
+- **Computed, not cached.**  Every `E<Prop> |= WORN_<slot>` write
+  is a no-op: the worn mask is the state and
+  `props.worn_properties` derives the prop on every query.
+  `oldprop` is recomputed per item by `_other_worn_prop`; the
+  timed halves read `timeout_left` plus the legacy plain-int
+  fields (`hfast` / `hlevitation` / `hinvis`); the fumbling
+  `HFumbling & ~TIMEOUT` guard is the intrinsic set only (the
+  timed half must not see the timer the don itself started).
+  State changes go through the phase-A props writers only.
+- **The toggles.**  `toggle_stealth` (105-140) and
+  `toggle_displacement` (147-178) fire only on a real state
+  change, with the discovery as a `DiscoveryEvent` intent.
+- **Abilities.**  `attrib.abon` now computes the helm of
+  brilliance (INT) / gauntlets of dexterity (DEX) spe and the
+  cornuthaum's +-1 CHA (the role threaded through an optional
+  `world` on `abon` / `acurr` / `current_ability`); `adj_abon`
+  is the C `adjust_attrib` discovery half.
+- **`can_wear`** gains the 2047-2056 `cantweararm` /
+  racial-exception body check; `welded` is the cursed-wielded
+  predicate; `fingers_or_gloves` (59-65) lands; `Armor_gone` /
+  `Ring_gone` are the loss paths.
+
+Verification: **32 new pins** (`tests/test_worn_side_effects.py`,
+plus the re-grounded dispatch pin in `tests/test_rings.py`).
+Three mutation gates, each first survived and then killed by a
+strengthened pin: `toggle_stealth`'s `oldprop` guard (the
+two-source pin), `Boots_on`'s fumble `& ~TIMEOUT` guard (the
+intrinsic-source pin), `Amulet_on`'s GUARDING discovery (the
+direct-call pin).  mypy / flake8 / black clean; whole suite
+5737 passed / 64 skipped (was 5706).
+
+Next: PLAN-EQUIPMENT phase B wave B2 -- the blindfold slot
+(Blindf_on / Blindf_off) and the Ring_on / Ring_off_or_gone
+stealth and invisibility tails.
+
 # PLAN-EQUIPMENT phase A wave A2: the monster masks + the resists_* signature move
 
 **What landed** -- the second half of PLAN-EQUIPMENT §5 phase A

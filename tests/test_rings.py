@@ -111,6 +111,7 @@ from core.objects import (
     ObjType,
     Prop,
     W_ARMC,
+    W_ARMF,
     W_RING,
     W_RINGL,
     W_RINGR,
@@ -1108,18 +1109,25 @@ def test_type_on_off_dispatch_rings():
     (2395-2403), a ring is ``setworn(obj, mask); Ring_on(obj);``
     (2408-2411), amulets and eyewear have Amulet_on / Blindf_on do their
     own setworn.  Rings carry oc_delay 0 (the RING macro's dly slot,
-    objects.h 736-740), so they are always instant.  The port's armor
-    hooks are no-op STUBs here.
+    objects.h 736-740), so they are always instant.
     """
     w = make_world()
     hero = w.hero
     ring = _add(w, hero, _ring(ObjType.RIN_GAIN_STRENGTH, spe=1))
-    assert _type_on(w, hero, ring, W_RINGL) == ring_on(w, hero, ring)
-    assert _type_off(w, hero, ring, W_RINGL) == ring_off(w, hero, ring)
-    # non-ring gear still goes to the no-op STUB hooks
+    assert _type_on(w, hero, ring, W_RINGL, SeqRng()) == ring_on(w, hero, ring)
+    assert _type_off(w, hero, ring, W_RINGL, SeqRng()) == ring_off(w, hero, ring)
+    # PLAN-EQUIPMENT phase B: armor gear dispatches to its own hook --
+    # a leather cloak is a bare break in C, but Cloak_on's !known tail
+    # still fires (the +/--from-AC discovery): one DiscoveryEvent
     cloak = _add(w, hero, _armor(ObjType.LEATHER_CLOAK, owornmask=W_ARMC))
-    assert _type_on(w, hero, cloak, W_ARMC) == []
-    assert _type_off(w, hero, cloak, W_ARMC) == []
+    assert len(_type_on(w, hero, cloak, W_ARMC, SeqRng())) == 1
+    assert _type_off(w, hero, cloak, W_ARMC, SeqRng()) == []
+    # and a speed boot dispatches to Boots_on (not a no-op)
+    boots = _add(w, hero, _armor(ObjType.SPEED_BOOTS, owornmask=W_ARMF))
+    assert any(
+        getattr(e, "text", "") == "You feel yourself speed up."
+        for e in _type_on(w, hero, boots, W_ARMF, SeqRng())
+    )
 
 
 def test_dowear_applies_discovery():

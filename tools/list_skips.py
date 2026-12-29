@@ -364,7 +364,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     conflict containers corpse corpse-look corpses
     conduct credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig
-    discovery disease-state
+    discovery disease-state glib
     display doff-wear door-block-entry door-stance
     drawbridge eaten-food-tables eating ecmd-fail edog elbereth
     encumber-msg enlightenment engulf experience exploding-wands
@@ -415,11 +415,11 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     scroll-discovery seduce seduction setvoice shade
     shades shkgone shop shop-billing shop-damage shop-networking
     shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
-    shopkeeper-catch shortsighted silver-haters sink sleep-duration slime
+    shopkeeper-catch shortsighted silver-haters sink sleep-duration slime slimed
     sling snuff-candle sokoban sound sound-effect sound-effects
     special-levels special-rooms special-stock speed-system spells splitting
     spot-effects
-    stamina stashed-gold statue-trap status-hilite status-updates stoning strategy
+    stamina stashed-gold statue-trap status-hilite status-updates stoning strangulation strategy
     stun swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state

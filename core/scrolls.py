@@ -1187,7 +1187,6 @@ def _seffect_destroy_armor(
     SKIP: read.c 1324-1397 -- needs scroll-discovery -- the gk.known / trycall identify split (1352-1353) and the blessed "This is a scroll of destroy armor!" disclosure (1374-1375)
     SKIP: read.c 1324-1397 -- needs conf-erode-flip -- the confused erodeproof flip (the module's named simplification)
     SKIP: read.c 1367-1380 -- needs getobj-prompt -- the blessed getobj("destroy armor") choice (decision 5: the plain first-piece disintegration)
-    SKIP: do_wear.c 3318-3336 -- needs worn-learn -- adj_abon's makeknown half (the port's adj_abon carries no knowledge bookkeeping)
     """
     otmp = some_armor(world, mon, rng)
 
@@ -1199,7 +1198,7 @@ def _seffect_destroy_armor(
                 otmp.spe += -1
                 # C: adj_abon(otmp, -1) -- ABON is computed, so this
                 # is the makeknown half (a worn GoD / HoB learns)
-                worn.adj_abon(otmp)
+                events += worn.adj_abon(world, mon, otmp, -1)
             # C: make_stunned((HStun & TIMEOUT) + rn1(10, 10), TRUE)
             # -- the port's stun is a turn counter; the duration is
             # C's rn1(10, 10) = rn2(10) + 10 (10..19), the C's-timeout

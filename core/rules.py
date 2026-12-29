@@ -1061,7 +1061,7 @@ def interrupt_multi(world: World, msg: Optional[str] = None) -> List[Event]:
 # ------------------------------------------------------------
 
 
-def current_ability(mon: Monster, which: str) -> int:
+def current_ability(mon: Monster, which: str, world: World | None = None) -> int:
     """The actor's current value of the ability ``which`` (C: ACURR).
 
     Thin string-keyed front door over ``core.attrib.acurr`` (the
@@ -1081,7 +1081,7 @@ def current_ability(mon: Monster, which: str) -> int:
     key = which.lower()
     if key not in ABILITY_INDEX:
         raise ValueError(f"unknown ability: {which!r}")
-    return acurr(mon, ABILITY_INDEX[key])
+    return acurr(mon, ABILITY_INDEX[key], world)
 
 
 def find_target_in_line(

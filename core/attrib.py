@@ -217,6 +217,13 @@ _RING_ABILITY = {
     int(O.RIN_ADORNMENT): A_CHA,
 }
 
+# C: the helmet / glove arms whose ABON is the spe of a worn piece
+# (do_wear.c 451-452 Helmet_on, 592-593 Gloves_on): helm of brilliance
+# -> INT, gauntlets of dexterity -> DEX.  The cornuthaum (454-460) is
+# the one exception -- its CHA delta is +-1 by role, not the spe.
+_HELM_ABILITY = {int(O.HELM_OF_BRILLIANCE): A_INT}
+_GLOVE_ABILITY = {int(O.GAUNTLETS_OF_DEXTERITY): A_DEX}
+
 
 def abase(mon: Monster, i: int) -> int:
     """C: ABASE(i) -- the base (non-worn) value of characteristic ``i``."""
@@ -263,18 +270,37 @@ def set_atime(mon: Monster, i: int, value: int) -> None:
     you(mon).atime[i] = value
 
 
-def abon(mon: Monster, i: int) -> int:
+def abon(mon: Monster, i: int, world: World | None = None) -> int:
     """C: ABON(i) -- the worn-gear bonus of characteristic ``i``.
 
-    COMPUTED on every query (the core.worn.uac style): the spe of every
-    WORN ability ring (RIN_GAIN_STRENGTH / RIN_GAIN_CONSTITUTION /
-    RIN_ADORNMENT), never cached -- donning / doffing changes the worn
-    mask (Item.owornmask) and the next query agrees.
+    COMPUTED on every query (the core.worn.uac style): the spe of
+    every WORN ability ring (RIN_GAIN_STRENGTH /
+    RIN_GAIN_CONSTITUTION / RIN_ADORNMENT), the spe of a worn helm of
+    brilliance (INT) / gauntlets of dexterity (DEX), and the
+    cornuthaum's +-1 CHA (PLAN-EQUIPMENT phase B) -- never cached:
+    donning / doffing changes the worn mask (Item.owornmask) and the
+    next query agrees.
     """
     total = 0
     for it in mon.inventory:
         if it.owornmask & W_RING and _RING_ABILITY.get(it.otyp) == i:
             total += it.spe
+        if it.owornmask & W_ARMH and _HELM_ABILITY.get(it.otyp) == i:
+            total += it.spe
+        if it.owornmask & W_ARMG and _GLOVE_ABILITY.get(it.otyp) == i:
+            total += it.spe
+    # C: Helmet_on / Helmet_off (do_wear.c 454-460, 536-541) -- the
+    # cornuthaum's CHA delta is +-1 by role (wizards +1, everyone
+    # else -1), computed here instead of ABON-stored.  The role lives
+    # on the World (World.hero_role), so the sign threads through
+    # ``world``; a caller without a World gets C's non-wizard sign
+    # (monsters carry no role either).
+    if i == A_CHA and any(
+        it.owornmask & W_ARMH and it.otyp == int(O.CORNUTHAUM) for it in mon.inventory
+    ):
+        from .role import PM_WIZARD, role_if
+
+        total += 1 if (world is not None and role_if(world, PM_WIZARD)) else -1
     return total
 
 
@@ -296,7 +322,7 @@ def _worn_otyp(mon: Monster, mask: int) -> Optional[int]:
 # ------------------------------------------------------------
 
 
-def acurr(mon: Monster, i: int) -> int:
+def acurr(mon: Monster, i: int, world: World | None = None) -> int:
     """C: acurr(chridx) -- the EFFECTIVE value of characteristic ``i``:
     ABON + ATEMP + ABASE, plus C's special cases (gauntlets of power
     pin STR at 125, a dunce cap pins Int / Wis at 6, a nymph / amorous
@@ -306,7 +332,7 @@ def acurr(mon: Monster, i: int) -> int:
     other five to 3..25.  ``rules.current_ability`` is this function's
     string-keyed front door.
     """
-    tmp = abon(mon, i) + atemp(mon, i) + abase(mon, i)
+    tmp = abon(mon, i, world) + atemp(mon, i) + abase(mon, i)
     result = 0
 
     if i == A_STR:
