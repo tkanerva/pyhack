@@ -2782,6 +2782,12 @@ class World:
     # unmul) and the "You can move again." line is core.hack.unmul
     # (hack.c 4175-4208).
     multi: int = 0
+    # C: `wizard` (decl.h) -- the wizard-mode flag.  The port has no
+    # wizard-mode entry point, so this is always False in the demo; it
+    # exists so the wizard-only arms (create_particular_parse's `*` /
+    # `random` answer, read.c 3209-3211) read a real World field
+    # instead of a constant.  No front-end sets it.
+    wizard: bool = False
     # C: gm.multi_reason (decl.h 596) -- WHY the hero is immobile
     # ("paralyzed by a monster", "dragging an iron ball", ...).  C's
     # botl.h 173-175 reads it for the status line's parlyz / asleep

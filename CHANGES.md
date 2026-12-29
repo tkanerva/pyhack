@@ -1,3 +1,43 @@
+# PLAN-ITEMS phase E wave E2: the create_particular family
+
+**What landed** -- PLAN-ITEMS §5 phase E, the wizard
+`create_particular` family (read.c 3137-3409).  Ledger **1798 ->
+1798 rows / 447 -> 447 tokens** (the 3137-3409 row narrowed to the
+entry's 5-try getlin ladder and the `y_n` force prompt; the
+parse / creation helpers are ported).  Suite **5688 passed / 64
+skipped** (was 5677), mypy + pyflakes clean, black run.  Phase E
+is now done; **H last** (needs PLAN-EQUIPMENT phase A) -- see
+HANDOFF.md §2.
+
+- **`create_particular_parse`** (read.c 3137-3250, `core/scrolls.py`):
+  the pure parse over a new `CreateParticularData` dataclass --
+  the quantity ladder (`World.multi` default, the `QUAN_LIMIT`
+  cap against the map's own size and `monster_census`), the
+  case-insensitive keyword blanking (`saddled`, `sleeping`,
+  `invisible`, `hidden`, `female` before `male`), `mungspaces`,
+  the `tame` / `peaceful` / `hostile` disposition prefix, the
+  wizard `*` / `random` answer (gated on the new `World.wizard`
+  field, always False in the demo), `name_to_mon` with the
+  gender-conflict record (the `*gender_name_var` out-param now
+  feeds `genderconf`), then `name_to_monclass` with the
+  `S_invisible` -> stalker / `S_WORM_TAIL` -> long-worm
+  adjustments.
+- **`create_particular_creation`** (read.c 3252-3358) over
+  `makemon` / `cant_revive` / `tamedog` / `steed.put_saddle_on_mon`
+  / `worn.which_armor`: the `cant_revive` substitution head (the
+  `force` parameter answers C's `y_n`), the per-quantity loop
+  with the `MmFlags` gender / MINVIS / NOEXCLAM flags, and the
+  tame / peaceful / hostile, saddle, hider (`mundetected`) and
+  sleeping arms.  Named skips: the `y_n` prompt itself (no
+  core-side yn machinery), the `flash_mon` (canspotmon) half and
+  the `newcham` doppelganger half (polymorph).
+- The entry `create_particular` (3372-3409) stays a single
+  `wizard`-token row: its 5-try getlin ladder needs a wizard-mode
+  entry point the port has no key for.
+- 11 new pins (`tests/test_read_create_particular.py`).  Mutation
+  check: checking `male` before `female` killed 2 pins; restored
+  by read-back.
+
 # PLAN-ITEMS phase E wave E1: the genocide prompt -- do_genocide + do_class_genocide
 
 **What landed** -- PLAN-ITEMS §5 phase E, the genocide pair

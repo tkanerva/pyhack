@@ -57,7 +57,12 @@ table, wired through `ReadCommand.answer` (the front-ends ask
 `scrolls.genocide_prompt`); 18 new pins; ledger 1798 -> 1798 rows /
 447 -> 447 tokens (the prompt rows re-tokenised `amnesia` ->
 `genocide` / `display`).  The `create_particular` wizard family
-remains (wave E2, see HANDOFF.md).
+remains (wave E2, see HANDOFF.md).  **PHASE E wave E2 (the
+`create_particular` family) LANDED**: the parse + creation
+helpers (read.c 3137-3358) over `makemon` / `cant_revive` /
+`tamedog` / `put_saddle_on_mon`, gated on the new `World.wizard`;
+11 new pins; ledger 1798 -> 1798 rows / 447 -> 447 tokens.  Phase
+E is done; H last (needs PLAN-EQUIPMENT phase A).
 **PHASE D + D2 LANDED** (spell.c's cast path + the aimed spells;
 see CHANGES.md).  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
@@ -643,7 +648,11 @@ names → the whole quaff surface.
   (3082-3106) + `display_stinking_cloud_positions` (1088-1113) over
   the landed `getpos`; `cant_revive` (3112-3135);
   `create_particular_parse` / `create_particular_creation` /
-  `create_particular` (3137-3409) — wizard mode.
+  `create_particular` (3137-3409) — wizard mode.  **LANDED (wave
+  E2)**: the parse + creation helpers (over `makemon` /
+  `cant_revive` / `tamedog` / `put_saddle_on_mon`, gated on
+  `World.wizard`); the entry's 5-try getlin ladder stays a named
+  `wizard` row until a wizard-mode entry exists.
 - **The `display` closure**: the 16 `display` rows in `scrolls.py`
   are triaged: the colour-word ones get the `hcolor` table (phase J),
   the redraw ones become named divergences.

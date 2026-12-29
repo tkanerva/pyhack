@@ -553,10 +553,12 @@ read-command residue the port's `read_scroll` does not carry:
   SKIP: read.c 628-642 -- needs scroll-discovery -- doread's confused / hallucination screw-up lines and the learnscroll / trycall disclosure
   SKIP: read.c 57-76 -- needs scroll-discovery -- learnscrolltyp / learnscroll (the disclosure bookkeeping; no scroll-discovery system)
     SKIP: read.c 3082-3106 -- needs getlin -- do_stinking_cloud's create_particular parse (the #create-monster / stinking-cloud text; no text prompt)
-  SKIP: read.c 3137-3409 -- needs wizard -- create_particular_parse / create_particular_creation / create_particular (the wizard #monster family; wizard mode only)
+  SKIP: read.c 3137-3409 -- needs wizard -- create_particular's 5-try getlin ladder (3372-3409) and the y_n force prompt (3268-3272); create_particular_parse / create_particular_creation are ported (the wizard `*` / random arm reads World.wizard, always False in the demo)
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from typing import Any, Generator, List, Optional, Tuple
 
@@ -4351,6 +4353,292 @@ def _seffect_genocide(
     # keeps processing -- the walk is the structural reading)
     kill_genocided_monsters(world)
     return events
+
+
+# ------------------------------------------------------------
+# The create_particular family (C: read.c 3137-3409)
+# ------------------------------------------------------------
+
+
+@dataclass
+class CreateParticularData:
+    """C: struct _create_particular_data (read.c 3140-3153) -- the
+    parse result `create_particular_creation` consumes."""
+
+    quan: int = 1
+    monclass: int = 61  # C: MAXMCLASSES (monst_defs.MAXMCLASSES)
+    which: int = -1
+    fem: int = -1  # MALE 0 / FEMALE 1 / -1 unspecified (C's `fem`)
+    genderconf: int = -1  # the gender-name conflict (C's `genderconf`)
+    randmonst: bool = False
+    maketame: bool = False
+    makepeaceful: bool = False
+    makehostile: bool = False
+    sleeping: bool = False
+    saddled: bool = False
+    invisible: bool = False
+    hidden: bool = False
+
+
+def _strstri(s: str, needle: str) -> int:
+    """C: strstri -- the first case-insensitive occurrence index of
+    `needle` in `s`, or -1."""
+    return s.lower().find(needle.lower())
+
+
+def _blank_keyword(bufp: str, needle: str) -> Tuple[str, bool]:
+    """C's `strstri` + `memset(tmpp, ' ', ...)` (read.c 3170-3195):
+    blank the FIRST case-insensitive occurrence of `needle` in
+    `bufp`, returning the blanked string and whether it matched."""
+    idx = _strstri(bufp, needle)
+    if idx == -1:
+        return bufp, False
+    end = idx + len(needle)
+    return bufp[:idx] + " " * len(needle) + bufp[end:], True
+
+
+def create_particular_parse(
+    world: World, hero: Monster, string_: str
+) -> Tuple[Optional[CreateParticularData], List[Event]]:
+    """C: create_particular_parse (read.c 3137-3250) -- the wizard
+    `^G` / create-monster answer's parse.
+
+    Returns `(data, events)`: `data` is None when C's parse answers
+    FALSE (no valid monster was chosen); `events` carries the parse's
+    own refusal lines (the port's pure parse returns them as data --
+    the C `pline` of the caller rides `create_particular`'s loop).
+
+    The walk is C's: quantity (a leading digit run, else
+    `1 + (gm.multi if > 0)`), the `QUAN_LIMIT` cap (one per cell:
+    `ROWNO * (COLNO - 1)` -- the map's own size), the gear / state /
+    gender keyword blanking (case-insensitive `strstri`, `female`
+    checked before `male`), `mungspaces`, the initial-disposition
+    prefix (`tame` / `peaceful` / `hostile`), the wizard `*` /
+    `random` answer, `name_to_mon` with the gender-conflict record
+    (an explicit gender term against a gendered name sets
+    `genderconf`), then `name_to_monclass` with the `S_invisible` ->
+    stalker and `S_WORM_TAIL` -> long-worm adjustments.
+    """
+    from .hacklib import mungspaces
+    from .monst_defs import (
+        MAXMCLASSES,
+        MALE,
+        FEMALE,
+        NEUTRAL,
+        NON_PM,
+        PM_LONG_WORM,
+        PM_STALKER,
+        S_INVISIBLE,
+        S_WORM_TAIL,
+    )
+    from .mondata import name_to_mon, name_to_monclass
+
+    data = CreateParticularData(
+        quan=1 + (world.multi if world.multi > 0 else 0),
+        monclass=MAXMCLASSES,
+        which=hero.mnum if hero.mnum >= 0 else -1,
+    )
+    bufp = string_
+    # quantity (C 3156-3161)
+    if bufp and bufp[0].isdigit():
+        i = 0
+        while i < len(bufp) and bufp[i].isdigit():
+            i += 1
+        data.quan = int(bufp[:i])
+        bufp = bufp[i:]
+        while bufp.startswith(" "):
+            bufp = bufp[1:]
+    # QUAN_LIMIT (C 3163-3167): one per cell, (0..ROWNO-1) x (1..COLNO-1)
+    quan_limit = len(world.map.tiles) * (len(world.map.tiles[0]) - 1)
+    if data.quan < 1 or data.quan > quan_limit:
+        from .minion import monster_census
+
+        data.quan = quan_limit - monster_census(world, False)
+    # gear (C 3170-3173)
+    bufp, data.saddled = _blank_keyword(bufp, "saddled ")
+    # state (C 3175-3186)
+    bufp, data.sleeping = _blank_keyword(bufp, "sleeping ")
+    bufp, data.invisible = _blank_keyword(bufp, "invisible ")
+    bufp, data.hidden = _blank_keyword(bufp, "hidden ")
+    # gender (C 3188-3195): female before male
+    bufp, hit = _blank_keyword(bufp, "female ")
+    if hit:
+        data.fem = FEMALE
+    bufp, hit = _blank_keyword(bufp, "male ")
+    if hit:
+        data.fem = MALE
+    bufp = mungspaces(bufp)
+    # initial disposition (C 3198-3207)
+    if bufp.lower().startswith("tame "):
+        bufp = bufp[5:]
+        data.maketame = True
+    elif bufp.lower().startswith("peaceful "):
+        bufp = bufp[9:]
+        data.makepeaceful = True
+    elif bufp.lower().startswith("hostile "):
+        bufp = bufp[8:]
+        data.makehostile = True
+    # wizard random (C 3209-3211)
+    if world.wizard and bufp in ("*", "random"):
+        data.randmonst = True
+        return data, []
+    # C passes gender_name_var = NEUTRAL (313... 3142); name_to_mon's
+    # *gender_name_var out-param carries the gender the name hints at
+    # (mondata.c 1081-1084), and the conflict check below reads the
+    # RETURNED value, not the initial NEUTRAL.
+    data.which, gender_name_var = name_to_mon(bufp, NEUTRAL)
+    # gender conflict (C 3221-3229)
+    if data.fem in (MALE, FEMALE):
+        if gender_name_var != NEUTRAL and data.fem != gender_name_var:
+            data.genderconf = gender_name_var
+    else:
+        data.fem = gender_name_var
+    if data.which != NON_PM:
+        return data, []
+    data.monclass, which = name_to_monclass(bufp, NON_PM)
+    data.which = which
+    if data.which != NON_PM:
+        data.monclass = MAXMCLASSES
+        return data, []
+    if data.monclass == S_INVISIBLE:
+        data.which = PM_STALKER
+        data.monclass = MAXMCLASSES
+        return data, []
+    if data.monclass == S_WORM_TAIL:
+        data.which = PM_LONG_WORM
+        data.monclass = MAXMCLASSES
+        return data, []
+    if data.monclass > 0:
+        data.which = hero.mnum if hero.mnum >= 0 else -1
+        return data, []
+    return None, []
+
+
+def create_particular_creation(
+    world: World, hero: Monster, data: CreateParticularData, rng, force: bool = False
+) -> Tuple[bool, List[Event]]:
+    """C: create_particular_creation (read.c 3252-3358) -- the
+    `^G` creation loop over `data`.
+
+    Returns `(madeany, events)`.  `force` answers C's `y_n`
+    ("Creating %s instead; force %s?", 3268-3272) for the
+    `cant_revive` substitution: True keeps the asked species, False
+    (the default) takes the substituted one.  The `y_n` prompt
+    itself is a named skip (no core-side yn machinery); the
+    `flash_mon` / `newcham` tails are named skips too.
+
+    The loop is C's: the `cant_revive` substitution head, then per
+    quantity a `mkclass` / `rndmonst` pick when the parse named a
+    class or a random, the gender flags (with the `genderconf`
+    arm), the `MM_MINVIS` / `MM_NOEXCLAM` flags, `makemon` at the
+    hero's square, then the tame / peaceful / hostile, saddle,
+    hider and sleeping arms.
+    """
+    from .makemon import makemon, mkclass, rndmonst
+    from .monst import MONS
+    from .monst_defs import FEMALE, MAXMCLASSES, NON_PM, PM_LONG_WORM_TAIL
+    from .objects import W_SADDLE
+    from .types import MmFlags
+    from .tame import tamedog
+    from .worn import which_armor
+    from .steed import can_saddle, put_saddle_on_mon
+
+    events: List[Event] = []
+    whichpm = None
+    firstchoice = NON_PM
+    if not data.randmonst:
+        firstchoice = data.which
+        # C 3263: cant_revive(&d->which, FALSE, NULL) -- the revival
+        # refusal ladder (a shopkeeper / cleric / angel becomes a
+        # human zombie, a long-worm tail the long worm, a unique
+        # corpse a doppelganger)
+        substituted, changed = cant_revive(data.which, False, None)
+        if changed and firstchoice != PM_LONG_WORM_TAIL:
+            if force:
+                data.which = firstchoice
+            else:
+                data.which = substituted
+        whichpm = MONS[data.which]
+    madeany = False
+    for _ in range(data.quan):
+        mmflags = MmFlags(0)
+        if data.monclass != MAXMCLASSES:
+            whichpm = mkclass(world, rng, data.monclass, 0)
+        elif data.randmonst:
+            whichpm = rndmonst(world, rng)
+        if data.genderconf == -1:
+            if (
+                data.fem != -1
+                and whichpm is not None
+                and not _is_male(whichpm)
+                and not _is_female(whichpm)
+            ):
+                mmflags |= MmFlags.FEMALE if data.fem == FEMALE else MmFlags.MALE
+            mmflags |= MmFlags.NOEXCLAM
+        else:
+            # the explicit gender term overrides the gendered name
+            # (C 3303-3304: d->fem is left as-is)
+            mmflags |= MmFlags.FEMALE if data.fem == FEMALE else MmFlags.MALE
+        if data.invisible:
+            mmflags |= MmFlags.MINVIS
+        mtmp = makemon(world, rng, whichpm, hero.pos, mmflags)
+        if mtmp is None:
+            if data.monclass == MAXMCLASSES and not data.randmonst:
+                break
+            continue
+        mx, my = mtmp.pos
+        if data.maketame:
+            tamedog(world, mtmp, False, rng)
+        elif data.makepeaceful or data.makehostile:
+            mtmp.mtame = 0
+            mtmp.mpeaceful = data.makepeaceful
+            from .makemon import set_malign
+
+            set_malign(world, mtmp)
+        if (
+            data.saddled
+            and can_saddle(mtmp)
+            and which_armor(world, mtmp, W_SADDLE) is None
+        ):
+            put_saddle_on_mon(world, None, mtmp, rng)
+        if data.hidden and _can_hide(world, mtmp, mx, my):
+            mtmp.mundetected = True
+        if data.sleeping:
+            mtmp.sleeping = 1
+        madeany = True
+    return madeany, events
+
+
+def _is_male(ptr) -> bool:
+    """C: is_male -- the M2_MALE flag (the port's `mondata` reader)."""
+    from .mondata import is_male
+
+    return is_male(ptr)
+
+
+def _is_female(ptr) -> bool:
+    """C: is_female -- the M2_FEMALE flag."""
+    from .mondata import is_female
+
+    return is_female(ptr)
+
+
+def _can_hide(world: World, mtmp, mx: int, my: int) -> bool:
+    """C 3337-3341: the `hidden` arm's conditions -- a hider (not a
+    mimic), a hides-under species with something on the square, or an
+    eel in a pool."""
+    from .mondata import hides_under, is_hider
+    from .monst_defs import S_EEL, S_MIMIC
+    from .types import is_pool
+
+    ptr = mtmp.mdata
+    if ptr is None:
+        return False
+    if is_hider(ptr) and ptr.mlet != S_MIMIC:
+        return True
+    if hides_under(ptr) and len(world.items_at((mx, my))) > 0:
+        return True
+    return ptr.mlet == S_EEL and is_pool(world.map.tile_at((mx, my)).typ)
 
 
 # ------------------------------------------------------------

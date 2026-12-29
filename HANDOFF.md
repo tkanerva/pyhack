@@ -13,68 +13,64 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: PLAN-ITEMS phase E wave E2 -- the
-`create_particular` wizard family.**  Wave E1 (the genocide
-prompt) LANDED this session: `do_genocide` (2827-3017) +
-`do_class_genocide` (2639-2821) over the new `name_to_monclass`
-(mondata.c 1090-1176) + the `MONSYMS_EXPLAIN` table, wired
-through `ReadCommand.answer` and `scrolls.genocide_prompt`; 18
-pins, ledger 1798 -> 1798 rows / 447 -> 447 tokens (the prompt
-rows re-tokenised `amnesia` -> `genocide` / `display`).  The
-phase E core LANDED the session before (the `doread` / `seffects`
-split, the text tables, `forget`, the cloud highlight set,
-`cant_revive`; ledger 1803 -> 1798 rows / 448 -> 447 tokens, 20
-pins in `tests/test_read_phase_e.py`).
+**THE IMMEDIATE TASK: PLAN-EQUIPMENT phase A -- the property
+system's write half.**  PLAN-ITEMS phase E is DONE (wave E2
+landed this session: `create_particular_parse` +
+`create_particular_creation` (read.c 3137-3358) over `makemon` /
+`cant_revive` / `tamedog` / `put_saddle_on_mon`, gated on the new
+`World.wizard`; 11 pins, ledger 1798 -> 1798 rows / 447 -> 447
+tokens).  Phase E history: wave E1 the genocide prompt
+(`do_genocide` 2827-3017 + `do_class_genocide` 2639-2821 over
+`name_to_monclass`, wired through `ReadCommand.answer`; 18 pins)
+and the core (`doread` / `seffects` split, text tables, `forget`,
+cloud highlight, `cant_revive`; 20 pins).
 
-**Wave E2 -- `create_particular_parse` / `create_particular_creation`
-/ `create_particular` (3137-3409).**  Wizard-only (the `^G`
-command and the create-monster scroll / spell in wizard mode).
-Design (verified against the C spans):
+**Next: PLAN-ITEMS phase H (last of the item work) -- zap.c's
+beam ends (three waves H1/H2/H3).**  It needs PLAN-EQUIPMENT
+phase A first (the hero-side props: `You.prop_timers`, the write
+half of `core/props.py`, `w_blocks`, the monster masks and the
+`resists_*` signature move).  The work order is:
 
-- `create_particular_parse` is PURE and port whole: the quantity
-  ladder (`gm.multi` default 1 + multi, the `QUAN_LIMIT` cap
-  against `monster_census`), the keyword blanking (`saddled`,
-  `sleeping`, `invisible`, `hidden`, `female` before `male` --
-  case-insensitive `strstri`), `mungspaces`, the initial-disposition
-  prefix (`tame` / `peaceful` / `hostile`), the wizard `*` /
-  `random` answer, `name_to_mon` with the gender-conflict record,
-  then `name_to_monclass` with the `S_invisible` -> stalker and
-  `S_WORM_TAIL` -> long-worm adjustments.  It needs a
-  `CreateParticularData` dataclass (C's `struct _create_particular_data`).
-  The `gm.multi` default reads `World.multi` (landed, PLAN-Wave 230).
-- `create_particular_creation` over `makemon` / `cant_revive` /
-  `tamedog` / `steed.put_saddle_on_mon` / `worn.which_armor`: the
-  `cant_revive` substitution + the `y_n` force prompt (a named
-  skip -- the port's yn machinery is per-command, not core-side;
-  the `y` answer is the default when the prompt is suppressed),
-  the per-quantity loop with `MmFlags` (MM_FEMALE / MM_MALE /
-  MM_MINVIS / MM_NOEXCLAM), `tamedog` for tame, the
-  `mpeaceful` + `set_malign` arm, the saddle arm, the
-  `mundetected` hider arm, the `sleeping` arm.  Named skips: the
-  `flash_mon` (canspotmon) half and the `newcham` doppelganger
-  half (polymorph).  `World.wizard` (new field, default False)
-  gates the `*` / `random` arm -- no front-end sets it.
-- Entry point: `create_particular`'s 5-try getlin ladder needs a
-  `WizardCommand` + `step` arm + a `WizardCommand.answer` channel
-  (the ReadCommand precedent), but no wizard-mode key exists in
-  either front-end.  Land the parse + creation helpers and pin
-  them directly; keep the entry as a single `wizard`-token ledger
-  row (3137-3409) with the exact spans until a wizard-mode wave
-  exists.  The `do_stinking_cloud` create-monster parse row
-  (3082-3106, `needs getlin`) is the other half -- its create arm
-  rides the same helpers once a wizard mode exists.
-- After E2, phase E is done; **H last** (needs PLAN-EQUIPMENT
-  phase A).  The `display` closure (3 above) is phase J work,
-  not E.
+1. **PLAN-EQUIPMENT phase 0** (the ledger truth: rows for
+   `do_name.c`'s 57 functions + `artifact.c`'s 76 over the
+   existing tokens, new tokens `name-command` / `namegen`; no
+   mutation check, counts-only wave).
+2. **PLAN-EQUIPMENT phase A** (`core/props.py` write half,
+   `You.prop_timers`, `w_blocks`, `Monster.mextrinsics` /
+   `mintrinsics`, `mondata.mon_resistancebits`, the 67
+   `resists_*` call sites, `from_what` / `is_innate` /
+   `innately`, the `props.artifact_properties` hook).  **This is
+   the prerequisite for H1/H2** -- read PLAN-EQUIPMENT.md §5
+   phase A before writing anything.
+3. **PLAN-ITEMS H1** (beam ends: `bhito` / `bhitpile` /
+   `bhitm` / `boomhit` / `zhitm` / `weffects` / `dozap` /
+   `zapnodir` / `backfire` / `zapyourself` / `zap_map` /
+   `zap_updown` / `resist` / `adtyp_to_prop`) and **H2**
+   (transforms, revival, terrain: `cancel_item` / `cancel_monst`
+   / `drain_item` / `poly_obj` / `revive` / `melt_ice` + the
+   timer half, which needs PLAN-STATE phase 0) and **H3** (the
+   wish: `makewish` / `wishcmdassist` / `wish_history_*`,
+   `spell_hit_bonus`).
+4. **PLAN-ITEMS phase J** (the closure sweep: `display` 34 rows
+   -- colour words get `hcolor` (PLAN-EQUIPMENT phase F), the
+   redraw ones become named divergences -- plus `scroll-discovery`
+   / `shop-billing` / `blind-variant` / `level-system` / `vtense`
+   / `amnesia` / `polymorph` / `mon-worn-gear` / `edog` /
+   `lamp-state` / `getobj-prompt` / `sokoban` ...).
+
+PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion
+plan.  The groups 3-8 queue is PARKED behind these.  The
+`display` closure in `scrolls.py` (`p_glow1-3` hcolor words
+666-686 first) is phase J work, not H.
 
 Do NOT redo the landed core.  `forget`'s meverseen walks stay a
 named skip (no per-monster ever-seen flag); the `doread` pre-seffects
 arms (365-577) stay a named skip under the `read-arms` token.
 
 **PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2,
-E (core, E1 the genocide prompt).**  Remaining: **E2 (the
-`create_particular` wizard family)**, then **H last** (needs
-PLAN-EQUIPMENT phase A).  PLAN-STATE stays the fallback;
+E (core, E1 the genocide prompt, E2 the `create_particular`
+family).**  Remaining: **H last** (needs PLAN-EQUIPMENT phase
+A), then **J** (the closure sweep).  PLAN-STATE stays the fallback;
 PLAN-EQUIPMENT is the companion plan.  The groups 3-8 queue is
 PARKED behind these.
 
