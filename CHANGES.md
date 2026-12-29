@@ -1,3 +1,64 @@
+# PLAN-ITEMS phase H wave H1b-2a: zapyourself (zap.c 2718-3027)
+
+**What landed** -- `zapyourself(world, item, ordinary, rng) ->
+(damage, events)` in `core/zap.py`, the self-zap tail (C's dozap ->
+zapyourself), a LIST-RETURNING ENTRY POINT (not a beam producer: it
+calls apply_damage / monstseesu / monstunseesu / lightdamage /
+destroy_items / burnarmor / explode_generic directly, exactly C's
+inline losehp / destroy_items -- the purity gate scans only
+PRODUCERS, so this stays outside it, like lightdamage / use_wand).
+C returns the raw SELF-BEAM damage; dozap applies
+`losehp(Maybe_Half_Phys(damage))` -- the port keeps that split: the
+self-beam arms (WAN_STRIKING / SPE_FORCE_BOLT, WAN_LIGHTNING, WAN_FIRE
+/ FIRE_HORN, WAN_COLD / SPE_CONE_OF_COLD / FROST_HORN, WAN_MAGIC_MISSILE
+/ SPE_MAGIC_MISSILE) RETURN the raw damage and do NOT apply it; the
+inline arms (the death ray's lethal apply_damage, the SPE_FIREBALL
+explode_generic burst, the destroy_items / flashburn / lightdamage
+tails, sleep / heal / polyself / tele / losexp) apply themselves.
+The dispatch keys off the fine `Item.otyp` through `_otyp_name` (C
+keys off `obj->otyp`), like zapnodir / zap_steed; the disclosure tail
+(3024-3025) runs `learnwand` when `learn_it`.
+
+**Live arms (14):** striking / force bolt (ordinary d(2,12) vs
+d(1+spe,6), the Antimagic "Boing!"), lightning (d(12,6), the
+Shock_resistance golem arm, the destroy_items + flashburn tails),
+fireball (explode_generic at the hero's square), fire / fire horn
+(d(12,6), the Fire_resistance warm arm, burnarmor + destroy_items +
+ignite_items tails), cold / cone of cold / frost horn (the same
+shape), magic missile (d(4,6), the Antimagic bounce), polymorph
+(polyself under !Unchanging), drain life (losexp), make invisible
+(add_timeout INVIS rn1(15,31) + _self_invis_message), sleep (the
+Sleep_resistance arm + put_to_sleep flat 25), teleport (tele + the
+zap_steed observability gate -- C's SQUARED distu, recorded against
+zap_steed's Chebyshev), death ray / finger of death (the nonliving /
+demon immunity + the lethal "shot <him|herself> with a death ray"),
+healing / extra healing (healup + the feel-better line), light /
+expensive camera (lightdamage + rnd(25) + flashburn, damage reset to
+0), and the WAN_DIGGING / SPE_DIG / SPE_DETECT_UNSEEN / WAN_NOTHING
+no-op arms.
+
+**Named skips (9 arms, 18 rows):** cancellation (H2), speed / slow
+(speed-system), undead turning (revival, H2), opening / knock +
+locking / wizard lock (trap-type + boxlock), probing (probe-monster,
+H2), stone-to-flesh (petrification + the bhito inventory loop), the
+seven shieldeff / newsym display glyphs, the mummy-wrapping absorb
+arm (new token `mummy-wrapping-block`), and the sleep-duration draw.
+
+Ledger **1952 -> 1969 rows / 458 -> 459 tokens**: the 2718-3027
+header row CLOSED (turned into a LANDED line) and 18 finer
+named-skip rows OPENED inside the function; 1 new token
+(`mummy-wrapping-block`) registered in `tools/list_skips.py`.
+
+Verification: **22 new pins** (`tests/test_zap_h1b2a.py`).  One
+mutation gate, killed: the striking arm's `d(1 + spe, 6)` dropped the
+`+1` (the pin died 5 != 9, restored by read-back).  mypy / flake8 /
+black clean; whole suite green (5837 passed / 64 skipped).
+
+Next: **phase H wave H1b-2b** -- `bhitm` + `bhito` / `bhitpile` (the
+beam-hit switches), then H1b-2c (`weffects` / `zap_map` /
+`zap_updown`), then H2 (transforms, revival, terrain) and H3 (the
+wish).  PLAN-EQUIPMENT phases C/D/E/F/G queue behind H.
+
 # PLAN-ITEMS phase H wave H1b-1: the self-contained beam ends
 
 **What landed** -- four of H1b's nine functions, the ones whose

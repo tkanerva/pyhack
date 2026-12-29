@@ -13,10 +13,9 @@ still bind.
 
 ## 2. Status
 
-**H1b-1 LANDED (this session, committed at the end) -- see §2b. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2 -- the
-big switches (grounded 2026-12-29, this session).**  PLAN-
+**H1b-2a LANDED (this session, committed at the end) -- see §2f. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2b -- `bhitm` + `bhito` / `bhitpile` (the beam-hit switches).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
-**1941 rows / 452 tokens**, suite **5746 passed / 64 skipped**).
+**1969 rows / 459 tokens**, suite **5837 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
 planned is partly landed already, so it splits into three waves,
 in order:
@@ -79,6 +78,90 @@ in order:
    already ported (`zap.py:1101`); keep `makewish` gated on a
    `World.wizard` flag (default False, the create_particular
    precedent) if the front-ends cannot ask.
+
+**2e. WAVE PLAN (H1b-2a -- zapyourself, grounded 2026-12-29, this session).**
+H1b-2 is too large for one wave (bhitm / zapyourself / bhito /
+bhitpile / zap_map / zap_updown / weffects).  Split: **H1b-2a =
+`zapyourself` (zap.c 2718-3027)** first -- the most self-contained
+switch, whose damage arms reuse the landed lightdamage / flashburn /
+destroy_items / burnarmor / explode_generic and whose hero-prop gates
+read `has_property`.  Then H1b-2b = bhitm + bhito + bhitpile (the
+beam-hit switches), H1b-2c = weffects + zap_map + zap_updown.
+
+`zapyourself(world, item, ordinary, rng) -> (damage, events)` -- a
+LIST-RETURNING ENTRY POINT (not a producer: it calls apply_damage /
+monstseesu / monstunseesu / lightdamage directly, exactly C's inline
+losehp / monstunseesu -- the purity gate scans only PRODUCERS, so this
+stays outside it, like lightdamage / use_wand).  C returns the raw
+SELF-BEAM damage; dozap applies `losehp(Maybe_Half_Phys(damage))`.
+The port keeps that split: the beam arms (STRIKING / LIGHTNING / FIRE /
+COLD / MAGIC_MISSILE) RETURN raw damage and do NOT apply it; the
+inline arms (DEATH ray, FIREBALL explode, the destroy_items /
+flashburn / lightdamage tails) apply themselves.  The test stands in
+for dozap and applies the returned damage.
+
+LIVE arms (machinery present): WAN_STRIKING/SPE_FORCE_BOLT,
+WAN_LIGHTNING, SPE_FIREBALL, WAN_FIRE/FIRE_HORN,
+WAN_COLD/SPE_CONE_OF_COLD/FROST_HORN, WAN_MAGIC_MISSILE/
+SPE_MAGIC_MISSILE, WAN_POLYMORPH/SPE_POLYMORPH (polyself),
+SPE_DRAIN_LIFE (losexp), WAN_MAKE_INVISIBLE (add_timeout INVIS +
+_self_invis_message), WAN_SLEEP/SPE_SLEEP (put_to_sleep),
+WAN_TELEPORTATION/SPE_TELEPORT_AWAY (tele + the zap_steed gate),
+WAN_DEATH/SPE_FINGER_OF_DEATH (nonliving/demon gate + lethal
+apply_damage), SPE_HEALING/SPE_EXTRA_HEALING (healup),
+WAN_LIGHT/EXPENSIVE_CAMERA (lightdamage + flashburn), and the empty
+WAN_DIGGING/SPE_DIG/SPE_DETECT_UNSEEN/WAN_NOTHING no-op arms.
+
+NAMED SKIPS (machinery absent): WAN_CANCELLATION/SPE_CANCELLATION
+(cancel_monst, H2), WAN_SPEED_MONSTER + WAN_SLOW_MONSTER (speed-system:
+speed_up / u_slow_down), WAN_UNDEAD_TURNING/SPE_TURN_UNDEAD (revival,
+H2), WAN_OPENING/SPE_KNOCK + WAN_LOCKING/SPE_WIZARD_LOCK (trap-holding
++ boxlock machinery), WAN_PROBING (probe_objchain, H2),
+SPE_STONE_TO_FLESH (fix_petrification + the bhito inventory loop).
+
+Fidelity notes recorded in the code: the death-ray killer text
+("shot <him|herself> with a death ray"); the teleport gate reads
+`dist2(old_pos, hero.pos) >= 16` (C's distu is SQUARED Euclidean;
+the landed zap_steed gate reads Chebyshev >= 16 -- a recorded
+divergence to reconcile, zapyourself stays C-faithful); the
+self_invis_message See_invisible half rides the potions helper's
+existing scope.
+
+**2f. SESSION NOTE (H1b-2a -- LANDED).**  `core/zap.py` gained
+`zapyourself` (zap.c 2718-3027), the self-zap tail -- a
+LIST-RETURNING ENTRY POINT (not a beam producer; the purity gate
+scans only PRODUCERS, like lightdamage / use_wand).  C returns the
+raw SELF-BEAM damage and dozap applies `losehp(Maybe_Half_Phys)`:
+the port keeps that split -- the self-beam arms (striking / force
+bolt, lightning, fire / fire horn, cold / cone of cold / frost horn,
+magic missile) RETURN raw damage; the inline arms (death ray's
+lethal apply_damage, fireball's explode_generic, the
+destroy_items / flashburn / lightdamage tails, sleep / heal / poly /
+tele / losexp) apply themselves.  Dispatch keys off the fine
+`Item.otyp` through `_otyp_name`; the disclosure tail runs
+`learnwand`.  14 live arms, 9 named-skip arms (cancellation /
+speed / revival / trap-type / probe-monster / petrification + the
+display glyphs + the mummy-wrapping absorb + the sleep draw).
+Ledger **1952 -> 1969 rows / 458 -> 459 tokens** (the 2718-3027
+header row closed into a LANDED line, 18 finer rows opened, 1 new
+token `mummy-wrapping-block`).  22 new pins
+(`tests/test_zap_h1b2a.py`); one mutation killed (the striking arm's
+`d(1 + spe, 6)` dropped the +1).  Gotchas hit: SeqRng values are the
+RAW draws, so `roll(rng, 6, 12)` with 12 twos sums to 24 (NOT 12x3);
+`exercise()` draws one `_rn2(2)` per call (budget it); the fire arm's
+`burnarmor` walks up to 5 rolls on an armoured hero; `destroy_items`
+draws its remainder roll even on an empty pack; `healup` caps at
+max_hp (a healing pin needs max_hp > hp); there is no `PM_GOLEM` --
+use `PM_IRON_GOLEM` for the nonliving death-ray gate.
+
+**THE IMMEDIATE TASK (next session): H1b-2b -- `bhitm` (159-573) +
+`bhito` (2132-2438) + `bhitpile` (2441-2520).**  Ground first: read
+`NetHack/src/zap.c` 159-573 (bhitm) and 2132-2520 (bhito / bhitpile);
+check which hero-prop gates already exist (PLAN-EQUIPMENT phase A
+landed them).  Land the damage arms; keep the poly / cancel arms as
+named skips (H2).  `bhitm`'s switch is 415 lines -- port the
+self-contained arms in one go, name-skip the rest.  Then H1b-2c
+(`weffects` / `zap_map` / `zap_updown`), then H2 / H3.
 
 **2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
 four self-contained H1b ends: `lightdamage` (3039-3070, the H1a

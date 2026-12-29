@@ -211,7 +211,7 @@ port's own `cast_spell` / `known_spells` / `spell_success_chance` /
 | family | C functions (span) | waits for |
 |---|---|---|
 | the object-hit tail | `bhito` 2132-2438, `bhitpile` 2441-2520, `boomhit` 4161-4247, `zhitm` 4251-4412 | phase H1 |
-| the hero-hit tail | `bhitm` 159-573, `zapyourself` 2718-3027, `zap_steed` 3100-3155, `lightdamage` 3039-3070, `ubreatheu` 3030-3036, `exclam` 3560-3567, `hit` 3569-3582, `miss` 3584-3590 | phase H1 (hero-side needs PLAN-EQUIPMENT phase A's props) |
+| the hero-hit tail | `bhitm` 159-573, ~~`zapyourself` 2718-3027~~ (H1b-2a), `zap_steed` 3100-3155, `lightdamage` 3039-3070, `ubreatheu` 3030-3036, `exclam` 3560-3567, `hit` 3569-3582, `miss` 3584-3590 | phase H1 (hero-side needs PLAN-EQUIPMENT phase A's props); `zapyourself` LANDED in H1b-2a |
 | the dispatch | `weffects` 3444-3490, `dozap` 2640-2697, `zapnodir` 2552-2616, `backfire` 2618-2628, `zapsetup` 3428-3432, `zapwrapup` 3434-3441, `skiprange` 3592-3602, `learnwand` 122-151, `release_hold` 577-609, `zappable` 2527-2536, `maybe_explode_trap` 3607-3637, `boxlock_invent` 2700-2716 | phase H1 |
 | the maps | `zap_map` 3641-3815, `zap_updown` 3232-3425 | phase H1 |
 | the transforms | `cancel_item` 1252-1376, `cancel_monst` 3163-3229, `drain_item` 1395-1469, `polyuse` 1518-1553, `create_polymon` 1559-1647, `do_osshock` 1650-1688, `obj_unpolyable` 1691-1697, `poly_obj` 1715-2003, `stone_to_flesh_obj` 2006-2126, `blank_novel` 1380-1390, `obj_shudders` 1489-1511 | phase H2 |

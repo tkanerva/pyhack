@@ -165,7 +165,15 @@ def test_the_ledger_size_is_pinned():
     # x1, probe-monster x1, fumbling x2, display x1, the bhitm default
     # block x1): 1943 + 9 = 1952 rows, 453 + 5 = 458 tokens (rehumanize,
     # handedness, m-respond, multishot, probe-monster are new).
-    facts = "rows=%d (pinned 1952), tokens=%d (pinned 458), malformed=%d" % (
+    # PLAN-ITEMS phase H wave H1b-2a (zapyourself -- zap.c 2718-3027,
+    # core/zap.py): the 2718-3027 header row CLOSED (turned into a
+    # LANDED line) and 18 finer named-skip rows OPENED inside the new
+    # function (display x7 -- the shieldeff glyphs + the newsym,
+    # cancellation, speed-system x2, revival, trap-type, probe-monster,
+    # petrification, sleep-duration, mummy-wrapping-block): 1952 - 1 +
+    # 18 = 1969 rows, 458 + 1 = 459 tokens (`mummy-wrapping-block` is
+    # new; the rest are standing tokens).
+    facts = "rows=%d (pinned 1969), tokens=%d (pinned 459), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1412,7 +1420,7 @@ def test_the_ledger_size_is_pinned():
     # gulp_blnd_check gate (do_wear.c 1526, the standing `swallow`
     # token, so the TOKEN count is UNCHANGED): 1952 -> 1953 rows,
     # 458 tokens.
-    assert len(skips) == 1953 and len(tokens) == 458 and bad == [], facts
+    assert len(skips) == 1969 and len(tokens) == 459 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

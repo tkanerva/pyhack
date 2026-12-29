@@ -193,7 +193,7 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   SKIP: zap.c 4251-4412 -- needs bhit -- zhitm (the explosion / monster-hit tail; boomhit landed in H1b-1)
   SKIP: zap.c 159-573 -- needs bhitm -- bhitm (the hero-hit tail; the hero-side props wait on PLAN-EQUIPMENT phase A)
   LANDED: zap.c 577-609 (H1b-1) -- release_hold.  LANDED (part): zap.c 3100-3155 (H1b-1) -- zap_steed's teleport arm; the PROBING and bhitm default blocks stay named skips inside it.
-  SKIP: zap.c 2718-3027 -- needs bhitm -- zapyourself (the self-zap tail; zap_steed / lightdamage landed in H1b-1, the steed's bhitm default block stays a named skip at zap.c 3130-3148)
+  LANDED: zap.c 2718-3027 (H1b-2a) -- zapyourself (the self-zap tail; the cancellation / speed / revival / trap / probe / petrification arms stay named skips inside it).
   LANDED: zap.c 2552-2628 (H1a) -- zapnodir / backfire / zappable / learnwand (the WISHING arm stays a named skip at 2589-2599).
   SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command: getobj / getdir / shop halves; zappable / backfire / zapyourself land in H1a/H1b)
   LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  OPEN: zap.c 3444-3490 -- weffects (the wand dispatch; the port's use_wand is the reduced form) -- needs weffects -- H1b.
@@ -235,7 +235,16 @@ from .events import (
     ZapEvent,
 )
 from .hack import nomul_zero
-from .monst_defs import AD_ACID, AD_BLND, AD_MAGM, AD_SPC2, AT_EXPL
+from .monst_defs import (
+    AD_ACID,
+    AD_BLND,
+    AD_COLD,
+    AD_ELEC,
+    AD_FIRE,
+    AD_MAGM,
+    AD_SPC2,
+    AT_EXPL,
+)
 from .mondata import (
     M_SEEN_ACID,
     M_SEEN_COLD,
@@ -3102,6 +3111,302 @@ def boomhit(
         if ct % 5 != 0:
             i = (i + 7) % 8 if counterclockwise else (i + 1) % 8  # DIR_LEFT / DIR_RIGHT
     return None, events
+
+
+def zapyourself(
+    world: World, item: Item, ordinary: bool, rng
+) -> Tuple[int, List[Event]]:
+    """C: zapyourself (zap.c 2718-3027) -- the hero zaps himself with
+    a wand / spell (the self-targeted beam; C's dozap -> zapyourself).
+
+    A LIST-RETURNING ENTRY POINT, not a beam producer: it calls
+    apply_damage / monstseesu / monstunseesu / lightdamage /
+    destroy_items / burnarmor / explode_generic directly, exactly C's
+    inline losehp / monstunseesu / destroy_items -- the purity gate
+    scans only PRODUCERS (PLAN-ZAP-PURE), so this stays outside it,
+    like lightdamage / use_wand.  C returns the raw SELF-BEAM damage;
+    dozap applies ``losehp(Maybe_Half_Phys(damage))`` (C 2689).  The
+    port keeps that split: the self-beam arms (WAN_STRIKING /
+    SPE_FORCE_BOLT, WAN_LIGHTNING, WAN_FIRE / FIRE_HORN, WAN_COLD /
+    SPE_CONE_OF_COLD / FROST_HORN, WAN_MAGIC_MISSILE /
+    SPE_MAGIC_MISSILE) RETURN the raw damage and do NOT apply it; the
+    inline arms (the death ray, the fireball explode, the
+    destroy_items / flashburn / lightdamage tails, sleep / heal / poly
+    / tele / losexp) apply themselves and return 0.
+
+    The dispatch keys off the fine ``Item.otyp`` (C keys off
+    ``obj->otyp``) through ``_otyp_name``, like zapnodir / zap_steed.
+    The disclosure tail (C 3024-3025): when ``learn_it`` the type is
+    discovered through ``learnwand``.
+
+    Recorded divergences (the docstrings of the landed helpers own
+    the detail): the death ray's killer text is C's "shot <him|
+    herself> with a death ray" (NO_KILLER_PREFIX); the teleport gate
+    reads ``dist2(old_pos, hero.pos) >= 16`` -- C's distu is SQUARED
+    Euclidean, while the landed zap_steed gate reads Chebyshev >= 16
+    (a divergence to reconcile; zapyourself stays C-faithful); the
+    fireball explode rides ``explode_generic`` with C's WAND_CLASS /
+    EXPL_FIERY stand-in strings ("fireball", killer "a wand"); the
+    self_invis_message's See_invisible half rides the potions helper's
+    existing scope.
+
+    SKIP: zap.c 2826-2829 -- needs cancellation -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst, H2)
+    SKIP: zap.c 2859-2863 -- needs speed-system -- the WAN_SPEED_MONSTER arm (speed_up, no speed state)
+    SKIP: zap.c 2882-2888 -- needs speed-system -- the WAN_SLOW_MONSTER / SPE_SLOW_MONSTER arm (u_slow_down)
+    SKIP: zap.c 2917-2921 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_you, the revival family)
+    SKIP: zap.c 2943-2968 -- needs trap-type -- the WAN_OPENING / SPE_KNOCK + WAN_LOCKING / SPE_WIZARD_LOCK arms (the trap-holding / boxlock machinery)
+    SKIP: zap.c 2974-2979 -- needs probe-monster -- the WAN_PROBING arm (probe_objchain, H2's location probes)
+    SKIP: zap.c 2980-3017 -- needs petrification -- the SPE_STONE_TO_FLESH arm (fix_petrification + the bhito inventory loop)
+    """
+    from .mondata import (
+        M_SEEN_COLD,
+        M_SEEN_ELEC,
+        M_SEEN_FIRE,
+        M_SEEN_MAGR,
+        M_SEEN_SLEEP,
+        monstseesu,
+        monstunseesu,
+    )
+    from .monmove import golemeffects
+    from .props import hero_invis
+    from .worn import burnarmor
+
+    hero = world.hero
+    learn_it = False
+    damage = 0
+    orig_dmg = 0  # for passing to destroy_items()
+    _otyp = _otyp_name(item)
+    events: List[Event] = []
+
+    if _otyp in ("WAN_STRIKING", "SPE_FORCE_BOLT"):
+        learn_it = True
+        if has_property(world, hero, Prop.ANTIMAGIC):
+            # SKIP: zap.c 2730 -- needs display -- the shieldeff(u.ux, u.uy) glyph of the Antimagic arm
+            events.append(MessageEvent("Boing!"))
+            monstseesu(world, M_SEEN_MAGR)
+        else:
+            if ordinary:
+                events.append(MessageEvent("You bash yourself!"))
+                damage = roll(rng, 12, 2)  # C 2736: d(2, 12)
+            else:
+                damage = roll(rng, 6, 1 + item.spe)  # C 2738: d(1 + spe, 6)
+            events += exercise(world, A_STR, False, rng)
+            monstunseesu(world, M_SEEN_MAGR)
+    elif _otyp == "WAN_LIGHTNING":
+        learn_it = True
+        orig_dmg = roll(rng, 6, 12)  # C 2746: d(12, 6)
+        if not has_property(world, hero, Prop.SHOCK_RES):
+            events.append(MessageEvent("You shock yourself!"))
+            damage = orig_dmg
+            events += exercise(world, A_CON, False, rng)
+            monstunseesu(world, M_SEEN_ELEC)
+        else:
+            # SKIP: zap.c 2753 -- needs display -- the shieldeff(u.ux, u.uy) glyph of the Shock_resistance arm
+            events.append(MessageEvent("You zap yourself, but seem unharmed."))
+            monstseesu(world, M_SEEN_ELEC)
+            events += golemeffects(world, hero, AD_ELEC, orig_dmg)
+        from .destroy import destroy_items
+
+        _value, _events = run_effects(
+            world, destroy_items(world, hero, AD_ELEC, orig_dmg, rng), rng
+        )
+        events += _events
+        events += flashburn(world, _rnd(rng, 100))
+    elif _otyp == "SPE_FIREBALL":
+        events.append(MessageEvent("You explode a fireball on top of yourself!"))
+        from .scrolls import explode_generic
+
+        _value, _events = run_effects(
+            world,
+            explode_generic(
+                world,
+                hero.pos,
+                roll(rng, 6, 6),  # C 2764: d(6, 6)
+                "fireball",
+                "a wand",
+                DamageType.FIRE,
+                rng,
+            ),
+            rng,
+        )
+        events += _events
+    elif _otyp in ("WAN_FIRE", "FIRE_HORN"):
+        learn_it = True
+        orig_dmg = roll(rng, 6, 12)  # C 2769: d(12, 6)
+        if has_property(world, hero, Prop.FIRE_RES):
+            # SKIP: zap.c 2771 -- needs display -- the shieldeff(u.ux, u.uy) glyph of the Fire_resistance arm
+            events.append(MessageEvent("You feel rather warm."))
+            monstseesu(world, M_SEEN_FIRE)
+            events += golemeffects(world, hero, AD_FIRE, orig_dmg)
+        else:
+            events.append(MessageEvent("You've set yourself afire!"))
+            damage = orig_dmg
+            monstunseesu(world, M_SEEN_FIRE)
+        # SKIP: zap.c 2780 -- needs slime -- the burn_away_slime() call of the fire arm (no slimed state)
+        _burn_events, _burn_hit = burnarmor(world, hero, rng)
+        events += _burn_events
+        from .destroy import destroy_items, ignite_items
+
+        _value, _events = run_effects(
+            world, destroy_items(world, hero, AD_FIRE, orig_dmg, rng), rng
+        )
+        events += _events
+        events += ignite_items(world, hero, rng)
+    elif _otyp in ("WAN_COLD", "SPE_CONE_OF_COLD", "FROST_HORN"):
+        learn_it = True
+        orig_dmg = roll(rng, 6, 12)  # C 2790: d(12, 6)
+        if has_property(world, hero, Prop.COLD_RES):
+            # SKIP: zap.c 2792 -- needs display -- the shieldeff(u.ux, u.uy) glyph of the Cold_resistance arm
+            events.append(MessageEvent("You feel a little chill."))
+            monstseesu(world, M_SEEN_COLD)
+            events += golemeffects(world, hero, AD_COLD, orig_dmg)
+        else:
+            events.append(MessageEvent("You imitate a popsicle!"))
+            damage = orig_dmg
+            monstunseesu(world, M_SEEN_COLD)
+        from .destroy import destroy_items
+
+        _value, _events = run_effects(
+            world, destroy_items(world, hero, AD_COLD, orig_dmg, rng), rng
+        )
+        events += _events
+    elif _otyp in ("WAN_MAGIC_MISSILE", "SPE_MAGIC_MISSILE"):
+        learn_it = True
+        if has_property(world, hero, Prop.ANTIMAGIC):
+            # SKIP: zap.c 2808 -- needs display -- the shieldeff(u.ux, u.uy) glyph of the Antimagic arm
+            events.append(MessageEvent("The missiles bounce!"))
+            monstseesu(world, M_SEEN_MAGR)
+        else:
+            damage = roll(rng, 6, 4)  # C 2812: d(4, 6)
+            events.append(MessageEvent("Idiot!  You've shot yourself!"))
+            monstunseesu(world, M_SEEN_MAGR)
+    elif _otyp in ("WAN_POLYMORPH", "SPE_POLYMORPH"):
+        if not has_property(world, hero, Prop.UNCHANGING):
+            learn_it = True
+            from .polymorph import polyself
+
+            events += polyself(world, hero.id, rng)
+    elif _otyp == "SPE_DRAIN_LIFE":
+        if not has_property(world, hero, Prop.DRAIN_RES):
+            learn_it = True  # (no effect for spells...)
+            from .experience import losexp
+
+            events += losexp(world, "life drainage")
+        damage = 0  # No additional damage
+    elif _otyp == "WAN_MAKE_INVISIBLE":
+        # C 2839-2857: have to test before changing HInvis but must
+        # change HInvis before doing newsym().
+        msg = not hero_invis(world) and not hero.blind
+        # SKIP: zap.c 2845-2849 -- needs mummy-wrapping-block -- the BInvis + MUMMY_WRAPPING absorb arm (no BInvis state; the port's quaff is the potion path only)
+        _rn1 = _rn2(rng, 15) + 31  # C 2850: rn1(15, 31)
+        from .props import add_timeout
+
+        add_timeout(world, hero, Prop.INVIS, _rn1)
+        if msg:
+            learn_it = True
+            # SKIP: zap.c 2853 -- needs display -- the newsym(u.ux, u.uy) refresh of the make-invisible arm
+            from .potions import _self_invis_message
+
+            events.append(_self_invis_message(world))
+    elif _otyp in ("WAN_SLEEP", "SPE_SLEEP"):
+        learn_it = True
+        if has_property(world, hero, Prop.SLEEP_RES):
+            # SKIP: zap.c 2869 -- needs display -- the shieldeff(u.ux, u.uy) glyph of the Sleep_resistance arm
+            events.append(MessageEvent("You don't feel sleepy!"))
+            monstseesu(world, M_SEEN_SLEEP)
+        else:
+            if ordinary:
+                events.append(MessageEvent("The sleep ray hits you!"))
+            else:
+                events.append(MessageEvent("You fall asleep!"))
+            monstunseesu(world, M_SEEN_SLEEP)
+            # SKIP: zap.c 2878 -- needs sleep-duration -- the fall_asleep(-rnd(50), TRUE) draw (the port's flat 25)
+            from .rules import put_to_sleep
+
+            events += put_to_sleep(world, hero.id, 25)
+    elif _otyp in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
+        from .teleport import tele
+
+        events += tele(world, rng)
+        old_pos = hero.pos
+        # C 2894-2896: same criteria as when mounted (zap_steed).
+        from .hacklib import is_stunned
+
+        # C's distu is SQUARED Euclidean (hack.h 855); the landed
+        # zap_steed gate reads Chebyshev -- a recorded divergence,
+        # zapyourself stays C-faithful.
+        if (
+            (has_property(world, hero, Prop.TELEPORT_CONTROL) and not is_stunned(hero))
+            or not could_see(world, old_pos)
+            or ((hero.pos[0] - old_pos[0]) ** 2 + (hero.pos[1] - old_pos[1]) ** 2 >= 16)
+        ):
+            learn_it = True
+    elif _otyp in ("WAN_DEATH", "SPE_FINGER_OF_DEATH"):
+        if hero.mdata is not None and (nonliving(hero.mdata) or is_demon(hero.mdata)):
+            events.append(
+                MessageEvent(
+                    "The wand shoots an apparently harmless beam at you."
+                    if _otyp == "WAN_DEATH"
+                    else "You seem no deader than before."
+                )
+            )
+        else:
+            learn_it = True
+            from .rules import apply_damage
+
+            # C 2908: Sprintf(svk.killer.name, "shot %sself with a death ray", uhim())
+            pronoun = "herself" if hero.female else "himself"
+            events.append(MessageEvent("You irradiate yourself with pure energy!"))
+            events.append(MessageEvent("You die."))
+            # C 2915: done(DIED) -- lethal.  MELEE is the "resisted by
+            # nobody" type (the F7 convention), so the choke point does
+            # not re-test C's unconditional done(DIED).
+            events += apply_damage(
+                world,
+                hero.id,
+                hero.hp,
+                DamageType.MELEE,
+                f"shot {pronoun} with a death ray",
+                message=False,
+                rng=rng,
+            )
+    elif _otyp in ("SPE_HEALING", "SPE_EXTRA_HEALING"):
+        learn_it = True  # (no effect for spells...)
+        from .rules import healup
+
+        events += healup(
+            world,
+            hero.id,
+            roll(rng, 8 if _otyp == "SPE_EXTRA_HEALING" else 4, 6),
+            0,
+            item.blessed or _otyp == "SPE_EXTRA_HEALING",
+        )
+        events.append(
+            MessageEvent(
+                "You feel much better."
+                if _otyp == "SPE_EXTRA_HEALING"
+                else "You feel better."
+            )
+        )
+    elif _otyp in ("WAN_LIGHT", "EXPENSIVE_CAMERA"):
+        if _otyp == "WAN_LIGHT":
+            damage = roll(rng, 25, item.spe)  # C 2931: d(spe, 25)
+        if not damage:
+            damage = 5
+        damage, _events = lightdamage(world, item, ordinary, damage, rng)
+        events += _events
+        damage += _rnd(rng, 25)  # C 2938: damage += rnd(25)
+        flash_events = flashburn(world, damage)
+        if flash_events:
+            learn_it = True
+        events += flash_events
+        damage = 0  # C 2941: reset
+    elif _otyp in ("WAN_DIGGING", "SPE_DIG", "SPE_DETECT_UNSEEN", "WAN_NOTHING"):
+        pass  # C 2969-2973: the no-op arms
+
+    if learn_it:
+        learnwand(world, item)
+    return damage, events
 
 
 # ------------------------------------------------------------
