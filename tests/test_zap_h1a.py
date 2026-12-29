@@ -514,7 +514,8 @@ def test_boxlock_invent_stub():
 def test_lightdamage_non_gremlin_noop():
     w = _world()
     wand = _wand(None, otyp=int(ObjType.WAN_LIGHT))
-    assert lightdamage(w, wand, True, 5) == []
+    dmg, events = lightdamage(w, wand, True, 5, SeqRng())
+    assert dmg == 5 and events == []  # C 3049: the gremlin gate
 
 
 def test_wand_type_has_no_nodir_members():

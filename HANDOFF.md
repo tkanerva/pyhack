@@ -13,8 +13,8 @@ still bind.
 
 ## 2. Status
 
-**H1a LANDED (this session, uncommitted until the commit step) -- see §2b. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b -- the
-dispatch ends (grounded 2026-12-29, this session).**  PLAN-
+**H1b-1 LANDED (this session, committed at the end) -- see §2b. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2 -- the
+big switches (grounded 2026-12-29, this session).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **1941 rows / 452 tokens**, suite **5746 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
@@ -58,13 +58,15 @@ in order:
    `zap.c 2640-2697` (dozap), `zap.c 3428-3490` (`weffects` itself
    is H1b), `zap.c 2132-2520` (bhito/bhitpile -- H1b), `zap.c
    2718-3155` (zapyourself/zap_steed/lightdamage -- H1b).
-1. **H1b -- bhitm / zapyourself / zap_steed / lightdamage / bhito /
-   bhitpile / boomhit / zap_map / zap_updown / release_hold /
-   zappable** (the 415-line bhitm switch needs H2's poly/cancel
+1. **H1b-2 -- bhitm / zapyourself / bhito / bhitpile / zap_map /
+   zap_updown / weffects** (H1b-1 landed `lightdamage` /
+   `release_hold` / `zap_steed`'s teleport arm / `boomhit` -- see
+   §2b).  The 415-line `bhitm` switch needs H2's poly/cancel
    arms; land the damage arms now, keep poly/cancel as named
    skips; `zap_map`'s engraving arms over `engrave.engr_at` /
-   `wipe_engr_at` / `del_engr` are in reach).  `zap_updown` and
-   `zap_map`'s drawbridge/stairs arms stay named skips.
+   `wipe_engr_at` / `del_engr` are in reach.  `zap_updown` and
+   `zap_map`'s drawbridge/stairs arms stay named skips.  `dozap`
+   stays a named skip (getobj / getdir / shop halves).
 2. **H2 -- transforms, revival, terrain** (cancel_item /
    cancel_monst / drain_item / poly_obj / polyuse / create_polymon /
    revive / revive_egg / unturn_dead / melt_ice / fracture_rock /
@@ -78,7 +80,30 @@ in order:
    `World.wizard` flag (default False, the create_particular
    precedent) if the front-ends cannot ask.
 
-**2b. SESSION NOTE (H1a -- LANDED).**  `core/zap.py` gained the
+**2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
+four self-contained H1b ends: `lightdamage` (3039-3070, the H1a
+stub replaced -- gremlin gate, `_rnd` reduction ladder, cap 20,
+`apply_damage` with HALF_PHDAM halving, `(dmg, events)` return;
+`zapnodir`'s LIGHT call site updated), `release_hold` (577-609,
+over `steed.set_ustuck` / `unstuck` and `mhitu.expels` driven
+through `run_effects`), `zap_steed` (3100-3155, teleport arm
+only -- the PROBING and `bhitm` default blocks are named skips),
+`boomhit` (4161-4247, over `getpos.XDIR` / `YDIR` / `xytodir`,
+`throw.throwit_mon_hit`, `mthrowu.thitu`; `counterclockwise`
+defaults True -- no handedness field).  Ledger **1943 -> 1952
+rows / 453 -> 458 tokens** (3 header rows narrowed, 9 narrower
+rows opened; 5 new tokens: `rehumanize`, `handedness`,
+`m-respond`, `multishot`, `probe-monster`).  19 new pins in
+`tests/test_zap_h1b1.py`; one mutation killed (`lightdamage`
+cap 20 -> 25).  Gotchas hit: `make_monster` sets no `mdata`
+(holder fixtures need `MONS[...]`); `dmgval` needs a real `Rng`
+(`SeqRng` has no `rnd()`); `Rng(seed=...)` takes bytes; the
+flight lands on the hero's square at ct 9 (C 4216) -- an
+"empty flight" still fires the catch lottery.  `probe_monster`
+(zap.c 625-640) is H2's location-probe family; `zapyourself` is
+H1b-2.
+
+**2c. SESSION NOTE (H1a -- LANDED, previous session).**  `core/zap.py` gained the
 dispatch ends: `zappable` (Tuple[bool, List[Event]] -- the wrest
 line rides the return, C's bool contract), `learnwand` over
 `world.obj_tables` (discover_object(mark_as_known=True) is
@@ -97,8 +122,7 @@ is new (svl.level.flags).  Ledger 1941 -> 1943 rows / 452 -> 453
 tokens (3 closed, 4 opened, new `boxlock` token in tools/list_skips.py
 KNOWN_NEED_TOKENS); 40 new pins in tests/test_zap_h1a.py; one
 mutation killed (resist halving, strengthened pin via mr-1).
-`lightdamage` is an H1a STUB returning [] -- the gremlin arm
-lands in H1b.  Gotchas hit: `burnarmor`'s _rn2(5) walk re-rolls
+`lightdamage` landed in H1b-1.  Gotchas hit: `burnarmor`'s _rn2(5) walk re-rolls
 while nothing is affected (case 0 then case 1 = 2 draws, not 1);
 `create_critters` draws through rng.rn2 (needs the real `Rng`,
 not SeqRng); `_rnd` is _rn2+1, so SeqRng(2) draws 3, not 2.
@@ -130,7 +154,7 @@ reader; `Blindf_on` calls `setworn` itself), the apply.c
 in `rings.py`.  `blindfold` retired to `LANDED_SYSTEMS`.  Ledger
 1940 -> 1941 rows / 449 -> 452 tokens; suite 5706 -> 5746.
 
-**Work order after phase H:**
+**Work order after H1b-2:**
 
 1. **PLAN-ITEMS H2** (transforms, revival, terrain: `cancel_item` /
    `cancel_monst` / `drain_item` / `poly_obj` / `revive` /
@@ -177,9 +201,10 @@ arms (365-577) stay a named skip under the `read-arms` token.
 
 **PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2,
 E (core, E1 the genocide prompt, E2 the `create_particular`
-family).**  Remaining: **H last** (needs PLAN-EQUIPMENT phase
-A -- DONE), then **J** (the closure sweep).  PLAN-EQUIPMENT
-landed: **0, A (A1 + A2)**; remaining: **B, C, D, E, F, G1-G3, H**.
+family), H1a, H1b-1.**  Remaining: **H1b-2, H2, H3**, then
+**J** (the closure sweep).  PLAN-EQUIPMENT
+landed: **0, A (A1 + A2), B (B1 + B2)**; remaining: **C, D, E, F,
+G1-G3, H**.
 PLAN-STATE stays the fallback.  The groups 3-8 queue is PARKED
 behind these.
 

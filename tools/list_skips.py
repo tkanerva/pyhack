@@ -445,6 +445,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     weapon-skill web weffects welded-weapon weldmsg wizard
     wizard-debug worm-crysk worm-tail worms worn-curse worn-gear
     worn-learn worn-slots wounded-legs zap-explode zombie zombies
+    rehumanize handedness m-respond multishot probe-monster
     """.split())
 
 

@@ -1,3 +1,55 @@
+# PLAN-ITEMS phase H wave H1b-1: the self-contained beam ends
+
+**What landed** -- four of H1b's nine functions, the ones whose
+machinery already exists, all in `core/zap.py`, every C span
+verified against `NetHack/src/zap.c` this session:
+`lightdamage` (3039-3070, the H1a stub replaced -- the gremlin-only
+gate on `hero.mdata.pmidx == PM_GREMLIN`, the `_rnd` reduction
+ladder (`rnd(dmg)`, `10 + rnd(dmg - 10)` above 10, cap 20), the
+"Ow, that light hurts" punctuation on `dmg > 2 or u.mh <= 5`, the
+scroll/spellbook "blasted" switch, and `losehp(Maybe_Half_Phys)`
+through `rules.apply_damage` with the HALF_PHDAM halving and the
+composed reason as the source; the Unchanging rehumanize tail is a
+named skip), `release_hold` (577-609, over `steed.set_ustuck` /
+`unstuck` and `mhitu.expels` driven through `run_effects` -- the
+swallowed / digests mouth line, the sticks-form release, and the
+grasp / by line via `mondata.sticks` / `nohands` / `digests`),
+`zap_steed` (3100-3155, the teleport arm only: `teleport.tele`
+plus the `learnwand` observability gate; the WAN_PROBING and the
+`bhitm(u.usteed, obj)` default blocks stay named skips), and
+`boomhit` (4161-4247, the 10-step circular flight over
+`getpos.XDIR` / `YDIR` / `xytodir`, `DIR_LEFT` / `DIR_RIGHT` /
+`DIR_CLAMP`, `throw.throwit_mon_hit` and `mthrowu.thitu`; the
+handedness default, `m_respond`, the sink Klonk! / wake, and the
+`endmultishot` tail are named skips).  The `zapnodir` LIGHT call
+site takes the new `(dmg, events)` signature.
+
+**Grounded re-scoping (do not redo):** H1b splits again.  **H1b-2**
+lands the remaining big switches -- `bhitm` (159-573, damage arms
+only; poly/cancel arms stay named skips), `zapyourself`
+(2718-3027), `bhito` (2132-2438) + `bhitpile` (2441-2520),
+`zap_map` (3641-3815, engraving arms in reach), `zap_updown`
+(3232-3425, stair arms stay named skips), and `weffects`
+(3444-3490).  `dozap` stays a named skip (getobj / getdir / shop
+halves).  `probe_monster` (zap.c 625-640) is H2's location-probe
+family -- `zap_steed`'s PROBING arm waits for it.
+
+Ledger **1943 -> 1952 rows / 453 -> 458 tokens**: 3 header rows
+NARROWED (the 2718-3155 row to zapyourself, the 4161-4412 row to
+zhitm, the 159-573 row kept with a LANDED line) and 9 narrower
+rows OPENED (rehumanize x1, handedness x1, m-respond x1,
+multishot x1, probe-monster x1, fumbling x2, display x1, bhitm
+x1); 5 new tokens registered.
+
+Verification: **19 new pins** (`tests/test_zap_h1b1.py`).  One
+mutation gate, killed: `lightdamage`'s cap flipped 20 -> 25.
+mypy / flake8 / black clean; whole suite green (see the commit).
+
+Next: **phase H wave H1b-2** -- `bhitm` / `zapyourself` /
+`bhito` / `bhitpile` / `zap_map` / `zap_updown` / `weffects`,
+then H2 (transforms, revival, terrain) and H3 (the wish).
+PLAN-EQUIPMENT phases C/D/E/F/G queue behind H.
+
 # PLAN-ITEMS phase H wave H1a: the zap.c dispatch ends
 
 **What landed** -- the dispatch ends of zap.c in `core/zap.py`,

@@ -156,7 +156,16 @@ def test_the_ledger_size_is_pinned():
     # boxlock x1 -- the carried-box walk; the 3428-3441 zapsetup /
     # zapwrapup portion landed, the weffects row narrowed): 1941 - 3
     # + 4 = 1943 rows, 452 + 1 = 453 tokens (`boxlock` is new).
-    facts = "rows=%d (pinned 1943), tokens=%d (pinned 453), malformed=%d" % (
+    # PLAN-ITEMS phase H wave H1b-1 (the self-contained beam ends --
+    # lightdamage / release_hold / zap_steed's teleport arm / boomhit
+    # in core/zap.py): 3 header rows NARROWED (the 2718-3155 row to
+    # zapyourself, the 4161-4412 row to zhitm, the 159-573 row kept
+    # with a LANDED line) and 9 narrower named-skip rows OPENED in the
+    # new arms (rehumanize x1, handedness x1, m-respond x1, multishot
+    # x1, probe-monster x1, fumbling x2, display x1, the bhitm default
+    # block x1): 1943 + 9 = 1952 rows, 453 + 5 = 458 tokens (rehumanize,
+    # handedness, m-respond, multishot, probe-monster are new).
+    facts = "rows=%d (pinned 1952), tokens=%d (pinned 458), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1398,7 +1407,7 @@ def test_the_ledger_size_is_pinned():
     # + the writers / w_blocks / the source query in core/props.py): 3
     # rows CLOSED (attrib.c 863-877 / 879-900 / 904-1001, the innately /
     # is_innate / from_what source query): 1943 -> 1940 rows, 449 tokens.
-    assert len(skips) == 1943 and len(tokens) == 453 and bad == [], facts
+    assert len(skips) == 1952 and len(tokens) == 458 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

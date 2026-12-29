@@ -190,9 +190,10 @@ against nethack_index/symbols/zap.json) -- the ends of the beams the
 port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
 
   SKIP: zap.c 2132-2520 -- needs weffects -- bhito / bhitpile (the object-hit tail; no object-hit machinery)
-  SKIP: zap.c 4161-4412 -- needs bhit -- boomhit / zhitm (the explosion / monster-hit tails; no bhit)
+  SKIP: zap.c 4251-4412 -- needs bhit -- zhitm (the explosion / monster-hit tail; boomhit landed in H1b-1)
   SKIP: zap.c 159-573 -- needs bhitm -- bhitm (the hero-hit tail; the hero-side props wait on PLAN-EQUIPMENT phase A)
-  SKIP: zap.c 2718-3155 -- needs bhitm -- zapyourself / zap_steed / lightdamage (the self-zap / steed / light-damage tails; lightdamage is an H1a stub, the full arms are H1b)
+  LANDED: zap.c 577-609 (H1b-1) -- release_hold.  LANDED (part): zap.c 3100-3155 (H1b-1) -- zap_steed's teleport arm; the PROBING and bhitm default blocks stay named skips inside it.
+  SKIP: zap.c 2718-3027 -- needs bhitm -- zapyourself (the self-zap tail; zap_steed / lightdamage landed in H1b-1, the steed's bhitm default block stays a named skip at zap.c 3130-3148)
   LANDED: zap.c 2552-2628 (H1a) -- zapnodir / backfire / zappable / learnwand (the WISHING arm stays a named skip at 2589-2599).
   SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command: getobj / getdir / shop halves; zappable / backfire / zapyourself land in H1a/H1b)
   LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  OPEN: zap.c 3444-3490 -- weffects (the wand dispatch; the port's use_wand is the reduced form) -- needs weffects -- H1b.
@@ -2410,8 +2411,7 @@ def zapnodir(world: World, item: Item, rng) -> List[Event]:
     (``learnwand`` / ``more_experienced``).
 
     - LIGHT (WAN_LIGHT / SPE_LIGHT): ``litroom`` + ``lightdamage``
-      (H1b: ``lightdamage`` is a stub here -- the arm is wired,
-      gremlin-only damage lands with H1b); ``known`` requires
+      (the gremlin-only damage arm, H1b-1); ``known`` requires
       ``dknown`` and sight.
     - SECRET_DOOR_DETECTION (WAN_SECRET_DOOR_DETECTION /
       SPE_DETECT_UNSEEN): ``detect.findit``; ``known`` is just
@@ -2445,7 +2445,8 @@ def zapnodir(world: World, item: Item, rng) -> List[Event]:
         from .scrolls import litroom
 
         events.extend(litroom(world, world.hero, True, item))
-        events.extend(lightdamage(world, item, True, 5))
+        _dmg, _events = lightdamage(world, item, True, 5, rng)
+        events.extend(_events)
     elif _otyp_name in ("WAN_SECRET_DOOR_DETECTION", "SPE_DETECT_UNSEEN"):
         known = bool(item.dknown)
         from .detect import findit
@@ -2531,13 +2532,77 @@ def backfire(world: World, caster_id: str, item: Item, rng) -> List[Event]:
     return events
 
 
-def lightdamage(world: World, item: Item, ordinary: bool, amt: int) -> List[Event]:
-    """H1b stub: C: lightdamage (zap.c 3039-3070) -- the gremlin-
-    form light damage.  The full arm lands in H1b; until then the
-    zapnodir LIGHT arm calls it and gets no damage (a non-gremlin
-    hero never takes it in C either, since the arm is gated on
-    ``PM_GREMLIN``)."""
-    return []
+def lightdamage(
+    world: World, item: Item, ordinary: bool, amt: int, rng
+) -> Tuple[int, List[Event]]:
+    """C: lightdamage (zap.c 3039-3070) -- light damages the hero in
+    gremlin form.
+
+    Only a gremlin-form hero (``hero.mdata.pmidx == PM_GREMLIN``,
+    C's ``gy.youmonst.data == &mons[PM_GREMLIN]``) takes it; the
+    reduction ladder (``rnd(dmg)``, then ``10 + rnd(dmg - 10)`` above
+    10, capped at 20) is the draw budget -- one ``_rnd`` when
+    ``amt > 0``, a second only when the first draw exceeds 10.
+    The ``"Ow, that light hurts"`` line takes ``!`` when
+    ``dmg > 2 or u.mh <= 5`` (C 3056).  ``losehp(Maybe_Half_Phys(dmg))``
+    rides ``rules.apply_damage`` with the HALF_PHDAM halving (C's
+    Maybe_Half_Phys gate; the damage type is plain physical -- light
+    has no DamageType row), and the kill reason is the composed
+    ``"<zapped|blasted> <himself|herself> with <how>"`` line (the
+    NO_KILLER_PREFIX form: the reason rides the source, not a
+    "killed by" prefix).
+
+    Returns ``(dmg, events)``: C's return value is the (possibly
+    reduced) damage, which ``zapyourself`` (H1b-2) reads for its own
+    bookkeeping.  The rehumanize tail (3066) stays a named skip --
+    a fatal light hit on an Unchanging gremlin rehumanizes in C;
+    the port's death path does not."""
+    from .mondata_data import PM_GREMLIN
+
+    hero = world.hero
+    dmg = amt
+    events: List[Event] = []
+    if dmg and hero.mdata is not None and hero.mdata.pmidx == PM_GREMLIN:
+        dmg = _rnd(rng, dmg)
+        if dmg > 10:
+            dmg = 10 + _rnd(rng, dmg - 10)
+        if dmg > 20:
+            dmg = 20
+        events.append(
+            MessageEvent(
+                f"Ow, that light hurts{'!' if dmg > 2 or hero.hp <= 5 else '.'}"
+            )
+        )
+        from .objects import ObjClass
+
+        if item.oclass in (int(ObjClass.SCROLL), int(ObjClass.SPBOOK)):
+            ordinary = False  # C 3059: blasted rather than zapped
+        if item.oclass == int(ObjClass.SPBOOK):
+            how = "spell of light"
+        elif item.oartifact:
+            # C 3062-3063: bare_artifactname -- the port has no artifact
+            # names (Item.oartifact is always 0), so this arm is dead
+            # and the plain name rides.
+            how = item.name
+        else:
+            how = item.name
+        from .mondata import is_female
+
+        pronoun = "herself" if is_female(hero.mdata) else "himself"
+        reason = f"{'zapped' if ordinary else 'blasted'} {pronoun} with {how}"
+        from .rules import apply_damage
+
+        events += apply_damage(
+            world,
+            hero.id,
+            max(1, dmg // 2) if has_property(world, hero, Prop.HALF_PHDAM) else dmg,
+            DamageType.MELEE,
+            reason,
+            message=False,
+            rng=rng,
+        )
+        # SKIP: zap.c 3066-3067 -- needs rehumanize -- the Unchanging-gremlin rehumanize tail of a fatal light hit (the port's death path does not rehumanize)
+    return dmg, events
 
 
 def skiprange(range_: int, rng) -> Tuple[int, int]:
@@ -2771,6 +2836,217 @@ def boxlock_invent(world: World, item: Item) -> None:
     # SKIP: zap.c 2709-2712 -- needs boxlock -- the boxlock(otmp, obj) walk over carried Is_box items (no boxlock mechanics in lock.py)
     """
     return None
+
+
+# ------------------------------------------------------------
+# The H1b-1 beam ends (PLAN-ITEMS phase H wave H1b-1): the
+# self-contained ends -- release_hold / zap_steed / boomhit.
+# (lightdamage lives with the H1a dispatch ends above.)
+# ------------------------------------------------------------
+
+
+def _mon_nam(mon: Monster) -> str:
+    """C: mon_nam(m) -- "the <name>" (the mthrowu / throw shape)."""
+    return f"the {mon.name}"
+
+
+def release_hold(world: World, rng) -> List[Event]:
+    """C: release_hold (zap.c 577-609) -- free the hero from a
+    holder / swallower.
+
+    Three arms, in C's order:
+
+    - swallowed (``you.uswallow``): if the swallower ``digests``,
+      the mouth line (``%s opens its mouth!`` -- blind: "You feel a
+      sudden rush of air!"), then ``expels`` (mhitu.c) releases the
+      hero; expels is a generator, driven here through
+      ``run_effects``.
+    - the hero's own form ``sticks`` (C 593): ``set_ustuck(None)``
+      first (order matters: the flag clears before the message),
+      then "You release <mon>."
+    - held but not swallowed: ``unstuck``, then "You are released
+      from <name>'s grasp." (hands) or "by <name>." (``nohands``).
+
+    ``u.ustuck is None`` is C's ``impossible`` -- the port answers
+    with a named skip and no events (no such caller exists yet).
+    """
+    from .mondata import digests, nohands, sticks
+
+    hero = world.hero
+    holder_id = you(hero).ustuck
+    if holder_id is None:
+        # SKIP: zap.c 582-583 -- needs display -- the impossible("release_hold when not held?") debug line (no caller passes a released hero)
+        return []
+    holder = world.actors[holder_id]
+    events: List[Event] = []
+    if you(hero).uswallow:
+        if holder.mdata is not None and digests(holder.mdata):
+            if hacklib.is_blind(hero):
+                events.append(MessageEvent("You feel a sudden rush of air!"))
+            else:
+                events.append(MessageEvent(f"{_mon_nam(holder)} opens its mouth!"))
+        from .mhitu import expels
+
+        _value, expelled = run_effects(world, expels(world, holder, rng), rng)
+        events.extend(expelled)
+    elif hero.mdata is not None and sticks(hero.mdata):
+        from .steed import set_ustuck
+
+        set_ustuck(world, None)
+        events.append(MessageEvent(f"You release {_mon_nam(holder)}."))
+    else:
+        from .steed import unstuck
+
+        unstuck(world, holder, rng)
+        if holder.mdata is not None and not nohands(holder.mdata):
+            relbuf = f"from {_mon_nam(holder)}'s grasp"
+        else:
+            relbuf = f"by {_mon_nam(holder)}"
+        events.append(MessageEvent(f"You are released {relbuf}."))
+    return events
+
+
+def zap_steed(world: World, item: Item, rng) -> Tuple[bool, List[Event]]:
+    """C: zap_steed (zap.c 3100-3155) -- a wand / spell aimed at the
+    hero's steed.
+
+    Only the two arms that do not need ``bhitm`` are live:
+
+    - WAN_TELEPORTATION / SPE_TELEPORT_AWAY: ``tele()`` (the hero
+      goes with the steed), then ``learnwand`` when the teleport was
+      observable (``Teleport_control and not Stunned`` / the old
+      square unseen / ``distu >= 16`` -- the port reads
+      ``has_property(Prop.TELEPORT_CONTROL)``, ``can_see``, and the
+      Chebyshev distance from the pre-teleport square).
+    - every other allowed wand: the ``bhitm(u.usteed, obj)`` default
+      block (cure sickness / make invisible / cancellation /
+      polymorph / striking / slow / speed / healing / drain life /
+      opening / knock) stays a named skip -- ``bhitm`` is H1b-2.
+
+    WAN_PROBING stays a named skip too: ``probe_monster`` is
+    H2's location-probe family (zap.c 611-640).  ``default``
+    returns False.  The steed's square is the caller's ``bhitpos``
+    (H1b-2's ``zapyourself`` walk); ``steedhit`` is the return."""
+    hero = world.hero
+    steed_id = you(hero).usteed
+    if steed_id is None or steed_id not in world.actors:
+        return False, []
+    _otyp_name = None
+    if item.otyp:
+        try:
+            _otyp_name = ObjType(item.otyp).name
+        except ValueError:
+            _otyp_name = None
+    events: List[Event] = []
+    if _otyp_name in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
+        old_pos = hero.pos
+        from .teleport import tele
+
+        events.extend(tele(world, rng))
+        from .hacklib import is_stunned
+
+        if (
+            (has_property(world, hero, Prop.TELEPORT_CONTROL) and not is_stunned(hero))
+            or not can_see(world, old_pos)
+            or (max(abs(hero.pos[0] - old_pos[0]), abs(hero.pos[1] - old_pos[1])) >= 16)
+        ):
+            learnwand(world, item)
+        return True, events
+    # SKIP: zap.c 3113-3116 -- needs probe-monster -- the WAN_PROBING arm (probe_monster / probe_objchain, H2's location probes)
+    # SKIP: zap.c 3130-3148 -- needs bhitm -- the bhitm(u.usteed, obj) default block (cure sickness / make invisible / cancellation / polymorph / striking / slow / speed / healing / drain life / opening / knock)
+    return False, events
+
+
+def boomhit(
+    world: World, item: Item, dx: int, dy: int, rng
+) -> Tuple[Optional[Monster], List[Event]]:
+    """C: boomhit (zap.c 4161-4247) -- the boomerang's circular flight.
+
+    ``nhits = max(1, spe + 1)``: the flight walks up to 10 squares in
+    a spiral around the hero (counterclockwise for a right-handed
+    hero, clockwise for a left-handed one), toggling the flash
+    glyph each step, turning left (counterclockwise) or right every
+    step except ``ct % 5 == 0`` (ct 0 re-uses the initial delta,
+    ct 5 undoes the first one).  The walk stops off-map, on a
+    non-``ZAP_POS`` square / closed door (stepping back), on a
+    monster (``nhits-- < 0`` returns the monster; otherwise
+    ``throwit_mon_hit`` -- a consumed missile breaks the flight),
+    or on the hero's own square (the catch / self-hit lottery).
+
+    The self-hit arm (C 4216-4228): ``rn2(20) >= ACURR(A_DEX)`` (or
+    ``Fumbling``, a named skip) misses the catch and ``thitu``s
+    the hero for ``dmgval(item, &gy.youmonst)`` at ``tlev 10 + spe``;
+    a catch answers "You skillfully catch the boomerang." and
+    returns the hero.  The monster arm's ``m_respond`` and the
+    sink arm's ``Klonk!`` / ``wake_nearto`` are named skips (no
+    m_respond / Deaf plumbing in zap.py yet); the sink still stops
+    the flight.  The glyph ``tmp_at`` display is a display no-op.
+
+    Returns ``(hit, events)``: C's return is the monster hit (or the
+    hero on a catch), ``None`` when the flight ends without one.
+    """
+    # SKIP: zap.c 4167 -- needs handedness -- the URIGHTY / ULEFTY handedness read (the port has no u.uhandedness field; counterclockwise defaults to True)
+    counterclockwise = True
+    hero = world.hero
+    nhits = max(1, item.spe + 1)
+    from .getpos import XDIR, YDIR, xytodir
+
+    i = xytodir(dx, dy)
+    pos = hero.pos
+    events: List[Event] = []
+    for ct in range(10):
+        i = (i + 8) % 8  # DIR_CLAMP
+        dx = XDIR[i]
+        dy = YDIR[i]
+        nxt = (pos[0] + dx, pos[1] + dy)
+        if not world.map.in_bounds(nxt):
+            break
+        pos = nxt
+        mon = world.monster_at(pos)
+        if mon is not None and mon.id != hero.id:
+            # SKIP: zap.c 4202 -- needs m-respond -- the m_respond(mtmp) wake of the monster the boomerang passes
+            if nhits < 0:
+                return mon, events
+            nhits -= 1
+            from .throw import throwit_mon_hit
+
+            _hit_events, gone = throwit_mon_hit(world, hero, item, mon, rng)
+            events.extend(_hit_events)
+            if gone:
+                break
+            continue
+        if world.map.tile_at(pos).typ < TerrainType.POOL or closed_door(world, pos):
+            break
+        if pos == hero.pos:
+            # C 4216-4228: the catch / self-hit lottery.  The Fumbling
+            # term is a named skip (no Fumbling state in the port).
+            # SKIP: zap.c 4217 -- needs fumbling -- the Fumbling term of the catch lottery
+            from .rules import current_ability
+
+            if _rn2(rng, 20) >= current_ability(hero, "dex", world):
+                from .mthrowu import thitu
+                from .weapon import dmgval
+
+                events.extend(
+                    thitu(
+                        world,
+                        hero,
+                        10 + item.spe,
+                        dmgval(item, hero.mdata, rng) if hero.mdata is not None else 0,
+                        item,
+                        rng,
+                    )[0]
+                )
+                # SKIP: zap.c 4223 -- needs multishot -- the endmultishot(TRUE) tail of a self-hit (the port's throw.endmultishot takes (shot, multishot, shooting) -- no live multishot state on the flight)
+                break
+            events.append(MessageEvent("You skillfully catch the boomerang."))
+            return hero, events
+        if world.map.tile_at(pos).typ == TerrainType.SINK:
+            # SKIP: zap.c 4233-4238 -- needs display -- the Klonk! soundeffect / Deaf gate and the wake_nearto(20) of the sink arm (the flight still stops)
+            break
+        if ct % 5 != 0:
+            i = (i + 7) % 8 if counterclockwise else (i + 1) % 8  # DIR_LEFT / DIR_RIGHT
+    return None, events
 
 
 # ------------------------------------------------------------
