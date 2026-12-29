@@ -38,6 +38,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
+from .monst_defs import MONSYMS_EXPLAIN, MonsterClass
 from .monst import (  # noqa: F401 -- the header's constant set, kept
     PerMonst,
     PM_OWLBEAR,
@@ -2721,8 +2722,93 @@ def name_to_mon(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
     return name_to_monplus(in_str, gender_name_var)
 
 
+def def_char_to_monclass(ch: str) -> int:
+    """C: drawing.c#def_char_to_monclass (107-118) -- the first class
+    whose sym is ``ch`` (scanning from index 1), MAXMCLASSES when none
+    matches."""
+    from .monst_defs import DEFCHARS
+
+    for idx in range(1, MAXMCLASSES):
+        if DEFCHARS.get(MonsterClass(idx)) == ch:
+            return idx
+    return MAXMCLASSES
+
+
+def name_to_monclass(in_str: str, mndx_p: int = NON_PM) -> Tuple[int, int]:
+    """C: mondata.c#name_to_monclass (1090-1176) -- the monster class a
+    user-supplied string names, plus an optional specific monster.
+
+    Returns ``(mclass, mndx)``: ``mclass`` is the S_* class index (0 =
+    no match, MAXMCLASSES the `I`-special case below), ``mndx`` is the
+    specific monster a `mndx_p` answer carried (NON_PM when none).
+
+    The walk is C's: empty -> 0; single character -> `def_char_to_monclass`
+    with the `]` -> mimic, `~` -> worm + PM_LONG_WORM, and `I` ->
+    S_invisible adjustments; multi-character -> "long" alone rejected,
+    `makesingular`, the falsematch / truematch tables, then the
+    `def_monsyms[].explain` word-boundary scan, then the `name_to_mon`
+    species fallback (which answers the class of the species).
+    """
+    from .hacklib_inflection import makesingular
+    from .monst_defs import PM_LONG_WORM
+
+    if not in_str:
+        return 0, NON_PM
+    if len(in_str) == 1:
+        idx = def_char_to_monclass(in_str)
+        if idx == S_MIMIC_DEF:
+            return S_MIMIC, NON_PM
+        if idx == S_WORM_TAIL:
+            return S_WORM, PM_LONG_WORM
+        if idx == MAXMCLASSES:
+            return (S_INVISIBLE if in_str == "I" else 0), NON_PM
+        return idx, NON_PM
+    if in_str.lower() == "long":
+        return 0, NON_PM
+    singular = makesingular(in_str)
+    falsematch = ("an", "the", "or", "other", "or other")
+    if singular.lower() in falsematch:
+        return 0, NON_PM
+    # C's truematch[] (mondata.c 1105-1118): positive pm_val => a specific
+    # monster (mndx carried), negative => a class only.
+    truematch = (
+        ("long worm", PM_LONG_WORM),
+        ("demon", -S_DEMON),
+        ("devil", -S_DEMON),
+        ("bug", -S_XAN),
+        ("fish", -S_EEL),
+    )
+    for name, pm_val in truematch:
+        if singular.lower() == name:
+            if pm_val < 0:
+                return -pm_val, NON_PM
+            row = MONS[pm_val]
+            return (row.mlet if row is not None else 0), pm_val
+    lowered = singular.lower()
+    for idx in range(1, MAXMCLASSES):
+        explain = MONSYMS_EXPLAIN.get(MonsterClass(idx))
+        if not explain:
+            continue
+        start = explain.lower().find(lowered)
+        while start != -1:
+            end = start + len(lowered)
+            if (start == 0 or explain[start - 1] == " ") and (
+                end == len(explain) or explain[end] == " "
+            ):
+                return idx, NON_PM
+            start = explain.lower().find(lowered, start + 1)
+    mndx = name_to_mon(singular, NON_PM)[0]
+    if mndx != NON_PM:
+        row = MONS[mndx]
+        if row is not None:
+            return row.mlet, mndx
+    return 0, NON_PM
+
+
 __all__ = [
     "name_to_mon",
+    "name_to_monclass",
+    "def_char_to_monclass",
     "name_to_monplus",
     "title_to_mon",
     "MonVitals",

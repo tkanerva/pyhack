@@ -960,6 +960,44 @@ def test_the_blessed_fire_scroll_asks_for_the_explosion_centre(monkeypatch):
     ]
 
 
+def test_the_genocide_scroll_asks_the_species_prompt(monkeypatch):
+    """C: do_genocide's getlin (read.c 2855) -- the console asks the
+    typed line after getobj chose the scroll and hands it down as
+    ReadCommand.answer (the core's scrolls.genocide_prompt line)."""
+    scr = _carried(
+        "geno_0",
+        "a",
+        "scroll of genocide",
+        ObjectType.SCROLL,
+        ObjClass.SCROLL.value,
+        scroll_type=ScrollType.GENOCIDE,
+    )
+    press, seen, _log = _ready(monkeypatch, [scr])
+    cmd = press("ra", "giant ant")
+    assert isinstance(cmd, ReadCommand)
+    assert cmd.answer == "giant ant"
+    assert cmd.coord is None
+    assert seen == ["What type of monster do you want to genocide? "]
+
+
+def test_the_blessed_genocide_scroll_asks_the_class_prompt(monkeypatch):
+    """C: do_class_genocide's getlin (read.c 2652) -- the blessed
+    scroll asks the class prompt."""
+    scr = _carried(
+        "geno_0",
+        "a",
+        "scroll of genocide",
+        ObjectType.SCROLL,
+        ObjClass.SCROLL.value,
+        scroll_type=ScrollType.GENOCIDE,
+        blessed=True,
+    )
+    press, _seen, _log = _ready(monkeypatch, [scr])
+    cmd = press("ra", "k")
+    assert isinstance(cmd, ReadCommand)
+    assert cmd.answer == "k"
+
+
 def test_a_plain_fire_scroll_asks_no_coordinate(monkeypatch):
     """C 1894: only the blessed scroll asks getpos -- a plain one
     explodes on the hero's own square (the coord stays None)."""

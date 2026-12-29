@@ -646,6 +646,54 @@ def test_the_blessed_fire_scroll_asks_the_coordinate_on_the_page():
     assert game.world.turn == 1
 
 
+def test_the_genocide_scroll_asks_the_species_prompt_on_the_page():
+    """C: do_genocide's getlin (read.c 2855) -- after getobj chose the
+    scroll, the web port asks the shared TEXT question (the prompt line
+    is core.scrolls.genocide_prompt's) and runs the ReadCommand with
+    the typed line as its ``answer``."""
+    scr = Item(
+        id="geno",
+        otype=ObjectType.SCROLL,
+        name="scroll of genocide",
+        oclass=ObjClass.SCROLL.value,
+        scroll_type=ScrollType.GENOCIDE,
+        invlet="a",
+    )
+    game = _game_with([scr])
+    frame = game.apply("r")
+    assert frame["prompt"]["kind"] == prompts.ITEM
+    frame = game.apply("a")
+    assert frame["prompt"]["kind"] == prompts.TEXT
+    assert frame["prompt"]["text"] == "What type of monster do you want to genocide?"
+    assert game.world.turn == 0
+    frame = game.apply("giant ant")
+    assert frame["prompt"] is None
+    assert game.world.turn == 1
+    assert "Wiped out all giant ants." in game.log
+
+
+def test_the_blessed_genocide_scroll_asks_the_class_prompt_on_the_page():
+    """C: do_class_genocide's getlin (read.c 2652) -- the blessed
+    scroll asks the class prompt, not the species prompt."""
+    scr = Item(
+        id="geno",
+        otype=ObjectType.SCROLL,
+        name="scroll of genocide",
+        oclass=ObjClass.SCROLL.value,
+        scroll_type=ScrollType.GENOCIDE,
+        blessed=True,
+        invlet="a",
+    )
+    game = _game_with([scr])
+    frame = game.apply("r")
+    frame = game.apply("a")
+    assert frame["prompt"]["kind"] == prompts.TEXT
+    assert frame["prompt"]["text"] == "What class of monsters do you want to genocide?"
+    frame = game.apply("k")
+    assert frame["prompt"] is None
+    assert "Wiped out all kobolds." in game.log
+
+
 def test_zap_asks_the_item_and_then_the_direction():
     """C: dozap -> getobj("zap", zap_ok) -> getdir (zap.c 2652-2667).
     Two questions, two round trips, and only then a turn: the wand's

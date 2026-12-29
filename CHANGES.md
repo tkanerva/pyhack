@@ -1,3 +1,53 @@
+# PLAN-ITEMS phase E wave E1: the genocide prompt -- do_genocide + do_class_genocide
+
+**What landed** -- PLAN-ITEMS §5 phase E, the genocide pair
+(read.c 2639-3017) over the landed TEXT question (phase P).
+Ledger **1798 -> 1798 rows / 447 -> 447 tokens** (the three
+`amnesia`-token prompt rows re-tokenised to `genocide` /
+`display`; the `genocide` token keeps its standing rows).  Suite
+**5677 passed / 64 skipped** (was 5659), mypy + pyflakes clean,
+black run.  The `create_particular` wizard family remains --
+HANDOFF.md §2.
+
+- **`name_to_monclass`** (new, `core/mondata.py`, mondata.c
+  1090-1176) + `def_char_to_monclass` (drawing.c 107-118) + the
+  `def_monsyms` explain table (`MONSYMS_EXPLAIN`, `core/monst_defs.py`,
+  defsym.h 295-366): the single-letter / falsematch / truematch /
+  explain-word-boundary / species-fallback walk.  `name_to_mon` was
+  already ported (Wave 178); the class half was the missing half.
+- **`do_genocide`** (read.c 2827-3017) and **`do_class_genocide`**
+  (2639-2821) in `core/scrolls.py`: one pass of C's prompt ladder per
+  typed line -- the front-end already asked (the new pure gate
+  `scrolls.genocide_prompt`, the `scroll_coord_prompt` precedent),
+  and `ReadCommand.answer` carries the line through `step()` ->
+  `doread` -> `seffects` -> `_seffect_genocide`.  `None` keeps the
+  decision-5 collapse, so the three old genocide pins pass
+  untouched.  The cursed arm takes its one free `rndmonst()` pass
+  on a decline and sends `rn1(3, 4)` makemons, marking AFTER the
+  summon (C's order); the own-role / own-race pick sets the PLAYER
+  bit at selection time and kills through the DeathEvent (`scroll
+  of genocide`, KILLED_BY_AN -- not the collapse's `genocidal
+  confusion`).  The class sweep wipes every G_GENO / own species
+  of the class with one line each and a single DeathEvent
+  (C's `feel_dead` guard -- a class can hold both the role and the
+  race species).
+- **Front-ends**: console `_read_text_command` (a twin of
+  `_read_coord_command`); web `open_read_text` + the reply branch
+  under `_genocide_item_id`.  Both ask the same `genocide_prompt`
+  line.  The `scrolltele_prompt` ask is now scoped to teleportation
+  scrolls only -- a blessed genocide scroll never asked it in C
+  (doread's pre-seffects arm, the named `read-arms` skip).
+- Named skips inside: the adjalign arms (2909-2912), the divine
+  voice's Deaf / SetVoice half (2914-2928), the Hallucination
+  shuffle (2939-2948), the vampshifted / rehumanize tails, the
+  wizard `*` eliminate-all arm (2706-2718), the `list_genocided`
+  listing, and the second-and-later prompt suffix + 5-try
+  exhaustion (the front-end re-asks on a refusal line).
+- 18 new pins (`tests/test_read_genocide_prompt.py` ×14 +
+  `tests/test_web.py` ×2 + `tests/test_console.py` ×2).  Mutation
+  check: flipping the `G_GENO` gate killed 4 pins; restored by
+  read-back.
+
 # PLAN-ITEMS phase E (core): the doread / seffects split, the text tables, forget(), the cloud highlight, cant_revive
 
 **What landed** -- PLAN-ITEMS §5 phase E, the self-contained core.

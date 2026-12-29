@@ -13,44 +13,141 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: PLAN-ITEMS phase E (remainder) -- the
-genocide prompt and the `create_particular` wizard family.**  The
-phase E core LANDED this session (the `doread` / `seffects` split,
-the text tables, `forget`, the cloud highlight set, `cant_revive`;
-ledger 1803 -> 1798 rows / 448 -> 447 tokens, 20 pins in
-`tests/test_read_phase_e.py`).  What remains, in order:
+**THE IMMEDIATE TASK: PLAN-ITEMS phase E wave E2 -- the
+`create_particular` wizard family.**  Wave E1 (the genocide
+prompt) LANDED this session: `do_genocide` (2827-3017) +
+`do_class_genocide` (2639-2821) over the new `name_to_monclass`
+(mondata.c 1090-1176) + the `MONSYMS_EXPLAIN` table, wired
+through `ReadCommand.answer` and `scrolls.genocide_prompt`; 18
+pins, ledger 1798 -> 1798 rows / 447 -> 447 tokens (the prompt
+rows re-tokenised `amnesia` -> `genocide` / `display`).  The
+phase E core LANDED the session before (the `doread` / `seffects`
+split, the text tables, `forget`, the cloud highlight set,
+`cant_revive`; ledger 1803 -> 1798 rows / 448 -> 447 tokens, 20
+pins in `tests/test_read_phase_e.py`).
 
-1. **The genocide pair** (2638-3017): `do_class_genocide` (the
-   blessed class arm -- the class prompt rides the TEXT question,
-   phase P's `getlin` machinery; see how `_seffect_genocide`'s
-   decision-5 pick is documented) and `do_genocide`'s getlin ladder
-   ("none" / "?" answers, the 5-try refusal, `name_to_mon`).
-   The ported core is `_seffect_genocide` (how == 0 / 1 arms) --
-   the blessed read currently collapses to the same plain pick.
-   Existing ledger rows: 2639-2821, 2855-2890, 2892-2896,
-   2909-2912, 2914-2928, 2939-2948, 2969-2993, 2995-2995,
-   3008-3016.  `cant_revive` (3112-3135) is already ported -- the
-   genocide arm's unique-corpse half can reuse it.
-2. **`create_particular_parse` / `create_particular_creation` /
-   `create_particular`** (3137-3409) -- wizard mode (`#monster` /
-   `#wish` family).  Wizard-only: port the parse + creation
-   helpers over the landed `makemon` / `cant_revive`, or keep them
-   as a single named wizard-token row with the exact C spans.
-3. **The `display` closure**: the remaining `display` rows in
-   `scrolls.py` are triaged -- the colour-word ones get the
-   `hcolor` table (phase J), the redraw ones become named
-   divergences.  (`p_glow1-3`'s hcolor words, 666-686, are the
-   first candidates; the `litroom` / `punish` display rows follow.)
+**Wave E2 -- `create_particular_parse` / `create_particular_creation`
+/ `create_particular` (3137-3409).**  Wizard-only (the `^G`
+command and the create-monster scroll / spell in wizard mode).
+Design (verified against the C spans):
+
+- `create_particular_parse` is PURE and port whole: the quantity
+  ladder (`gm.multi` default 1 + multi, the `QUAN_LIMIT` cap
+  against `monster_census`), the keyword blanking (`saddled`,
+  `sleeping`, `invisible`, `hidden`, `female` before `male` --
+  case-insensitive `strstri`), `mungspaces`, the initial-disposition
+  prefix (`tame` / `peaceful` / `hostile`), the wizard `*` /
+  `random` answer, `name_to_mon` with the gender-conflict record,
+  then `name_to_monclass` with the `S_invisible` -> stalker and
+  `S_WORM_TAIL` -> long-worm adjustments.  It needs a
+  `CreateParticularData` dataclass (C's `struct _create_particular_data`).
+  The `gm.multi` default reads `World.multi` (landed, PLAN-Wave 230).
+- `create_particular_creation` over `makemon` / `cant_revive` /
+  `tamedog` / `steed.put_saddle_on_mon` / `worn.which_armor`: the
+  `cant_revive` substitution + the `y_n` force prompt (a named
+  skip -- the port's yn machinery is per-command, not core-side;
+  the `y` answer is the default when the prompt is suppressed),
+  the per-quantity loop with `MmFlags` (MM_FEMALE / MM_MALE /
+  MM_MINVIS / MM_NOEXCLAM), `tamedog` for tame, the
+  `mpeaceful` + `set_malign` arm, the saddle arm, the
+  `mundetected` hider arm, the `sleeping` arm.  Named skips: the
+  `flash_mon` (canspotmon) half and the `newcham` doppelganger
+  half (polymorph).  `World.wizard` (new field, default False)
+  gates the `*` / `random` arm -- no front-end sets it.
+- Entry point: `create_particular`'s 5-try getlin ladder needs a
+  `WizardCommand` + `step` arm + a `WizardCommand.answer` channel
+  (the ReadCommand precedent), but no wizard-mode key exists in
+  either front-end.  Land the parse + creation helpers and pin
+  them directly; keep the entry as a single `wizard`-token ledger
+  row (3137-3409) with the exact spans until a wizard-mode wave
+  exists.  The `do_stinking_cloud` create-monster parse row
+  (3082-3106, `needs getlin`) is the other half -- its create arm
+  rides the same helpers once a wizard mode exists.
+- After E2, phase E is done; **H last** (needs PLAN-EQUIPMENT
+  phase A).  The `display` closure (3 above) is phase J work,
+  not E.
 
 Do NOT redo the landed core.  `forget`'s meverseen walks stay a
 named skip (no per-monster ever-seen flag); the `doread` pre-seffects
 arms (365-577) stay a named skip under the `read-arms` token.
 
 **PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2,
-E (core).**  Remaining: **E (genocide prompt + wizard family)**,
-then **H last** (needs PLAN-EQUIPMENT phase A).  PLAN-STATE stays
-the fallback; PLAN-EQUIPMENT is the companion plan.  The groups
-3-8 queue is PARKED behind these.
+E (core, E1 the genocide prompt).**  Remaining: **E2 (the
+`create_particular` wizard family)**, then **H last** (needs
+PLAN-EQUIPMENT phase A).  PLAN-STATE stays the fallback;
+PLAN-EQUIPMENT is the companion plan.  The groups 3-8 queue is
+PARKED behind these.
+
+**E1 RESULT (landed).**
+The design that falls out of the verified C spans + the landed
+TEXT prompt:
+
+- The front-ends already hold a whole conversation behind
+  `prompts.text()` (console) / `Reply.text` (web) -- the dowrite /
+  engrave precedent.  So the prompt does NOT need to be modelled
+  inside `step()` or inside `_seffect_genocide`'s event stream: the
+  front-ends open a TEXT question after getobj chooses a genocide
+  scroll, and the typed line rides down as a NEW `ReadCommand.answer`
+  field (the `coord` precedent).  The core keeps its pure signature:
+  `_seffect_genocide(world, mon, item, rng, answer=None)`.
+- `ReadCommand.answer` (new, default None).  `None` = no answer
+  supplied -- the TODAY decision-5 collapse (band-scan pick /
+  cursed `rndmonst`) is kept EXACTLY, so `tests/test_scroll.py`'s
+  three genocide pins keep passing untouched.  A supplied `answer`
+  runs the real `do_genocide(world, mon, item, rng, how, answer)`
+  prompt ladder: empty / none / "?" / unknown / already-genocided /
+  !G_GENO divine refusal / the REALLY + cursed `rndmonst` free pass /
+  the 5-try refusal / the self-genocide arms (unchanging / polymorphed
+  stay named).  A supplied answer that declines ("none" / ESC) is
+  still a *spent* read (C's doread consumes the scroll either way);
+  the None / empty answers of a *live* ladder loop are front-end
+  business -- the core answers one line at a time, the loop lives in
+  the front-end like dowrite's.
+- `do_class_genocide` for blessed scrolls: same answer channel, class
+  granularity (`name_to_monclass`, new -- C mondata.c 1090-1176, over
+  the `def_monsyms` explain table which must be added to
+  `monst_defs.py`; `DEFCHARS` gives the sym, the explain strings are
+  new data).  The class arm wipes every G_GENO / own-role / own-race
+  species of the class, prints one "Wiped out all %s." per species,
+  and kills the hero only on an own-role / own-race species (C's
+  `u.uhp = -1`, NOT the current plain-arm `genocidal confusion`
+  string -- C's class death is `scroll of genocide`, KILLED_BY_AN).
+- `do_genocide`'s `how` bits: `REALLY=1, PLAYER=2, ONTHRONE=4`
+  (read.c 2823-2825).  The `seffect_genocide` dispatch computes
+  `how = 1 if not cursed else 0`, plus PLAYER when the answer names
+  the hero's own species (C 2905-2908 decides at selection time).
+  The cursed "no free pass" arm uses C's `rndmonst()` when the ladder
+  is exhausted or the answer declines (2878-2879 / 2849-2850).
+  Alignment shifts (adjalign, 2909-2912) stay a named `alignment`
+  row -- the port has no `u.ualign` writer; `hero_align` is a
+  constant.
+- Front-end wiring: console `_read_text_command` twin of
+  `_read_coord_command` + web `open_read_text` twin of
+  `open_read_coord`, both keyed off a new pure gate
+  `scrolls.genocide_prompt(world, item)` returning the prompt line
+  (class prompt for blessed, species prompt otherwise) or None.
+  `ReadCommand` gains `answer`; `step()` passes it through.
+- The `how == 3` (PLAYER, confused scroll) arm stays unreachable:
+  C's seffects passes `(!scursed) | (2 * !!Confusion)`, and the port's
+  `seffect_genocide` only sees `scroll.cursed` -- the confused scroll
+  reads as a plain scroll.  Named skip (the Confusion half is the
+  `read-arms` token family).
+- The `Hallucination` name shuffle (2939-2948) and the vampshifted /
+  rehumanize tails (2899-2901, 2991-2992) stay named skips
+  (`polymorph` / `hallucination`); the `adjalign` arms stay
+  `alignment`; the `update_inventory` (2995) stays `display`.
+- **Wave 1 scope (this session):** `name_to_monclass` + `do_genocide`
+  + `do_class_genocide` + `ReadCommand.answer` + front-ends + pins.
+  The `create_particular` family is Wave 2 (its own commit):
+  `create_particular_parse` (pure, over `name_to_mon` +
+  `name_to_monclass`), `create_particular_creation` over `makemon` /
+  `cant_revive` / `tamedog` / `steed.put_saddle_on_mon` (the
+  `y_n` force prompt and the `flash_mon` / `newcham` tails stay
+  named skips), and a `WizardCommand` that needs a wizard-mode flag
+  the port does not have -- keep Wave 2's entry as the parse +
+  creation helpers + a `MonsterCommand` gated on a `World.wizard`
+  field (default False; the demo never sets it, the helpers are
+  directly pinned).
 
 ## 2d. SESSION NOTE (phase E core -- LANDED)
 

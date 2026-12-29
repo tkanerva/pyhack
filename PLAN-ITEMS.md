@@ -50,7 +50,14 @@ LANDED**: the `doread` / `seffects` split (read.c 330-648 +
 `display_stinking_cloud_positions` (1088-1113) as the
 `cloud_target_set`, and `cant_revive` (3112-3135); 20 new pins in
 `tests/test_read_phase_e.py`; ledger 1803 -> 1798 rows / 448 -> 447
-tokens (`book-text` / `cloud` retired, `read-arms` entered).
+tokens (`book-text` / `cloud` retired, `read-arms` entered). **PHASE E wave E1 (the genocide prompt) LANDED**: `do_genocide`
+(read.c 2827-3017) + `do_class_genocide` (2639-2821) over the new
+`name_to_monclass` (mondata.c 1090-1176) + the `MONSYMS_EXPLAIN`
+table, wired through `ReadCommand.answer` (the front-ends ask
+`scrolls.genocide_prompt`); 18 new pins; ledger 1798 -> 1798 rows /
+447 -> 447 tokens (the prompt rows re-tokenised `amnesia` ->
+`genocide` / `display`).  The `create_particular` wizard family
+remains (wave E2, see HANDOFF.md).
 **PHASE D + D2 LANDED** (spell.c's cast path + the aimed spells;
 see CHANGES.md).  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
@@ -626,9 +633,12 @@ names → the whole quaff surface.
 - **`forget`** (1020-1041) — the amnesia scroll's real forget (needs
   phase C's spell memory): C's Maud ladder and the
   `forget_engravings` / `forget_objects` calls.
-- **The genocide pair** (2638-3017): `do_class_genocide` (the blessed
-  class arm, needs the TEXT question for the class prompt),
-  `do_genocide`'s getlin ladder.
+- **The genocide pair** (2638-3017) -- **LANDED (wave E1)**:
+  `do_class_genocide` (the blessed class arm) + `do_genocide`'s
+  getlin ladder, over the new `name_to_monclass`; `ReadCommand.answer`
+  carries the typed line.  The second-and-later prompt suffix and
+  the 5-try exhaustion stay named (the front-end re-asks on a
+  refusal line).
 - **The cloud / wizard / particular**: `do_stinking_cloud`
   (3082-3106) + `display_stinking_cloud_positions` (1088-1113) over
   the landed `getpos`; `cant_revive` (3112-3135);

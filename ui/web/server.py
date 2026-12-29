@@ -124,6 +124,7 @@ from core.types import (
     HungerState,
     Monster,
     Pos,
+    ScrollType,
     World,
     you,
 )
@@ -463,6 +464,12 @@ class Game:
         # the current engraving?" yn and the "What do you want to ...
         # here?" getlin are open (None when no engrave is pending)
         self._engrave_state: Optional[Tuple[Optional[str], Optional[bool]]] = None
+        # the genocide read's state (PLAN-ITEMS phase E wave E1): the
+        # scroll id held while its getlin TEXT question is open (None
+        # when no genocide prompt is pending).  Unlike _read_item_id
+        # (the COORD question's), the text answer rides the question's
+        # key ("r"), not a coordinate branch in reply().
+        self._genocide_item_id: Optional[str] = None
 
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
@@ -707,6 +714,14 @@ class Game:
             return self.run(
                 EngraveCommand(stylus_id=stylus_id, text=outcome.text, confirm=confirm)
             )
+        if self._genocide_item_id is not None and question.want == prompts.TEXT:
+            # C: the genocide getlin (read.c 2855 / 2652) -- the typed
+            # line IS the answer; ESC is C's quitchar (the #teleport
+            # precedent: the command runs with no answer, the
+            # decision-5 collapse answering)
+            item_id = self._genocide_item_id
+            self._genocide_item_id = None
+            return self.run(ReadCommand(item_id, answer=outcome.text))
         if isinstance(outcome.command, EngraveCommand):
             # C: doengrave's two follow-up questions (engrave.c
             # 1142-1148 the yn, 1209-1211 the getlin) -- the yn opens
@@ -791,6 +806,9 @@ class Game:
             return self.state()
         if isinstance(outcome.command, ReadCommand):
             asked = self.open_read_coord(outcome.command)
+            if asked is not None:
+                return asked
+            asked = self.open_read_text(outcome.command)
             if asked is not None:
                 return asked
         if isinstance(outcome.command, CastCommand):
@@ -889,7 +907,12 @@ class Game:
         if item is None:
             return None
         line = scrolls.scroll_coord_prompt(self.world, item)
-        if line is None:
+        if line is None and item.scroll_type is ScrollType.TELEPORTATION:
+            # C's scrolltele controlled prompt (teleport.c 872-905) is
+            # a doread pre-seffects arm (read.c 365-577, the named
+            # read-arms skip): it asks only for teleportation scrolls,
+            # never for a blessed genocide scroll -- whose own prompt
+            # is the class getlin (open_read_text below)
             line = teleport.scrolltele_prompt(self.world, item)
         if line is None:
             return None
@@ -901,6 +924,29 @@ class Game:
         self.log.extend(lines)
         self.question = question
         self._read_item_id = cmd.item_id
+        return self.state()
+
+    def open_read_text(self, cmd: ReadCommand) -> Optional[Dict[str, object]]:
+        """C: the getlin pre-ask a genocide scroll makes after getobj
+        chose it: the class prompt for a blessed read
+        (``do_class_genocide``, read.c 2652) and the species prompt for
+        a plain / cursed read (``do_genocide``, read.c 2855).
+
+        The prompt line is the core's pure helper (the console asks the
+        same one), and the question on the page is the shared TEXT
+        question.  None when this scroll asks for no text answer -- the
+        ReadCommand runs as-is (its decision-5 collapse)."""
+        from core import scrolls
+
+        item = self.world.items.get(cmd.item_id)
+        if item is None:
+            return None
+        line = scrolls.genocide_prompt(self.world, item)
+        if line is None:
+            return None
+        self.log.append(line)
+        self.question = prompts.text_question("r", line)
+        self._genocide_item_id = cmd.item_id
         return self.state()
 
     def run(self, command: Command) -> Dict[str, object]:

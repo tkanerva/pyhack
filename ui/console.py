@@ -50,6 +50,7 @@ from core.objects import DEF_OC_SYMS, ObjClass
 from core.types import (
     Item,
     Monster,
+    ScrollType,
     World,
 )
 from core.vision import can_see
@@ -267,7 +268,12 @@ def _read_coord_command(
     if item is None:
         return cmd
     line = scrolls.scroll_coord_prompt(world, item)
-    if line is None:
+    if line is None and item.scroll_type is ScrollType.TELEPORTATION:
+        # C's scrolltele controlled prompt (teleport.c 872-905) is a
+        # doread pre-seffects arm (read.c 365-577, the named read-arms
+        # skip): it asks only for teleportation scrolls, never for a
+        # blessed genocide scroll -- whose own prompt is the class
+        # getlin (_read_text_command below)
         line = teleport.scrolltele_prompt(world, item)
     if line is None:
         return cmd
@@ -281,6 +287,35 @@ def _read_coord_command(
     if result is None:
         return None
     return ReadCommand(item_id=cmd.item_id, coord=result)
+
+
+def _read_text_command(
+    world: World, cmd: ReadCommand, log: Optional[List[str]] = None
+) -> Optional[ReadCommand]:
+    """C: the getlin pre-ask a genocide scroll makes after getobj
+    chose it: the class prompt for a blessed read
+    (``do_class_genocide``, read.c 2652) and the species prompt for a
+    plain / cursed read (``do_genocide``, read.c 2855).
+
+    The prompt line is the core's pure helper (``scrolls.genocide_prompt``:
+    both front-ends ask the same question); the answer is one typed
+    line.  The answer rides the returned ReadCommand's ``answer``; a
+    scroll that asks nothing comes back unchanged.  An ESC / empty
+    line is C's quitchar: the command is returned with ``answer``
+    None, and the caller's wait spends the turn (the dowrite
+    precedent)."""
+    from core import scrolls
+
+    item = world.items.get(cmd.item_id)
+    if item is None:
+        return cmd
+    line = scrolls.genocide_prompt(world, item)
+    if line is None:
+        return cmd
+    answer = input(line + " ")
+    if not answer.strip():
+        return cmd
+    return ReadCommand(item_id=cmd.item_id, answer=answer)
 
 
 def _apply_confirm(
@@ -877,8 +912,12 @@ def read_command(
         # C: the coordinate-prompting scrolls ask getpos after getobj
         # read the letter (read.c 1898-1906 / 3087-3102, teleport.c
         # 872-905) -- the core's pure helpers name the line, the
-        # shared COORD question reads the square
-        return _or_wait(_read_coord_command(world, chosen, log))
+        # shared COORD question reads the square; a genocide scroll
+        # then asks its getlin (read.c 2652 / 2855)
+        coord_cmd = _read_coord_command(world, chosen, log)
+        if coord_cmd is None:
+            return _or_wait(None)
+        return _or_wait(_read_text_command(world, coord_cmd, log))
     if isinstance(chosen, CastCommand):
         # C: the skilled fireball asks throwspell's getpos after
         # getobj chose the book (spell.c 1421-1422 / 1654-1702) --

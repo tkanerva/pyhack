@@ -290,8 +290,11 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             )
         elif isinstance(cmd, ReadCommand):
             # C: doread; ``cmd.coord`` is the getpos answer the
-            # front-end asked for a coordinate-prompting scroll
-            events += read_scroll(world, "player", cmd.item_id, rng, cmd.coord)
+            # front-end asked for a coordinate-prompting scroll and
+            # ``cmd.answer`` the getlin line for a genocide scroll
+            events += read_scroll(
+                world, "player", cmd.item_id, rng, cmd.coord, cmd.answer
+            )
         elif isinstance(cmd, WearCommand):
             events += dowear(world, "player", cmd.item_id, rng)
         elif isinstance(cmd, TakeOffCommand):

@@ -60,10 +60,18 @@ class ReadCommand:
     scroll (``scrolls.scroll_coord_prompt`` /
     ``teleport.scrolltele_prompt``) and hands the ``GetposResult``
     down to ``scrolls.read_scroll``; None keeps each effect's
-    documented collapse to the hero's own square."""
+    documented collapse to the hero's own square.
+
+    ``answer`` is C's getlin answer for a genocide scroll (the class
+    prompt for a blessed read, the species prompt otherwise): the
+    front-end asked after getobj chose the scroll
+    (``scrolls.genocide_prompt``) and hands the typed line down;
+    None keeps the decision-5 collapse (the band-scan pick / the
+    cursed ``rndmonst`` free pass)."""
 
     item_id: str
     coord: Optional["GetposResult"] = None
+    answer: Optional[str] = None
 
 
 @dataclass(frozen=True)

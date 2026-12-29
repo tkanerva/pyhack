@@ -398,11 +398,11 @@ SKIP: read.c 1928-1929 -- needs level-system -- seffect_earth's Is_rogue_level /
 SKIP: read.c 1937-1949 -- needs vtense -- the avoid_ceiling avalanche / materialize line arm (upstart + vtense inflection; always-FALSE here, not a quest)
 SKIP: read.c 1951-1952 -- needs sokoban -- gk.known / sokoban_guilt bookkeeping
 SKIP: read.c 1983-1983 -- needs scroll-discovery -- seffect_punishment's gk.known = TRUE
-SKIP: read.c 2639-2821 -- needs amnesia -- do_class_genocide, the blessed class-genocide getlin prompt (the port declines it: no prompt layer)
-SKIP: read.c 2855-2890 -- needs amnesia -- do_genocide's getlin prompt, the "none" / "?" answers and the 5-try refusal ladder (the decision-5 collapse: the first G_GENO species of the level band)
-SKIP: read.c 2892-2896 -- needs amnesia -- the name_to_mon rejection line (the port's pick is table-chosen and cannot name an unknown species)
+SKIP: read.c 2639-2821 -- needs genocide -- do_class_genocide: the wizard `*` eliminate-all arm (2706-2718), the livelog / vampshifted / polyself / rehumanize tails (2739-2766), the update_inventory (2751) and the feel_dead / gameover half (2759-2764); the class prompt, the counts and the wipe / death arms are ported (answer channel)
+SKIP: read.c 2855-2890 -- needs genocide -- do_genocide's prompt ladder's second-and-later '[enter ...]' suffix and the 5-try exhaustion (the first pass is ported; the front-end re-asks on a refusal line)
+SKIP: read.c 2892-2896 -- needs display -- do_genocide's 'Such creatures ...' line prints, but the re-prompt loop is the front-end's (the port answers one pass)
 SKIP: read.c 2909-2912 -- needs alignment -- do_genocide's human / demon adjalign arms (no alignment system)
-SKIP: read.c 2914-2928 -- needs alignment -- the thunderous-voice divine refusal (the port's pick filters !G_GENO up front)
+SKIP: read.c 2914-2928 -- needs alignment -- the thunderous-voice divine refusal (the port prints the refusal line; the voice / Deaf gate and SetVoice are not ported)
 SKIP: read.c 2939-2948 -- needs polymorph -- the hallucination name shuffle (do_hallu)
 SKIP: read.c 2969-2993 -- needs experience -- the killplayer death tail's done(GENOCIDED) / delayed_killer / rehumanize arms (the port dies through the DeathEvent; no cause-of-death table)
 SKIP: read.c 2995-2995 -- needs display -- do_genocide's update_inventory (the renderer redraws every frame)
@@ -3827,6 +3827,355 @@ def kill_genocided_monsters(world: World) -> None:
             mon.alive = False
 
 
+# C: read.c 2823-2825's do_genocide `how` bits.
+REALLY = 1  # a real genocide (not the cursed summon arm)
+PLAYER = 2  # the pick IS the hero's own species
+ONTHRONE = 4  # picked while on a throne (not ported: no thrones)
+
+THATS_ENOUGH_TRIES = "That's enough tries."  # C: thats_enough_tries
+GENOCIDE_PROMPT = "What type of monster do you want to genocide?"
+CLASS_GENOCIDE_PROMPT = "What class of monsters do you want to genocide?"
+
+
+def _genocide_is_none(answer: str) -> bool:
+    """C's 'none' decline test (read.c 2875-2876 / 2672-2673): 'none',
+    "'none'" or 'nothing', case insensitive.  An empty answer is the
+    ladder's empty-answer arm, handled by the caller, not a decline."""
+    return answer.strip().lower() in ("none", "'none'", "nothing")
+
+
+def _genocide_is_help(answer: str) -> bool:
+    """C's '?' test (read.c 2885-2888 / 2680-2683)."""
+    return answer.strip() in ("?", "'?'")
+
+
+def _genocided_listing_events(world: World) -> List[Event]:
+    """C's `list_genocided('g', FALSE)` (read.c 2886 / 2681) -- the
+    '#genocided' listing.  The port has no listing surface; the
+    '#genocided' command is a named skip (the listing half)."""
+    return []
+
+
+def do_genocide(
+    world: World,
+    mon: Monster,
+    scroll: Item,
+    rng,
+    how: int,
+    answer: str = "",
+) -> List[Event]:
+    """C: do_genocide (read.c 2827-3017) -- the species prompt ladder.
+
+    The front-end already asked the prompt (``scrolls.genocide_prompt``
+    + the TEXT question) and hands the typed line in as ``answer``;
+    this function is ONE pass of C's ``for (i = 0; ; i++)`` loop: it
+    validates the answer, and on an answer C would re-prompt for
+    (empty, unknown, already-genocided, !G_GENO) it returns the
+    refusal line and the caller re-asks.  The 5-try refusal and the
+    cursed free pass ride the ``how`` bits and the ``rng``.
+
+    ``how`` (read.c 2823-2825): REALLY (1) = a real genocide,
+    PLAYER (2) = the pick IS the hero's own species, ONTHRONE (4) =
+    a throne pick (unreachable: no thrones).  C's seffects passes
+    ``(!scursed) | (2 * !!Confusion)`` -- the Confusion half never
+    reaches here: a confused read still goes through
+    ``_seffect_genocide``'s plain/cursed dispatch, and the PLAYER
+    bit is set here at selection time when the answer names the
+    hero's own species (C 2905-2908).
+
+    The cursed arm (REALLY off) takes ONE free ``rndmonst()`` pass
+    when the answer declines or the ladder is exhausted (C 2878-2879
+    / 2849-2850), then sends ``rn1(3, 4)`` makemons at the hero's
+    feet (C 3001-3007) -- the marking rides AFTER the summon, C's
+    own order (G_GONE would make makemon refuse the moment it is
+    marked).
+
+    Named skips inside (the ledger rows below): the adjalign arms
+    (2909-2912), the divine thunderous-voice gate's Deaf half
+    (2915), the Hallucination name shuffle (2939-2948), the
+    vampshifted / rehumanize tails (2899-2901 / 2991-2992), the
+    livelog calls (2957-2962), and the 'Sent in' singular /
+    plural inflection (3008-3016, the ``vtense`` token).
+    """
+    from .makemon import rndmonst
+    from .monst import MONS, monname
+    from .monst_defs import NON_PM
+    from .mondata import is_demon, is_human, name_to_mon
+
+    hero = world.hero_or_none
+    events: List[Event] = []
+
+    # C 2839-2843: the PLAYER half -- the pick is forced to the hero's
+    # own species (u.umonster), no prompt at all.  Unreachable from
+    # the port's dispatch (the PLAYER bit is only ever set at
+    # selection time, below), but kept so the function is C-shaped.
+    if how & PLAYER and hero is not None and hero.mdata is not None:
+        ptr = hero.mdata
+        mndx = ptr.pmidx
+        buf = monname(ptr)
+        return _genocide_finish(world, mon, scroll, rng, how, ptr, mndx, buf)
+
+    # C 2846-2933: the prompt ladder (one pass here; the front-end
+    # re-asks on a refusal line).
+    if _genocide_is_none(answer):
+        if not (how & REALLY):
+            free = rndmonst(world, rng)
+            if free is not None:
+                return _genocide_finish(
+                    world, mon, scroll, rng, 0, free, free.pmidx, monname(free)
+                )
+        return events  # C: livelog declined (named skip) -- no line
+    if _genocide_is_help(answer):
+        events += _genocided_listing_events(world)
+        return events
+
+    from .monst_defs import NEUTRAL
+
+    mndx, _gender = name_to_mon(answer, NEUTRAL)
+    if mndx == NON_PM or world.mon_state.mvitals[mndx].mvflags & G_GENOD:
+        events.append(
+            MessageEvent(
+                "Such creatures do not exist in this world."
+                if mndx == NON_PM
+                else "Such creatures no longer exist in this world."
+            )
+        )
+        return events
+    _row = MONS[mndx]
+    if _row is None:
+        return events
+    ptr = _row
+    # C 2905-2908: own role / own race -> killplayer (the PLAYER bit).
+    if _is_own_species(world, mndx):
+        return _genocide_finish(
+            world, mon, scroll, rng, how | PLAYER, ptr, mndx, monname(ptr)
+        )
+    # read.c 2909-2912: the adjalign arms are a named skip (the header
+    # row above) -- no alignment system; hero_align is constant
+    if is_human(ptr) or is_demon(ptr):
+        pass
+    # C 2914-2928: the divine refusal for a non-genocidable species.
+    if not (ptr.geno & G_GENO):
+        events.append(MessageEvent("No, mortal!  That will not be done."))
+        return events
+    # C 2929-2931: Unchanging prevents rehumanization -- the killplayer
+    # bit rides the own-form arm only (handled by the selection above).
+    return _genocide_finish(world, mon, scroll, rng, how, ptr, mndx, monname(ptr))
+
+
+def _is_own_species(world: World, mndx: int) -> bool:
+    """C: Your_Own_Role(mndx) || Your_Own_Race(mndx) (read.c 2905 /
+    2733) -- the hero's role or race mnum is the pick."""
+    from .role import ROLES, RACES
+
+    return ROLES[world.hero_role].mnum == mndx or RACES[world.hero_race].mnum == mndx
+
+
+def _genocide_finish(
+    world: World,
+    mon: Monster,
+    scroll: Item,
+    rng,
+    how: int,
+    ptr,
+    mndx: int,
+    buf: str,
+) -> List[Event]:
+    """C: do_genocide's tail (read.c 2937-3016) -- the marking, the
+    wipe line, the self-genocide kill and the cursed summon, shared by
+    the typed-answer and the free-pass paths."""
+    from .makemon import makemon
+
+    events: List[Event] = []
+    if how & REALLY:
+        # C 2965: the marking -- genocided and no corpses
+        world.mon_state.mvitals[mndx].mvflags |= G_GENOD | G_NOCORPSE
+        events.append(MessageEvent(f"Wiped out all {makeplural(buf)}."))
+        if how & PLAYER:
+            # C 2970-2981: uhp = -1, the killer string by the how bits
+            mon.hp = -1
+            mon.alive = False
+            killer = (
+                "genocidal confusion"
+                if how & PLAYER and not (how & (REALLY | ONTHRONE))
+                else "imperious order" if how & ONTHRONE else "scroll of genocide"
+            )
+            events.append(DeathEvent(target=mon.id, by=killer))
+        kill_genocided_monsters(world)
+        return events
+
+    # C 2996-3016: the cursed summon -- rn1(3, 4) makemons at the
+    # hero's feet, the marking AFTER the summon (C's order).
+    hero = world.hero_or_none
+    if hero is None:
+        return events
+    cnt_target = rng.randint(4, 6)  # C: rn1(3, 4) == rn2(3) + 4
+    cnt = 0
+    for _ in range(cnt_target):
+        if makemon(world, rng, ptr, hero.pos, NO_MINVENT | MM_NOMSG) is None:
+            break
+        cnt += 1
+        if world.mon_state.mvitals[mndx].mvflags & G_EXTINCT:
+            break
+    world.mon_state.mvitals[mndx].mvflags |= G_GENOD | G_NOCORPSE
+    if cnt:
+        # C 3011-3013: the census-delta count (the port's cnt is the
+        # summon count -- the same number when the census does not
+        # move); the singular / plural inflection is the vtense row.
+        events.append(MessageEvent(f"Sent in some {makeplural(buf)}."))
+    return events
+
+
+def do_class_genocide(
+    world: World, mon: Monster, scroll: Item, rng, answer: str = ""
+) -> List[Event]:
+    """C: do_class_genocide (read.c 2639-2821) -- the blessed
+    scroll's class prompt.
+
+    One pass of C's ``for (j = 0; ; j++)`` loop: the front-end
+    asked ``CLASS_GENOCIDE_PROMPT`` (``scrolls.genocide_prompt``)
+    and hands the typed line in.  A class answer wipes every
+    genocidable (G_GENO, not yet G_GENOD) species of the class --
+    plus the hero's own role / race species, which C wipes even
+    when they carry no G_GENO bit -- printing one
+    ``"Wiped out all %s."`` per species and running
+    ``kill_genocided_monsters`` after each marking (C 2749-2752).
+
+    The death arm (C 2771-2780): an own-role / own-race species in
+    the class sets ``u.uhp = -1`` (the port's DeathEvent with the
+    ``scroll of genocide`` killer, KILLED_BY_AN) -- except the
+    Unchanging hero, which C keeps alive through the class sweep
+    (the ``feel_dead`` / ``gameover`` half is a named skip).
+    The wizard ``*`` arm (2706-2718: eliminate every live monster)
+    needs wizard mode and stays a named skip.
+
+    Named skips inside (ledger rows below): the `list_genocided`
+    listing (2681), the livelog first-genocide call (2740-2746),
+    the `vampshifted` / `polyself` / `rehumanize` tails (2753-2766),
+    the ``update_inventory`` (2751), and the `gameover` feel_dead
+    half (2759-2764).
+    """
+    from .monst import MONS, monname
+    from .monst_defs import (
+        G_UNIQ,
+        LOW_PM,
+        NUMMONS,
+        NON_PM,
+        PM_HIGH_CLERIC,
+        S_INVISIBLE,
+    )
+    from .mondata import name_to_monclass
+
+    events: List[Event] = []
+    if _genocide_is_none(answer):
+        return events  # C: livelog declined -- no line
+    if _genocide_is_help(answer):
+        events += _genocided_listing_events(world)
+        return events
+
+    class_, specific = name_to_monclass(answer, NON_PM)
+    if class_ == 0 and specific != NON_PM:
+        row = MONS[specific]
+        if row is not None:
+            class_ = row.mlet
+    immunecnt = gonecnt = goodcnt = 0
+    for i in range(LOW_PM, NUMMONS):
+        row = MONS[i]
+        if row is not None and row.mlet == class_:
+            if not (row.geno & G_GENO):
+                immunecnt += 1
+            elif world.mon_state.mvitals[i].mvflags & G_GENOD:
+                gonecnt += 1
+            else:
+                goodcnt += 1
+    hero_mlets = set()
+    for _m in _own_mnums(world):
+        _row = MONS[_m]
+        if _row is not None:
+            hero_mlets.add(_row.mlet)
+    if not goodcnt and class_ not in hero_mlets:
+        if gonecnt:
+            events.append(MessageEvent("All such monsters are already nonexistent."))
+        elif immunecnt or class_ == S_INVISIBLE:
+            events.append(
+                MessageEvent("You aren't permitted to genocide such monsters.")
+            )
+        else:
+            events.append(
+                MessageEvent(
+                    "That symbol does not represent any monster."
+                    if len(answer) == 1
+                    else "That response does not represent any monster."
+                )
+            )
+        return events
+
+    gameover = False
+    for i in range(LOW_PM, NUMMONS):
+        row = MONS[i]
+        if row is None or row.mlet != class_:
+            continue
+        nam = makeplural(monname(row))
+        own = _is_own_species(world, i)
+        if own or (
+            (row.geno & G_GENO) and not (world.mon_state.mvitals[i].mvflags & G_GENOD)
+        ):
+            world.mon_state.mvitals[i].mvflags |= G_GENOD | G_NOCORPSE
+            kill_genocided_monsters(world)
+            events.append(MessageEvent(f"Wiped out all {nam}."))
+            if own and not gameover:
+                # C 2771-2780: the own-role / own-race death.  The
+                # `feel_dead` guard (2775-2779) prints 'You die.' only
+                # once -- a class can hold both the role and the race
+                # species (the wizard human's '@' class), so the
+                # DeathEvent is emitted once too; the Unchanging
+                # exemption (2759-2764) is a named skip.
+                mon.hp = -1
+                mon.alive = False
+                events.append(DeathEvent(target=mon.id, by="scroll of genocide"))
+                gameover = True
+        elif world.mon_state.mvitals[i].mvflags & G_GENOD:
+            if not gameover:
+                events.append(
+                    MessageEvent(f"{nam[0].upper() + nam[1:]} are already nonexistent.")
+                )
+        elif not gameover:
+            # C 2786-2810: the 'aren't permitted to genocide' arm,
+            # suppressed for quest beings (no quest system in the
+            # port) and the PM_NINJA / samurai disjunct (no samurai
+            # disjunct gate -- the port's own-role check covers it).
+            from .mondata import type_is_pname
+            from .monst_defs import MS_LEADER
+
+            if row.msound == MS_LEADER:
+                continue
+            unique = bool(row.geno & G_UNIQ)
+            named = type_is_pname(row)
+            if i == PM_HIGH_CLERIC:
+                unique = False
+            if unique and not named:
+                events.append(
+                    MessageEvent(
+                        f"You aren't permitted to genocide the {monname(row)}."
+                    )
+                )
+            elif unique or named:
+                events.append(
+                    MessageEvent(f"You aren't permitted to genocide {monname(row)}.")
+                )
+            else:
+                events.append(MessageEvent(f"You aren't permitted to genocide {nam}."))
+    return events
+
+
+def _own_mnums(world: World) -> List[int]:
+    """The hero's role and race mnums (C: gu.urole.mnum /
+    gu.urace.mnum)."""
+    from .role import ROLES, RACES
+
+    return [ROLES[world.hero_role].mnum, RACES[world.hero_race].mnum]
+
+
 def _genocide_disclosure(world: World, scroll: Item) -> List[Event]:
     """C: seffect_genocide's head (read.c 1732-1733): the discovery
     line -- printed only when the scroll's type was not yet known, and
@@ -3837,7 +4186,9 @@ def _genocide_disclosure(world: World, scroll: Item) -> List[Event]:
     return [MessageEvent("You have found a scroll of genocide!")]
 
 
-def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+def _seffect_genocide(
+    world: World, mon: Monster, scroll: Item, rng, answer: Optional[str] = None
+) -> List[Event]:
     """C: seffect_genocide (read.c 1722-1739) + do_genocide's ported
     core (read.c 2827-3017, the how == 0 and how == 1 arms).
 
@@ -3846,17 +4197,18 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     ``rn1(3, 4)`` summon count and every makemon's own draws; the
     plain pick is draw-free (the table scan).
 
-    The getlin prompt is the decision-5 collapse: the plain read takes
-    the FIRST genocidable (G_GENO, not yet G_GENOD) species of the
-    level's difficulty band -- C's ``name_to_mon`` can only answer a
-    typed name, and the first legal table answer is the pick the prompt
-    would give for any of them; the cursed read takes one free
-    ``rndmonst()`` pass (C's "no free pass" arm, 2878).  "none", the
-    "?" listing and the 5-try refusal stay unreachable (no prompt
-    layer).  C's blessed ``do_class_genocide`` is a named skip (the
-    ledger row); so are the adjalign / Unchanging / polyself /
-    rehumanize / done() / livelog arms of the pick ladder and the
-    singular-form "Sent in" line (the rows below).
+    ``answer`` is the getlin line the front-end asked for (the TEXT
+    question, ``scrolls.genocide_prompt``).  When it is supplied, the
+    real ``do_genocide`` / ``do_class_genocide`` ladder runs: a
+    blessed read takes the class prompt, a plain / cursed read the
+    species prompt.  When it is None (no prompt layer -- every
+    existing pin), the decision-5 collapse below still answers: the
+    plain read takes the FIRST genocidable (G_GENO, not yet G_GENOD)
+    species of the level's difficulty band, the cursed read takes one
+    free ``rndmonst()`` pass (C's "no free pass" arm, 2878).  So are
+    the adjalign / Unchanging / polyself / rehumanize / done() /
+    livelog arms of the pick ladder and the singular-form "Sent in"
+    line (the rows below).
 
     The self-genocide arm (the picked species IS the hero's own) writes
     ``uhp = -1`` through the DeathEvent choke point with C's "genocidal
@@ -3878,6 +4230,15 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
     from .props import has_property
 
     events: List[Event] = _genocide_disclosure(world, scroll)
+    if answer is not None:
+        # the front-end asked the prompt (the TEXT question); the
+        # real ladder runs.  Blessed scrolls take the class prompt
+        # (read.c 1736), the rest the species prompt (1738).
+        if scroll.blessed:
+            return events + do_class_genocide(world, mon, scroll, rng, answer)
+        return events + do_genocide(
+            world, mon, scroll, rng, 0 if scroll.cursed else REALLY, answer
+        )
     ptr = None
     if scroll.cursed:
         # C 2878: a cursed read gets ONE free rndmonst() pass (the
@@ -4102,6 +4463,32 @@ def scroll_coord_prompt(world: World, scroll: Item) -> Optional[str]:
         which = "stinking " if type_name_known(world, scroll.otyp) else ""
         return f"Where do you want to center the {which}cloud?"
     return None
+
+
+def genocide_prompt(world: World, scroll: Item) -> Optional[str]:
+    """C: the getlin prompt a genocide scroll asks, or None when this
+    scroll asks for no text answer.
+
+    Blessed scrolls take the class prompt (``do_class_genocide``,
+    read.c 2652); the plain and cursed scrolls take the species
+    prompt (``do_genocide``, read.c 2855).  A PURE helper the
+    front-ends call after getobj chose the scroll, so both ask the
+    same question (the ``scroll_coord_prompt`` precedent); the typed
+    line rides ``ReadCommand.answer`` down to the effect.  The
+    confused-reader arm of C's seffects (``2 * !!Confusion``) is a
+    named skip: the port has no confusion flag on the scroll read,
+    so a confused reader still gets the plain prompt.
+
+    The second-and-later prompts carry the ``[enter '?' ...]``
+    suffix (C 2857-2862 / 2652-2658); the front-end re-asks with the
+    suffix when the first answer was a refusal -- the first prompt is
+    the plain one."""
+    del world
+    if scroll.otype != ObjectType.SCROLL:
+        return None
+    if scroll.scroll_type is not ScrollType.GENOCIDE:
+        return None
+    return CLASS_GENOCIDE_PROMPT if scroll.blessed else GENOCIDE_PROMPT
 
 
 def can_center_cloud(world: World, x: int, y: int) -> bool:
@@ -4763,7 +5150,7 @@ def spell_level(st: SpellType) -> int:
 
 
 def seffects(
-    world: World, mon: Monster, item: Item, rng, coord=None
+    world: World, mon: Monster, item: Item, rng, coord=None, answer=None
 ) -> Tuple[List[Event], bool]:
     """C: seffects (read.c 2194-2292) -- the dispatch table.  Returns
     ``(events, used_up)``: C's return value is 1 when the effect used
@@ -4849,10 +5236,11 @@ def seffects(
         return _seffect_magic_mapping(world, mon, item, rng), False
     if st is ScrollType.GENOCIDE:
         # C: seffect_genocide (read.c 1722-1739) + do_genocide's core
-        # (read.c 2827-3017); the blessed do_class_genocide is a named
-        # skip.  C's seffects leaves the scroll alive, so the caller's
-        # useup below consumes it as usual.
-        return _seffect_genocide(world, mon, item, rng), False
+        # (read.c 2827-3017) / do_class_genocide (2639-2821); ``answer``
+        # is the getlin line the front-end asked for (None keeps the
+        # decision-5 collapse).  C's seffects leaves the scroll alive,
+        # so the caller's useup below consumes it as usual.
+        return _seffect_genocide(world, mon, item, rng, answer), False
     if st is ScrollType.AMNESIA:
         # C: seffect_amnesia (read.c 1830-1848) -- the forget walk
         # plus the Maud ladder
@@ -4873,7 +5261,14 @@ def seffects(
     )
 
 
-def doread(world: World, monster_id: str, item_id: str, rng, coord=None) -> List[Event]:
+def doread(
+    world: World,
+    monster_id: str,
+    item_id: str,
+    rng,
+    coord=None,
+    answer: Optional[str] = None,
+) -> List[Event]:
     """C: doread (src/read.c 330-648) -- the #read command's entry
     point: the getobj result, ``pickup_prev = 0`` (363, before any
     effect), the 609-611 scroll-vs-book route, the
@@ -4887,6 +5282,13 @@ def doread(world: World, monster_id: str, item_id: str, rng, coord=None) -> List
     scroll (``scroll_coord_prompt`` / ``teleport.scrolltele_prompt``)
     and passes the ``GetposResult`` down; None keeps each effect's
     documented collapse to the hero's own square.
+
+    ``answer`` is C's getlin answer for a genocide scroll (the class
+    prompt for a blessed read, the species prompt otherwise): the
+    front-end asked after getobj chose the scroll
+    (``scrolls.genocide_prompt``) and passes the typed line down;
+    None keeps the decision-5 collapse (the band-scan pick / the
+    cursed ``rndmonst`` free pass).
 
     The pre-seffects arms of C's doread -- the fortune cookie, the
     shirt / apron / Hawaiian shirt, the dunce cap, the credit card,
@@ -4944,7 +5346,7 @@ def doread(world: World, monster_id: str, item_id: str, rng, coord=None) -> List
             else "As you read the scroll, it disappears."
         )
     ]
-    effect_events, used_up = seffects(world, actor, item, rng, coord)
+    effect_events, used_up = seffects(world, actor, item, rng, coord, answer)
     events += effect_events
     if not used_up:
         useup(world, monster_id, item)  # C: useup(otmp), 636-645
