@@ -125,7 +125,7 @@ def test_the_ledger_size_is_pinned():
     # un-landed peffect arms' tails + the dopotion disclosure split)
     # and 2 NEW tokens (`enlightenment`, `attrib-exercise`):
     # 1812 -> 1837 rows, 448 -> 450 tokens.
-    facts = "rows=%d (pinned 1803), tokens=%d (pinned 448), malformed=%d" % (
+    facts = "rows=%d (pinned 1943), tokens=%d (pinned 449), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1353,7 +1353,17 @@ def test_the_ledger_size_is_pinned():
     # 628-642): 1803 - 7 + 2 = 1798 rows; `book-text` and `cloud`
     # retired (their last rows closed), `read-arms` entered:
     # 448 -> 447 tokens.
-    assert len(skips) == 1798 and len(tokens) == 447 and bad == [], facts
+    # PLAN-EQUIPMENT phase 0 (the ledger truth for gap-matrix row 10):
+    # 50 rows opened in the NEW core/do_name.py (do_name.c's 57
+    # functions minus the ported obj_pmname and the 6 Python-native
+    # name-buffer divergences; 13 name-command, 24 mon-nam, 13 of the
+    # NEW token namegen), 74 in the NEW core/artifact.py (artifact.c's
+    # 76 minus the stand-ins confers_luck / permapoisoned; 72 artifacts
+    # + 2 save-format), and 21 residues in core/worn.py (14 do_wear.c
+    # + 7 worn.c, all verified unrowed and unported): 1798 + 145 = 1943
+    # rows, 447 + 2 = 449 tokens (the NEW tokens name-command and
+    # namegen).  Comments-only marking wave, no mutation check.
+    assert len(skips) == 1943 and len(tokens) == 449 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

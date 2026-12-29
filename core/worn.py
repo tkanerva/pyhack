@@ -136,6 +136,33 @@ SKIP: do_wear.c 2208-2428 -- needs prop-system -- accessory_or_armor_on's u.upro
 SKIP: do_wear.c 2047-2056 -- needs prop-system -- the cantweararm / racial-exception body checks (no intrinsic query yet)
 SKIP: do_wear.c 2119-2135 -- needs trap-type -- the foot-trap boots arm (the beartrap / infloor / lava / buried-ball refusal lines)
 SKIP: do_wear.c 2143-2154 -- needs welded-weapon -- the Glib and welded-gloves arms (welded machinery left with PLAN-DROP phase C)
+
+Phase-0 residue rows (PLAN-EQUIPMENT phase 0 -- the do_wear.c /
+worn.c functions with no row yet, spans verified against
+nethack_index/symbols/do_wear.json and worn.json; the ported and
+folded names carry no row):
+
+SKIP: do_wear.c 59-65 -- needs prop-system -- fingers_or_gloves (the gloves-vs-fingers half; phase B)
+SKIP: do_wear.c 797-884 -- needs prop-system -- dragon_armor_handling (the dragon-scale source masks; phase B)
+SKIP: do_wear.c 938-960 -- needs prop-system -- Armor_gone (the armor-loss path; phase B)
+SKIP: do_wear.c 1222-1239 -- needs prop-system -- adjust_attrib (the ring / glove / helmet attribute half; phase B)
+SKIP: do_wear.c 1454-1458 -- needs prop-system -- Ring_gone (the ring-loss path; phase B)
+SKIP: do_wear.c 1460-1534 -- needs blindfold -- Blindf_on / Blindf_off (the blindfold slot; phase B)
+SKIP: do_wear.c 1538-1684 -- needs occupation -- set_wear / donning / doffing / cancel_doff / cancel_don (the multi-turn don/doff; phase C)
+SKIP: do_wear.c 1861-1870 -- needs doff-wear -- ia_dotakeoff (the interact take-off callback; phase C)
+SKIP: do_wear.c 2016-2020 -- needs doff-wear -- already_wearing2 (the worn-mask gate; phase C)
+SKIP: do_wear.c 2527-2627 -- needs doff-wear -- glibr (the slippery-fingers drop; phase C)
+SKIP: do_wear.c 2656-2692 -- needs doff-wear -- stuck_ring / unchanger (the item-loss pair; phase C)
+SKIP: do_wear.c 2989-3010 -- needs menu -- better_not_take_that_off (the take-off-all refusal; phase C)
+SKIP: do_wear.c 3061-3138 -- needs menu -- remarm_swapwep / menu_remarm (the take-off-all menu; phase C)
+SKIP: do_wear.c 3403-3461 -- needs doff-wear -- equip_ok / puton_ok / remove_ok (the getobj ok-callbacks; phase C)
+SKIP: worn.c 49-69 -- needs worn-gear -- recalc_telepat_range (You.unblind_telepat_range; phase D)
+SKIP: worn.c 187-471 -- needs worn-gear -- the slot algebra: allunworn / wearmask_to_obj / wornmask_to_armcat / armcat_to_wornmask / wearslot / check_wornmask_slots (phase D)
+SKIP: worn.c 578-712 -- needs worn-gear -- update_mon_extrinsics (Monster.mextrinsics; phase D)
+SKIP: worn.c 1039-1051 -- needs worn-gear -- m_lose_armor (phase D)
+SKIP: worn.c 1054-1174 -- needs worn-gear -- the bypass list: clear_bypass / clear_bypasses / bypass_obj / bypass_objlist / nxt_unbypassed_obj / nxt_unbypassed_loot (phase D)
+SKIP: worn.c 1176-1335 -- needs worn-gear -- mon_break_armor (phase D)
+SKIP: worn.c 1376-1417 -- needs worn-gear -- extract_from_minvent (phase D)
 """
 
 from __future__ import annotations

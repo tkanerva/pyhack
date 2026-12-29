@@ -396,6 +396,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
     monster-sight monster-spawn monster-targets move-context move-counter
     mpickobj mseenres msg-pacing
+    name-command namegen
     muse mute new-epri-allocation newgame newsym noise noteleport
     mineralize
     obj-migrating objname occupation occupation-interrupt offmap oid-pricing

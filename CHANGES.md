@@ -1,3 +1,42 @@
+# PLAN-EQUIPMENT phase 0: the ledger truth for gap-matrix row 10
+
+**What landed** -- the first phase of PLAN-EQUIPMENT (row 10,
+Equipment & wearables, made DEEP): the group's to-do list written
+into the tree as verified SKIP rows, so the machinery each family
+waits for is greppable instead of remembered.  Comments-only marking
+wave -- no mutation check, per the house rule for phase 0 waves.
+
+- **Spans verified** against `nethack_index/symbols/*.json`
+  (do_name 57 functions / artifact 76, both counted before a row was
+  drafted; the row text is generated from the index, not typed).
+- **`core/do_name.py` (NEW home)** -- 50 rows: the name machine
+  (24 `mon-nam`, phase E), the naming commands (13 `name-command`,
+  phase F) and the name generators (13 `namegen`, phase F).  `obj_pmname`
+  is ported (`core/objnam.py`) and the 6 name-buffer functions are a
+  Python-native divergence (strings are immutable; documented in the
+  module docstring, no rows).
+- **`core/artifact.py` (NEW home)** -- 74 rows: 72 `artifacts`
+  (G1/G2/G3) + 2 `save-format` (the save/restore pair waits for
+  PLAN-STATE).  `confers_luck` / `permapoisoned` are stand-ins
+  re-grounded in phase G1, so no rows.
+- **`core/worn.py` residue** -- 21 rows the plan named as still
+  unrowed: 14 `do_wear.c` (prop-system / blindfold / occupation /
+  doff-wear / menu) + 7 `worn.c` (all `worn-gear`, phase D).  Every
+  name was checked unrowed AND unported first (`armoroff` / `dowear` /
+  `find_ac` / `count_worn_stuff` / `doddoremarm` fold into ported code
+  and carry no row; `dragon_armor_handling`, `Blindf_on`,
+  `learnring`, `adjust_attrib` were the near-misses that did not).
+- **Two new tokens** entered `KNOWN_NEED_TOKENS`: `name-command`,
+  `namegen`.
+- **The pin moved** (`tests/test_skip_markers.py`): 1798 -> 1943 rows,
+  447 -> 449 tokens.  Suite **5688 passed / 64 skipped** (was
+  5688 / 64 -- no tests added); mypy / flake8 / black clean.
+
+Next: PLAN-EQUIPMENT phase A (the property write half), split into
+A1 (the hero-side writers / `You.prop_timers` / `w_blocks` / the
+source query) and A2 (the monster masks + the `resists_*` signature
+move).
+
 # PLAN-ITEMS phase E wave E2: the create_particular family
 
 **What landed** -- PLAN-ITEMS §5 phase E, the wizard
