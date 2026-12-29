@@ -13,55 +13,77 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: PLAN-EQUIPMENT phase A -- the property
-system's write half.**  PLAN-ITEMS phase E is DONE (wave E2
-landed this session: `create_particular_parse` +
-`create_particular_creation` (read.c 3137-3358) over `makemon` /
-`cant_revive` / `tamedog` / `put_saddle_on_mon`, gated on the new
-`World.wizard`; 11 pins, ledger 1798 -> 1798 rows / 447 -> 447
-tokens).  Phase E history: wave E1 the genocide prompt
-(`do_genocide` 2827-3017 + `do_class_genocide` 2639-2821 over
-`name_to_monclass`, wired through `ReadCommand.answer`; 18 pins)
-and the core (`doread` / `seffects` split, text tables, `forget`,
-cloud highlight, `cant_revive`; 20 pins).
+**THE IMMEDIATE TASK: PLAN-EQUIPMENT phase B -- the 16
+`<Type>_on` / `<Type>_off` side-effect stubs in `core/worn.py`.**
+Phases 0 and A are DONE this session (commits `7b36add` phase 0,
+`3f43091` A1, `63bcaa6` A2; ledger **1940 rows / 449 tokens**,
+suite **5706 passed / 64 skipped**).  Phase B is the prerequisite
+for PLAN-ITEMS **phase H** (zap.c's beam ends, H1/H2/H3), then
+**phase J** (the closure sweep).  Read PLAN-EQUIPMENT.md §5 phase B
+and §2.1 before writing anything: the 16 stubs are the per-otyp
+side-effect switch run AFTER `setworn` (the don/doff mechanics are
+live and pinned), each keeps its C name + span, returns
+`List[Event]`, and performs its state change through the phase-A
+writers (`props.set_intrinsic` / `clear_intrinsic` /
+`set_timeout` / `add_timeout`) -- never a raw `you(mon).intrinsics`
+write (decision 2).  For the demo's own gear the arms are bare
+`break`s in C, so the phase is invisible in the demo until magic
+gear is in play.
 
-**Next: PLAN-ITEMS phase H (last of the item work) -- zap.c's
-beam ends (three waves H1/H2/H3).**  It needs PLAN-EQUIPMENT
-phase A first (the hero-side props: `You.prop_timers`, the write
-half of `core/props.py`, `w_blocks`, the monster masks and the
-`resists_*` signature move).  The work order is:
+**Work order after phase B:**
 
-1. **PLAN-EQUIPMENT phase 0** (the ledger truth: rows for
-   `do_name.c`'s 57 functions + `artifact.c`'s 76 over the
-   existing tokens, new tokens `name-command` / `namegen`; no
-   mutation check, counts-only wave).
-2. **PLAN-EQUIPMENT phase A** (`core/props.py` write half,
-   `You.prop_timers`, `w_blocks`, `Monster.mextrinsics` /
-   `mintrinsics`, `mondata.mon_resistancebits`, the 67
-   `resists_*` call sites, `from_what` / `is_innate` /
-   `innately`, the `props.artifact_properties` hook).  **This is
-   the prerequisite for H1/H2** -- read PLAN-EQUIPMENT.md §5
-   phase A before writing anything.
-3. **PLAN-ITEMS H1** (beam ends: `bhito` / `bhitpile` /
-   `bhitm` / `boomhit` / `zhitm` / `weffects` / `dozap` /
-   `zapnodir` / `backfire` / `zapyourself` / `zap_map` /
-   `zap_updown` / `resist` / `adtyp_to_prop`) and **H2**
-   (transforms, revival, terrain: `cancel_item` / `cancel_monst`
-   / `drain_item` / `poly_obj` / `revive` / `melt_ice` + the
-   timer half, which needs PLAN-STATE phase 0) and **H3** (the
-   wish: `makewish` / `wishcmdassist` / `wish_history_*`,
+1. **PLAN-EQUIPMENT phase B** (do_wear.c 59-65, 105-1452): the 16
+   `<Type>_on`/`_off` + `toggle_stealth` / `toggle_displacement` +
+   `dragon_armor_handling` / `wielding_corpse` / `Armor_gone` /
+   `Ring_gone` / `adjust_attrib` / `Blindf_on`/`Blindf_off` (the
+   `W_TOOL` blindfold slot); `accessory_or_armor_on`'s uprops
+   bookkeeping (2208-2428) and the `canwearobj` body checks
+   (2047-2056).  Closes the 12 `prop-system` rows in `worn.py` (the
+   token survives on the potion / zap / steed rows until phase H),
+   `worn-learn` x2, `worn-slots`, `blindfold`, `trap-type`,
+   `welded-weapon`, `minions`.
+2. **PLAN-ITEMS H1** (beam ends: `bhito` / `bhitpile` / `bhitm` /
+   `boomhit` / `zhitm` / `weffects` / `dozap` / `zapnodir` /
+   `backfire` / `zapyourself` / `zap_map` / `zap_updown` / `resist`
+   / `adtyp_to_prop`) and **H2** (transforms, revival, terrain:
+   `cancel_item` / `cancel_monst` / `drain_item` / `poly_obj` /
+   `revive` / `melt_ice` + the timer half) and **H3** (the wish:
+   `makewish` / `wishcmdassist` / `wish_history_*`,
    `spell_hit_bonus`).
-4. **PLAN-ITEMS phase J** (the closure sweep: `display` 34 rows
-   -- colour words get `hcolor` (PLAN-EQUIPMENT phase F), the
-   redraw ones become named divergences -- plus `scroll-discovery`
-   / `shop-billing` / `blind-variant` / `level-system` / `vtense`
-   / `amnesia` / `polymorph` / `mon-worn-gear` / `edog` /
-   `lamp-state` / `getobj-prompt` / `sokoban` ...).
+3. **PLAN-EQUIPMENT phases C/D/E/F/G** (don/doff occupation,
+   worn.c slot algebra + `update_mon_extrinsics`, `core/do_name.py`
+   `x_monnam` one home, naming commands + generators,
+   `core/artifact.py` + generated `artifact_data.py`) and
+   **PLAN-ITEMS phase J** (the closure sweep).  PLAN-STATE stays
+   the fallback; the groups 3-8 queue is PARKED behind these.
 
-PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion
-plan.  The groups 3-8 queue is PARKED behind these.  The
-`display` closure in `scrolls.py` (`p_glow1-3` hcolor words
-666-686 first) is phase J work, not H.
+**Phase A results (landed).**  A1 (`3f43091`): `You.prop_timers`
++ the writers (`set_intrinsic` / `clear_intrinsic` /
+`set_timeout` / `add_timeout` / `timeout_left` /
+`tick_prop_timers`), `w_blocks` (the 3-case macro, evaluated in
+`has_property` -- computed, not cached), the `artifact_properties`
+hook (empty until G1), and the source query
+(`innately` / `is_innate` / `from_what` / `what_blocks`,
+attrib.c 853-1001; `innately` reads
+`core.attrib.check_innate_abil` then the intrinsic set / form
+read).  Ledger 1943 -> 1940 (the 3 attrib rows closed).  A2
+(`63bcaa6`): `Monster.mintrinsics` / `mextrinsics` +
+`mondata.mon_resistancebits`, and the 9 `resists_*` queries moved
+to C's `Monster` signature -- 67 call sites over 14 modules.
+Gotcha hit and fixed: the row-local guards (`if pd is not None and`)
+must STAY on the row local for mypy narrowing; only the resists
+argument becomes the Monster.  `rules.resists`'s dynamic dispatch
+passes the Monster now.  Suite 5706 passed / 64 skipped.
+
+**Phase 0 result (landed, `7b36add`).**  `core/do_name.py` (NEW
+home, 50 rows: 24 `mon-nam` + 13 `name-command` + 13 `namegen`) and
+`core/artifact.py` (NEW home, 74 rows: 72 `artifacts` + 2
+`save-format`), plus 21 `do_wear.c` / `worn.c` residue rows in
+`core/worn.py`.  Two new tokens (`name-command`, `namegen`).  Pin
+1798 -> 1943 rows / 447 -> 449 tokens.  Row text was generated
+from `nethack_index/symbols/*.json`, not typed -- spans cannot
+drift.  `obj_pmname` is ported (`core/objnam.py`); the 6 name-buffer
+functions are a Python-native divergence (no rows).
 
 Do NOT redo the landed core.  `forget`'s meverseen walks stay a
 named skip (no per-monster ever-seen flag); the `doread` pre-seffects
@@ -70,9 +92,10 @@ arms (365-577) stay a named skip under the `read-arms` token.
 **PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2,
 E (core, E1 the genocide prompt, E2 the `create_particular`
 family).**  Remaining: **H last** (needs PLAN-EQUIPMENT phase
-A), then **J** (the closure sweep).  PLAN-STATE stays the fallback;
-PLAN-EQUIPMENT is the companion plan.  The groups 3-8 queue is
-PARKED behind these.
+A -- DONE), then **J** (the closure sweep).  PLAN-EQUIPMENT
+landed: **0, A (A1 + A2)**; remaining: **B, C, D, E, F, G1-G3, H**.
+PLAN-STATE stays the fallback.  The groups 3-8 queue is PARKED
+behind these.
 
 **E1 RESULT (landed).**
 The design that falls out of the verified C spans + the landed
