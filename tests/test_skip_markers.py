@@ -1420,7 +1420,16 @@ def test_the_ledger_size_is_pinned():
     # gulp_blnd_check gate (do_wear.c 1526, the standing `swallow`
     # token, so the TOKEN count is UNCHANGED): 1952 -> 1953 rows,
     # 458 tokens.
-    assert len(skips) == 1969 and len(tokens) == 459 and bad == [], facts
+    # PLAN-ITEMS phase H wave H1b-2b (bhitm / bhito / bhitpile, the
+    # beam-hit switches): 21 rows OPENED in core/zap.py -- the
+    # named-skip arms of the three switches (revival / polymorph /
+    # cancellation / trap-type / probe-monster / petrification /
+    # boulders / boxlock) plus the two NEW tokens `mimic-reveal`
+    # (the healing arm's disguised-mimic set_mimic_sym /
+    # mimic_hit_msg) and `quest-art` (the knight double-damage
+    # gate's u.uhave.questart half): 1969 -> 1990 rows,
+    # 459 -> 461 tokens.
+    assert len(skips) == 1990 and len(tokens) == 461 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

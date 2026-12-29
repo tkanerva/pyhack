@@ -1,3 +1,71 @@
+# PLAN-ITEMS phase H wave H1b-2b: bhitm / bhito / bhitpile (zap.c 159-573 / 2132-2520)
+
+**What landed** -- the three beam-hit switches in `core/zap.py`, all
+LIST-RETURNING ENTRY POINTS (not beam producers: they apply their own
+effects inline -- the purity gate scans only PRODUCERS, so they stay
+outside it, like zapyourself / lightdamage / use_wand).  The dispatch
+keys off the fine `Item.otyp` through `_otyp_name` (C keys off
+`obj->otyp`), like zapnodir / zap_steed / zapyourself.
+
+- `bhitm(world, mon, item, rng) -> (ret, events)` (C 159-573) -- the
+  monster-hit switch.  C's `ret` is 1 ONLY for the SPE_KNOCK arm
+  (named skip); everything else returns 0.  LIVE arms: WAN_STRIKING /
+  SPE_FORCE_BOLT (the `rnd(20) < 10 + find_mac` hit check, d(2,12),
+  the knight double-damage gate, spell_damage_bonus, resists_magm
+  "Boing!", the seemimic reveal), WAN_SLOW_MONSTER / SPE_SLOW_MONSTER
+  (mon_adjust_speed -1 + the whirly engulfer expel), WAN_TELEPORTATION
+  / SPE_TELEPORT_AWAY (u_teleport_mon), WAN_MAKE_INVISIBLE
+  (mon_set_minvis FALSE + the turns-transparent / vanishes lines over
+  a new `_knowninvisible` helper), SPE_HEALING / SPE_EXTRA_HEALING
+  (healmon + mcureblindness + the looks-better line + the healer
+  adjalign / more_experienced / newexplevel), SPE_DRAIN_LIFE
+  (monhp_per_lvl + _drli_resisted + the mhp / max_hp drain + the
+  killed / m_lev-- arms), WAN_SLEEP (sleep_monst d(1+spe,12) +
+  slept_monst), WAN_NOTHING (wake=FALSE no-op).  The wake tail
+  (wakeup + hot_pursuit), the reveal_invis tail (map_invisible) and
+  the learn_it tail (learnwand) ride the function's own tails; the
+  emitted DamageEvents are driven through `process_events` so the
+  mutation lands.
+
+- `bhito(world, obj, otmp, rng) -> (res, events)` (C 2132-2438) --
+  the object-hit switch.  LIVE arms: the obj==otmp guard, the
+  SPE_DRAIN_LIFE stand-in, WAN_TELEPORTATION / SPE_TELEPORT_AWAY
+  (`_rloco`), WAN_MAKE_INVISIBLE (no-op), the slow / speed / nothing /
+  healing `res = 0` arms.  The poly / probe / boulder / cancel /
+  turning / boxlock / stone-to-flesh arms are named skips.
+
+- `bhitpile(world, otmp, tx, ty, zz, rng) -> (hitanything, events)`
+  (C 2441-2520) -- the pile walk: for each floor object on the square
+  call bhito and accumulate.  The hidingunder skip logic, the
+  statue-trap / create_polymon / boulder-restack / fill_pit tails are
+  named skips; the walk itself is live.
+
+**Named skips (21 rows, 2 new tokens):** revival (unturn_dead /
+revive / revive_egg), polymorph (system shock / newmcorpsenm /
+poly_obj / do_osshock / obj_unpolyable), cancellation (cancel_monst /
+cancel_item / drain_item), trap-type (closeholdingtrap /
+openholdingtrap / openfallingtrap / mhurtle / the saddle drop),
+probe-monster (probe_monster), petrification (stone_to_flesh_obj),
+boulders (fracture_rock / break_statue), boxlock, the quest-art
+possession half of the knight gate (new token `quest-art`), the
+disguised-mimic healing reveal (new token `mimic-reveal`), the
+m_respond wake call, the map_invisible / shieldeff / slept_monst
+display glyphs.
+
+Ledger **1969 -> 1990 rows / 459 -> 461 tokens**: 21 named-skip rows
+OPENED in core/zap.py; 2 new tokens (`mimic-reveal`, `quest-art`)
+registered in `tools/list_skips.py`.
+
+Verification: **16 new pins** (`tests/test_zap_h1b2b.py`).  One
+mutation gate, killed: the striking arm's `d(2, 12)` dropped to
+`d(1, 12)` (the pin died 5 != 0, restored by read-back).  mypy /
+flake8 / black clean; whole suite green (5853 passed / 64 skipped).
+
+Next: **phase H wave H1b-2c** -- `weffects` / `zap_map` / `zap_updown`
+(the wand dispatch + the map wands), then H2 (transforms, revival,
+terrain) and H3 (the wish).  PLAN-EQUIPMENT phases C/D/E/F/G queue
+behind H.
+
 # PLAN-ITEMS phase H wave H1b-2a: zapyourself (zap.c 2718-3027)
 
 **What landed** -- `zapyourself(world, item, ordinary, rng) ->

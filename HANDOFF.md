@@ -13,9 +13,9 @@ still bind.
 
 ## 2. Status
 
-**H1b-2a LANDED (committed at `0f22684`) -- see §2f. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2b -- `bhitm` + `bhito` / `bhitpile` (the beam-hit switches).**  PLAN-
+**H1b-2b LANDED (this session) -- see §2h. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c -- `weffects` / `zap_map` / `zap_updown` (the wand dispatch + the map wands).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
-**1969 rows / 459 tokens**, suite **5837 passed / 64 skipped**).
+**1990 rows / 461 tokens**, suite **5853 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
 planned is partly landed already, so it splits into three waves,
 in order:
@@ -154,14 +154,116 @@ draws its remainder roll even on an empty pack; `healup` caps at
 max_hp (a healing pin needs max_hp > hp); there is no `PM_GOLEM` --
 use `PM_IRON_GOLEM` for the nonliving death-ray gate.
 
-**THE IMMEDIATE TASK (next session): H1b-2b -- `bhitm` (159-573) +
-`bhito` (2132-2438) + `bhitpile` (2441-2520).**  Ground first: read
-`NetHack/src/zap.c` 159-573 (bhitm) and 2132-2520 (bhito / bhitpile);
-check which hero-prop gates already exist (PLAN-EQUIPMENT phase A
-landed them).  Land the damage arms; keep the poly / cancel arms as
-named skips (H2).  `bhitm`'s switch is 415 lines -- port the
-self-contained arms in one go, name-skip the rest.  Then H1b-2c
-(`weffects` / `zap_map` / `zap_updown`), then H2 / H3.
+**2g. WAVE PLAN (H1b-2b -- bhitm / bhito / bhitpile, grounded this session).**
+The three beam-hit switches, ported as ONE wave with the SAME
+list-returning-entry-point shape as zapyourself (they apply their own
+effects inline; the purity gate scans only PRODUCERS, so all three
+stay outside it).  Grounding found most machinery already landed:
+resist / learnwand / hit_line / miss_line / exclam / release_hold /
+mon_adjust_speed / mon_set_minvis / find_mac / u_teleport_mon /
+seemimic / newcham / can_polymorph / heal / _healmon / _mcureblindness
+/ _sleep_monst / _wakeup / mdrop_obj / _rloco / hero_breaks / breaks /
+items_at / monster_at / role_if / adjalign / more_experienced /
+newexplevel / _engulfing_u / monflee / is_undead / is_undead_or_demon /
+monhp_per_lvl / spell_damage_bonus / _drli_resisted / is_whirly /
+mindless / hides_under / is_obj_mappear / set_mimic_sym /
+can_see / could_see / mon_visible.
+
+`bhitm(world, mon, item, rng) -> (ret, events)` (C 159-573) --
+C's `ret` is 1 only for the SPE_KNOCK arm (the knock-back); everything
+else returns 0.  LIVE arms: WAN_STRIKING/SPE_FORCE_BOLT (d(2,12), x2
+knight-with-questart, spell_damage_bonus, resists_magm "Boing!", the
+rnd(20)<10+find_mac hit check, seemimic reveal), WAN_SLOW_MONSTER +
+SPE_SLOW_MONSTER (mon_adjust_speed -1 + the whirly engulfer expel),
+WAN_TELEPORTATION/SPE_TELEPORT_AWAY (u_teleport_mon), WAN_MAKE_INVISIBLE
+(mon_set_minvis FALSE + the turns-transparent / vanishes lines),
+SPE_HEALING/SPE_EXTRA_HEALING (heal + mcureblindness + the looks-better
+line + the healer adjalign / more_experienced), SPE_DRAIN_LIFE
+(monhp_per_lvl x2 + _drli_resisted + the mhp/max_hp drain + the killed /
+m_lev-- arms), WAN_SLEEP (sleep_monst d(1+spe,12) + slept_monst),
+WAN_NOTHING (wake=FALSE no-op), the mimic reveal (disguised_mimic ->
+seemimic).  NAMED SKIPS (machinery absent): WAN_UNDEAD_TURNING /
+SPE_TURN_UNDEAD (unturn_dead + revive, H2), WAN_POLYMORPH /
+SPE_POLYMORPH / POT_POLYMORPH (system shock + newmcorpsenm + bypass,
+H2 -- the poly itself stays the landed _zap_polymorph path),
+WAN_CANCELLATION / SPE_CANCELLATION (cancel_monst, H2), WAN_LOCKING /
+SPE_WIZARD_LOCK + WAN_OPENING / SPE_KNOCK (the trap-holding / boxlock /
+saddle machinery), WAN_PROBING (probe_monster, H2), SPE_STONE_TO_FLESH
+(petrification).  The wake tail (wakeup + m_respond + hot_pursuit),
+the reveal_invis tail (map_invisible) and the learn_it tail (learnwand)
+ride the function's own tails.
+
+`bhito(world, obj, otmp, rng) -> (res, events)` (C 2132-2438) --
+`res` is C's "affected object" flag.  LIVE arms: the obj==otmp guard,
+the SPE_DRAIN_LIFE drain_item stand-in, WAN_TELEPORTATION /
+SPE_TELEPORT_AWAY (_rloco), WAN_MAKE_INVISIBLE (no-op), the
+slow/speed/nothing/healing res=0 arms.  NAMED SKIPS: WAN_POLYMORPH /
+SPE_POLYMORPH (obj_unpolyable / poly_obj / do_osshock, H2),
+WAN_PROBING (the container / egg / tin / statue probe, H2),
+WAN_STRIKING / SPE_FORCE_BOLT (the boulder / statue fracture, H2's
+boulders token), WAN_CANCELLATION / SPE_CANCELLATION (cancel_item,
+H2), WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD (revive / revive_egg, H2),
+the boxlock arms (boxlock, H2), the uball / uchain arms (no punishment
+ball), SPE_STONE_TO_FLESH (stone_to_flesh_obj, H2).
+
+`bhitpile(world, otmp, tx, ty, zz, rng) -> int` (C 2441-2520) --
+the pile walk: for each floor item at (tx,ty) call bhito; accumulate
+C's hitanything.  The hidingunder skip logic + the statue-trap /
+create_polymon / boulder-restack / fill_pit tails are named skips
+(their machinery is absent); the walk itself is live.
+
+Draw budgets (SeqRng gotchas, §3.6): the striking arm's `rnd(20)` hit
+check draws ONE; `resist()` draws ONE `_rn2(100+alev-dlev)`;
+`spell_damage_bonus` draws NONE; `monhp_per_lvl` draws; `_sleep_monst`
+draws through `_resist`; `roll(rng, die, times)` is C's d(die, times).
+The wake tail draws nothing itself (wakeup is a state clear).
+
+**THE IMMEDIATE TASK (next session): H1b-2c -- `weffects` (3444-3490)
++ `zap_map` (3641-3815) + `zap_updown` (3232-3425).**  Ground first:
+read `NetHack/src/zap.c` 3444-3490 (weffects -- the wand -> (ZapEffect,
+d6) dispatch the port's `WAND_ZAPS` table already holds), 3232-3425
+(zap_updown -- the up/down stair wands) and 3641-3815 (zap_map -- the
+map-wand family).  `weffects` is the dispatch the port's `use_wand`
+currently bypasses with the reduced `_zap_immediate` walk; landing it
+reunifies the IMMEDIATE-wand walk with C's.  `zap_map` / `zap_updown`
+need the map-wand / stair-wand machinery (no map wands exist yet --
+likely named skips or a small live subset).  Then H2 (transforms,
+revival, terrain) and H3 (the wish).
+
+**2h. SESSION NOTE (H1b-2b -- LANDED).**  `core/zap.py` gained the
+three beam-hit switches -- `bhitm` (zap.c 159-573), `bhito` (2132-
+2438) and `bhitpile` (2441-2520) -- all LIST-RETURNING ENTRY POINTS
+(the purity gate scans only PRODUCERS, so they stay outside it, like
+zapyourself / lightdamage / use_wand).  Dispatch keys off the fine
+`Item.otyp` through `_otyp_name`.  `bhitm` returns C's `ret` (1 only
+for the SPE_KNOCK arm, a named skip; else 0); `bhito` returns C's
+`res` (the "affected object" flag); `bhitpile` accumulates `res` over
+the floor pile.  LIVE bhitm arms: striking / force bolt (the
+`rnd(20) < 10 + find_mac` hit check, d(2,12), spell_damage_bonus,
+resists_magm "Boing!"), slow / speed (mon_adjust_speed + the whirly
+engulfer expel), teleport (u_teleport_mon), make invisible
+(mon_set_minvis + a new `_knowninvisible` helper over the hero's prop
+set), healing / extra healing (_healmon + _mcureblindness + the
+healer adjalign / more_experienced / newexplevel), drain life
+(monhp_per_lvl + _drli_resisted + the mhp / m_lev drain + the
+killed arm), sleep (_sleep_monst d(1+spe,12)), nothing (wake=FALSE).
+The wake tail (wakeup + hot_pursuit), the reveal_invis tail
+(map_invisible) and the learn_it tail (learnwand) ride the function's
+own tails; the emitted DamageEvents are driven through
+`process_events` so the mutation lands (the resist / drain-life arms
+emit DamageEvents that a bare return would leave un-applied).  Ledger
+**1969 -> 1990 rows / 459 -> 461 tokens** (21 named-skip rows opened
+in core/zap.py; 2 new tokens `mimic-reveal` + `quest-art`).  16 new
+pins (`tests/test_zap_h1b2b.py`); one mutation killed (the striking
+arm's `d(2,12)` dropped to `d(1,12)` -- the pin died 5 != 0, restored
+by read-back).  Gotchas hit: `ObjectType` has NO `ROCK` member (use
+`BOULDER`); `mon_set_minvis(mon, cursed_potion=False)` makes the
+monster INVISIBLE (perminvis=1), not visible; `monhp_per_lvl` calls
+`rng.rnd(8)` so a drain-life pin needs the real `Rng`, not `SeqRng`;
+`resist()`'s third parameter is annotated `ObjClass` (cast
+`item.oclass` with `ObjClass(...)` at the call site); the
+disguised-mimic healing reveal and the knight quest-art gate are the
+two new named-skip tokens.
 
 **2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
 four self-contained H1b ends: `lightdamage` (3039-3070, the H1a

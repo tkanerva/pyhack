@@ -244,6 +244,8 @@ from .monst_defs import (
     AD_MAGM,
     AD_SPC2,
     AT_EXPL,
+    MapAppearance,
+    S_MIMIC,
 )
 from .mondata import (
     M_SEEN_ACID,
@@ -254,9 +256,12 @@ from .mondata import (
     M_SEEN_MAGR,
     M_SEEN_REFL,
     M_SEEN_SLEEP,
+    PM_PESTILENCE,
     dmgtype_fromattack,
     is_demon,
+    is_whirly,
     nonliving,
+    resists_magm,
 )
 from .objects import ObjClass, ObjType, W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
@@ -271,6 +276,7 @@ from .rules import (
 from .types import (
     DB_ICE,
     DB_UNDER,
+    NO_ROOM,
     DamageType,
     Direction,
     Item,
@@ -3407,6 +3413,384 @@ def zapyourself(
     if learn_it:
         learnwand(world, item)
     return damage, events
+
+
+# ------------------------------------------------------------
+# The H1b-2b beam-hit switches (PLAN-ITEMS phase H wave H1b-2b):
+# bhitm / bhito / bhitpile -- the monster-hit / object-hit / pile
+# tails of the wand + spell beams.  All three are LIST-RETURNING
+# ENTRY POINTS (not beam producers): they apply their own effects
+# inline, exactly C's inline resist / mon_adjust_speed / _rloco --
+# the purity gate scans only PRODUCERS (PLAN-ZAP-PURE), so they stay
+# outside it, like zapyourself / lightdamage / use_wand.
+# ------------------------------------------------------------
+
+
+def _knowninvisible(world: World, mon: Monster) -> bool:
+    """C: knowninvisible (display.c 208-211, the display.h 146-151
+    macro) -- the hero KNOWS a monster is invisible: it is currently
+    invisible AND either (the square is seen AND the hero has see-
+    invisible / detect-monsters) OR (the hero is not blind AND has
+    telepathy within bolt range).  The port reads the hero's prop set
+    (``has_property``); the mdistu bolt-range term rides C's own gate
+    (a telepathic hero is in range of a nearby square)."""
+    if not mon.minvis:
+        return False
+    hero = world.hero
+    if can_see(world, mon.pos) and (
+        has_property(world, hero, Prop.SEE_INVIS)
+        or has_property(world, hero, Prop.DETECT_MONSTERS)
+    ):
+        return True
+    if not hacklib.is_blind(hero) and has_property(world, hero, Prop.TELEPAT):
+        return True
+    return False
+
+
+def _disguised_as_mon(mon: Monster) -> bool:
+    """C: disguised_as_mon (uhitm.c 6308-6312) -- the mimic's
+    disguise is a MONSTER (M_AP_MONSTER)."""
+    return mon.m_ap_type == MapAppearance.M_AP_MONSTER
+
+
+def bhitm(world: World, mon: Monster, item: Item, rng) -> Tuple[int, List[Event]]:
+    """C: bhitm (zap.c 159-573) -- monster ``mon`` was hit by the
+    effect of wand / spell ``item``.
+
+    A LIST-RETURNING ENTRY POINT, not a beam producer (the same shape
+    as ``zapyourself``): it applies its own effects inline (the
+    ``resist`` lottery, ``mon_adjust_speed``, ``_healmon``, the
+    drain-life mhp / m_lev writes) -- the purity gate scans only
+    PRODUCERS, so this stays outside it.  C returns ``ret``: 1 ONLY
+    for the SPE_KNOCK arm (the knock-back); everything else returns
+    0 (the named-skip arms keep C's ``ret = 0``).
+
+    The dispatch keys off the fine ``Item.otyp`` through ``_otyp_name``
+    (C keys off ``obj->otyp``), like zapnodir / zap_steed /
+    zapyourself.  C's ``gb.bhitpos`` (the landing square) has no port
+    global: the monster's own square is the hit square (the callers --
+    ``_zap_immediate`` / the broken-wand walk -- land the beam ON the
+    target).
+
+    The knight double-damage gate (``Role_if(PM_KNIGHT) &&
+    u.uhave.questart``) reads ``role_if(world, PM_KNIGHT)``; the
+    quest-artifact possession itself is a named skip (no quest-art
+    state), so ``dbldam`` is always False.
+
+    SKIP: zap.c 243-262 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_dead + the rnd(8) undead damage, H2)
+    SKIP: zap.c 263-334 -- needs polymorph -- the WAN_POLYMORPH / SPE_POLYMORPH / POT_POLYMORPH arm (system shock + newmcorpsenm + bypass; the poly itself is the landed _zap_polymorph path)
+    SKIP: zap.c 335-340 -- needs cancellation -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst, H2)
+    SKIP: zap.c 370-432 -- needs trap-type -- the WAN_LOCKING / SPE_WIZARD_LOCK + WAN_OPENING / SPE_KNOCK arms (the trap-holding / boxlock / saddle machinery)
+    SKIP: zap.c 376-381 -- needs probe-monster -- the WAN_PROBING arm (probe_monster, H2)
+    SKIP: zap.c 490-520 -- needs petrification -- the SPE_STONE_TO_FLESH arm (stone-to-flesh)
+    """
+    from .monmove import seemimic
+
+    hero = world.hero
+    learn_it = False
+    reveal_invis = False
+    wake = True  # C 163: most 'zaps' should wake monster
+    ret = 0
+    zap_type_text = "spell"  # C 168
+    _otyp = _otyp_name(item)
+    events: List[Event] = []
+
+    # C 165: the knight double-damage gate.  The quest-art possession
+    # is a named skip (no quest-art state), so dbldam stays False.
+    # SKIP: zap.c 165 -- needs quest-art -- the ``u.uhave.questart`` half of the knight double-damage gate (role_if is live; no quest-art possession state)
+    dbldam = False
+    skilled_spell = item.otype == ObjectType.BOOK and item.blessed
+
+    # C 170-171: the disguised mimic (a mimic whose appearance is set).
+    disguised_mimic = (
+        mon.mdata is not None
+        and mon.mdata.mlet == S_MIMIC
+        and mon.m_ap_type != MapAppearance.M_AP_NOTHING
+    )
+
+    if _otyp in ("WAN_STRIKING", "SPE_FORCE_BOLT"):
+        zap_type_text = "wand"
+        reveal_invis = True
+        learn_it = can_see(world, mon.pos)
+        if resists_magm(mon):  # C 196: match effect on player
+            if disguised_mimic and not _disguised_as_mon(mon):
+                seemimic(world, mon)
+            # SKIP: zap.c 199 -- needs display -- the shieldeff(mtmp->mx, mtmp->my) glyph of the resists_magm arm
+            events.append(MessageEvent("Boing!"))
+        elif you(hero).uswallow or _rnd(rng, 20) < 10 + find_mac(world, mon):
+            if disguised_mimic:
+                seemimic(world, mon)
+            dmg = roll(rng, 12, 2)  # C 205: d(2, 12)
+            if dbldam:
+                dmg *= 2
+            if _otyp == "SPE_FORCE_BOLT":
+                from .spells import spell_damage_bonus
+
+                dmg += spell_damage_bonus(hero)
+            events.append(MessageEvent(hit_line(zap_type_text, mon.name, exclam(dmg))))
+            _res, _rev = resist(world, mon, ObjClass(item.oclass), dmg, True, rng)
+            events += _rev
+        else:
+            if not disguised_mimic:
+                events.append(MessageEvent(miss_line(zap_type_text, mon.name)))
+            learn_it = False
+    elif _otyp in ("WAN_SLOW_MONSTER", "SPE_SLOW_MONSTER"):
+        from .monmove import _engulfing_u
+        from .worn import mon_adjust_speed
+
+        _res, _rev = resist(world, mon, ObjClass(item.oclass), 0, False, rng)
+        events += _rev
+        if not _res:
+            if disguised_mimic:
+                seemimic(world, mon)
+            events += mon_adjust_speed(world, mon, -1)
+            if (
+                _engulfing_u(world, mon)
+                and mon.mdata is not None
+                and is_whirly(mon.mdata)
+            ):
+                events.append(MessageEvent(f"You disrupt {mon.name}!"))
+                events.append(MessageEvent("A huge hole opens up..."))
+                from .mhitu import expels
+
+                _value, _exp = run_effects(world, expels(world, mon, rng), rng)
+                events += _exp
+    elif _otyp in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
+        from .teleport import u_teleport_mon
+
+        if disguised_mimic:
+            seemimic(world, mon)
+        from .display import mon_visible
+
+        _ok, _tev = u_teleport_mon(world, mon, True, rng)
+        events += _tev
+        reveal_invis = not _ok
+        learn_it = mon_visible(world, mon)
+    elif _otyp == "WAN_MAKE_INVISIBLE":
+        from .worn import mon_set_minvis
+
+        oldinvis = mon.minvis
+        couldsee = can_see(world, mon.pos)
+        name = _mon_nam(mon)  # C 356: format before altering visibility
+        mon_set_minvis(mon, cursed_potion=False)
+        if not oldinvis and _knowninvisible(world, mon):
+            events.append(MessageEvent(f"{name} turns transparent!"))
+            reveal_invis = True
+            learn_it = True
+        elif couldsee and not can_see(world, mon.pos):
+            events.append(MessageEvent(f"{name} vanishes!"))
+    elif _otyp in ("SPE_HEALING", "SPE_EXTRA_HEALING"):
+        from .monst import monsndx
+        from .potions import _healmon, _mcureblindness
+        from .role import PM_HEALER, role_if
+
+        healamt = roll(rng, 8 if _otyp == "SPE_EXTRA_HEALING" else 4, 6)  # C 435
+        reveal_invis = True
+        if mon.mdata is None or monsndx(mon.mdata) != PM_PESTILENCE:
+            delta = mon.max_hp - mon.hp
+            wake = False  # C 441: wakeup() makes the target angry
+            _healmon(world, mon, healamt, 0)
+            if skilled_spell or _otyp == "SPE_EXTRA_HEALING":
+                _mcureblindness(mon)
+            if can_see(world, mon.pos):
+                if disguised_mimic:
+                    # SKIP: zap.c 450-456 -- needs mimic-reveal -- the disguised-mimic set_mimic_sym / mimic_hit_msg arms (no mimic-hit machinery)
+                    pass
+                else:
+                    events.append(
+                        MessageEvent(
+                            f"{_mon_nam(mon)} looks"
+                            + (" much" if _otyp == "SPE_EXTRA_HEALING" else "")
+                            + " better."
+                        )
+                    )
+            from .attrib import adjalign
+            from .experience import more_experienced, newexplevel
+
+            if mon.mtame and role_if(world, PM_HEALER) and delta > 0:
+                more_experienced(world, min(delta, healamt), 0)
+                events += newexplevel(world, rng)
+            if mon.mtame or mon.mpeaceful:
+                adjalign(world, 1 if role_if(world, PM_HEALER) else 0)
+        else:
+            # C 468-471: Pestilence always resists; damage is half of healamt/2
+            _res, _rev = resist(
+                world, mon, ObjClass(item.oclass), healamt // 2, True, rng
+            )
+            events += _rev
+    elif _otyp == "WAN_SLEEP":
+        from .potions import _sleep_monst
+
+        reveal_invis = True
+        if _sleep_monst(mon, roll(rng, 12, 1 + item.spe), int(ObjClass.WAND), rng):
+            # C 486: slept_monst -- the sleeping grabber's grip relaxes.
+            # SKIP: zap.c 486 -- needs grab -- the slept_monst(mtmp) call (the sleeping grabber's grip relaxes)
+            pass
+        if not hacklib.is_blind(hero):
+            learn_it = True
+    elif _otyp == "SPE_DRAIN_LIFE":
+        from .adarms import _drli_resisted
+        from .makemon import monhp_per_lvl
+        from .spells import spell_damage_bonus
+
+        if disguised_mimic:
+            seemimic(world, mon)
+        dmg = monhp_per_lvl(mon, rng)
+        if dbldam:
+            dmg *= 2
+        if _otyp == "SPE_DRAIN_LIFE":
+            dmg += spell_damage_bonus(hero)
+        if _drli_resisted(mon):
+            # SKIP: zap.c 530 -- needs display -- the shieldeff_mon(mtmp) glyph of the drain-life-resisted arm
+            pass
+        else:
+            _res, _rev = resist(world, mon, ObjClass(item.oclass), dmg, False, rng)
+            events += _rev
+            if not _res and mon.alive:
+                mon.hp -= dmg
+                mon.max_hp -= dmg
+                if mon.hp <= 0 or mon.max_hp <= 0 or mon.m_lev < 1:
+                    from .rules import apply_damage
+
+                    events += apply_damage(
+                        world, mon.id, mon.hp, DamageType.MELEE, "a drain life", rng=rng
+                    )
+                else:
+                    mon.m_lev -= 1
+                    if can_see(world, mon.pos):
+                        events.append(
+                            MessageEvent(f"{_mon_nam(mon)} suddenly seems weaker!")
+                        )
+    elif _otyp == "WAN_NOTHING":
+        wake = False
+    # the named-skip arms (revival / polymorph / cancellation / trap /
+    # probe / petrification) fall through with wake / ret untouched,
+    # exactly C's default arm leaving them at their initial values.
+
+    # C 552-558: the wake tail.
+    if wake and mon.alive:
+        from .potions import _wakeup
+
+        _wakeup(mon, True)
+        # SKIP: zap.c 555 -- needs m-respond -- the m_respond(mtmp) call (the monster's response to being woken)
+        if mon.isshk and world.hero.in_shop == NO_ROOM:
+            from .shk import hot_pursuit
+
+            hot_pursuit(world, mon)
+    # C 563-566: the reveal_invis tail (the map_invisible glyph).
+    if reveal_invis and mon.alive:
+        # SKIP: zap.c 563-566 -- needs display -- the map_invisible(gb.bhitpos.x, gb.bhitpos.y) reveal glyph (no per-square invisibility map state)
+        pass
+    # C 569-570: the learn_it disclosure tail.
+    if learn_it:
+        learnwand(world, item)
+    # The resist / drain-life arms emit DamageEvents; drive them
+    # through the choke point so the mutation lands (the entry point
+    # owns its effects, like the inline arms of zapyourself).
+    from .rules import process_events
+
+    events = process_events(world, events, rng)
+    return ret, events
+
+
+def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
+    """C: bhito (zap.c 2132-2438) -- object ``obj`` was hit by the
+    effect of the wand / spell ``otmp``.  Returns C's ``res``: non-zero
+    if the wand / spell had any effect (C's "affected object by
+    default" starts at 1).
+
+    A LIST-RETURNING ENTRY POINT (the same shape as ``bhitm`` /
+    ``zapyourself``); the purity gate scans only PRODUCERS.  C keys
+    the switch off ``otmp->otyp``; the port keys off ``_otyp_name``.
+
+    The live arms are the self-contained ones: the obj==otmp guard,
+    the SPE_DRAIN_LIFE drain stand-in, the WAN_TELEPORTATION /
+    SPE_TELEPORT_AWAY ``_rloco``, the WAN_MAKE_INVISIBLE no-op, and
+    the slow / speed / nothing / healing ``res = 0`` arms.  The
+    transform / revival / probe / boulder / cancel / boxlock /
+    stone-to-flesh arms are named skips (their machinery is absent).
+
+    SKIP: zap.c 2205-2235 -- needs polymorph -- the WAN_POLYMORPH / SPE_POLYMORPH arm (obj_unpolyable / poly_obj / do_osshock, H2)
+    SKIP: zap.c 2236-2288 -- needs probe-monster -- the WAN_PROBING arm (the container / egg / tin / statue probe, H2)
+    SKIP: zap.c 2289-2326 -- needs boulders -- the WAN_STRIKING / SPE_FORCE_BOLT arm (the boulder / statue fracture, H2)
+    SKIP: zap.c 2327-2331 -- needs cancellation -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_item, H2)
+    SKIP: zap.c 2346-2406 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (revive / revive_egg, H2)
+    SKIP: zap.c 2407-2417 -- needs boxlock -- the WAN_OPENING / SPE_KNOCK / WAN_LOCKING / SPE_WIZARD_LOCK arm (boxlock, H2)
+    SKIP: zap.c 2426-2428 -- needs petrification -- the SPE_STONE_TO_FLESH arm (stone_to_flesh_obj, H2)
+    """
+    res = 1  # C 2135: affected object by default
+    learn_it = False
+    events: List[Event] = []
+
+    # C 2144: a wand effect hitting itself does nothing.
+    if obj is otmp:
+        return 0, events
+    # C 2147-2185: the bypass bit (the dropped-inventory / corpse /
+    # statue-contents guard).  The port has no per-item bypass bit and
+    # the poly-drop / revival-corpse callers are named skips, so this
+    # is unreachable -- recorded as a divergence.
+    # C 2195-2202: the uball / uchain arms (no punishment ball in the
+    # port -- dead, like monmove's).
+
+    _otyp = _otyp_name(otmp)
+    if _otyp in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
+        from .mkobj import _rloco
+
+        _rloco(world, rng, obj, obj.lev)
+        # C 2341: maybe_unhide_at(ox, oy) -- no hiding-under state
+    elif _otyp == "SPE_DRAIN_LIFE":
+        # SKIP: zap.c 2332-2334 -- needs cancellation -- drain_item (the drain-life object arm; the cancel_item / drain_item family is H2)
+        pass
+    elif _otyp == "WAN_MAKE_INVISIBLE":
+        pass  # C 2344-2345: no effect on objects
+    elif _otyp in (
+        "WAN_SLOW_MONSTER",
+        "SPE_SLOW_MONSTER",
+        "WAN_NOTHING",
+        "SPE_HEALING",
+        "SPE_EXTRA_HEALING",
+    ):
+        res = 0  # C 2418-2425: no effect on objects
+    # the named-skip arms (poly / probe / striking / cancel / turning /
+    # knock / stone-to-flesh) fall through with res left at C's default.
+
+    if learn_it:
+        learnwand(world, otmp)
+    from .rules import process_events
+
+    events = process_events(world, events, rng)
+    return res, events
+
+
+def bhitpile(
+    world: World, otmp: Item, tx: int, ty: int, zz: int, rng
+) -> Tuple[int, List[Event]]:
+    """C: bhitpile (zap.c 2441-2520) -- the pile walk: for each floor
+    object on the square (tx, ty) call ``bhito`` and accumulate C's
+    ``hitanything``.  Returns ``(hitanything, events)``.
+
+    The ``hidingunder`` skip logic, the statue-trap / create_polymon /
+    boulder-restack / fill_pit tails are named skips (their machinery
+    is absent); the walk itself is live.  C's ``fhito`` callback
+    parameter is fixed to ``bhito`` here (C's other callers pass
+    ``mbhito`` / the muse half, which is out of scope).
+    """
+    pos = (tx, ty)
+    pile = world.items_at(pos)
+    if not pile:
+        return 0, []
+    hitanything = 0
+    events: List[Event] = []
+    for obj in pile:
+        # C 2493: the where / ox / oy guard (the port's items_at is
+        # already the lev-filtered floor chain at this square).
+        _res, _ev = bhito(world, obj, otmp, rng)
+        events += _ev
+        hitanything += _res
+    from .rules import process_events
+
+    events = process_events(world, events, rng)
+    return hitanything, events
 
 
 # ------------------------------------------------------------
