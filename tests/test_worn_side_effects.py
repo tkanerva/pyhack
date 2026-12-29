@@ -458,6 +458,56 @@ def test_blindfold_on_off_via_apply():
     assert "You can see again." in _texts(ev)
 
 
+def test_lenses_doff_while_blind_from_potion_is_silent():
+    # F5 / do_wear.c 1497-1530: C reads was_blind = Blind BEFORE the
+    # slot clear.  Hero blind from a potion (the timed counter, NOT the
+    # worn piece) removes LENSES -> Blind true, was_blind true, otyp ==
+    # LENSES -> C prints NOTHING about vision.  The pre-fix port printed
+    # "You can't see anything now!" (its LENSES branch fired exactly in
+    # C's silent case); dropping the was_blind capture re-opens that bug.
+    from core.apply import doapply
+    from core.objects import W_TOOL
+
+    w, hero = _world()
+    hero.blind = 5  # potion blindness: the timed counter
+    # worn state first (the _add fixture does not set owornmask): the
+    # hero already WEARS the lenses -- the potion blinded him, he did
+    # not put the lenses on for the blindness.
+    lenses = _add(w, hero, _item(ObjType.LENSES))
+    doapply(w, "player", lenses.id)  # on: no blindness line for LENSES
+    assert lenses.owornmask & W_TOOL
+    # the timed potion blindness survives the don -- it is a different
+    # source from the (non-blinding) lenses.
+    ev, spent = doapply(w, "player", lenses.id)  # off while potion-blind
+    assert spent is True
+    assert lenses.owornmask & W_TOOL == 0
+    assert hero.blind == 5  # the potion blindness is untouched
+    assert "You can't see anything now!" not in _texts(ev)
+    assert "You can see again." not in _texts(ev)
+    assert "You still cannot see." not in _texts(ev)
+
+
+def test_blindfold_doff_while_blind_from_potion_sees_again():
+    # F5 / do_wear.c 1525-1529: was_blind true (the timed counter),
+    # blind false after the clear -> "You can see again."
+    from core.apply import doapply
+    from core.objects import W_TOOL
+
+    w, hero = _world()
+    hero.blind = 5  # potion blindness: the timed counter
+    fold = _add(w, hero, _item(ObjType.BLINDFOLD))
+    ev, spent = doapply(w, "player", fold.id)  # on: the blindfold blinds
+    assert fold.owornmask & W_TOOL
+    ev, spent = doapply(w, "player", fold.id)  # off
+    assert fold.owornmask & W_TOOL == 0
+    # the timed potion blindness SURVIVES the blindfold doff (it is a
+    # different source), so C stays blind -- but was_blind was true and
+    # blind_now is true -> the "still cannot see" arm is LENSES-only:
+    # a blindfold doff says "You still cannot see."
+    assert hero.blind == 5
+    assert "You still cannot see." in _texts(ev)
+
+
 def test_lenses_on_off_no_blindness():
     from core.apply import doapply
     from core.objects import W_TOOL

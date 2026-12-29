@@ -224,6 +224,7 @@ def doapply(
             W_TOOL,
             Blindf_off,
             Blindf_on,
+            _blind,
             _off_msg,
             _on_msg,
             setworn,
@@ -234,12 +235,16 @@ def doapply(
         if worn is item:
             if item.cursed:
                 return [MessageEvent("You can't. It is cursed.")], False
-            # clear the slot first (C's Blindf_off does its own
-            # setworn; the port's hook reads the state left behind)
+            # C's Blindf_off reads was_blind = Blind BEFORE its
+            # setworn clear (do_wear.c 1497); capture it here, before
+            # the port's slot clear, and hand it to the hook.
+            was_blind = _blind(world, hero)
             setworn(hero, None, W_TOOL)
-            return [MessageEvent(_off_msg(world, item, W_TOOL))] + Blindf_off(
-                world, hero, item, rng
-            ), True
+            return (
+                [MessageEvent(_off_msg(world, item, W_TOOL))]
+                + Blindf_off(world, hero, item, rng, was_blind=was_blind),
+                True,
+            )
         if worn is not None:
             word = (
                 "covered by a towel"

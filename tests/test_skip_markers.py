@@ -1407,7 +1407,12 @@ def test_the_ledger_size_is_pinned():
     # + the writers / w_blocks / the source query in core/props.py): 3
     # rows CLOSED (attrib.c 863-877 / 879-900 / 904-1001, the innately /
     # is_innate / from_what source query): 1943 -> 1940 rows, 449 tokens.
-    assert len(skips) == 1952 and len(tokens) == 458 and bad == [], facts
+    # Review session 2026-12-29 (the H1a/H1b-1 + EQUIPMENT A/B fix wave,
+    # PLAN-REVIEW-FIX): 1 row OPENED in core/worn.py -- Blindf_off's
+    # gulp_blnd_check gate (do_wear.c 1526, the standing `swallow`
+    # token, so the TOKEN count is UNCHANGED): 1952 -> 1953 rows,
+    # 458 tokens.
+    assert len(skips) == 1953 and len(tokens) == 458 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -2464,22 +2464,41 @@ def Blindf_on(world: World, mon: Monster, item, rng=None) -> List[Event]:
     return events
 
 
-def Blindf_off(world: World, mon: Monster, item, rng=None) -> List[Event]:
-    """C: Blindf_off (do_wear.c 1494-1534).  The caller has
-    cleared the slot; the blindness transition is evaluated
-    against the state left behind (a blindfold doff restores
-    sight unless the hero was blind from another source).
-    ``was_blind`` is the pre-clear state, reconstructed from
-    the piece itself: a BLINDFOLD / TOWEL doff implies the
-    hero was blind from it."""
+def Blindf_off(
+    world: World, mon: Monster, item, rng=None, was_blind: Optional[bool] = None
+) -> List[Event]:
+    """C: Blindf_off (do_wear.c 1494-1534).  C reads
+    ``was_blind = Blind`` BEFORE clearing the slot; the port's
+    callers clear first, so ``was_blind`` is passed in (apply.py
+    captures it before its clear).  When ``was_blind`` is None the
+    pre-clear state is DERIVED: the timed blindness counter, or the
+    BLINDED oprop of a DIFFERENT worn piece (C's ``Blind`` at the
+    head of the function, before the setworn).  C's four cases:
+
+    - was blind, still blind after the clear: "You still cannot
+      see." -- EXCEPT for LENSES, which cannot have caused the
+      blindness (C 1513-1516: silent);
+    - not was blind, blind after the clear: "You can't see anything
+      now!" (the piece caused the blindness);
+    - not blind after the clear, was blind: "You can see again."
+      (C 1525-1529's ``gulp_blnd_check`` arm stays a named skip);
+    - neither: nothing."""
+    if was_blind is None:
+        # the pre-clear Blind, reconstructed: the timed counter, or a
+        # DIFFERENT worn piece's BLINDED oprop (this piece is out of
+        # the slot already)
+        was_blind = mon.blind > 0 or _other_worn_prop(world, mon, item, Prop.BLINDED)
+    blind_now = _blind(world, mon)
     events: List[Event] = []
-    if _blind(world, mon):
-        if _otyp(item) != O.LENSES.value:
-            events.append(MessageEvent("You still cannot see."))
+    if blind_now:
+        if was_blind:
+            if _otyp(item) != O.LENSES.value:
+                events.append(MessageEvent("You still cannot see."))
         else:
             events.append(MessageEvent("You can't see anything now!"))
             # SKIP: do_wear.c 1520-1523 -- needs ball-chain -- the set_bc(0) half when punished
-    elif _otyp(item) in (O.BLINDFOLD.value, O.TOWEL.value):
+    elif was_blind:
+        # SKIP: do_wear.c 1526 -- needs swallow -- the gulp_blnd_check() gate of the "can see again" arm (no swallow state in the port)
         events.append(MessageEvent("You can see again."))
     return events
 

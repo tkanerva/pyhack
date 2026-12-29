@@ -17,12 +17,14 @@ resist draws rn2(100 + alev - dlev) once.
 """
 
 from core.events import DamageEvent, MessageEvent
+from core.mondata_data import PM_BABY_GRAY_DRAGON
 from core.monst import MONS, PM_GOBLIN
 from core.monst_defs import AD_FIRE
 from core.objects import ObjClass, ObjType
 from core.types import (
     Direction,
     Item,
+    Monster,
     ObjectType,
     Trap,
     TrapType,
@@ -162,13 +164,17 @@ def test_learnwand_unseen_item_only_observes():
 
 
 def test_learnwand_blind_hero_does_not_observe():
+    # C's learnwand (zap.c 140-148): a blind hero skips observe_object,
+    # but makeknown(otyp) still runs on a dknown item -- and C's
+    # makeknown is discover_object(otyp, TRUE, TRUE, TRUE) (hack.h
+    # 1547), so the type is marked ENCOUNTERED too.
     hero = make_hero()
     hero.blind = 3
     w = _world(hero=hero)
     wand = _wand(WandType.FIRE, otyp=int(ObjType.WAN_FIRE), dknown=True)
     learnwand(w, wand)
     assert int(ObjType.WAN_FIRE) in w.obj_tables.name_known
-    assert int(ObjType.WAN_FIRE) not in w.obj_tables.encountered
+    assert int(ObjType.WAN_FIRE) in w.obj_tables.encountered
 
 
 def test_learnwand_already_discovered_marks_seen():
@@ -330,11 +336,27 @@ def test_zapnodir_create_monster():
     assert len(w.actors) >= 1
 
 
-def test_zapnodir_wishing_named_skip():
+def test_zapnodir_wishing_lucky_discovers():
+    # C 2590-2598: Luck + rn2(5) >= 0 -> no message, known = dknown,
+    # makewish (named skip, H3).  Seed luck >= 1 so any rn2(5) draw
+    # keeps the sum >= 0 and the arm is deterministic.
     w = _world()
+    you(w.hero).uluck = 1
     wand = _wand(None, otyp=int(ObjType.WAN_WISHING), dknown=True)
-    events = zapnodir(w, wand, SeqRng())
+    events = zapnodir(w, wand, SeqRng(4))
+    assert _texts(events) == []
+    assert int(ObjType.WAN_WISHING) in w.obj_tables.name_known
+
+
+def test_zapnodir_wishing_unlucky_nothing_happens():
+    # C 2590-2592: Luck + rn2(5) < 0 -> the failure line, known = FALSE.
+    # luck -5 + rn2(5) (max 4) is always < 0.
+    w = _world()
+    you(w.hero).uluck = -5
+    wand = _wand(None, otyp=int(ObjType.WAN_WISHING), dknown=True)
+    events = zapnodir(w, wand, SeqRng(4))
     assert _texts(events) == ["Unfortunately, nothing happens."]
+    assert int(ObjType.WAN_WISHING) not in w.obj_tables.name_known
 
 
 def test_zapnodir_enlightenment():
@@ -365,11 +387,13 @@ def test_resist_wand_alev_and_halving():
     # the draw to mr - 1 (resists) when the goblin's mr > 0, so the
     # halving arm is always exercised; otherwise drive it past mr.
     if MONS[PM_GOBLIN].mr > 0:
-        resisted, events = resist(w, gob, "wand", 10, rng=SeqRng(MONS[PM_GOBLIN].mr - 1))
+        resisted, events = resist(
+            w, gob, ObjClass.WAND, 10, rng=SeqRng(MONS[PM_GOBLIN].mr - 1)
+        )
         assert resisted is True
         assert events[0].amount == 5  # (10 + 1) // 2
     else:
-        resisted, events = resist(w, gob, "wand", 10, rng=SeqRng(3))
+        resisted, events = resist(w, gob, ObjClass.WAND, 10, rng=SeqRng(3))
         assert resisted is False
         assert events[0].amount == 10
 
@@ -384,12 +408,12 @@ def test_resist_spell_uses_hero_level():
     # (resists) when mr > 0, else to 0 and expect no resistance.
     if MONS[PM_GOBLIN].mr > 0:
         resisted, events = resist(
-            w, gob, "spell", 4, rng=SeqRng(MONS[PM_GOBLIN].mr - 1)
+            w, gob, ObjClass.SPBOOK, 4, rng=SeqRng(MONS[PM_GOBLIN].mr - 1)
         )
         assert resisted is True
         assert events[0].amount == 2
     else:
-        resisted, events = resist(w, gob, "spell", 4, rng=SeqRng(0))
+        resisted, events = resist(w, gob, ObjClass.SPBOOK, 4, rng=SeqRng(0))
         assert resisted is False
         assert events[0].amount == 4
 
@@ -400,7 +424,7 @@ def test_resist_dlev_clamped_to_50():
     w = _world(monsters=[gob])
     # dlev clamped to 50: alev 12 (wand) -> rn2(100 + 12 - 50) =
     # rn2(62) = 61; 61 < mr is False for any mr <= 61
-    resisted, events = resist(w, gob, "wand", 6, rng=SeqRng(61))
+    resisted, events = resist(w, gob, ObjClass.WAND, 6, rng=SeqRng(61))
     assert resisted is False
     assert events[0].amount == 6
 
@@ -408,7 +432,7 @@ def test_resist_dlev_clamped_to_50():
 def test_resist_flat_stat_monster_never_resists():
     gob = make_monster(kind="goblin", pos=(8, 4))  # mdata None
     w = _world(monsters=[gob])
-    resisted, events = resist(w, gob, "wand", 5, rng=SeqRng())
+    resisted, events = resist(w, gob, ObjClass.WAND, 5, rng=SeqRng())
     assert resisted is False
     assert events[0].amount == 5
 
@@ -418,9 +442,38 @@ def test_resist_zero_damage_draws_but_emits_no_event():
     gob.m_lev = 1
     w = _world(monsters=[gob])
     # alev 12 (wand), dlev 1: rn2(111) = 0 -- resists iff mr > 0
-    resisted, events = resist(w, gob, "wand", 0, rng=SeqRng(0))
+    resisted, events = resist(w, gob, ObjClass.WAND, 0, rng=SeqRng(0))
     assert resisted == (MONS[PM_GOBLIN].mr > 0)
     assert events == []  # halved zero is still zero; no DamageEvent
+
+
+def test_resist_damage_does_not_double_resist():
+    # F7: C's resist() subtracts mhp DIRECTLY (zap.c 6162-6163) -- the
+    # lottery result is the ONLY resistance test.  The port's choke
+    # point re-tests resists() on every DamageEvent, so the emitted
+    # event must NOT be typed MAGIC_MISSILE (a magic-resistant monster
+    # would resist twice).  A baby gray dragon (mr > 0, resists_magm)
+    # lottery-resists; the applied hp loss must be the halved damage,
+    # not zero.
+    from core.rules import process_events
+    from core.types import DamageType
+
+    baby = Monster(
+        id="baby_0",
+        name="baby gray dragon",
+        pos=(8, 4),
+        hp=20,
+        max_hp=20,
+        ac=2,
+        mdata=MONS[PM_BABY_GRAY_DRAGON],
+        m_lev=1,
+    )
+    w = _world(monsters=[baby])
+    resisted, events = resist(w, baby, ObjClass.WAND, 10, rng=SeqRng(0))
+    assert resisted is True
+    assert events[0].damage_type is DamageType.MELEE
+    process_events(w, events, SeqRng())
+    assert baby.hp == 20 - 5  # (10 + 1) // 2, applied once
 
 
 # ------------------------------------------------------------
@@ -431,18 +484,41 @@ def test_resist_zero_damage_draws_but_emits_no_event():
 def test_maybe_explode_trap_undestroyable_reveals():
     trap = Trap(id="trap_0", trap_type=TrapType.MAGIC_PORTAL, pos=(5, 4))
     w = _world(traps=[trap])
-    wand = _wand(WandType.CANCELLATION)
+    wand = _wand(WandType.CANCELLATION, otyp=int(ObjType.WAN_CANCELLATION))
+    from core.vision import vision_recalc
+
+    vision_recalc(w)  # the hero sees (5, 4) from (6, 4) on an open map
     events, learn_it = maybe_explode_trap(w, trap, wand, SeqRng())
     assert events == []
-    assert learn_it is False
+    assert learn_it is True  # C 3620-3623: cansee -> tseen + learn
     assert trap.seen is True
+    assert "trap_0" in w.traps
+
+
+def test_maybe_explode_trap_undestroyable_invisible_no_reveal():
+    # F4 / C 3620: the reveal AND the learn flag are cansee-gated --
+    # an invisible portal square reveals nothing and teaches nothing.
+    import core.zap as zap_mod
+
+    trap = Trap(id="trap_0", trap_type=TrapType.MAGIC_PORTAL, pos=(5, 4))
+    w = _world(traps=[trap])
+    wand = _wand(WandType.CANCELLATION, otyp=int(ObjType.WAN_CANCELLATION))
+    original = zap_mod.can_see
+    zap_mod.can_see = lambda world, pos: False
+    try:
+        events, learn_it = maybe_explode_trap(w, trap, wand, SeqRng())
+    finally:
+        zap_mod.can_see = original
+    assert events == []
+    assert learn_it is False
+    assert trap.seen is False
     assert "trap_0" in w.traps
 
 
 def test_maybe_explode_trap_non_cancellation_noop():
     trap = Trap(id="trap_0", trap_type=TrapType.MAGIC_TRAP, pos=(5, 4))
     w = _world(traps=[trap])
-    wand = _wand(WandType.FIRE)
+    wand = _wand(WandType.FIRE, otyp=int(ObjType.WAN_FIRE))
     events, learn_it = maybe_explode_trap(w, trap, wand, SeqRng())
     assert events == [] and learn_it is False
     assert "trap_0" in w.traps
@@ -451,7 +527,10 @@ def test_maybe_explode_trap_non_cancellation_noop():
 def test_maybe_explode_trap_magical_explodes_and_deletes():
     trap = Trap(id="trap_0", trap_type=TrapType.MAGIC_TRAP, pos=(5, 4))
     w = _world(traps=[trap])
-    wand = _wand(WandType.CANCELLATION)
+    wand = _wand(WandType.CANCELLATION, otyp=int(ObjType.WAN_CANCELLATION))
+    from core.vision import vision_recalc
+
+    vision_recalc(w)
     # damage = 20 + d(3, 6): three 2s = 26; explode_generic's
     # per-square resist draws only fire on monster squares (none
     # here) -- the hero is at (6, 4), caught in the 3x3.
@@ -461,9 +540,28 @@ def test_maybe_explode_trap_magical_explodes_and_deletes():
     assert "Boom!" in _texts(events)
 
 
+def test_maybe_explode_trap_magical_invisible_explodes_but_unlearnt():
+    # F4 / C 3626-3634: the explosion and the deltrap run REGARDLESS
+    # of sight; only the learn flag is cansee-gated.
+    import core.zap as zap_mod
+
+    trap = Trap(id="trap_0", trap_type=TrapType.MAGIC_TRAP, pos=(5, 4))
+    w = _world(traps=[trap])
+    wand = _wand(WandType.CANCELLATION, otyp=int(ObjType.WAN_CANCELLATION))
+    original = zap_mod.can_see
+    zap_mod.can_see = lambda world, pos: False
+    try:
+        events, learn_it = maybe_explode_trap(w, trap, wand, SeqRng(2, 2, 2))
+    finally:
+        zap_mod.can_see = original
+    assert learn_it is False
+    assert "trap_0" not in w.traps
+    assert "Boom!" in _texts(events)
+
+
 def test_maybe_explode_trap_no_trap_noop():
     w = _world()
-    wand = _wand(WandType.CANCELLATION)
+    wand = _wand(WandType.CANCELLATION, otyp=int(ObjType.WAN_CANCELLATION))
     assert maybe_explode_trap(w, None, wand, SeqRng()) == ([], False)
 
 

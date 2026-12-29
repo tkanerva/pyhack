@@ -217,7 +217,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 from . import hacklib
-from .attrib import A_CON, A_STR, A_WIS, exercise
+from .attrib import A_CON, A_STR, A_WIS, exercise, luck
 from .doors import closed_door
 from .objnam import the
 from .events import (
@@ -282,7 +282,7 @@ from .types import (
     is_wall,
     you,
 )
-from .vision import can_see, recalc_block_point
+from .vision import can_see, could_see, recalc_block_point
 from .worn import (
     ERODE_CORRODE,
     ac_value,
@@ -2374,8 +2374,10 @@ def learnwand(world: World, item: Item) -> None:
     discovered through ``discover_object`` when the item itself is
     known (``dknown``).  The port's ``ObjTables`` on the World is
     the ``objects[]`` table C indexes: ``name_known`` is
-    ``oc_name_known``, ``discover_object(mark_as_known=True)`` is
-    ``makeknown(otyp)``."""
+    ``oc_name_known``, ``discover_object(mark_as_known=True,
+    mark_as_encountered=True)`` is ``makeknown(otyp)`` (hack.h 1547;
+    ``credit_hero`` stays False -- the WIS exercise rides weffects'
+    disclosure arm here, not makeknown)."""
     if item.otyp and item.oclass == int(ObjClass.SPBOOK):
         return
     if not item.otyp:
@@ -2391,7 +2393,26 @@ def learnwand(world: World, item: Item) -> None:
         if not hacklib.is_blind(world.hero):
             observe_object(state, item.otyp)
         if item.dknown:
-            discover_object(state, item.otyp, True, False)
+            # C's makeknown(otyp) is discover_object(otyp, TRUE, TRUE,
+            # TRUE) (hack.h 1547): mark_as_known AND mark_as_encountered.
+            # credit_hero stays False BY DESIGN -- the port's learnwand
+            # routes the WIS exercise through weffects' disclosure arm;
+            # C's exercise-inside-makeknown would double-tick here.
+            discover_object(state, item.otyp, True, True)
+
+
+def _otyp_name(item: Item) -> Optional[str]:
+    """The fine ``ObjType`` NAME of ``item.otyp`` (C keys the wand /
+    spell switches off ``obj->otyp``), or None when the item carries no
+    fine type or the value is not a table member.  The single home of
+    the try/except conversion -- zapnodir / zap_steed / the
+    cancellation key all read through it."""
+    if not item.otyp:
+        return None
+    try:
+        return ObjType(item.otyp).name
+    except ValueError:
+        return None
 
 
 def _zapnodir_known(world: World, item: Item) -> bool:
@@ -2420,7 +2441,9 @@ def zapnodir(world: World, item: Item, rng) -> List[Event]:
       (``rn1(21, 10)``); no message (C 2576-2578).
     - CREATE_MONSTER: ``makemon.create_critters``; ``known`` when
       a critter appeared visibly.
-    - WISHING: H3's ``makewish`` -- named skip (see the row below).
+    - WISHING (WAN_WISHING): C 2590's ``Luck + rn2(5) < 0`` roll --
+      bad luck prints the failure line; lucky luck discovers the wand
+      (``dknown``) and would prompt ``makewish`` (named skip, H3).
     - ENLIGHTENMENT: ``do_enlightenment_effect``.
 
     The disclosure tail (2609-2615): when ``known`` and the type
@@ -2432,40 +2455,39 @@ def zapnodir(world: World, item: Item, rng) -> List[Event]:
     # C keys the switch off obj->otyp (WAN_*/SPE_*); the port's
     # WandType has no LIGHT / STASIS / CREATE_MONSTER / WISHING /
     # ENLIGHTENMENT members, so the fine otyp is the dispatch key.
-    # Hand-built fixtures without an otyp (the tests) fall back to
-    # the WandType name when one exists.
-    _otyp_name = None
-    if item.otyp:
-        try:
-            _otyp_name = ObjType(item.otyp).name
-        except ValueError:
-            _otyp_name = None
-    if _otyp_name in ("WAN_LIGHT", "SPE_LIGHT"):
+    _otyp = _otyp_name(item)
+    if _otyp in ("WAN_LIGHT", "SPE_LIGHT"):
         known = _zapnodir_known(world, item)
         from .scrolls import litroom
 
         events.extend(litroom(world, world.hero, True, item))
         _dmg, _events = lightdamage(world, item, True, 5, rng)
         events.extend(_events)
-    elif _otyp_name in ("WAN_SECRET_DOOR_DETECTION", "SPE_DETECT_UNSEEN"):
+    elif _otyp in ("WAN_SECRET_DOOR_DETECTION", "SPE_DETECT_UNSEEN"):
         known = bool(item.dknown)
         from .detect import findit
 
         events.extend(findit(world))
-    elif _otyp_name == "WAN_STASIS":
+    elif _otyp == "WAN_STASIS":
         until = world.turn + _rn2(rng, 21) + 10
         if until > world.stasis_until:
             world.stasis_until = until
-    elif _otyp_name == "WAN_CREATE_MONSTER":
+    elif _otyp == "WAN_CREATE_MONSTER":
         from .makemon import create_critters
 
         if create_critters(world, rng, 1 if _rn2(rng, 23) else _rn2(rng, 7) + 2):
             known = bool(item.dknown)
-    elif _otyp_name == "WAN_WISHING":
-        # SKIP: zap.c 2589-2599 -- needs wizard -- the WAN_WISHING arm (makewish is phase H3; the Luck roll + the "Unfortunately, nothing happens." line ride with it)
-        events.append(MessageEvent("Unfortunately, nothing happens."))
-        known = False
-    elif _otyp_name in ("WAN_ENLIGHTENMENT", "SPE_ENLIGHTENMENT"):
+    elif _otyp == "WAN_WISHING":
+        # C 2590-2598: the failure line fires ONLY on the bad-luck roll
+        # (Luck + rn2(5) < 0); the lucky arm sets known = !!dknown and
+        # asks the player what to wish for.
+        if luck(world.hero) + _rn2(rng, 5) < 0:
+            events.append(MessageEvent("Unfortunately, nothing happens."))
+            known = False
+        else:
+            known = bool(item.dknown)
+            # SKIP: zap.c 2597 -- needs wizard -- the makewish() prompt of the lucky WAN_WISHING arm (phase H3)
+    elif _otyp in ("WAN_ENLIGHTENMENT", "SPE_ENLIGHTENMENT"):
         known = bool(item.dknown)
         events.extend(do_enlightenment_effect(world, rng))
     if known:
@@ -2554,7 +2576,11 @@ def lightdamage(
 
     Returns ``(dmg, events)``: C's return value is the (possibly
     reduced) damage, which ``zapyourself`` (H1b-2) reads for its own
-    bookkeeping.  The rehumanize tail (3066) stays a named skip --
+    bookkeeping.  The damage is applied DIRECTLY through
+    ``rules.apply_damage`` (not as a ``DamageEvent`` intent) -- it
+    matches C's inline ``losehp`` and ``zapnodir`` is not a generator;
+    H1b-2's ``zapyourself`` must keep the same choice (the recorded
+    house divergence from the producer convention).  The rehumanize tail (3066) stays a named skip --
     a fatal light hit on an Unchanging gremlin rehumanizes in C;
     the port's death path does not."""
     from .mondata_data import PM_GREMLIN
@@ -2579,23 +2605,24 @@ def lightdamage(
             ordinary = False  # C 3059: blasted rather than zapped
         if item.oclass == int(ObjClass.SPBOOK):
             how = "spell of light"
-        elif item.oartifact:
-            # C 3062-3063: bare_artifactname -- the port has no artifact
-            # names (Item.oartifact is always 0), so this arm is dead
-            # and the plain name rides.
-            how = item.name
         else:
+            # C 3062-3063: ansimpleoname(obj) / bare_artifactname(obj)
+            # -- the port has no artifact names (Item.oartifact is
+            # always 0), so the plain name rides for both arms.
             how = item.name
-        from .mondata import is_female
-
-        pronoun = "herself" if is_female(hero.mdata) else "himself"
+        # C 3065: uhim() -- the hero's PERSONAL gender (flags.female,
+        # you.h 315), not the species row's is_female.
+        pronoun = "herself" if hero.female else "himself"
         reason = f"{'zapped' if ordinary else 'blasted'} {pronoun} with {how}"
         from .rules import apply_damage
 
+        # C 3067: losehp(Maybe_Half_Phys(dmg)) -- hack.h 1252: the halve
+        # ROUNDS UP on odd damage ((dmg + 1) / 2); dmg >= 1 inside the
+        # gate, so no floor clamp is needed.
         events += apply_damage(
             world,
             hero.id,
-            max(1, dmg // 2) if has_property(world, hero, Prop.HALF_PHDAM) else dmg,
+            (dmg + 1) // 2 if has_property(world, hero, Prop.HALF_PHDAM) else dmg,
             DamageType.MELEE,
             reason,
             message=False,
@@ -2633,7 +2660,11 @@ def hit_line(str_name: str, target_name: str, force: str, verbose: bool = True) 
     ``The <str> hit(s) <name>.`` / ``... it.``.  The port's
     ``_hit_line`` / ``_miss_line`` renderers keep their own
     beam-specific shapes; this is the missile / wand flavour for
-    H1b's ``bhito`` arms."""
+    H1b's ``bhito`` arms -- H1b-2's ``bhito`` MUST use these
+    C-shaped renderers (C's ``miss()`` ends with "."; the beam
+    ``_miss_line``'s "!" is the recorded divergence, not the shape
+    ``bhito`` wants).  Folding the two renderer pairs is a later
+    named row."""
     if verbose:
         return f"The {str_name} hits the {target_name}{force}"
     return f"The {str_name} hits it{force}"
@@ -2653,25 +2684,30 @@ def maybe_explode_trap(
     """C: maybe_explode_trap (zap.c 3607-3637) -- a cancellation
     beam hitting a trap.  Returns ``(events, learn_it)``.
 
-    Undestroyable traps flash and reveal themselves (``seen``);
+    Undestroyable traps flash and reveal themselves (``seen``) --
+    but ONLY when the hero can see the square (C 3620's ``cansee``);
     magical traps explode through ``scrolls.explode_generic``
-    (driven here with ``run_effects``, damage ``20 + d(3, 6)``)
-    and are deleted.  Other traps / non-cancellation sources do
-    nothing.  The ``shieldeff`` / ``newsym`` display halves are
+    (driven here with ``run_effects``, damage ``20 + d(3, 6)``) and
+    are deleted regardless of sight, while their ``learn_it`` is
+    gated on ``cansee`` too (C 3626 / 3633-3634).  Other traps /
+    non-cancellation sources do nothing.  The ``shieldeff`` / ``newsym`` display halves are
     named skips; the state writes are live."""
     from .dig import deltrap, is_magical_trap, undestroyable_trap
 
     if trap is None:
         return [], False
-    is_cancel = item.wand_type is WandType.CANCELLATION or (
-        item.spell_type is not None and item.spell_type.name == "CANCELLATION"
-    )
-    if not is_cancel:
+    # C 3615 keys off the fine otyp (WAN_CANCELLATION / SPE_CANCELLATION),
+    # like zapnodir -- not the coarse WandType / SpellType.
+    if _otyp_name(item) not in ("WAN_CANCELLATION", "SPE_CANCELLATION"):
         return [], False
+    # C 3620 / 3626: BOTH the reveal and the learn flag are gated on
+    # cansee(x, y); the explosion and the deltrap are NOT.
+    seeit = can_see(world, trap.pos)
     if undestroyable_trap(trap.trap_type):
-        trap.seen = True
-        # SKIP: zap.c 3619-3622 -- needs display -- the shieldeff flash + newsym refresh of the undestroyable trap
-        return [], False
+        if seeit:
+            trap.seen = True
+            # SKIP: zap.c 3619-3622 -- needs display -- the shieldeff flash + newsym refresh of the undestroyable trap
+        return [], seeit
     if is_magical_trap(trap.trap_type):
         dam = 20 + _dice(rng, 3, 6)
         from .scrolls import explode_generic
@@ -2690,40 +2726,49 @@ def maybe_explode_trap(
             rng,
         )
         deltrap(world, trap)
-        return events, True
+        return events, seeit
     return [], False
 
 
 def resist(
     world: World,
     mon: Monster,
-    oclass: str,
+    oclass: ObjClass,
     damage: int,
     tell: bool = False,
     rng=None,
 ) -> Tuple[bool, List[Event]]:
     """C: resist (zap.c 6113-6172) -- the magic-resistance lottery.
 
-    ``oclass`` is the source class: ``"wand"`` (alev 12), ``"tool"``
-    (10), ``"weapon"`` (10), ``"scroll"`` (9), ``"potion"`` (6),
-    ``"ring"`` (5); anything else (spells) uses the hero's level
+    ``oclass`` is the source class (C's ``char oclass`` -- the class
+    number), keyed here by the ``ObjClass`` enum: ``WAND`` (alev 12),
+    ``TOOL`` (10), ``WEAPON`` (10), ``SCROLL`` (9), ``POTION`` (6),
+    ``RING`` (5); anything else (spells) uses the hero's level
     (``world.hero_ulevel``).  ``dlev`` is the monster's level,
     clamped 1..50 (a fake-player monster with level < 1 uses the
     hero's level).  ``rn2(100 + alev - dlev) < mr`` resists; a
     resisted hit halves the damage (``(damage + 1) // 2``) and,
-    with ``tell``, flashes (named skip -- display).  The damage
-    rides a ``DamageEvent`` (``DamageType.MAGIC_MISSILE``, the
-    generic magic type); the caller drives with
-    ``process_events``.  A monster with no ``mdata`` row has no
-    ``mr`` and never resists (the flat-stat demo pattern)."""
+    with ``tell``, flashes (named skip -- display).
+
+    The damage rides a ``DamageEvent`` typed ``DamageType.MELEE`` --
+    C's ``resist()`` subtracts ``mhp`` DIRECTLY (6162-6163), with no
+    second resistance test, and the port's choke point
+    (``rules.apply_damage``) re-tests ``resists()`` on every event;
+    ``MAGIC_MISSILE`` would let a magic-resistant monster resist
+    TWICE (the lottery here, then the choke point).  ``MELEE`` is the
+    port's "resisted by nobody" type (types.py), so the lottery result
+    is the only resistance applied; the magic flavour rides the
+    ``source`` string.  The caller drives with ``process_events``.  A
+    monster with no ``mdata`` row has no ``mr`` and never resists (the
+    flat-stat demo pattern)."""
     if mon.mdata is None:
         return False, (
             [
                 DamageEvent(
                     target=mon.id,
                     amount=damage,
-                    damage_type=DamageType.MAGIC_MISSILE,
-                    source="resist",
+                    damage_type=DamageType.MELEE,
+                    source="resist (magic)",
                 )
             ]
             if damage
@@ -2732,15 +2777,16 @@ def resist(
     # C 6121-6122: fake players always pass the Conflict ring test
     from .mondata import is_mplayer
 
-    if oclass == "ring" and not damage and not tell and is_mplayer(mon.mdata):
+    oclass = ObjClass(oclass)
+    if oclass is ObjClass.RING and not damage and not tell and is_mplayer(mon.mdata):
         return True, []
     alev = {
-        "wand": 12,
-        "tool": 10,
-        "weapon": 10,
-        "scroll": 9,
-        "potion": 6,
-        "ring": 5,
+        ObjClass.WAND: 12,
+        ObjClass.TOOL: 10,
+        ObjClass.WEAPON: 10,
+        ObjClass.SCROLL: 9,
+        ObjClass.POTION: 6,
+        ObjClass.RING: 5,
     }.get(oclass, world.hero_ulevel)
     dlev = mon.m_lev
     if dlev > 50:
@@ -2757,8 +2803,8 @@ def resist(
             DamageEvent(
                 target=mon.id,
                 amount=damage,
-                damage_type=DamageType.MAGIC_MISSILE,
-                source="resist",
+                damage_type=DamageType.MELEE,
+                source="resist (magic)",
             )
         )
     return resisted, events
@@ -2869,6 +2915,12 @@ def release_hold(world: World, rng) -> List[Event]:
 
     ``u.ustuck is None`` is C's ``impossible`` -- the port answers
     with a named skip and no events (no such caller exists yet).
+
+    Recorded divergence: the local ``_mon_nam`` ("the <name>") is not
+    C's ``mon_nam`` -> ``x_monnam(ARTICLE_THE)`` shape (a wild monster
+    answers "it" there, and C's mouth line uses ``Monnam`` -- the
+    capitalised form).  ``release_hold`` has no callers yet; reconcile
+    when the first caller (H1b-2 ``zapyourself``) lands.
     """
     from .mondata import digests, nohands, sticks
 
@@ -2916,8 +2968,9 @@ def zap_steed(world: World, item: Item, rng) -> Tuple[bool, List[Event]]:
       goes with the steed), then ``learnwand`` when the teleport was
       observable (``Teleport_control and not Stunned`` / the old
       square unseen / ``distu >= 16`` -- the port reads
-      ``has_property(Prop.TELEPORT_CONTROL)``, ``can_see``, and the
-      Chebyshev distance from the pre-teleport square).
+      ``has_property(Prop.TELEPORT_CONTROL)``, ``could_see`` (C's
+      ``couldsee``, line of sight ignoring light), and the Chebyshev
+      distance from the pre-teleport square).
     - every other allowed wand: the ``bhitm(u.usteed, obj)`` default
       block (cure sickness / make invisible / cancellation /
       polymorph / striking / slow / speed / healing / drain life /
@@ -2931,23 +2984,20 @@ def zap_steed(world: World, item: Item, rng) -> Tuple[bool, List[Event]]:
     steed_id = you(hero).usteed
     if steed_id is None or steed_id not in world.actors:
         return False, []
-    _otyp_name = None
-    if item.otyp:
-        try:
-            _otyp_name = ObjType(item.otyp).name
-        except ValueError:
-            _otyp_name = None
+    _otyp = _otyp_name(item)
     events: List[Event] = []
-    if _otyp_name in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
+    if _otyp in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
         old_pos = hero.pos
         from .teleport import tele
 
         events.extend(tele(world, rng))
         from .hacklib import is_stunned
 
+        # C 3123: !couldsee(u.ux0, u.uy0) -- line of sight IGNORING
+        # light (vision.h 29), not cansee.
         if (
             (has_property(world, hero, Prop.TELEPORT_CONTROL) and not is_stunned(hero))
-            or not can_see(world, old_pos)
+            or not could_see(world, old_pos)
             or (max(abs(hero.pos[0] - old_pos[0]), abs(hero.pos[1] - old_pos[1])) >= 16)
         ):
             learnwand(world, item)
@@ -3027,12 +3077,17 @@ def boomhit(
                 from .mthrowu import thitu
                 from .weapon import dmgval
 
+                dam = dmgval(item, hero.mdata, rng) if hero.mdata is not None else 0
+                # C 4221: thitu(10 + spe, Maybe_Half_Phys(dam), ...)
+                # (hack.h 1252 -- the halve rounds up on odd damage).
+                if has_property(world, hero, Prop.HALF_PHDAM):
+                    dam = (dam + 1) // 2
                 events.extend(
                     thitu(
                         world,
                         hero,
                         10 + item.spe,
-                        dmgval(item, hero.mdata, rng) if hero.mdata is not None else 0,
+                        dam,
                         item,
                         rng,
                     )[0]

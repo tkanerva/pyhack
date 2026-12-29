@@ -109,12 +109,6 @@ def is_ring(item) -> bool:
     return RING_FIRST <= o <= RING_LAST
 
 
-# The rings whose effect you "feel" put on / take off (C: the Ring_on
-# cases that call learnring(obj, TRUE) -- levitation, stealth,
-# invisibility, see-invisible).  Discovery works; the ACTIVE effect is a
-# STUB (module docstring).
-_FEEL_IT = (O.RIN_LEVITATION, O.RIN_STEALTH, O.RIN_INVISIBILITY, O.RIN_SEE_INVISIBLE)
-
 # C: adjattrib's plusattr / minusattr (src/attrib.c), indexed by the
 # ability -- the three the rings change.
 _ABILITY_WORD = {
