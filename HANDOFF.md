@@ -13,7 +13,7 @@ still bind.
 
 ## 2. Status
 
-**H1b-2a LANDED (this session, committed at the end) -- see §2f. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2b -- `bhitm` + `bhito` / `bhitpile` (the beam-hit switches).**  PLAN-
+**H1b-2a LANDED (committed at `0f22684`) -- see §2f. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2b -- `bhitm` + `bhito` / `bhitpile` (the beam-hit switches).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **1969 rows / 459 tokens**, suite **5837 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
