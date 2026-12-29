@@ -955,10 +955,12 @@ def test_feelit_rings_discover_on_wear():
         VISIBLE hero wearing one discovers nothing;
       * RIN_LEVITATION -> ``!oldprop && !HLevitation &&
         !(BLevitation & FROMOUTSIDE)``.
-    The port discovers unconditionally, and emits one message (the
-    inventory line) where C also prints the effect line ("You move very
-    quietly.", self_invis_message(), float_up()); the ACTIVE state itself
-    is a stub here, so ``hero.intrinsics`` stays empty.
+    The port discovers unconditionally.  PLAN-EQUIPMENT phase B
+    wave B2 landed the STEALTH / INVISIBILITY / SEE_INVISIBLE
+    feedback lines, so those wear paths print the effect line
+    too; the props themselves are the worn mask's oprop (computed),
+    so ``hero.intrinsics`` stays empty.  Levitation's float_up /
+    float_down is still a stub.
     """
     for otyp in (
         ObjType.RIN_LEVITATION,
@@ -974,9 +976,15 @@ def test_feelit_rings_discover_on_wear():
         # per-ring guard in the docstring)
         assert ring.dknown is True, otyp
         assert ring.otyp in w.obj_tables.name_known, otyp
-        # ...but no ACTIVE state is toggled (the effect is a STUB)
+        # the props ride the worn mask, never the intrinsic set
         assert not you(hero).intrinsics, otyp
-        assert len([e for e in ev if isinstance(e, MessageEvent)]) == 1
+        msgs = [e for e in ev if isinstance(e, MessageEvent)]
+        if otyp == ObjType.RIN_STEALTH.value:
+            assert "You move very quietly." in [e.text for e in msgs], otyp
+        elif otyp == ObjType.RIN_INVISIBILITY.value:
+            assert "Suddenly you are transparent, but there!" in [
+                e.text for e in msgs
+            ], otyp
         assert hero.pos == (6, 4)
 
 

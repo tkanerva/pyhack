@@ -137,6 +137,14 @@ def test_the_ledger_size_is_pinned():
     # NEW tokens strangulation x2); 1 worn-learn row closed in
     # core/scrolls.py (adj_abon is live): 1940 - 17 + 1 + 18 - 1 = 1941
     # rows, 449 + 3 = 452 tokens (glib, slimed, strangulation).
+    # PLAN-EQUIPMENT phase B wave B2 (the blindfold slot -- Blindf_on /
+    # Blindf_off over the W_TOOL eyewear slot + the apply.c 4244-4258
+    # toggle arm -- and the Ring_on / Ring_off_or_gone stealth and
+    # invisibility tails): 3 rows CLOSED (worn.py 1460-1534, worn.py
+    # 1241-1452, apply.c 4244-4258) and 3 narrower named-skip rows
+    # OPENED in the new arms (ball-chain x2, roles); `blindfold`
+    # retired (its last row closed): 1941 - 3 + 3 = 1941 rows,
+    # 452 - 1 + 1 = 452 tokens (`roles` is new).
     facts = "rows=%d (pinned 1941), tokens=%d (pinned 452), malformed=%d" % (
         len(skips),
         len(tokens),

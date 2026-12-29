@@ -56,7 +56,6 @@ behind the new tokens, phase F closes the standing rows):
   SKIP: apply.c 4235-4236 — needs apply-branches — do_break_wand (the WAND_CLASS arm)
   SKIP: apply.c 4238-4239 — needs apply-branches — flip_through_book (the SPBOOK_CLASS arm)
   SKIP: apply.c 4241-4242 — needs apply-branches — flip_coin (the COIN_CLASS arm)
-  SKIP: apply.c 4244-4258 — needs blindfold — the BLINDFOLD / LENSES blindfold arms (Blindf_on / Blindf_off, the `ublindf` slot)
   SKIP: apply.c 4259-4261 — needs apply-branches — use_cream_pie (the cream-pie arm's `use_cream_pie` body)
   SKIP: apply.c 4263-4265 — needs apply-branches — use_royal_jelly (the royal-jelly arm's `use_royal_jelly` body)
   SKIP: apply.c 4266-4268 — needs whip — use_whip (BULLWHIP; the whip arm's `use_whip` body)
@@ -219,7 +218,43 @@ def doapply(
     # figurine / unicorn-horn / instrument / horn-of-plenty /
     # bear-trap / stone / pole heads.
     if otyp in (int(O.BLINDFOLD), int(O.LENSES)):
-        return [MessageEvent("You put on the blindfold.")], True
+        # C apply.c 4244-4258: apply toggles the eyewear slot
+        # (Blindf_on / Blindf_off); a cursed piece refuses the doff
+        from .worn import (
+            W_TOOL,
+            Blindf_off,
+            Blindf_on,
+            _off_msg,
+            _on_msg,
+            setworn,
+            which_armor,
+        )
+
+        worn = which_armor(world, hero, W_TOOL)
+        if worn is item:
+            if item.cursed:
+                return [MessageEvent("You can't. It is cursed.")], False
+            # clear the slot first (C's Blindf_off does its own
+            # setworn; the port's hook reads the state left behind)
+            setworn(hero, None, W_TOOL)
+            return [MessageEvent(_off_msg(world, item, W_TOOL))] + Blindf_off(
+                world, hero, item, rng
+            ), True
+        if worn is not None:
+            word = (
+                "covered by a towel"
+                if int(worn.otyp) == int(O.TOWEL)
+                else (
+                    "wearing a blindfold"
+                    if int(worn.otyp) == int(O.BLINDFOLD)
+                    else "wearing lenses"
+                )
+            )
+            return [MessageEvent(f"You are already {word}.")], False
+        # Blindf_on sets the slot itself (C's exception); the
+        # on_msg line renders after, as in C's Blindf_on order
+        blindf_events = Blindf_on(world, hero, item, rng)
+        return [MessageEvent(_on_msg(world, item, W_TOOL))] + blindf_events, True
     if otyp == int(O.BULLWHIP):
         return [MessageEvent("You crack the bullwhip.")], True
     if otyp == int(O.GRAPPLING_HOOK):

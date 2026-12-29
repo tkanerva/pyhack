@@ -1,3 +1,39 @@
+# PLAN-EQUIPMENT phase B wave B2: the blindfold slot + the ring stealth / invisibility tails
+
+**What landed** -- the last two pieces of PLAN-EQUIPMENT phase B.
+Ledger **1941 -> 1941 rows / 452 -> 452 tokens**: 3 rows CLOSED
+(`worn.py` 1460-1534, `worn.py` 1241-1452, `apply.c` 4244-4258)
+and 3 narrower named-skip rows OPENED (ball-chain x2, `roles`);
+`blindfold` retired to `LANDED_SYSTEMS`.
+
+- **The blindfold slot.**  `Blindf_on` / `Blindf_off`
+  (do_wear.c 1460-1534) over the `W_TOOL` eyewear slot;
+  `Blindf_on` calls `setworn` itself (C's exception).  Blindness
+  is read through a Blindf-local `_blind` (the `Monster.blind`
+  timer or the BLINDED property) -- a full `is_blind` migration
+  is later scope.  `_wear_mask` / `can_wear` / `_type_on` /
+  `_type_off` / `_on_msg` gain the eyewear branch, and
+  `apply.doapply`'s BLINDFOLD / LENSES arm toggles the slot
+  (the cursed doff refuses; a second eyewear answers "You are
+  already ...").
+- **The ring tails.**  `rings.ring_on` / `ring_off` gain the
+  RIN_STEALTH `toggle_stealth` call and the RIN_INVISIBILITY /
+  RIN_SEE_INVISIBLE transparent / unfade lines, gated by the
+  worn-source and intrinsic checks.
+
+Verification: **9 new pins** (`tests/test_worn_side_effects.py`,
+plus the re-grounded `test_applyE` blindfold head and the
+`test_feelit_rings_discover_on_wear` pin).  Two mutation gates,
+both killed: `Blindf_on`'s transition gate (unconditional
+"can't see" dies against the lenses pin) and the ring stealth
+toggle (dies against the ring pin).  mypy / flake8 / black
+clean; whole suite 5746 passed / 64 skipped (was 5737).
+
+Phase B is complete.  Next: **PLAN-ITEMS phase H** (zap.c beam
+ends, H1/H2/H3) -- it now has the phase-A/B machinery it waited
+for -- then phase J (the closure sweep).  PLAN-EQUIPMENT
+phases C/D/E/F/G queue behind H.
+
 # PLAN-EQUIPMENT phase B wave B1: the do_wear.c `<Type>_on` / `<Type>_off` switch
 
 **What landed** -- the 16 side-effect stubs in `core/worn.py`

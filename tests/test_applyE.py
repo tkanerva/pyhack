@@ -35,7 +35,6 @@ def _texts(events):
 def test_phase_E_message_heads():
     """Each landed arm answers its C line and spends the turn."""
     cases = [
-        (O.BLINDFOLD, "You put on the blindfold."),
         (O.BULLWHIP, "You crack the bullwhip."),
         (O.GRAPPLING_HOOK, "You swing the grappling hook."),
         (O.MAGIC_WHISTLE, "You blow a strange, high-pitched humming noise."),
@@ -58,6 +57,20 @@ def test_phase_E_message_heads():
         events, spent = doapply(w, "player", item.id, 1, 0, SeqRng())
         assert spent is True, otyp
         assert _texts(events) == [want], otyp
+
+
+def test_phase_E_blindfold_dons_and_blinds():
+    """PLAN-EQUIPMENT phase B wave B2: the BLINDFOLD apply arm is the
+    real Blindf_on (C apply.c 4244-4258) -- the don sets W_TOOL and
+    blinds the hero; the phase-E "You put on the blindfold." head is
+    replaced by the prinv line + the blindness transition."""
+    hero = make_hero()
+    item = _item(O.BLINDFOLD)
+    w = make_world(hero=hero, items=[item])
+    equip(w, hero, item)
+    events, spent = doapply(w, "player", item.id, 1, 0, SeqRng())
+    assert spent is True
+    assert _texts(events) == ["blindfold (being worn)", "You can't see any more."]
 
 
 def test_phase_E_camera_spe_gate():

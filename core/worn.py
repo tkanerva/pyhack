@@ -136,14 +136,12 @@ SKIP: do_wear.c 1687-1727 -- needs occupation -- stop_donning's multi-turn don/d
 SKIP: do_wear.c 2119-2135 -- needs trap-type -- the foot-trap boots arm (the beartrap / infloor / lava / buried-ball refusal lines)
 SKIP: do_wear.c 2143-2154 -- needs welded-weapon -- the Glib and welded-gloves arms (welded machinery left with PLAN-DROP phase C)
 
-SKIP: do_wear.c 1241-1452 -- needs prop-system -- the Ring_on / Ring_off_or_gone stealth and invisibility tails (toggle_stealth / the transparent / unfade lines; phase B wave B2)
 
 Phase-0 residue rows (PLAN-EQUIPMENT phase 0 -- the do_wear.c /
 worn.c functions with no row yet, spans verified against
 nethack_index/symbols/do_wear.json and worn.json; the ported and
 folded names carry no row):
 
-SKIP: do_wear.c 1460-1534 -- needs blindfold -- Blindf_on / Blindf_off (the blindfold slot; phase B)
 SKIP: do_wear.c 1538-1684 -- needs occupation -- set_wear / donning / doffing / cancel_doff / cancel_don (the multi-turn don/doff; phase C)
 SKIP: do_wear.c 1861-1870 -- needs doff-wear -- ia_dotakeoff (the interact take-off callback; phase C)
 SKIP: do_wear.c 2016-2020 -- needs doff-wear -- already_wearing2 (the worn-mask gate; phase C)
@@ -216,6 +214,7 @@ from .objects import (
     W_RING,
     W_RINGL,
     W_RINGR,
+    W_TOOL,
     W_WEP,
 )
 from .props import (
@@ -960,6 +959,8 @@ def _wear_mask(world: World, mon: Monster, item) -> int:
         return W_RINGR
     if _AMULET_FIRST <= o <= _AMULET_LAST:
         return W_AMUL
+    if o in (O.LENSES.value, O.BLINDFOLD.value):
+        return W_TOOL
     return 0
 
 
@@ -1087,6 +1088,10 @@ def can_wear(world: World, mon: Monster, item) -> Optional[str]:
         if which_armor(world, mon, W_AMUL) is not None:
             return "You are already wearing an amulet."
         return None
+    if o in (O.LENSES.value, O.BLINDFOLD.value):
+        if which_armor(world, mon, W_TOOL) is not None:
+            return "You are already wearing eyewear."
+        return None
     return "You cannot wear that!"
 
 
@@ -1117,6 +1122,9 @@ def _on_msg(world: World, item, mask: int) -> str:
         # "<name> (being worn)", so the tail is the port's own here
         # (the same sentence-carries-the-wearing rule as the armor
         # arm below)
+        return _bare_name(world, item) + " (being worn)"
+    if mask & W_TOOL:
+        # C: prinv (on_msg's W_TOOL arm) -- the port's sentence shape
         return _bare_name(world, item) + " (being worn)"
     return f"You are now wearing the {_bare_name(world, item)}."
 
@@ -1290,6 +1298,8 @@ def _type_on(world: World, mon: Monster, item, mask: int, rng) -> List[Event]:
     (dowear) runs them through process_events."""
     if mask & W_RING:
         return ring_on(world, mon, item)
+    if mask & W_TOOL:
+        return Blindf_on(world, mon, item, rng)
     if mask & W_AMUL:
         return Amulet_on(world, mon, item, rng)
     if mask & W_ARMF:
@@ -1317,6 +1327,8 @@ def _type_off(world: World, mon: Monster, item, mask: int, rng) -> List[Event]:
     ``item`` and do not re-clear the slot."""
     if mask & W_RING:
         return ring_off(world, mon, item)
+    if mask & W_TOOL:
+        return Blindf_off(world, mon, item, rng)
     if mask & W_AMUL:
         return Amulet_off(world, mon, item, rng)
     if mask & W_ARMF:
@@ -2419,6 +2431,57 @@ def _flying_off(world: World, mon: Monster, item) -> List[Event]:
     if Prop.FLYING in you(mon).intrinsics:
         return []
     return [MessageEvent("You land.")]
+
+
+def _blind(world: World, mon: Monster) -> bool:
+    """The port's Blind for the Blindf arms: the timed blindness
+    counter (``Monster.blind``) or the BLINDED property (a worn
+    blindfold / towel).  This is the Blindf-local reader -- a full
+    ``is_blind`` migration is later scope."""
+    return mon.blind > 0 or has_property(world, mon, Prop.BLINDED)
+
+
+def Blindf_on(world: World, mon: Monster, item, rng=None) -> List[Event]:
+    """C: Blindf_on (do_wear.c 1460-1492) -- the blindfold slot.
+    Unlike every other ``<Type>_on``, Blindf_on calls setworn
+    itself (C's exception, 180-183): the caller has NOT set the
+    slot yet, so this function sets W_TOOL and then runs the
+    blindness transition.  A BLINDFOLD / TOWEL don makes the hero
+    blind (the BLINDED oprop, computed); a LENSES don unblinds
+    a hero whose only blindness was the previous eyewear.  The
+    ball-and-chain ``set_bc`` half and the roleplay-blind conduct
+    arm are named skips."""
+    already_blind = _blind(world, mon)
+    setworn(mon, item, W_TOOL)
+    blind_now = _blind(world, mon)
+    events: List[Event] = []
+    if blind_now and not already_blind:
+        events.append(MessageEvent("You can't see any more."))
+        # SKIP: do_wear.c 1474-1476 -- needs ball-chain -- the set_bc(0) half when punished (no ball-and-chain state in the port)
+    elif already_blind and not blind_now:
+        events.append(MessageEvent("You can see!"))
+        # SKIP: do_wear.c 1480-1487 -- needs roles -- the uroleplay.blind "For the first time in your life, you can see!" arm
+    return events
+
+
+def Blindf_off(world: World, mon: Monster, item, rng=None) -> List[Event]:
+    """C: Blindf_off (do_wear.c 1494-1534).  The caller has
+    cleared the slot; the blindness transition is evaluated
+    against the state left behind (a blindfold doff restores
+    sight unless the hero was blind from another source).
+    ``was_blind`` is the pre-clear state, reconstructed from
+    the piece itself: a BLINDFOLD / TOWEL doff implies the
+    hero was blind from it."""
+    events: List[Event] = []
+    if _blind(world, mon):
+        if _otyp(item) != O.LENSES.value:
+            events.append(MessageEvent("You still cannot see."))
+        else:
+            events.append(MessageEvent("You can't see anything now!"))
+            # SKIP: do_wear.c 1520-1523 -- needs ball-chain -- the set_bc(0) half when punished
+    elif _otyp(item) in (O.BLINDFOLD.value, O.TOWEL.value):
+        events.append(MessageEvent("You can see again."))
+    return events
 
 
 def Ring_gone(world: World, mon: Monster, ring, rng=None) -> List[Event]:

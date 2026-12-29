@@ -55,12 +55,12 @@ type is learned):
 
 - RIN_LEVITATION -- float_up / float_down (the water / sink / flying
   work);
-- RIN_STEALTH -- the stealth system (core.props has the query; the
-  "move very quietly" feedback and the monster-stealth interaction are
-  deferred);
-- RIN_INVISIBILITY / RIN_SEE_INVISIBLE -- the invisibility /
-  see-invisible + mimic system;
 - RIN_WARNING / RIN_SEARCHING -- the monster-warning / search system;
+- the mimic handling of the see-invisible arms (set_mimic_blocking /
+  see_monsters are display arms, named skips).  The RIN_STEALTH /
+  RIN_INVISIBILITY / RIN_SEE_INVISIBLE feedback tails landed with
+  PLAN-EQUIPMENT phase B wave B2 (toggle_stealth + the transparent /
+  unfade lines).
 - RIN_HUNGER / RIN_SLOW_DIGESTION -- the active hunger-drain
   reduction is deferred (the hunger system itself is in core.hunger);
   the property is conveyed by the worn gear but nothing consumes it
@@ -230,9 +230,18 @@ def ring_on(world: World, mon: Monster, ring: Item) -> List[Event]:
         # uac reads the spe).  The "you feel more protected" feedback is
         # the protection system the subset defers.
         events += learnring(world, mon, ring, observed=(ring.spe != 0))
-    elif otyp in _FEEL_IT:
-        # STUB: the active effect (float up / move quietly / go invisible
-        # / see the invisible) is deferred; discovery only.
+    elif otyp == O.RIN_STEALTH.value:
+        # C: Ring_on's RIN_STEALTH arm -- the stealth toggle
+        # (PLAN-EQUIPMENT phase B wave B2)
+        from .worn import toggle_stealth
+
+        events += toggle_stealth(world, mon, ring, True)
+    elif otyp == O.RIN_INVISIBILITY.value:
+        events += _invis_on(world, mon, ring)
+    elif otyp == O.RIN_SEE_INVISIBLE.value:
+        events += _see_invis_on(world, mon, ring)
+    elif otyp == O.RIN_LEVITATION.value:
+        # STUB: float_up / float_down (the water / sink / flying work)
         events += learnring(world, mon, ring, observed=True)
     else:
         # The passive / per-turn rings (resistances, free action,
@@ -242,6 +251,60 @@ def ring_on(world: World, mon: Monster, ring: Item) -> List[Event]:
         # ring is seen only.
         events += learnring(world, mon, ring, observed=False)
     return events
+
+
+def _invis_on(world: World, mon: Monster, ring: Item) -> List[Event]:
+    """C: Ring_on's RIN_INVISIBILITY arm (do_wear.c 1299-1305):
+    when the ring makes the hero invisible (no other worn source,
+    no intrinsic INVIS, not blocked, not blind), discovery + the
+    self-invisibility line.  The newsym display half is a named
+    skip; the prop itself is the row's oprop."""
+    from .objects import Prop
+
+    if (
+        _other_worn_prop(world, mon, ring, Prop.INVIS)
+        or Prop.INVIS in _intrinsics(mon)
+        or mon.blind
+    ):
+        return learnring(world, mon, ring, observed=True)
+    events: List[Event] = learnring(world, mon, ring, observed=True)
+    events.append(MessageEvent("Suddenly you are transparent, but there!"))
+    return events
+
+
+def _see_invis_on(world: World, mon: Monster, ring: Item) -> List[Event]:
+    """C: Ring_on's RIN_SEE_INVISIBLE arm (do_wear.c 1288-1298):
+    the see-monsters refresh is a display arm (named skip); the
+    "Suddenly you are transparent, but there!" line fires when
+    the hero is invisible, no other source held SEE_INVIS, no
+    intrinsic SEE_INVIS, and not blind."""
+    from .props import has_property, timeout_left
+
+    from .objects import Prop
+
+    events: List[Event] = []
+    if (
+        has_property(world, mon, Prop.INVIS)
+        and not _other_worn_prop(world, mon, ring, Prop.SEE_INVIS)
+        and timeout_left(world, mon, Prop.SEE_INVIS) == 0
+        and Prop.SEE_INVIS not in _intrinsics(mon)
+        and not mon.blind
+    ):
+        events.append(MessageEvent("Suddenly you are transparent, but there!"))
+    events += learnring(world, mon, ring, observed=True)
+    return events
+
+
+def _intrinsics(mon: Monster):
+    from .types import you
+
+    return you(mon).intrinsics
+
+
+def _other_worn_prop(world: World, mon: Monster, item, prop) -> bool:
+    from .worn import _other_worn_prop as _owp
+
+    return _owp(world, mon, item, prop)
 
 
 def ring_off(world: World, mon: Monster, ring: Item) -> List[Event]:
@@ -260,12 +323,51 @@ def ring_off(world: World, mon: Monster, ring: Item) -> List[Event]:
     elif otyp == O.RIN_PROTECTION.value:
         # C: observable = (obj->spe != 0); learnring + find_ac (free).
         events += learnring(world, mon, ring, observed=(ring.spe != 0))
-    elif otyp in _FEEL_IT:
-        # C: learnring(obj, TRUE) once the effect ends (levitation /
-        # invisibility); the active effect is a STUB.
+    elif otyp == O.RIN_STEALTH.value:
+        from .worn import toggle_stealth
+
+        events += toggle_stealth(world, mon, ring, False)
+    elif otyp == O.RIN_INVISIBILITY.value:
+        events += _invis_off(world, mon, ring)
+    elif otyp == O.RIN_SEE_INVISIBLE.value:
+        events += _see_invis_off(world, mon, ring)
+    elif otyp == O.RIN_LEVITATION.value:
         events += learnring(world, mon, ring, observed=True)
     else:
         events += learnring(world, mon, ring, observed=False)
+    return events
+
+
+def _invis_off(world: World, mon: Monster, ring: Item) -> List[Event]:
+    """C: Ring_off_or_gone's RIN_INVISIBILITY arm (do_wear.c
+    1398-1405): when the hero is no longer invisible, not blocked
+    and not blind, the unfade line."""
+    from .objects import Prop
+    from .props import has_property
+
+    events: List[Event] = learnring(world, mon, ring, observed=True)
+    if not has_property(world, mon, Prop.INVIS) and not mon.blind:
+        events.append(
+            MessageEvent(
+                "Your body seems to unfade completely."
+                if has_property(world, mon, Prop.SEE_INVIS)
+                else "Your body seems to unfade.."
+            )
+        )
+    return events
+
+
+def _see_invis_off(world: World, mon: Monster, ring: Item) -> List[Event]:
+    """C: Ring_off_or_gone's RIN_SEE_INVISIBLE arm (do_wear.c
+    1385-1397): when the hero is invisible and not blind, the
+    cannot-see-yourself line."""
+    from .objects import Prop
+    from .props import has_property
+
+    events: List[Event] = []
+    if has_property(world, mon, Prop.INVIS) and not mon.blind:
+        events.append(MessageEvent("Suddenly you cannot see yourself."))
+    events += learnring(world, mon, ring, observed=True)
     return events
 
 

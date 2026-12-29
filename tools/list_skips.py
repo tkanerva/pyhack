@@ -96,6 +96,10 @@ MAYBE_RE = re.compile(r"^\s*(?:#\s*)?SKIP:")
 # `beliefs` (only the cursed-item bookkeeping half exists), `tame` (no
 # row uses the token -- the ledger spells it `pet` / `pets`).
 LANDED_SYSTEMS: Dict[str, str] = {
+    # the blindfold slot (PLAN-EQUIPMENT phase B wave B2: Blindf_on /
+    # Blindf_off over the W_TOOL eyewear slot + the apply.c 4244-4258
+    # toggle arm -- the LAST blindfold row closed)
+    "blindfold": "core/worn.py (Blindf_on / Blindf_off) + core/apply.py (the eyewear toggle arm)",
     # the shop
     "shop": "core/shk.py (the shopkeeper, phases 4a-4d)",
     "shop-billing": "core/shk.py (add_one_tobill / sub_one_frombill / do_pay / paybill)",
@@ -409,7 +413,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     pronoun prop-system propellor protection-source punishment-ball quest-artifacts
     quests quiver reachability rebound reflection region
     region-rects repair repo-loc resistances resume-context revisit-stream revival
-    riders rock-throwers rogue-level role-menu rolling-boulders
+    riders rock-throwers rogue-level role-menu roles rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
     read-arms
     scroll-discovery seduce seduction setvoice shade
@@ -424,7 +428,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     item-sanity pudding-merge sortloot spell-menu
-    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
+    dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
     acid bhitm healmon pestilence saddle-glow sleep

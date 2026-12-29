@@ -436,3 +436,106 @@ def test_welded_predicate():
     assert welded(_item(ObjType.DAGGER, cursed=True, owornmask=0x100)) is True
     assert welded(_item(ObjType.DAGGER, cursed=False, owornmask=0x100)) is False
     assert welded(None) is False
+
+
+# ------------------------------------------------------------
+# B2: the blindfold slot + the ring stealth / invisibility tails
+# ------------------------------------------------------------
+
+
+def test_blindfold_on_off_via_apply():
+    from core.apply import doapply
+    from core.objects import W_TOOL
+
+    w, hero = _world()
+    fold = _add(w, hero, _item(ObjType.BLINDFOLD))
+    ev, spent = doapply(w, "player", fold.id)
+    assert spent is True
+    assert fold.owornmask & W_TOOL
+    assert "You can't see any more." in _texts(ev)
+    ev, spent = doapply(w, "player", fold.id)
+    assert fold.owornmask & W_TOOL == 0
+    assert "You can see again." in _texts(ev)
+
+
+def test_lenses_on_off_no_blindness():
+    from core.apply import doapply
+    from core.objects import W_TOOL
+
+    w, hero = _world()
+    lenses = _add(w, hero, _item(ObjType.LENSES))
+    ev, spent = doapply(w, "player", lenses.id)
+    assert lenses.owornmask & W_TOOL
+    assert "You can't see any more." not in _texts(ev)
+    ev, spent = doapply(w, "player", lenses.id)
+    assert lenses.owornmask & W_TOOL == 0
+
+
+def test_blindfold_refuses_second_eyewear():
+    from core.apply import doapply
+
+    w, hero = _world()
+    _add(w, hero, _item(ObjType.BLINDFOLD))
+    lenses = _add(w, hero, _item(ObjType.LENSES))
+    doapply(w, "player", _add(w, hero, _item(ObjType.BLINDFOLD)).id)
+    ev, spent = doapply(w, "player", lenses.id)
+    assert spent is False
+    assert "You are already wearing a blindfold." in _texts(ev)
+
+
+def test_cursed_blindfold_refuses_doff():
+    from core.apply import doapply
+
+    w, hero = _world()
+    fold = _add(w, hero, _item(ObjType.BLINDFOLD, cursed=True))
+    doapply(w, "player", fold.id)
+    ev, spent = doapply(w, "player", fold.id)
+    assert spent is False
+    assert "You can't. It is cursed." in _texts(ev)
+
+
+def test_blindfold_dowear_direct():
+    from core.objects import W_TOOL
+
+    w, hero = _world()
+    fold = _add(w, hero, _item(ObjType.BLINDFOLD))
+    dowear(w, "player", fold.id, _Rng())
+    assert fold.owornmask & W_TOOL
+    dotakeoff(w, "player", fold.id, _Rng())
+
+
+def test_ring_of_stealth_toggle():
+    from core.rings import ring_on, ring_off
+    from core.objects import ObjType as _OT
+
+    w, hero = _world()
+    ring = _add(w, hero, _item(_OT.RIN_STEALTH))
+    ring.owornmask = 0x20000
+    assert "You move very quietly." in _texts(ring_on(w, hero, ring))
+    ring.owornmask = 0
+    assert "Sure are noisy." in _texts(ring_off(w, hero, ring))
+
+
+def test_ring_of_invisibility_transparent():
+    from core.rings import ring_on, ring_off
+
+    w, hero = _world()
+    ring = _add(w, hero, _item(ObjType.RIN_INVISIBILITY))
+    ring.owornmask = 0x20000
+    assert "Suddenly you are transparent, but there!" in _texts(ring_on(w, hero, ring))
+    ring.owornmask = 0
+    assert "Your body seems to unfade.." in _texts(ring_off(w, hero, ring))
+
+
+def test_ring_of_see_invisible_while_invisible():
+    from core.objects import Prop
+    from core.props import has_property
+    from core.rings import ring_on
+
+    w, hero = _world()
+    invis = _add(w, hero, _item(ObjType.RIN_INVISIBILITY))
+    invis.owornmask = 0x20000
+    assert has_property(w, hero, Prop.INVIS)
+    ring = _add(w, hero, _item(ObjType.RIN_SEE_INVISIBLE))
+    ring.owornmask = 0x40000
+    assert "Suddenly you are transparent, but there!" in _texts(ring_on(w, hero, ring))
