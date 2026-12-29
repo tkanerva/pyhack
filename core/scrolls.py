@@ -366,9 +366,7 @@ SKIP: read.c 743-745 -- needs shop-billing -- recharge's cancel undo is ported; 
 SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
 SKIP: read.c 896-976 -- needs tool-state -- recharge's six state-hungry tool cases (oil lamp / brass lantern -- no lamplit / oil, crystal ball, horn of plenty, bag of tricks, can of grease); the port answers them C's not_chargable line
 SKIP: read.c 1002-1005 -- needs tool-state -- recharge's not_chargable feeling-of-loss line (the port's live fall-through IS this arm)
-SKIP: read.c 1020-1041 -- needs experience -- seffects' forget() STUB dispatch arm (the amnesia scroll; NotImplementedError today)
 SKIP: read.c 1044-1064 -- needs edog -- maybe_tame's SLEEP_RES gate is ported in core.tame; the edog / hunger-state halves of the tame walk are not
-SKIP: read.c 1088-1113 -- needs cloud -- display_stinking_cloud_positions' getpos highlight walk (valid_cloud_pos / can_center_cloud landed with the Wave-131 gas cloud in core.region / core.scrolls)
 SKIP: read.c 1200-1290 -- needs conf-erode-flip -- seffect_enchant_armor's confused erodeproof flip branch (the module's documented drop)
 SKIP: read.c 1352-1353 -- needs scroll-discovery -- seffect_destroy_armor's gk.known / trycall identify split
 SKIP: read.c 1367-1380 -- needs getobj-prompt -- the blessed getobj("destroy armor") choice collapse (decision 5: the first-piece disintegration)
@@ -551,13 +549,10 @@ PLAN-ITEMS phase 0 (the group's to-do list; every span verified
 against nethack_index/symbols/read.json) -- the text tables and the
 read-command residue the port's `read_scroll` does not carry:
 
-  SKIP: read.c 88-312 -- needs book-text -- erode_obj_text / tshirt_text / hawaiian_motif / hawaiian_design / apron_text / candy_wrapper_text / assign_candy_wrapper (the shirt / apron / candy-wrapper text tables; no text objects)
-  SKIP: read.c 330-648 -- needs scroll-discovery -- doread's confused / blind / amnesia reader arms and the learnscrolltyp / learnscroll disclosure (the port's read_scroll is the known-item body)
+  SKIP: read.c 365-577 -- needs read-arms -- doread's pre-seffects arms (fortune cookie, shirt / apron / candy, dunce cap, credit card, marker, coins, Orb of Fate) and the Blind gate; the text tables (88-312) are ported
+  SKIP: read.c 628-642 -- needs scroll-discovery -- doread's confused / hallucination screw-up lines and the learnscroll / trycall disclosure
   SKIP: read.c 57-76 -- needs scroll-discovery -- learnscrolltyp / learnscroll (the disclosure bookkeeping; no scroll-discovery system)
-  SKIP: read.c 79-86 -- needs tool-state -- cap_spe (the charge cap of the recharge tail; no tool state)
-  SKIP: read.c 689-725 -- needs tool-state -- charge_ok (the recharge gate; no tool state)
-  SKIP: read.c 3112-3135 -- needs genocide -- cant_revive (the genocide-aware revival refusal; no genocide)
-  SKIP: read.c 3082-3106 -- needs getlin -- do_stinking_cloud's create_particular parse (the #create-monster / stinking-cloud text; no text prompt)
+    SKIP: read.c 3082-3106 -- needs getlin -- do_stinking_cloud's create_particular parse (the #create-monster / stinking-cloud text; no text prompt)
   SKIP: read.c 3137-3409 -- needs wizard -- create_particular_parse / create_particular_creation / create_particular (the wizard #monster family; wizard mode only)
 """
 
@@ -579,7 +574,7 @@ from .events import (
 )
 from .experience import more_experienced
 from .hacklib import dist2, is_blind, is_confused, is_hallucinating
-from .hacklib_inflection import makeplural, s_suffix
+from .hacklib_inflection import an, makeplural, s_suffix
 from .invent import (
     delobj,
     identify_pack,
@@ -664,6 +659,224 @@ from .weapon import WT_IRON_BALL_INCR
 
 # C: objclass.h -- the enchantment clamp
 SPE_LIM = 99
+# ------------------------------------------------------------
+# The read.c text tables (88-312) -- C's strings verbatim.
+# The port has no shirt / apron / candy-bar reader arms yet (the
+# doread entry's pre-seffects arms stay named skips); these tables
+# land now so the arms are pure lookups when the prompt layer does.
+# C's o_id hash reads world.birth as ubirthday and a stable hash of
+# Item.id as o_id (the port has no o_id field -- see _oid).
+# ------------------------------------------------------------
+
+MAX_ERODE = 3  # C: obj.h 129
+
+
+def _oid(item: Item) -> int:
+    """C: obj->o_id -- the item's identity number.  The port's Item
+    has no o_id field (its id is a string); a stable hash of it
+    stands in, so a given item always reads the same table row."""
+    return sum(ord(ch) for ch in item.id)
+
+
+def erode_obj_text(world: World, item: Item, text: str, rng) -> str:
+    """C: erode_obj_text (read.c 88-97): the erosion wipe -- degrade
+    ``strlen(text) * erosion / (2 * MAX_ERODE)`` characters of the
+    text, seeded by ``o_id ^ ubirthday`` in C; the port's
+    wipeout_text takes the rng instead (its seeded branch is a
+    named skip)."""
+    erosion = weapon.greatest_erosion(item)
+    if erosion:
+        from .engrave import wipeout_text
+
+        cnt = len(text) * erosion // (2 * MAX_ERODE)
+        return wipeout_text(text, cnt, rng)
+    return text
+
+
+TSHIRT_TEXT: List[str] = [
+    "I explored the Dungeons of Doom and all I got was this lousy T-shirt!",
+    "Is that Mjollnir in your pocket or are you just happy to see me?",
+    "It's not the size of your sword, it's how #enhance'd you are with it.",
+    "Madame Elvira's House O' Succubi Lifetime Customer",
+    "Madame Elvira's House O' Succubi Employee of the Month",
+    "Ludios Vault Guards Do It In Small, Dark Rooms",
+    "Yendor Military Soldiers Do It In Large Groups",
+    "I survived Yendor Military Boot Camp",
+    "Ludios Accounting School Intra-Mural Lacrosse Team",
+    "Oracle(TM) Fountains 10th Annual Wet T-Shirt Contest",
+    "Hey, black dragon!  Disintegrate THIS!",
+    "I'm With Stupid -->",
+    "Don't blame me, I voted for Izchak!",
+    "Don't Panic",
+    "Furinkan High School Athletic Dept.",
+    "Hel-LOOO, Nurse!",
+    "=^.^=",
+    "100% goblin hair - do not wash",
+    "Aberzombie and Fitch",
+    "cK -- Cockatrice touches the Kop",
+    "Don't ask me, I only adventure here",
+    "Down with pants!",
+    "d, your dog or a killer?",
+    "FREE PUG AND NEWT!",
+    "Go team ant!",
+    "Got newt?",
+    "Hello, my darlings!",
+    "Hey!  Nymphs!  Steal This T-Shirt!",
+    "I <3 Dungeon of Doom",
+    "I <3 Maud",
+    "I am a Valkyrie.  If you see me running, try to keep up.",
+    "I am not a pack rat - I am a collector",
+    "I bounced off a rubber tree",
+    "Plunder Island Brimstone Beach Club",
+    "If you can read this, I can hit you with my polearm",
+    "I'm confused!",
+    "I scored with the princess",
+    "I want to live forever or die in the attempt.",
+    "Lichen Park",
+    "LOST IN THOUGHT - please send search party",
+    "Meat is Mordor",
+    "Minetown Better Business Bureau",
+    "Minetown Watch",
+    "Ms. Palm's House of Negotiable Affection--A Very Reputable House Of Disrepute",
+    "Protection Racketeer",
+    "Real men love Crom",
+    "Somebody stole my Mojo!",
+    "The Hellhound Gang",
+    "The Werewolves",
+    "They Might Be Storm Giants",
+    "Weapons don't kill people, I kill people",
+    "White Zombie",
+    "You're killing me!",
+    "Anhur State University - Home of the Fighting Fire Ants!",
+    "FREE HUGS",
+    "Serial Ascender",
+    "Real men are valkyries",
+    "Young Men's Cavedigging Association",
+    "Occupy Fort Ludios",
+    "I couldn't afford this T-shirt so I stole it!",
+    "Mind flayers suck",
+    "I'm not wearing any pants",
+    "Down with the living!",
+    "Pudding farmer",
+    "Vegetarian",
+    "Hello, I'm War!",
+    "It is better to light a candle than to curse the darkness",
+    "It is easier to curse the darkness than to light a candle",
+    "rock--paper--scissors--lizard--Spock!",
+    "/Valar morghulis/ -- /Valar dohaeris/",
+    "Asidonhopo once said: the namesake of my enemy is my enemy",
+]
+
+
+def tshirt_text(world: World, item: Item, rng) -> str:
+    """C: tshirt_text (read.c 99-188) -- ``shirt_msgs[o_id % SIZE]``,
+    then the erosion wipe."""
+    return erode_obj_text(world, item, TSHIRT_TEXT[_oid(item) % len(TSHIRT_TEXT)], rng)
+
+
+HAWAIIAN_MOTIF: List[str] = [
+    "flamingo",
+    "parrot",
+    "toucan",
+    "bird of paradise",
+    "sea turtle",
+    "tropical fish",
+    "jellyfish",
+    "giant eel",
+    "water nymph",
+    "plumeria",
+    "orchid",
+    "hibiscus flower",
+    "palm tree",
+    "hula dancer",
+    "sailboat",
+    "ukulele",
+]
+
+
+def hawaiian_motif(world: World, item: Item) -> str:
+    """C: hawaiian_motif (read.c 190-222) -- the motif hash is
+    ``o_id ^ ubirthday`` (world.birth), the tourist-shirt extra
+    randomness."""
+    return HAWAIIAN_MOTIF[(_oid(item) ^ world.birth) % len(HAWAIIAN_MOTIF)]
+
+
+HAWAIIAN_DESIGN: List[str] = [
+    "purple",
+    "yellow",
+    "red",
+    "blue",
+    "orange",
+    "black",
+    "green",
+    "abstract",
+    "geometric",
+    "patterned",
+    "naturalistic",
+]
+
+
+def hawaiian_design(world: World, item: Item) -> str:
+    """C: hawaiian_design (read.c 224-252) -- the background hash is
+    ``o_id ^ ~ubirthday`` (C's deliberately different hash), the
+    text is ``"<plural motif> on <an background>"``."""
+    bg = HAWAIIAN_DESIGN[
+        (_oid(item) ^ (~world.birth & 0xFFFFFFFF)) % len(HAWAIIAN_DESIGN)
+    ]
+    return f"{makeplural(hawaiian_motif(world, item))} on {an(bg)}"
+
+
+APRON_TEXT: List[str] = [
+    "Kiss the cook",
+    "I'm making SCIENCE!",
+    "Don't mess with the chef",
+    "Don't make me poison you",
+    "Gehennom's Kitchen",
+    "Rat: The other white meat",
+    "If you can't stand the heat, get out of Gehennom!",
+    "If we weren't meant to eat animals, why are they made out of meat?",
+    "If you don't like the food, I'll stab you",
+    "I am an alchemist; if you see me running, try to catch up...",
+]
+
+
+def apron_text(world: World, item: Item, rng) -> str:
+    """C: apron_text (read.c 254-282) -- ``apron_msgs[o_id % SIZE]``,
+    then the erosion wipe."""
+    return erode_obj_text(world, item, APRON_TEXT[_oid(item) % len(APRON_TEXT)], rng)
+
+
+CANDY_WRAPPER_TEXT: List[str] = [
+    "",
+    "Apollo",
+    "Moon Crunchy",
+    "Snacky Cake",
+    "Chocolate Nuggie",
+    "The Small Bar",
+    "Crispy Yum Yum",
+    "Nilla Crunchie",
+    "Berry Bar",
+    "Choco Nummer",
+    "Om-nom",
+    "Fruity Oaty",
+    "Wonka Bar",
+]
+
+
+def candy_wrapper_text(item: Item) -> str:
+    """C: candy_wrapper_text (read.c 296-301) -- the wrapper is the
+    spe-indexed table row (the modulo is C's bullet-proofing)."""
+    return CANDY_WRAPPER_TEXT[item.spe % len(CANDY_WRAPPER_TEXT)]
+
+
+def assign_candy_wrapper(item: Item, rng) -> None:
+    """C: assign_candy_wrapper (read.c 304-312) -- a candy bar gets a
+    wrapper ``1 + rn2(SIZE - 1)`` (skipping the blank row 0)."""
+    # C tests otyp == CANDY_BAR (the table row); the port's coarse
+    # ObjectType has no candy member, so the otyp test is the check
+    # (an otyp of 0 -- an untyped item -- is never a candy bar)
+    if item.otyp == int(O.CANDY_BAR):
+        item.spe = 1 + _rn2(rng, len(CANDY_WRAPPER_TEXT) - 1)
 
 
 def _rn2(rng, n: int) -> int:
@@ -3784,26 +3997,76 @@ def _seffect_genocide(world: World, mon: Monster, scroll: Item, rng) -> List[Eve
 # ------------------------------------------------------------
 
 
-def _seffect_amnesia(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
-    """C: seffect_amnesia (read.c 1830-1848), the ported subset.
+# C: the ALL_SPELLS bit of forget()'s howmuch (read.c 1014-1019)
+ALL_SPELLS = 1
 
-    C's ``forget((!sblessed ? ALL_SPELLS : 0))`` walk is a named skip
-    (no spells, no skills -- the read.c 1020-1041 row); C's ``gk.known``
-    is the scroll-discovery bookkeeping; the ``exercise(A_WIS, FALSE)``
-    tail is the module's standing no-op (PLAN-EXPERIENCE.md).
 
-    The Maud ladder is C's: the hallucination override first, then the
-    player-name "Maud" check (no player-name state -- named skip), then
-    the ``rn2(2)`` coin-flip between the two Maud lines (the wave's ONE
-    draw).
+def forget(world: World, howmuch: int, rng) -> List[Event]:
+    """C: forget (read.c 1020-1041) -- the amnesia scroll's real walk.
+
+    Draw order (C's): the ball-and-chain felt flag (no draw), the
+    spell loss (losespells, only when ``howmuch & ALL_SPELLS``), then
+    the skill drain's ``rnd(howmuch ? 5 : 3)`` count die, then the
+    drain's own draws.  The meverseen walks (C 1034-1040: the level
+    monster list and the migrating list) have no port home -- the
+    port has no per-monster "ever seen" flag and no migrating
+    monsters -- and stay a named skip; the ball-and-chain arm IS live
+    (ball.punished, you(hero).bc_felt).  The drain messages are C's
+    "You forget ..." lines, returned as MessageEvents; a hero with
+    no skill state (or none advanced) draws only the count die,
+    but the die still draws (C evaluates rnd() unconditionally).
+    The ``exercise(A_WIS, FALSE)`` tail is C's seffect_amnesia 1847,
+    NOT forget's -- the caller draws it after the Maud ladder.
     """
-    del world, scroll
+    from . import ball
+    from .spells import losespells
+
+    events: List[Event] = []
+    if ball.punished(world):
+        you(world.hero).bc_felt = 0  # C 1025-1026
+    if howmuch & ALL_SPELLS:
+        events += losespells(world, rng)  # C 1028-1029 (no prints)
+    # C 1032: drain_weapon_skill(rnd(howmuch ? 5 : 3)) -- rnd(n)
+    # is rn2(n) + 1 (1..n); _rn2 is the 0-based half.  The count
+    # die draws even when the hero carries no skill state (the
+    # drain is then a no-op) -- C evaluates rnd() unconditionally.
+    count = _rn2(rng, 5 if howmuch else 3) + 1
+    skills = you(world.hero).skills
+    if skills is not None:
+        from .weapon import drain_weapon_skill
+
+        for msg in drain_weapon_skill(skills, count, rng):
+            events.append(MessageEvent(msg))
+    return events
+
+
+def _seffect_amnesia(world: World, mon: Monster, scroll: Item, rng) -> List[Event]:
+    """C: seffect_amnesia (read.c 1830-1848).
+
+    The forget walk runs FIRST (C 1837: ``forget((!sblessed ?
+    ALL_SPELLS : 0))`` -- a blessed scroll forgets only the skills,
+    never the spells), then the Maud ladder: the hallucination
+    override, then the player-name "Maud" check (no player-name
+    state -- named skip), then the ``rn2(2)`` coin-flip between the
+    two Maud lines, then C's ``exercise(A_WIS, FALSE)`` tail (1847)
+    -- drawn on EVERY arm, including the hallucination override
+    (C falls through to 1847).  C's ``gk.known`` is the
+    scroll-discovery bookkeeping (the module's standing skip).
+    """
+    from .attrib import A_WIS, exercise
+
+    events = forget(world, 0 if scroll.blessed else ALL_SPELLS, rng)
     if is_hallucinating(mon):
         # C 1838-1839: Your("mind releases itself from mundane concerns.")
-        return [MessageEvent("Your mind releases itself from mundane concerns.")]
+        events.append(MessageEvent("Your mind releases itself from mundane concerns."))
+        exercise(world, A_WIS, False, rng)  # C 1847
+        return events
     if _rn2(rng, 2):
-        return [MessageEvent("Who was that Maud person anyway?")]
-    return [MessageEvent("Thinking of Maud you forget everything else.")]
+        events.append(MessageEvent("Who was that Maud person anyway?"))
+    else:
+        events.append(MessageEvent("Thinking of Maud you forget everything else."))
+    exercise(world, A_WIS, False, rng)  # C 1847
+    return events
 
 
 # ------------------------------------------------------------
@@ -3851,6 +4114,76 @@ def can_center_cloud(world: World, x: int, y: int) -> bool:
     if not valid_cloud_pos(world, x, y):
         return False
     return can_see(world, (x, y)) and dist2(world.hero.pos, (x, y)) < 32
+
+
+def display_stinking_cloud_positions(world: World, on_off: bool) -> None:
+    """C: display_stinking_cloud_positions (read.c 1088-1113) -- the
+    highlight walk do_stinking_cloud installs through
+    getpos_sethilite.  On: every square within 6 of the hero that
+    can_center_cloud accepts, except the hero's own (the u_at skip,
+    so the map stays readable); off: clear the set (C's
+    ``tmp_at(DISP_END, 0)``).  The port's display half is the
+    highlight SET (World.getpos_state.cloud_target_set) -- the window
+    layer draws it; the acceptance half is the C predicate whole
+    (the display_spell_target_positions precedent)."""
+    if not on_off:
+        world.getpos_state.cloud_target_set = []
+        return
+    hx, hy = world.hero.pos
+    world.getpos_state.cloud_target_set = [
+        (hx + dx, hy + dy)
+        for dx in range(-6, 7)
+        for dy in range(-6, 7)
+        if (hx + dx, hy + dy) != (hx, hy) and can_center_cloud(world, hx + dx, hy + dy)
+    ]
+
+
+def cant_revive(
+    mtype: int, revival: bool, from_obj: Optional[Item] = None
+) -> Tuple[int, bool]:
+    """C: cant_revive (read.c 3112-3135) -- the revival / creation
+    refusal ladder: returns ``(mtype, changed)`` (C mutates ``*mtype``
+    and returns TRUE/FALSE).  Guards, clerics and angels become human
+    zombies (a shopkeeper only when NOT reviving); a long-worm tail
+    becomes the long worm; a unique-corpse species becomes a
+    doppelganger unless the source carries an omonst (the port's Item
+    has no omonst field, so that arm always reads FALSE -- named
+    skip).  The PM anchors resolve like core.minion's."""
+    from .minion import PM_ANGEL, PM_GUARD
+    from .monst import PM_NAMES
+    from .monst_defs import (
+        PM_ALIGNED_CLERIC,
+        PM_HIGH_CLERIC,
+        PM_HUMAN_ZOMBIE,
+        PM_LONG_WORM,
+        PM_LONG_WORM_TAIL,
+        PM_SHOPKEEPER,
+    )
+
+    if (
+        mtype == PM_GUARD
+        or (mtype == PM_SHOPKEEPER and not revival)
+        or mtype == PM_HIGH_CLERIC
+        or mtype == PM_ALIGNED_CLERIC
+        or mtype == PM_ANGEL
+    ):
+        return PM_HUMAN_ZOMBIE, True
+    if mtype == PM_LONG_WORM_TAIL:
+        return PM_LONG_WORM, True
+    from .mondata import unique_corpstat
+    from .monst import MONS
+
+    ptr = MONS[mtype] if 0 <= mtype < len(MONS) else None
+    if ptr is not None and unique_corpstat(ptr) and not _has_omonst(from_obj):
+        return PM_NAMES.index("doppelganger"), True
+    return mtype, False
+
+
+def _has_omonst(item: Optional[Item]) -> bool:
+    """C: has_omonst(from_obj) -- the corpse's omonst (the species it
+    really was).  The port's Item carries no omonst field, so the
+    test is always FALSE (the named skip at cant_revive)."""
+    return False
 
 
 def _seffect_stinking_cloud(
@@ -4070,9 +4403,7 @@ def confused_book(
         return events, True
     which = "next" if studying else "first"
     events.append(
-        MessageEvent(
-            f"You find yourself reading the {which} line over and over again."
-        )
+        MessageEvent(f"You find yourself reading the {which} line over and over again.")
     )
     return events, False
 
@@ -4431,10 +4762,124 @@ def spell_level(st: SpellType) -> int:
     return SPELL_LEVELS.get(st, 1)
 
 
-def read_scroll(
-    world: World, monster_id: str, item_id: str, rng, coord=None
-) -> List[Event]:
-    """C: doread (src/read.c): read a scroll and apply its effect.
+def seffects(
+    world: World, mon: Monster, item: Item, rng, coord=None
+) -> Tuple[List[Event], bool]:
+    """C: seffects (read.c 2194-2292) -- the dispatch table.  Returns
+    ``(events, used_up)``: C's return value is 1 when the effect used
+    the scroll up itself (``*sobjp == 0``: the scroll of fire and
+    identify consume it before the effect, and the gold / food
+    failure arms through strange_feeling), 0 when the caller
+    (doread) should consume it.  C's exercise(A_WIS, TRUE) head
+    (2200-2201, "just for trying") is the module's standing
+    PLAN-EXPERIENCE no-op, and C's post-switch update_inventory()
+    (2289-2290) is the renderer's every-frame redraw.
+
+    The spellbook otypes (SPE_* in C's switch) never reach here --
+    doread hands SPBOOK_CLASS objects to study_book (609-611) first;
+    the scroll-only arms of the port's ladder are the whole table
+    (the scrolls' C seffect_* halves are the `_seffect_*` functions)."""
+    st = item.scroll_type
+    if st is ScrollType.BLANK_PAPER:
+        # C: seeffect_blank_paper (2223-2225); doread prints no line
+        # and does no useup for it (613-614)
+        return _seffect_blank_paper(world, mon), False
+    if st is ScrollType.ENCHANT_WEAPON:
+        return _seffect_enchant_weapon(world, mon, item, rng), False
+    if st is ScrollType.ENCHANT_ARMOR:
+        return _seffect_enchant_armor(world, mon, item, rng), False
+    if st is ScrollType.DESTROY_ARMOR:
+        return _seffect_destroy_armor(world, mon, item, rng), False
+    if st is ScrollType.REMOVE_CURSE:
+        return _seffect_remove_curse(world, mon, item, rng), False
+    if st is ScrollType.CONFUSE_MONSTER:
+        return _seffect_confuse_monster(world, mon, item, rng), False
+    if st is ScrollType.SCARE_MONSTER:
+        return _seffect_scare_monster(world, mon, item), False
+    if st is ScrollType.TELEPORTATION:
+        return _seffect_teleportation(world, mon, item, rng, coord), False
+    if st is ScrollType.LIGHT:
+        return _seffect_light(world, mon, item, rng), False
+    if st is ScrollType.CREATE_MONSTER:
+        return _seffect_create_monster(world, mon, item, rng), False
+    if st is ScrollType.FIRE:
+        # C: seffect_fire consumes the scroll ITSELF (read.c 1866,
+        # before the effect), so the caller's useup is skipped.
+        # The effect is an effect-yielding producer (PLAN-EXPLODE-PURE):
+        # the entry point DRIVES it -- the applied stream rides the
+        # read's events, exactly like C's seffects() applying inline.
+        _value, fire_events = run_effects(
+            world, _seffect_fire(world, mon, item, rng, coord), rng
+        )
+        return fire_events, True
+    if st is ScrollType.EARTH:
+        return _seffect_earth(world, mon, item, rng), False
+    if st is ScrollType.PUNISHMENT:
+        return _seffect_punishment(world, mon, item, rng), False
+    if st is ScrollType.CHARGING:
+        return _seffect_charging(world, mon, item, rng), False
+    if st is ScrollType.TAMING:
+        # C: seffect_taming (read.c 1680-1720) -> core.tame (the
+        # scroll-of-taming / charm-monster half of C's tamedog)
+        from .tame import seffect_taming
+
+        return seffect_taming(world, mon, item, rng), False
+    if st is ScrollType.IDENTIFY:
+        # C: seffect_identify uses the scroll up ITSELF (read.c 2071),
+        # so the caller's useup is skipped (the FIRE precedent).
+        return _seffect_identify(world, mon, item, rng), True
+    if st is ScrollType.GOLD_DETECTION:
+        # C: on the failure arm seffect_gold_detection's
+        # strange_feeling uses the scroll up (read.c 2043), so the
+        # caller's useup is skipped then (the FIRE / identify
+        # precedent); the success arm lets doread consume it.
+        ev, detected = _seffect_gold_detection(world, mon, item, rng)
+        # C's `*sobjp = 0` (2043): the failure arm (detected == 1,
+        # nothing found) used the scroll up through strange_feeling
+        return ev, bool(detected)
+    if st is ScrollType.FOOD_DETECTION:
+        # C: seffect_food_detection (read.c 2046-2053) -- the same
+        # *sobjp = 0 discipline as the gold scroll (2052)
+        ev, detected = _seffect_food_detection(world, mon, item)
+        return ev, bool(detected)
+    if st is ScrollType.MAGIC_MAPPING:
+        # C: seffect_magic_mapping (read.c 2102-2154) -- the map overlay
+        # (core.detect.do_mapping, Wave 126).  C's seffects leaves the
+        # scroll alive, so the caller's useup consumes it as usual.
+        return _seffect_magic_mapping(world, mon, item, rng), False
+    if st is ScrollType.GENOCIDE:
+        # C: seffect_genocide (read.c 1722-1739) + do_genocide's core
+        # (read.c 2827-3017); the blessed do_class_genocide is a named
+        # skip.  C's seffects leaves the scroll alive, so the caller's
+        # useup below consumes it as usual.
+        return _seffect_genocide(world, mon, item, rng), False
+    if st is ScrollType.AMNESIA:
+        # C: seffect_amnesia (read.c 1830-1848) -- the forget walk
+        # plus the Maud ladder
+        return _seffect_amnesia(world, mon, item, rng), False
+    if st is ScrollType.STINKING_CLOUD:
+        # C: seffect_stinking_cloud (read.c 1991-2003) +
+        # do_stinking_cloud (3083-3106) + core.region's gas cloud
+        # (Wave 131); the getpos prompt is the hero's own square
+        # when no coord answer rides in.  C's seffects leaves the
+        # scroll alive, so the caller's useup below consumes it.
+        return _seffect_stinking_cloud(world, mon, item, rng, coord), False
+    # C 2283-2284: the default arm's impossible() -- the port raises
+    # (the ledger rows above carry each STUB arm's C span)
+    raise NotImplementedError(
+        "the scroll of "
+        f"{st.name.lower().replace('_', ' ') if st is not None else item.name} "
+        "is not ported yet (C: src/read.c seffects())"
+    )
+
+
+def doread(world: World, monster_id: str, item_id: str, rng, coord=None) -> List[Event]:
+    """C: doread (src/read.c 330-648) -- the #read command's entry
+    point: the getobj result, ``pickup_prev = 0`` (363, before any
+    effect), the 609-611 scroll-vs-book route, the
+    "As you read the scroll, it disappears." line and its
+    ``nodisappear`` exceptions (618-619), then seffects() and the
+    caller's useup (636-645).
 
     ``coord`` is C's getpos answer for the three coordinate-prompting
     scrolls (the blessed scroll of fire, the stinking cloud and the
@@ -4443,14 +4888,23 @@ def read_scroll(
     and passes the ``GetposResult`` down; None keeps each effect's
     documented collapse to the hero's own square.
 
-    The scroll is consumed except SCR_BLANK_PAPER (C: doread skips
-    useup for it) -- and except a spellbook, which never goes through
-    here at all: C's doread hands the SPBOOK_CLASS object to
-    study_book (609-611) before seffects, so a carried book routes to
-    `read_book` above (the port's read dispatch; C's read_ok getobj
-    callback offers both classes).  Returns the events (the "you read
-    the scroll" line, the effect's message lines, and any status /
-    teleport events the effect produces).
+    The pre-seffects arms of C's doread -- the fortune cookie, the
+    shirt / apron / Hawaiian shirt, the dunce cap, the credit card,
+    the grease can, the magic marker, coins, the Orb of Fate, the
+    candy bar and the Blind gate (365-577) -- are named skips (the
+    port's read dispatch only ever serves scrolls and spellbooks);
+    the text tables those arms print are ported (88-312, above).
+    The confused / hallucination screw-up lines (628-634) and the
+    learnscroll / trycall disclosure (636-642) stay named skips
+    (scroll-discovery).  The scroll is consumed except
+    SCR_BLANK_PAPER (C: doread skips useup for it, and prints no
+    line) and except a spellbook, which never goes through here at
+    all: C's doread hands the SPBOOK_CLASS object to study_book
+    (609-611) before seffects, so a carried book routes to
+    `read_book` (the port's read dispatch; C's read_ok getobj
+    callback offers both classes, 315-325).  Returns the events
+    (the "you read the scroll" line, the effect's message lines,
+    and any status / teleport events the effect produces).
     """
     item = _find_scroll(world, monster_id, item_id)
     if item is None:
@@ -4471,8 +4925,11 @@ def read_scroll(
 
     actor = world.actors[monster_id]
     if st is ScrollType.BLANK_PAPER:
-        # C: no "you read the scroll" line, no useup
-        return _seffect_blank_paper(world, actor)
+        # C: no "you read the scroll" line, no useup (613: the line
+        # and the useup are both inside the `otyp != SCR_BLANK_PAPER`
+        # half; seffect_blank_paper itself returns the feedback)
+        effect_events, _used_up = seffects(world, actor, item, rng, coord)
+        return effect_events
 
     # C: the "you read the scroll" line, suppressed (nodisappear) for
     # the effects that describe the scroll's fate (read.c 618-619):
@@ -4487,97 +4944,13 @@ def read_scroll(
             else "As you read the scroll, it disappears."
         )
     ]
-    if st is ScrollType.ENCHANT_WEAPON:
-        events += _seffect_enchant_weapon(world, actor, item, rng)
-    elif st is ScrollType.ENCHANT_ARMOR:
-        events += _seffect_enchant_armor(world, actor, item, rng)
-    elif st is ScrollType.DESTROY_ARMOR:
-        events += _seffect_destroy_armor(world, actor, item, rng)
-    elif st is ScrollType.REMOVE_CURSE:
-        events += _seffect_remove_curse(world, actor, item, rng)
-    elif st is ScrollType.CONFUSE_MONSTER:
-        events += _seffect_confuse_monster(world, actor, item, rng)
-    elif st is ScrollType.SCARE_MONSTER:
-        events += _seffect_scare_monster(world, actor, item)
-    elif st is ScrollType.TELEPORTATION:
-        events += _seffect_teleportation(world, actor, item, rng, coord)
-    elif st is ScrollType.LIGHT:
-        events += _seffect_light(world, actor, item, rng)
-    elif st is ScrollType.CREATE_MONSTER:
-        events += _seffect_create_monster(world, actor, item, rng)
-    elif st is ScrollType.FIRE:
-        # C: seffect_fire consumes the scroll ITSELF (read.c 1866,
-        # before the effect), so the caller's useup below is skipped.
-        # The effect is an effect-yielding producer (PLAN-EXPLODE-PURE):
-        # the entry point DRIVES it -- the applied stream rides the
-        # read's events, exactly like C's seffects() applying inline.
-        _value, fire_events = run_effects(
-            world, _seffect_fire(world, actor, item, rng, coord), rng
-        )
-        events += fire_events
-        return events
-    elif st is ScrollType.EARTH:
-        events += _seffect_earth(world, actor, item, rng)
-    elif st is ScrollType.PUNISHMENT:
-        events += _seffect_punishment(world, actor, item, rng)
-    elif st is ScrollType.CHARGING:
-        events += _seffect_charging(world, actor, item, rng)
-    elif st is ScrollType.TAMING:
-        # C: seffect_taming (read.c 1680-1720) -> core.tame (the
-        # scroll-of-taming / charm-monster half of C's tamedog)
-        from .tame import seffect_taming
-
-        events += seffect_taming(world, actor, item, rng)
-    elif st is ScrollType.IDENTIFY:
-        # C: seffect_identify uses the scroll up ITSELF (read.c 2071),
-        # so the caller's useup below is skipped (the FIRE precedent).
-        events += _seffect_identify(world, actor, item, rng)
-        return events
-    elif st is ScrollType.GOLD_DETECTION:
-        # C: on the failure arm seffect_gold_detection's
-        # strange_feeling uses the scroll up (read.c 2043), so the
-        # caller's useup below is skipped then (the FIRE / identify
-        # precedent); the success arm lets doread consume it.
-        ev, detected = _seffect_gold_detection(world, actor, item, rng)
-        events += ev
-        if detected:  # C's *sobjp = 0 (2043): the effect used the scroll
-            # up through strange_feeling -- doread's useup is skipped
-            return events
-    elif st is ScrollType.FOOD_DETECTION:
-        # C: seffect_food_detection (read.c 2046-2053) -- the same
-        # *sobjp = 0 discipline as the gold scroll (2052)
-        ev, detected = _seffect_food_detection(world, actor, item)
-        events += ev
-        if detected:  # C's *sobjp = 0 (2052): strange_feeling used it up
-            return events
-    elif st is ScrollType.MAGIC_MAPPING:
-        # C: seffect_magic_mapping (read.c 2102-2154) -- the map overlay
-        # (core.detect.do_mapping, Wave 126).  C's seffects leaves the
-        # scroll alive, so the caller's useup consumes it as usual.
-        events += _seffect_magic_mapping(world, actor, item, rng)
-    elif st is ScrollType.GENOCIDE:
-        # C: seffect_genocide (read.c 1722-1739) + do_genocide's core
-        # (read.c 2827-3017); the blessed do_class_genocide is a named
-        # skip.  C's seffects leaves the scroll alive, so the caller's
-        # useup below consumes it as usual.
-        events += _seffect_genocide(world, actor, item, rng)
-    elif st is ScrollType.AMNESIA:
-        # C: seffect_amnesia (read.c 1830-1848) -- the Maud ladder;
-        # C's forget() walk is a named skip (no spells / skills)
-        events += _seffect_amnesia(world, actor, item, rng)
-    elif st is ScrollType.STINKING_CLOUD:
-        # C: seffect_stinking_cloud (read.c 1991-2003) +
-        # do_stinking_cloud (3083-3106) + core.region's gas cloud
-        # (Wave 131); the getpos prompt is the decision-5 collapse
-        # (the hero's own square).  C's seffects leaves the scroll
-        # alive, so the caller's useup below consumes it as usual.
-        events += _seffect_stinking_cloud(world, actor, item, rng, coord)
-    else:
-        # STUB: the C seffect_<name> port (see the module docstring;
-        # the ledger rows above carry each STUB arm's C span)
-        raise NotImplementedError(
-            f"the scroll of {st.name.lower().replace('_', ' ')} is not "
-            f"ported yet (C: src/read.c seffects())"
-        )
-    useup(world, monster_id, item)  # C: useup(otmp)
+    effect_events, used_up = seffects(world, actor, item, rng, coord)
+    events += effect_events
+    if not used_up:
+        useup(world, monster_id, item)  # C: useup(otmp), 636-645
     return events
+
+
+# The C name is the entry point; read_scroll keeps its name as the
+# Python alias (the existing pins).
+read_scroll = doread

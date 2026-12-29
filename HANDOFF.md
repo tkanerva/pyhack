@@ -13,45 +13,87 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: PLAN-ITEMS phase E — read.c: `doread`, the text
-tables and the leftovers (L).**  Read the phase section in
-PLAN-ITEMS.md (search "### Phase E"), then work in this order:
-1. **The split**: `doread` (330-648) becomes the entry point (the
-   getobj result, `pickup_prev`, the 609-611 scroll-vs-book route,
-   the "As you read the scroll, it disappears." line and its
-   `nodisappear` exceptions, the `useup`); `seffects` (2194-2292)
-   is the dispatch table.  `read_scroll` keeps its name as `doread`'s
-   Python alias (the existing pins).
-2. **The text tables** (88-312): `erode_obj_text`, `tshirt_text`,
-   `hawaiian_motif`, `hawaiian_design`, `apron_text`,
-   `candy_wrapper_text`, `assign_candy_wrapper` — C's strings verbatim
-   (a data module or the top of `core/scrolls.py`).
-3. **The recharge tail** (79-86, 652-725): `cap_spe`, `stripspe`,
-   `p_glow1-3`, `charge_ok` — the `tool-state` rows.
-4. **`forget`** (1020-1041) — the amnesia scroll's real forget (needs
-   phase C's spell memory, landed): C's Maud ladder and the
-   `forget_engravings` / `forget_objects` calls.
-5. **The genocide pair** (2638-3017): `do_class_genocide` (the
-   blessed class arm, needs the TEXT question for the class prompt),
-   `do_genocide`'s getlin ladder.
-6. **The cloud / wizard / particular**: `do_stinking_cloud`
-   (3082-3106) + `display_stinking_cloud_positions` (1088-1113)
-   over the landed `getpos`; `cant_revive` (3112-3135);
-   `create_particular_parse` / `create_particular_creation` /
-   `create_particular` (3137-3409) — wizard mode.
-7. **The `display` closure**: the 16 `display` rows in `scrolls.py`
-   are triaged: the colour-word ones get the `hcolor` table (phase
-   J), the redraw ones become named divergences.
-Pins: the text tables' strings, `forget`'s ladder, the class
-genocide's class prompt, `cant_revive`'s gate,
-`display_stinking_cloud_positions`' highlight set.
+**THE IMMEDIATE TASK: PLAN-ITEMS phase E (remainder) -- the
+genocide prompt and the `create_particular` wizard family.**  The
+phase E core LANDED this session (the `doread` / `seffects` split,
+the text tables, `forget`, the cloud highlight set, `cant_revive`;
+ledger 1803 -> 1798 rows / 448 -> 447 tokens, 20 pins in
+`tests/test_read_phase_e.py`).  What remains, in order:
 
-**PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2.**
-Remaining: **E**, then **H last** (needs PLAN-EQUIPMENT phase A).
-PLAN-STATE stays the fallback; PLAN-EQUIPMENT is the companion
-plan.  The groups 3-8 queue is PARKED behind these.
+1. **The genocide pair** (2638-3017): `do_class_genocide` (the
+   blessed class arm -- the class prompt rides the TEXT question,
+   phase P's `getlin` machinery; see how `_seffect_genocide`'s
+   decision-5 pick is documented) and `do_genocide`'s getlin ladder
+   ("none" / "?" answers, the 5-try refusal, `name_to_mon`).
+   The ported core is `_seffect_genocide` (how == 0 / 1 arms) --
+   the blessed read currently collapses to the same plain pick.
+   Existing ledger rows: 2639-2821, 2855-2890, 2892-2896,
+   2909-2912, 2914-2928, 2939-2948, 2969-2993, 2995-2995,
+   3008-3016.  `cant_revive` (3112-3135) is already ported -- the
+   genocide arm's unique-corpse half can reuse it.
+2. **`create_particular_parse` / `create_particular_creation` /
+   `create_particular`** (3137-3409) -- wizard mode (`#monster` /
+   `#wish` family).  Wizard-only: port the parse + creation
+   helpers over the landed `makemon` / `cant_revive`, or keep them
+   as a single named wizard-token row with the exact C spans.
+3. **The `display` closure**: the remaining `display` rows in
+   `scrolls.py` are triaged -- the colour-word ones get the
+   `hcolor` table (phase J), the redraw ones become named
+   divergences.  (`p_glow1-3`'s hcolor words, 666-686, are the
+   first candidates; the `litroom` / `punish` display rows follow.)
 
-## 2d. SESSION NOTE (phase D2 -- the aimed spells -- LANDED)
+Do NOT redo the landed core.  `forget`'s meverseen walks stay a
+named skip (no per-monster ever-seen flag); the `doread` pre-seffects
+arms (365-577) stay a named skip under the `read-arms` token.
+
+**PLAN-ITEMS LANDED so far: 0, P, A, B, C, I, G, F1, F2, D, D2,
+E (core).**  Remaining: **E (genocide prompt + wizard family)**,
+then **H last** (needs PLAN-EQUIPMENT phase A).  PLAN-STATE stays
+the fallback; PLAN-EQUIPMENT is the companion plan.  The groups
+3-8 queue is PARKED behind these.
+
+## 2d. SESSION NOTE (phase E core -- LANDED)
+
+- `core/scrolls.py`: `seffects(world, mon, item, rng, coord) ->
+  (events, used_up)` is read.c 2194-2292's dispatch table (C's
+  return value: 1 when the effect used the scroll up itself --
+  fire 1866, identify 2071, gold/food failure arms -- 0 for the
+  caller's useup); `doread` (330-648) is the entry point and
+  `read_scroll = doread` keeps the pins' name.  The FIRE
+  `run_effects` drive moved with its arm into `seffects`; the
+  purity pin moved too.
+- The text tables (88-312) sit at the top of `core/scrolls.py`:
+  C's strings verbatim (71 shirt rows counted against the C
+  source).  C's `o_id` hashes read `world.birth` as ubirthday and
+  a stable hash of `Item.id` as o_id (no o_id field); erosion
+  rides `engrave.wipeout_text`.
+- `forget(world, howmuch, rng)` (1020-1041) wired into
+  `seffect_amnesia` (1830-1848): punished `bc_felt` clear,
+  `losespells` under ALL_SPELLS only (blessed keeps spells), then
+  `drain_weapon_skill(rnd(howmuch ? 5 : 3))` -- the count die
+  draws unconditionally, C's `rnd()` evaluated before the drain.
+  The Maud ladder then the `exercise(A_WIS, FALSE)` tail (1847,
+  every arm).  The two old amnesia pins were re-grounded with
+  forget's count die first.  Lesson: a skills-None hero still
+  draws the count die -- an unconditional-draw guard that skips
+  on `skills is None` is a fidelity bug.
+- `display_stinking_cloud_positions` (1088-1113) is the
+  `cloud_target_set` on `World.getpos_state` (the
+  `display_spell_target_positions` precedent); the `can_center_cloud`
+  `dist2 < 32` cut is tighter than the 6-scan.
+- `cant_revive` (3112-3135): the guard/cleric/angel -> zombie
+  ladder (shopkeeper only when NOT reviving), worm tail -> worm,
+  unique-corpse -> doppelganger (the `has_omonst` test is always
+  False -- no Item omonst field).
+- Verification: 20 new pins (`tests/test_read_phase_e.py`); two
+  mutation checks killed their pins (shopkeeper `!revival` gate,
+  blessed forget's ALL_SPELLS gate) and were restored by read-back;
+  a first `forget` 5/3 mutation survived and produced the pin
+  that exposed the unconditional-draw bug.  Ledger 1803 -> 1798
+  rows / 448 -> 447 tokens (`book-text` / `cloud` retired,
+  `read-arms` entered); `test_scroll_purity`'s fire-drive pin
+  moved to `seffects`.
+
 
 - `core/spells.py`: `spell_aim_step` (1606-1615, ZAP_POS or an
   open DOOR/SDOOR), `can_center_spell_location` (1618-1624),

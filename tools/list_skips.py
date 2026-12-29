@@ -360,7 +360,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
     caitiff cancellation candles ceiling cham chant chest-trap
-    cloud cold commands command-queue conf-erode-flip
+    cold commands command-queue conf-erode-flip
     conflict containers corpse corpse-look corpses
     conduct credit credit-report cursed-items customer-name
     dead-code-arm deafness death-text debt-words debug defchars dig
@@ -410,6 +410,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     region-rects repair repo-loc resistances resume-context revisit-stream revival
     riders rock-throwers rogue-level role-menu rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
+    read-arms
     scroll-discovery seduce seduction setvoice shade
     shades shkgone shop shop-billing shop-damage shop-networking
     shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
@@ -421,7 +422,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     stun swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
-    book-text item-sanity pudding-merge sortloot spell-menu
+    item-sanity pudding-merge sortloot spell-menu
     dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried blindfold whip grapple sit
     tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera

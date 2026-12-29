@@ -3739,14 +3739,16 @@ def test_genocide_no_unchanging_still_kills_the_own_form():
 
 
 def test_amnesia_plain_ladder_both_arms():
-    """C 1843-1846: the rn2(2) coin-flip between the two Maud lines
+    """C 1837 + 1843-1846: forget() runs FIRST, so its rnd(5) count
+    die (read.c 1032) is drawn before the rn2(2) Maud coin-flip
     (rn2(2) == 0 -> "Thinking of Maud you forget everything else.";
     rn2(2) == 1 -> "Who was that Maud person anyway?" -- C's
-    `if (rn2(2))` guard).  C's forget() walk is a named skip
-    (no spells / skills)."""
+    `if (rn2(2))` guard); the exercise(A_WIS, FALSE) tail (1847)
+    draws last.  The no-skills hero draws exactly three dice:
+    count, Maud, exercise."""
     w = make_world()
     scr = add_scroll(w, make_scroll(ScrollType.AMNESIA))
-    ev = read(w, scr, SeqRng(0))
+    ev = read(w, scr, SeqRng(0, 0, 0))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "Thinking of Maud you forget everything else.",
@@ -3755,7 +3757,7 @@ def test_amnesia_plain_ladder_both_arms():
 
     w2 = make_world()
     scr2 = add_scroll(w2, make_scroll(ScrollType.AMNESIA))
-    ev2 = read(w2, scr2, SeqRng(1))  # rn2(2) == 1 -> the first line
+    ev2 = read(w2, scr2, SeqRng(0, 1, 0))  # count 0, Maud die 1 -> first line
     assert texts(ev2) == [
         "As you read the scroll, it disappears.",
         "Who was that Maud person anyway?",
@@ -3764,12 +3766,13 @@ def test_amnesia_plain_ladder_both_arms():
 
 def test_amnesia_hallucination_override():
     """C 1838-1839: the hallucinating reader gets the "releases itself"
-    line INSTEAD of the Maud ladder -- and the coin-flip die is NOT
-    drawn on that arm (the empty SeqRng is the tripwire)."""
+    line INSTEAD of the Maud ladder -- the coin-flip die is NOT
+    drawn on that arm (the two-value SeqRng is the tripwire: only
+    forget's count die and the exercise tail may draw)."""
     w = make_world()
     w.hero.hallucinating = 5
     scr = add_scroll(w, make_scroll(ScrollType.AMNESIA))
-    ev = read(w, scr, SeqRng())  # an empty SeqRng: a draw would raise
+    ev = read(w, scr, SeqRng(0, 0))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "Your mind releases itself from mundane concerns.",

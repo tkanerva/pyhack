@@ -42,7 +42,17 @@ key in both front-ends; 20 new pins in
 `tests/test_engrave_command.py`; the `engrave` token's last 3 rows
 closed and the token retired, 2 standing rows opened (the altar-wrath
 and grave-disturb arms); 1809 -> 1808 rows / 449 -> 448 tokens).
-**PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D, E, H-J remain (D or E next).  Written after Wave 288 against
+**PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D, H-J remain (H last; E's genocide-prompt + wizard family
+still open -- see the Phase E section below).  **PHASE E (core)
+LANDED**: the `doread` / `seffects` split (read.c 330-648 +
+2194-2292; `read_scroll` is `doread`'s alias), the text tables
+88-312 verbatim, `forget` (1020-1041) wired into `seffect_amnesia`,
+`display_stinking_cloud_positions` (1088-1113) as the
+`cloud_target_set`, and `cant_revive` (3112-3135); 20 new pins in
+`tests/test_read_phase_e.py`; ledger 1803 -> 1798 rows / 448 -> 447
+tokens (`book-text` / `cloud` retired, `read-arms` entered).
+**PHASE D + D2 LANDED** (spell.c's cast path + the aimed spells;
+see CHANGES.md).  Written after Wave 288 against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned by
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format
@@ -599,7 +609,7 @@ names → the whole quaff surface.
   the `spell-targeting` token (its last row, 1804 -> 1803 rows,
   449 -> 448 tokens).
 
-### Phase E — read.c: `doread`, the text tables and the leftovers (L)
+### Phase E — read.c: `doread`, the text tables and the leftovers (L) — **CORE LANDED** (the split, the text tables, the recharge tail's cap_spe / charge_ok, `forget`, the cloud highlight, `cant_revive`); the genocide prompt (`do_class_genocide` + `do_genocide`'s getlin ladder) and the `create_particular` wizard family remain
 
 - **The split**: `doread` (330-648) becomes the entry point (the
   getobj result, `pickup_prev`, the 609-611 scroll-vs-book route, the

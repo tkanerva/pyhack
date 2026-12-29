@@ -1,3 +1,59 @@
+# PLAN-ITEMS phase E (core): the doread / seffects split, the text tables, forget(), the cloud highlight, cant_revive
+
+**What landed** -- PLAN-ITEMS §5 phase E, the self-contained core.
+Ledger **1803 -> 1798 rows / 448 -> 447 tokens** (`book-text` /
+`cloud` retired, `read-arms` entered); suite green, mypy + pyflakes
+clean, black run.  The genocide prompt (`do_class_genocide` +
+`do_genocide`'s getlin ladder) and the `create_particular` wizard
+family remain -- see HANDOFF.md.
+
+- **The split** (`core/scrolls.py`): `seffects(world, mon, item,
+  rng, coord) -> (events, used_up)` is read.c 2194-2292's dispatch
+  table (C's return value: 1 when the effect used the scroll up
+  itself -- fire 1866, identify 2071, the gold / food failure arms
+  through strange_feeling -- 0 when the caller consumes it); `doread`
+  is 330-648's entry point (the book route 609-611, the
+  "As you read the scroll, it disappears." line + `nodisappear`
+  618-619, the caller's useup 636-645), and `read_scroll = doread`
+  keeps every existing pin's name.  The FIRE `run_effects` drive
+  moved with its arm into `seffects` (the purity pin moved too).
+  The pre-seffects arms (365-577) and the disclosure (628-642)
+  stay named skips, narrowed to their own rows.
+- **The text tables** (88-312): `erode_obj_text` / `tshirt_text` /
+  `hawaiian_motif` / `hawaiian_design` / `apron_text` /
+  `candy_wrapper_text` / `assign_candy_wrapper` with C's strings
+  verbatim (71 shirt rows counted against the C source).  C's
+  `o_id` hashes read `world.birth` as ubirthday and a stable hash
+  of `Item.id` as o_id (the port has no o_id field); the erosion
+  wipe rides `engrave.wipeout_text` (its seeded branch is a named
+  skip).
+- **`forget`** (1020-1041) wired into `seffect_amnesia` (1830-1848):
+  `forget(world, howmuch, rng)` runs the punished `bc_felt` clear,
+  `losespells` under ALL_SPELLS (a blessed scroll keeps the spells),
+  and `drain_weapon_skill(rnd(howmuch ? 5 : 3))` -- the count die
+  draws unconditionally (C evaluates `rnd()` before the drain),
+  then the Maud ladder and the `exercise(A_WIS, FALSE)` tail (1847,
+  drawn on every arm).  The meverseen walks stay a named skip (no
+  per-monster ever-seen flag, no migrating monsters).  The two old
+  amnesia pins were re-grounded: forget's count die now precedes
+  the Maud die.
+- **`display_stinking_cloud_positions`** (1088-1113) as the
+  `cloud_target_set` on `World.getpos_state` -- the
+  `display_spell_target_positions` precedent: the within-6 scan,
+  the hero-square skip, the `can_center_cloud` gate (its
+  `dist2 < 32` cut is tighter than the 6-scan).
+- **`cant_revive`** (3112-3135): the guard / cleric / angel ->
+  human-zombie ladder (a shopkeeper only when not reviving), the
+  long-worm-tail -> long-worm arm, and the unique-corpse ->
+  doppelganger arm (the `has_omonst` test is always False -- the
+  port's Item has no omonst field).
+
+Verification: 20 new pins (`tests/test_read_phase_e.py`); the
+mutation check killed two pins (the shopkeeper `!revival` gate, the
+blessed forget's ALL_SPELLS gate) and was restored by read-back; a
+first `forget` count-die mutation survived and produced the
+no-skills-hero pin that exposed the unconditional-draw bug.
+
 # PLAN-ITEMS phase D2: the aimed spells (spell.c 1606-1757, throwspell / tport_spell)
 
 **What landed** -- PLAN-ITEMS §5 phase D2.  Ledger **1804 -> 1803

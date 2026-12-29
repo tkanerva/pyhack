@@ -1344,7 +1344,16 @@ def test_the_ledger_size_is_pinned():
     # fireball arm's throwspell / _fireball_burst) CLOSED, and no
     # rows opened: 1804 -> 1803 rows; `spell-targeting` retired to
     # LANDED_SYSTEMS (449 -> 448 tokens).
-    assert len(skips) == 1803 and len(tokens) == 448 and bad == [], facts
+    # PLAN-ITEMS phase E (read.c: the doread / seffects split, the
+    # text tables 88-312, forget 1020-1041, the cloud highlight
+    # 1088-1113, cant_revive 3112-3135): 7 rows CLOSED (the
+    # forget / cloud / cant_revive / text-table / cap_spe /
+    # charge_ok rows and the 330-648 row, replaced by 2 narrower
+    # rows -- the pre-seffects arms 365-577 and the disclosure
+    # 628-642): 1803 - 7 + 2 = 1798 rows; `book-text` and `cloud`
+    # retired (their last rows closed), `read-arms` entered:
+    # 448 -> 447 tokens.
+    assert len(skips) == 1798 and len(tokens) == 447 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

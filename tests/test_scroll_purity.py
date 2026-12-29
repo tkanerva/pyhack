@@ -165,11 +165,17 @@ def _def_named(tree: ast.Module, name: str) -> ast.FunctionDef:
 
 
 def test_read_scroll_drives_the_fire_effect():
-    """The entry-point half: ``read_scroll``'s SCR_FIRE arm drives
-    ``_seffect_fire`` with ``run_effects`` (a bare call would leave an
-    undriven generator and the tower of flame would never apply)."""
+    """The entry-point half: the SCR_FIRE arm drives ``_seffect_fire``
+    with ``run_effects`` (a bare call would leave an undriven
+    generator and the tower of flame would never apply).  PLAN-ITEMS
+    phase E moved the arm into ``seffects`` (the dispatch table);
+    ``doread`` is the entry point and delegates to it."""
     tree = _tree(SCROLLS)
-    fn = _def_named(tree, "read_scroll")
+    fn = _def_named(tree, "seffects")
+    # doread (the entry point; read_scroll is its alias) delegates
+    # to seffects rather than carrying the ladder itself
+    doread_fn = _def_named(tree, "doread")
+    assert "seffects" in _called_names(doread_fn)
     driven = 0
     bare = []
     for sub in ast.walk(fn):
@@ -191,8 +197,8 @@ def test_read_scroll_drives_the_fire_effect():
                 driven += 1
             else:
                 bare.append(sub.lineno)
-    assert not bare, f"read_scroll calls _seffect_fire bare: {bare}"
-    assert driven >= 1, "read_scroll no longer drives the fire effect"
+    assert not bare, f"seffects calls _seffect_fire bare: {bare}"
+    assert driven >= 1, "seffects no longer drives the fire effect"
 
 
 def test_apply_damage_drives_the_death_hook():

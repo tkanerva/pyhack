@@ -2071,6 +2071,15 @@ class GetposState:
     # is the observable, so it lives here and the front-end draws it
     # from there (PLAN-ITEMS phase D2).
     spell_target_set: List[Pos] = field(default_factory=list)
+    # C: display_stinking_cloud_positions (read.c 1088-1113) -- the
+    # highlight set do_stinking_cloud installs through
+    # getpos_sethilite while the cloud-centre prompt is open: the
+    # squares within 6 of the hero that can_center_cloud accepts,
+    # except the hero's own (the u_at skip).  The port's display half
+    # (the glyphs) has no window layer; the SET is the observable, so
+    # it lives here and the front-end draws it from there
+    # (PLAN-ITEMS phase E).
+    cloud_target_set: List[Pos] = field(default_factory=list)
 
 
 @dataclass
