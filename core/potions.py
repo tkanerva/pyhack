@@ -2194,7 +2194,7 @@ def _sleep_monst(mon: Monster, amt: int, how: int, rng) -> bool:
     ``amt += mon->mfrozen`` adds nothing under the ``mcanmove`` gate."""
     from . import mondata as _mondata
 
-    if mon.mdata is not None and _mondata.resists_sleep(mon.mdata):
+    if mon.mdata is not None and _mondata.resists_sleep(mon):
         return False
     if how >= 0 and _resist(mon, rng):
         return False
@@ -2761,7 +2761,7 @@ def potionhit(
             # (C's ``monkilled``, no kill credit).
             if (
                 mon.mdata is not None
-                and not _mondata.resists_acid(mon.mdata)
+                and not _mondata.resists_acid(mon)
                 and not _resist(mon, rng)
             ):
                 yield [

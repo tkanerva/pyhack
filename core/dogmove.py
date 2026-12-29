@@ -651,7 +651,7 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
     # C 1006-1007: the opoisoned head -- a poisoned item a non-resister
     # tastes is POISON (Wave 261; C's head runs BEFORE the obj_resists
     # lottery, so a poisoned item never spends the lottery draw)
-    if item.opoisoned and not resists_poison(ptr):
+    if item.opoisoned and not resists_poison(mon):
         return POISON
     # C 1008-1009: the artifact / obj_resists head -- no artifacts; the
     # obj_resists(0, 95) lottery is C's
@@ -701,7 +701,7 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
         item.otyp in (int(O.CORPSE), int(O.EGG))
         and fptr is not None
         and flesh_petrifies(fptr)
-        and not resists_ston(ptr)
+        and not resists_ston(mon)
     ):
         return POISON
     # C 1027-1034: the killer-bee royal-jelly arm -- the queen-bee
@@ -763,8 +763,8 @@ def dogfood(world: World, mon: Monster, item: Item, rng) -> int:
                 and fx not in (PM_LIZARD, PM_LICHEN)
                 and ptr.mlet != S_FUNGUS
             )
-            or (fptr is not None and acidic(fptr) and not resists_acid(ptr))
-            or (fptr is not None and poisonous(fptr) and not resists_poison(ptr))
+            or (fptr is not None and acidic(fptr) and not resists_acid(mon))
+            or (fptr is not None and poisonous(fptr) and not resists_poison(mon))
         ):
             return POISON
         # C 1076-1079: the polyfood MANFOOD arm (Wave 139): a polyfood
@@ -1467,7 +1467,7 @@ def dog_move(
             if (
                 mdef_ptr is not None
                 and touch_petrifies(mdef_ptr)
-                and not resists_ston(ptr)
+                and not resists_ston(mon)
             ):
                 skip_foe = True
             if skip_foe:

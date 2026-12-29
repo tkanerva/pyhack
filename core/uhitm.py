@@ -922,7 +922,7 @@ def _hmon_hitmon_misc_obj(
             # effect-yielding producer -- its forced kill is applied
             # before the DEADMONSTER read below
             yield from minstapetrify(world, mon, True, rng)
-            if resists_ston(mdat):
+            if resists_ston(mon):
                 # C 1162-1163: the ``break`` -- fall through with dmg 1
                 # (the pipeline's nominal-1 floor) under the arm's own
                 # hit line; NOT doreturn (C's break reaches the damage
@@ -1007,7 +1007,7 @@ def _hmon_hitmon_misc_obj(
     # C 1319-1340: the acid venom -- the acid-resistant target shrugs it
     # off, the venom burns otherwise (dmgval); the object goes (C 1327-1337)
     if otyp == OT.ACID_VENOM.value:
-        if resists_acid(mdat):
+        if resists_acid(mon):
             events.append(MessageEvent(f"Your venom hits {_mon_nam(mon)} harmlessly."))
             hmd.dmg = 0
         else:
@@ -1181,7 +1181,7 @@ def _hmon_hitmon_poison(
         obj.opoisoned = False
         # defer "obj is no longer poisoned" until after hit message
         hmd.unpoisonmsg = True
-    if mon.mdata is not None and resists_poison(mon.mdata):
+    if mon.mdata is not None and resists_poison(mon):
         hmd.needpoismsg = True
     elif _rn2(rng, 10):
         # C 1534-1535: rn2(10) NON-zero (the 9-in-10) -> the 1d6 bonus
@@ -2426,7 +2426,7 @@ def gulpum(
         elif mattk.adtyp == AD_ACID:
             # C 5120-5126: the goo arm
             events.append(MessageEvent(f"{_Monnam(mon)} is covered with your goo!"))
-            if resists_acid(pd):
+            if resists_acid(mon):
                 events.append(MessageEvent(f"It seems harmless to {_mon_nam(mon)}."))
                 dam = 0
         elif mattk.adtyp == AD_BLND:
@@ -2450,7 +2450,7 @@ def gulpum(
                         f"The air around {_mon_nam(mon)} crackles with electricity."
                     )
                 )
-                if resists_elec(pd):
+                if resists_elec(mon):
                     events.append(MessageEvent(f"{_Monnam(mon)} seems unhurt."))
                     dam = 0
                 from .monmove import golemeffects
@@ -2461,7 +2461,7 @@ def gulpum(
         elif mattk.adtyp == AD_COLD:
             # C 5152-5162: the cold arm
             if _rn2(rng, 2) == 0:
-                if resists_cold(pd):
+                if resists_cold(mon):
                     events.append(MessageEvent(f"{_Monnam(mon)} seems mildly chilly."))
                     dam = 0
                 else:
@@ -2474,7 +2474,7 @@ def gulpum(
         elif mattk.adtyp == AD_FIRE:
             # C 5163-5173: the fire arm
             if _rn2(rng, 2) == 0:
-                if resists_fire(pd):
+                if resists_fire(mon):
                     events.append(MessageEvent(f"{_Monnam(mon)} seems mildly hot."))
                     dam = 0
                 else:

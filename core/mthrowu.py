@@ -656,7 +656,7 @@ def ohitmon(
     otyp = int(otmp.otyp)
     harmless = otyp == int(O.ROCK) and passes_rocks(mtmp.mdata)
     damage = weapon.dmgval(otmp, mtmp.mdata, _RngLike(rng))
-    if otyp == int(O.ACID_VENOM) and resists_acid(mtmp.mdata):
+    if otyp == int(O.ACID_VENOM) and resists_acid(mtmp):
         damage = 0
     # C 380-381: a disguised target is un-mimicked by the hit (the
     # potion arm's C 362-363 head rides the deferred potionhit skip)
@@ -680,7 +680,7 @@ def ohitmon(
     # the target's CURRENT hp (the same lethal shape as uhitm's
     # poiskilled arm)
     if otmp.opoisoned and weapon.is_poisonable(otmp):
-        if mtmp.mdata is not None and resists_poison(mtmp.mdata):
+        if mtmp.mdata is not None and resists_poison(mtmp):
             yield [MessageEvent(f"The poison doesn't seem to affect {mtmp.name}.")]
         else:
             if _rn2(rng, 30):
@@ -698,7 +698,7 @@ def ohitmon(
         # vision divergence -- always spoken)
         yield [MessageEvent(f"The silver sears {mtmp.name}!")]
     if otyp == int(O.ACID_VENOM) and mtmp.mdata is not None:
-        if resists_acid(mtmp.mdata):
+        if resists_acid(mtmp):
             yield [MessageEvent(f"{mtmp.name} is unaffected.")]
         else:
             yield [MessageEvent(f"The acid burns {mtmp.name}!")]
@@ -719,7 +719,7 @@ def ohitmon(
         ptr = MONS[otmp.corpsenm] if 0 <= otmp.corpsenm < len(MONS) else None
         if ptr is not None and touch_petrifies(ptr):
             yield from minstapetrify(world, mtmp, False, rng)
-        if resists_ston(mtmp.mdata):
+        if resists_ston(mtmp):
             damage = 0
     if not harmless and mtmp.alive and damage > 0:
         # C 452-466: the damage -- an intent the driver applies before
@@ -2081,7 +2081,7 @@ def select_hwep(world: World, mon: Monster) -> Optional[Item]:
             # C 730-732: gloves (or a stone resister) rule out the corpse
             if which_armor(world, mon, W_ARMG) is not None:
                 continue
-            if mdata is not None and resists_ston(mdata):
+            if resists_ston(mon):
                 continue
         if not ((strong and not wearing_shield) or not row.big):
             continue  # C 733: only strong monsters wield big weapons

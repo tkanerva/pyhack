@@ -1360,7 +1360,7 @@ def _m_consume_obj(
             events += grow_events
     if mstone:
         # SKIP: mon.c 1438-1439 — needs poly — the poly_when_stoned head (the else arm is live)
-        if mon.mdata is not None and not resists_ston(mon.mdata):
+        if mon.mdata is not None and not resists_ston(mon):
             if can_see(world, mon.pos):
                 # C 1441-1443's vis (canseemon) -- the port reads the
                 # hero's view (the mpickstuff line convention)
@@ -1450,7 +1450,7 @@ def meatmetal(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
                 int(O.RIN_SLOW_DIGESTION),
             )
             # C 1485: a poisoned item is never eaten
-            or (item.opoisoned and not resists_poison(ptr))
+            or (item.opoisoned and not resists_poison(mon))
         ):
             continue
         if not (is_metallic(item) and not obj_resists(world, item, 5, 95, rng)):
@@ -1568,7 +1568,7 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
                 and item.corpsenm >= 0
                 and touch_petrifies(_mons(item.corpsenm))
                 and mon.mdata is not None
-                and not resists_ston(mon.mdata)
+                and not resists_ston(mon)
             )
             or item.oclass == int(ObjClass.ROCK)
             or item.otyp == int(O.SCR_SCARE_MONSTER)
@@ -1584,7 +1584,7 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
                 int(O.RIN_SLOW_DIGESTION),
             )
             # C 1600: the mstoning glob (the cockatrice egg)
-            or (_mstoning(item) and not resists_ston(mon.mdata))
+            or (_mstoning(item) and not resists_ston(mon))
             # C 1601-1602: the green slime glob against a non-slimeproof
             # eater (touch_artifact disjunct dead)
             or (
@@ -1595,11 +1595,7 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
             # C 1597: a poisoned item is engulfed (the pure read stays
             # BEFORE the lottery -- C's `||` short-circuit holds and the
             # draw is spent ONLY on a candidate that reaches it)
-            or (
-                item.opoisoned
-                and mon.mdata is not None
-                and not resists_poison(mon.mdata)
-            )
+            or (item.opoisoned and mon.mdata is not None and not resists_poison(mon))
             # C 1591: the obj_resists(5, 95) lottery -- LAST disjunct so
             # C's `||` short-circuit holds (an organic, unresisting
             # candidate spends exactly the one draw; a non-organic one
@@ -1689,9 +1685,7 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
         if corpsepm is None:
             continue
         # C 1679-1682: the vegan / harmful-corpse skips
-        if vegan(corpsepm) or (
-            flesh_petrifies(corpsepm) and not resists_ston(mon.mdata)
-        ):
+        if vegan(corpsepm) or (flesh_petrifies(corpsepm) and not resists_ston(mon)):
             continue
         # C 1683-1695: the Rider-revive arm -- revive_corpse is
         # unported; C's !revived_it continue is the faithful reading
@@ -2063,11 +2057,11 @@ def _mon_harmless_trap(world: World, mon: Monster, trap) -> bool:
 
     tt = trap.trap_type
     if tt in (TrapType.SLEEPING_GAS,):
-        return bool(resists_sleep(ptr))
+        return bool(resists_sleep(mon))
     if tt == TrapType.FIRE_TRAP:
-        return bool(resists_fire(ptr))
+        return bool(resists_fire(mon))
     if tt == TrapType.ANTI_MAGIC:
-        return bool(resists_magm(ptr))
+        return bool(resists_magm(mon))
     if tt == TrapType.WEB:
         return bool(amorphous(ptr) or webmaker(ptr))
     if tt in (TrapType.PIT, TrapType.SPIKED_PIT, TrapType.TRAPDOOR):

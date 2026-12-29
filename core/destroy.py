@@ -332,10 +332,7 @@ def maybe_destroy_item(
                 and (
                     has_property(world, carrier, Prop.FIRE_RES)
                     if u_carry
-                    else (
-                        carrier.mdata is not None
-                        and mondata.resists_fire(carrier.mdata)
-                    )
+                    else (carrier.mdata is not None and mondata.resists_fire(carrier))
                 )
             )
             else 0
@@ -366,10 +363,7 @@ def maybe_destroy_item(
                 and (
                     has_property(world, carrier, Prop.SHOCK_RES)
                     if u_carry
-                    else (
-                        carrier.mdata is not None
-                        and mondata.resists_elec(carrier.mdata)
-                    )
+                    else (carrier.mdata is not None and mondata.resists_elec(carrier))
                 )
             )
             else 0

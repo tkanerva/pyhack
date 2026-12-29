@@ -1,3 +1,39 @@
+# PLAN-EQUIPMENT phase A wave A2: the monster masks + the resists_* signature move
+
+**What landed** -- the second half of PLAN-EQUIPMENT §5 phase A
+(A1 landed the hero-side write half).  Ledger **1940 -> 1940 rows /
+449 -> 449 tokens** (no rows close: the remaining `prop-system` rows
+wait for phase B's `<Type>_on`/`_off` stubs, the potion `itimeout`
+arms and the call-site tails).
+
+- **`Monster.mintrinsics` / `mextrinsics`** (`core/types.py`, filed
+  in `MONSTER_FIELDS`): C's `ushort` resistance masks (monst.h
+  124-125), read through `mondata.mon_resistancebits(mon)` =
+  `mresists | mextrinsics | mintrinsics` (monst.h 284-285).  The
+  writers are phase D's `update_mon_extrinsics` (worn.c 578-712).
+- **The 9 `resists_*` queries move to C's `struct monst *mon`
+  signature** (monst.h 286-293): the row is read through
+  `mon.mdata`, so a flat-stat monster (mdata None) answers False --
+  the old row test's None shape preserved at the bit-test head.
+  `rules.resists`'s dynamic dispatch now passes the Monster.
+- **Every call site moved** (67 calls, 14 modules: adarms, dogmove,
+  monmove, mhitu, mhitm, uhitm, destroy, mthrowu, region, traps,
+  potions, scrolls + the two test fixtures).  The row-local guards
+  (`if pd is not None and`) stay on the row local -- only the
+  resists argument becomes the Monster -- so mypy narrowing holds.
+
+Verification: **5 new pins** (`tests/test_mondata_resists.py`:
+the union of the masks, the row-only bare monster, the mdata-None
+shape, resists_magm through the signature, the choke point).
+One mutation check -- `mon_resistancebits` dropping `mextrinsics`
+-- killed `test_mon_resistancebits_unions_the_instance_masks`,
+restored by read-back.  mypy / flake8 / black clean; whole suite
+5706 passed / 64 skipped (was 5701).
+
+Phase A is now complete.  Next: PLAN-EQUIPMENT phase B (the 16
+`<Type>_on`/`_off` stubs in `core/worn.py`) -- the prerequisite for
+PLAN-ITEMS phase H1.
+
 # PLAN-EQUIPMENT phase A wave A1: the property write half (hero side)
 
 **What landed** -- PLAN-EQUIPMENT §5 phase A, split in two waves.

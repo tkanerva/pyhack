@@ -448,7 +448,7 @@ def _ad_slee(
         from .mondata import resists_sleep  # local import
 
         pd = mdef.mdata
-        if pd is None or not resists_sleep(pd):
+        if pd is None or not resists_sleep(mdef):
             from .vision import can_see  # local import
 
             if can_see(world, mdef.pos):
@@ -756,7 +756,7 @@ def _ad_acid(
     pd = mdef.mdata
     from .vision import can_see  # local import
 
-    if pd is not None and resists_acid(pd):
+    if pd is not None and resists_acid(mdef):
         if can_see(world, mdef.pos):
             events.append(
                 MessageEvent(
@@ -832,7 +832,7 @@ def _ad_fire(
         mhm.hitflags = 4
         mhm.done = True
         return
-    if pd is not None and resists_fire(pd):
+    if pd is not None and resists_fire(mdef):
         if can_see(world, mdef.pos):
             events.append(
                 MessageEvent(f"The fire doesn't seem to burn {_mon_nam(mdef)}!")
@@ -878,7 +878,7 @@ def _ad_cold(
         events.append(
             MessageEvent(f"{_monnam(mdef)} is covered in frost!")
         )  # C 2670-2671
-    if pd is not None and resists_cold(pd):
+    if pd is not None and resists_cold(mdef):
         if can_see(world, mdef.pos):
             events.append(
                 MessageEvent(f"The frost doesn't seem to chill {_mon_nam(mdef)}!")
@@ -919,7 +919,7 @@ def _ad_elec(
 
     if can_see(world, mdef.pos):
         events.append(MessageEvent(f"{_monnam(mdef)} gets zapped!"))  # C 2728-2729
-    if pd is not None and resists_elec(pd):
+    if pd is not None and resists_elec(mdef):
         if can_see(world, mdef.pos):
             events.append(
                 MessageEvent(f"The zap doesn't shock {_mon_nam(mdef)}!")
@@ -1114,7 +1114,7 @@ def _ad_ston(
     if magr.mcan:
         return
     pd = mdef.mdata
-    if pd is not None and not resists_ston(pd):
+    if pd is not None and not resists_ston(mdef):
         from .vision import can_see  # local import
 
         if can_see(world, mdef.pos):
@@ -1182,7 +1182,7 @@ def _ad_drst(
             MessageEvent(f"{_s_suffix(_monnam(magr))} poison was applied!")
         )  # C 3107-3109 (mpoisons_subj reduces to "poison")
     pd = mdef.mdata
-    if pd is not None and resists_poison(pd):
+    if pd is not None and resists_poison(mdef):
         if can_see(world, mdef.pos) and can_see(world, magr.pos):
             events.append(
                 MessageEvent(f"The poison doesn't seem to affect {_mon_nam(mdef)}.")
@@ -1369,7 +1369,7 @@ def _mon_poly(
     from .mhitm import _gv_vis  # local import: mhitm imports us
 
     pd = mdef.mdata
-    if pd is not None and resists_magm(pd):
+    if pd is not None and resists_magm(mdef):
         # C 1150-1153: magic resistance -- the shieldeff flash is the
         # named skip (the display token); C falls through to the tail
         # and returns the dice UNTOUCHED (the blow rides).

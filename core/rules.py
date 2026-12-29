@@ -191,9 +191,10 @@ def resists(
     kinds all carry mresists == 0, so nothing observable moves.
 
     Named skips: C's worn-gear / artifact arms of Resists_Elem on the
-    MONSTER side (no artifact defends(); monsters wear nothing in the
-    subset) and the monster's mintrinsics (no mextrinsics -- the mdata
-    bit test IS the monster's answer).
+    MONSTER side (no artifact defends(); phase D's
+    update_mon_extrinsics fills the masks).  The masks themselves
+    (Monster.mintrinsics / mextrinsics, PLAN-EQUIPMENT phase A2) are
+    read through mon_resistancebits.
     """
     if monster.mdata is not None:
         if monster.is_hero:
@@ -209,7 +210,7 @@ def resists(
         name = _MON_RESISTS.get(dmg_type)
         if name is None:
             return False
-        return bool(getattr(mondata, name)(monster.mdata))
+        return bool(getattr(mondata, name)(monster))
     if monster.is_undead:
         return dmg_type in (
             DamageType.COLD,

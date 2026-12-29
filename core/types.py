@@ -2113,6 +2113,15 @@ class Monster:
     # monsters on other levels are frozen (decision 3).
     lev: int = 1
     mdata: Optional["PerMonst"] = None  # permonst type (C: mtmp->data);
+    # C: mtmp->mintrinsics / mtmp->mextrinsics (monst.h 124-125) --
+    # the monster's intrinsic / extrinsic resistance masks (low 8 bits
+    # mirror mons[].mresists; the high bits are the conveyance bits,
+    # MR2_*).  Read through core.mondata.mon_resistancebits (the
+    # monst.h 284-285 macro: mresists | mextrinsics | mintrinsics).
+    # PLAN-EQUIPMENT phase A2; the writers are phase D's
+    # update_mon_extrinsics (worn.c 578-712).  0 until then.
+    mintrinsics: int = 0
+    mextrinsics: int = 0
     # None for the flat-stat demo monsters (they use the simple melee
     # path); set for monsters that go through the C-port systems
     # (mhitu, ...)

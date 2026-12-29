@@ -1088,7 +1088,7 @@ def gulpmu(
         # C 1349-1355: the leash arms -- NAMED SKIP (no leash machinery)
         # C 1357-1373: the touch_petrifies hero arm
         pa = mon.mdata
-        if pa is not None and touch_petrifies(pa) and not resists_ston(pa):
+        if pa is not None and touch_petrifies(pa) and not resists_ston(mon):
             # move the attacker back where it started; the statue ends there
             mon.pos = (omx, omy)
             from .traps import minstapetrify
@@ -1321,7 +1321,7 @@ def gulpmu(
             hpd is not None
             and touch_petrifies(hpd)
             and pa is not None
-            and not resists_ston(pa)
+            and not resists_ston(mon)
         ):
             if digests(pa):
                 verb = "regurgitates"

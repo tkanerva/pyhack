@@ -432,7 +432,7 @@ def _mdamagem(
         pd is not None
         and madat is not None
         and (touch_petrifies(pd) or (mattk.adtyp == AD_DGST and pd.pmidx == PM_MEDUSA))
-        and not resists_ston(madat)
+        and not resists_ston(magr)
     ):
         # C 1035-1036: the protector / worn-items read.  C's
         # ``misc_worn_check`` is the worn-slot cache; the port's
@@ -800,7 +800,7 @@ def mdisplacem(
     # ``!which_armor(magr, W_ARMG)``; the poly_when_stoned arm is the
     # named skip).  The port reads the worn slot through the
     # which_armor scan (the mdamagem head's shape).
-    if touch_petrifies(pd) and not resists_ston(pa):
+    if touch_petrifies(pd) and not resists_ston(magr):
         if which_armor(world, magr, W_ARMG) is None:
             if not quietly and can_see(world, magr.pos):
                 # C 229-236: the "tries to move ..." line (gv.vis --

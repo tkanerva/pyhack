@@ -394,7 +394,7 @@ def inside_gas_cloud(world: World, reg: GasCloud, mon_id: str, rng) -> List[Even
     events += process_events(
         world, [StatusEvent(mon.id, "blind", 1, message=False)], rng
     )
-    if mon.mdata is not None and resists_poison(mon.mdata):
+    if mon.mdata is not None and resists_poison(mon):
         return events  # C 1150-1151: resistant -- no damage
     # C 1131: monstseesu(M_SEEN_POISON) -- the sighting log
     from .events import SeenResEvent

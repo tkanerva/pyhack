@@ -45,6 +45,8 @@ SHARED_FIELDS = [
     "is_hero",
     "lev",
     "mdata",
+    "mintrinsics",  # C: mtmp->mintrinsics (monst.h 124 -- PLAN-EQUIPMENT phase A2)
+    "mextrinsics",  # C: mtmp->mextrinsics (monst.h 125 -- PLAN-EQUIPMENT phase A2)
     "m_lev",
     "movement",
     "inventory",

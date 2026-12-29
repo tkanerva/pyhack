@@ -57,8 +57,8 @@ def test_fire_elemental_resists_fire_because_it_is_one():
         damage=6,
         mdata=MONS[PM_FIRE_ELEMENTAL],
     )
-    assert mondata.resists_fire(fe.mdata)
-    assert not mondata.resists_cold(fe.mdata)
+    assert mondata.resists_fire(fe)
+    assert not mondata.resists_cold(fe)
     # the typed query agrees through the choke point
     assert resists(fe, DamageType.FIRE)
     # and the goblin resists nothing (its row's resists is 0)
@@ -73,11 +73,19 @@ def test_resists_magm_is_the_attack_test_not_a_bit():
     `dmgtype(ptr, AD_MAGM) || baby gray dragon || dmgtype(ptr,
     AD_RBRE)`.  The gray dragon breathes fragments (AT_BREA, AD_MAGM)
     so it is magic-resistant with mresists == 0; a goblin is not."""
-    gray = MONS[PM_GRAY_DRAGON]
-    assert gray.mresists == 0
-    assert mondata.resists_magm(gray)
+    gray_mon = make_monster(
+        "gray dragon",
+        pos=(9, 4),
+        hp=25,
+        max_hp=25,
+        ac=5,
+        damage=2,
+        mdata=MONS[PM_GRAY_DRAGON],
+    )
+    assert gray_mon.mdata.mresists == 0
+    assert mondata.resists_magm(gray_mon)
     goblin = make_monster("goblin", pos=(9, 4), mdata=MONS[PM_GOBLIN])
-    assert not mondata.resists_magm(goblin.mdata)
+    assert not mondata.resists_magm(goblin)
 
 
 # ------------------------------------------------------------

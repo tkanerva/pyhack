@@ -824,7 +824,7 @@ def minstapetrify(
     from .mondata import resists_ston  # local import: mondata imports nothing cyclic
     from .vision import can_see
 
-    if mon.mdata is None or resists_ston(mon.mdata):
+    if mon.mdata is None or resists_ston(mon):
         return
     events: List[Event] = []
     # SKIP: trap.c 3865-3868 — needs poly — the poly_when_stoned arm
@@ -899,7 +899,7 @@ def mselftouch(
     pm = MONS[mwep.corpsenm] if 0 <= mwep.corpsenm < len(MONS) else None
     if pm is None or not touch_petrifies(pm):
         return
-    if mon.mdata is not None and resists_ston(mon.mdata):
+    if mon.mdata is not None and resists_ston(mon):
         return  # C 3924: !resists_ston(mon) -- the TOUCHER's resistance
     events: List[Event] = []
     if can_see(world, mon.pos):  # C 3925

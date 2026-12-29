@@ -1474,7 +1474,7 @@ def _resists_scare(mon: Monster) -> bool:
     so the False default is C's answer for them."""
     if mon.mdata is None:
         return False
-    return resists_sleep(mon.mdata)
+    return resists_sleep(mon)
 
 
 def _monflee_untimed(mon: Monster, world: World) -> None:
@@ -2069,7 +2069,7 @@ def explode_fire(
             itemdmg = yield from destroy_items(world, mtmp, AD_FIRE, dam, rng)
             yield [BurnArmorEvent(target=mtmp.id)]
             ignite_items(world, mtmp, rng)
-            if mtmp.mdata is not None and resists_fire(mtmp.mdata):
+            if mtmp.mdata is not None and resists_fire(mtmp):
                 # C 517-526: EXPL_MON (explosionmask, 82-84) -- the
                 # blast deals NO damage to a fire resistor (C's
                 # golemeffects arm a named skip), and NO "resists" line
@@ -2083,7 +2083,7 @@ def explode_fire(
             else:
                 mdam = dam
             # C 549-550: cold resistance doubles fire damage
-            if mtmp.mdata is not None and resists_cold(mtmp.mdata):
+            if mtmp.mdata is not None and resists_cold(mtmp):
                 mdam *= 2
             # C 553: mhp -= mdam + itemdmg -- the destroy_items
             # collateral damage folds into the DamageEvent; the port's choke point
@@ -2486,7 +2486,7 @@ def explode_generic(
                 continue
             if can_see(world, sq):
                 yield [MessageEvent(f"{mtmp.name} is caught in the {str_name}!")]
-            if mtmp.mdata is not None and resists_magm(mtmp.mdata):
+            if mtmp.mdata is not None and resists_magm(mtmp):
                 # C 517-526: EXPL_MON (explosionmask's AD_MAGM arm) --
                 # the blast deals NO damage to a magic resistor, and NO
                 # "resists" line prints (that line is the ELSE branch's)

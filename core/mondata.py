@@ -39,6 +39,10 @@ from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 from .monst_defs import MONSYMS_EXPLAIN, MonsterClass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .types import Monster
 from .monst import (  # noqa: F401 -- the header's constant set, kept
     PerMonst,
     PM_OWLBEAR,
@@ -859,52 +863,71 @@ def pm_resistance(ptr: PerMonst, typ: int) -> bool:
 
 
 # C: mondata.c 128-197 (Resists_Elem), 213-244 (resists_magm).  The
-# monster half of the elemental bit test -- `mon_resistancebits(mon) &
-# (1 << (prop-1))`, which for a bare monster IS mons[].mresists (the
-# port has no mextrinsics/mintrinsics: a monster reads its table row
-# only, PLAN-BREATH.md decision 9).
+# monster half of the elemental bit test, through
+# `mon_resistancebits(mon) & rsstmask` (monst.h 284-285: mresists |
+# mextrinsics | mintrinsics; the low 8 bits are the mresists
+# resistances, prop.h's res_to_mr).  PLAN-EQUIPMENT phase A2: the
+# queries take C's `struct monst *mon` signature (monst.h 286-293),
+# not the PerMonst row -- the row is read through mon.mdata, and a
+# monster with no row (a flat-stat demo monster) answers False.
+# The hero half reads core.props.has_property at the rules.resists
+# choke point (C's is_you u_resist branch).
 # SKIP: mondata.c 173-195 — needs artifacts — the worn / carried resistance arms of Resists_Elem (no artifact defends())
-# The HERO half reads core.props.has_property at the rules.resists choke point.
 
 
-def resists_fire(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.FIRE)
+def mon_resistancebits(mon: "Monster") -> int:
+    """C: mon_resistancebits (monst.h 284-285) -- the monster's
+    resistance bitmask: the row's ``mresists`` ORed with the
+    instance's ``mextrinsics`` and ``mintrinsics`` (monst.h 124-125).
+    Phase D's update_mon_extrinsics writes the masks; today they are
+    0, so a bare monster reads its row only.  A monster with no row
+    answers 0."""
+    if mon.mdata is None:
+        return 0
+    return int(mon.mdata.mresists) | mon.mextrinsics | mon.mintrinsics
 
 
-def resists_cold(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.COLD)
+def resists_fire(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.FIRE)
 
 
-def resists_sleep(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.SLEEP)
+def resists_cold(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.COLD)
 
 
-def resists_disint(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.DISINT)
+def resists_sleep(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.SLEEP)
 
 
-def resists_elec(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.ELEC)
+def resists_disint(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.DISINT)
 
 
-def resists_poison(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.POISON)
+def resists_elec(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.ELEC)
 
 
-def resists_acid(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.ACID)
+def resists_poison(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.POISON)
 
 
-def resists_ston(ptr: PerMonst) -> bool:
-    return bool(ptr.mresists & MR.STONE)
+def resists_acid(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.ACID)
 
 
-def resists_magm(ptr: PerMonst) -> bool:
+def resists_ston(mon: "Monster") -> bool:
+    return bool(mon_resistancebits(mon) & MR.STONE)
+
+
+def resists_magm(mon: "Monster") -> bool:
     """C: resists_magm (mondata.c 213-244) -- NOT a bit test: magic
     resistance is the attack-type test (a monster that breathes or hits
     with AD_MAGM / AD_RBRE), the baby gray dragon, or the ANTIMAGIC
     prop (the hero's half reads props at the rules.resists choke
     point; no artifact defends() in the port)."""
+    if mon.mdata is None:
+        return False
+    ptr = mon.mdata
     return (
         dmgtype(ptr, AD_MAGM)
         or ptr.pmidx == PM_BABY_GRAY_DRAGON
