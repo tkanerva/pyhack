@@ -13,9 +13,9 @@ still bind.
 
 ## 2. Status
 
-**H1b-2b LANDED (this session) -- see §2h. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c -- `weffects` / `zap_map` / `zap_updown` (the wand dispatch + the map wands).**  PLAN-
+**H1b-2c-i LANDED (this session) -- see §2j. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c-ii -- `bhit`'s ZAPPED_WAND walk (the full IMMEDIATE-wand beam), then H1b-2c-iii (`zap_map`) and H1b-2c-iv (`zap_updown`).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
-**1990 rows / 461 tokens**, suite **5853 passed / 64 skipped**).
+**1991 rows / 461 tokens**, suite **5858 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
 planned is partly landed already, so it splits into three waves,
 in order:
@@ -264,6 +264,58 @@ monster INVISIBLE (perminvis=1), not visible; `monhp_per_lvl` calls
 `item.oclass` with `ObjClass(...)` at the call site); the
 disguised-mimic healing reveal and the knight quest-art gate are the
 two new named-skip tokens.
+
+**2i. WAVE PLAN (H1b-2c -- weffects, grounded 2026-12-29, this session).**
+The split is confirmed against the tree: **H1b-2c-i = `weffects`
+(zap.c 3444-3490)** first, then H1b-2c-ii = bhit's ZAPPED_WAND
+walk, H1b-2c-iii = zap_map, H1b-2c-iv = zap_updown.
+
+`weffects(world, item, dx, dy, dz, rng) -> List[Event]` -- a
+LIST-RETURNING ENTRY POINT (like zapyourself / bhitm / use_wand;
+the purity gate scans only PRODUCERS).  Dispatch, in C's order:
+
+1. `exercise(A_WIS, True)` FIRST (C 3450) -- ONE rn2(19) draw per
+   call (the AVAL cap / polymorph gate may return first).
+2. steed arm (C 3451-3453): `u.usteed and oc_dir != NODIR and
+   dx == 0 and dy == 0 and dz > 0` -> `zap_steed(item)`; its True
+   result sets disclose.  (The port has no dz yet; the gate reads a
+   `dz` parameter, default 0 -- the arm stays dormant.)
+3. IMMEDIATE arm (C 3454-3465): `zapsetup()`; swallowed ->
+   `bhitm(ustuck)`; `dz` -> `zap_updown` (NAMED SKIP, no stair-wand
+   machinery); else the beam.  The beam half stays the REDUCED
+   `_zap_immediate` walk this wave (the full bhit ZAPPED_WAND walk
+   is H1b-2c-ii); `zapwrapup()` rides the tail.
+4. NODIR arm (C 3467-3468): `zapnodir(item)` -- disclose stays
+   False (zapnodir owns its own disclosure tail).
+5. RAY arm (C 3470-3483): `ubuzz(BZ_U_WAND(...), 6)` (magic
+   missile 2 dice); disclose = True.  (SPE_DIG -> zap_dig stays a
+   named skip; the spell branch `ubuzz(BZ_U_SPELL(...), ulevel/2+1)`
+   stays in spells.py -- C's spelleffects builds a pseudo-object and
+   calls weffects, the port keeps the split.)
+
+The disclosure tail (C 3484-3488): `disclose` -> `learnwand(item)`
++ `more_experienced(0, 10)` when `was_unkn`.  `was_unkn` reads
+`item.otyp not in world.obj_tables.name_known`.
+
+`use_wand` routes through `weffects` (the beam path gains the
+leading `exercise(A_WIS)` draw + the disclosure tail).  PIN RE-
+GROUNDING: every `use_wand` SeqRng pin must prepend ONE draw (the
+WIS exercise) -- test_zap.py, test_zap_intents.py, test_breathb.py,
+test_breathc.py, test_experience.py.  Compute the new sequences
+from the formula (C wins), never by observing the run.
+
+`ZapCommand` gains NO field this wave (the dz / up-down axis lands
+with H1b-2c-iv); `use_wand`'s signature stays unchanged.
+
+Draw budget per zap after the wave: exercise WIS (1) + the beam's
+own draws.  Ledger: `zap.c 3445-3490` closes (-> LANDED line);
+`apply.c 4008-4093` STAYS open (reduced walk until H1b-2c-ii).
+New named-skip rows: the `zap_updown` + `zap_dig` call sites (both
+standing tokens).  NO new tokens expected.
+
+**2j. SESSION NOTE (H1b-2c-i -- LANDED, this session).**  `core/zap.py` gained `weffects` (zap.c 3444-3490), the wand / spell effect dispatch C's dozap calls -- a LIST-RETURNING ENTRY POINT (like zapyourself / bhitm / use_wand; the purity gate scans only PRODUCERS, so it stays outside it).  `use_wand` now routes through it, so every zap gains C's leading `exercise(A_WIS, TRUE)` draw + the disclosure tail (`learnwand` + `more_experienced(0, 10)` when `was_unkn`).  Dispatch in C's order, keyed off the real objects-table row (`object_type(item.otyp).dir`): the steed arm (dormant -- no `dz` on ZapCommand yet), the IMMEDIATE arm (zapsetup / swallowed -> bhitm / dz -> zap_updown named skip / else the reduced `_zap_immediate` beam + zapwrapup), the NODIR arm (zapnodir), the RAY arm (`ubuzz(BZ_U_WAND(...), 6)`; a new `WAND_RAY_ZAPS` otyp-keyed table carries the effect + dice count -- C keys the RAY branch off the fine otyp, 3477-3479: the magic-missile wand fires 2 dice, every other ray wand 6, and `WandType` has NO MAGIC_MISSILE member, so the otyp table is the faithful dispatch).  SPE_DIG -> `zap_dig` stays a named skip; the SPELL branch stays in spells.py (C's spelleffects builds a pseudo-object; the port keeps the split).  `_wand_dir(item, otyp)` is the dispatch-key reader: the real table row when the item carries a fine `otyp`, the port's `RAY_WANDS` / `WAND_ZAPS` tables as the fixture fallback (a hand-built wand carries only the coarse `wand_type`).  Ledger **1990 -> 1991 rows / 461 -> 461 tokens** (the 3445-3490 header row CLOSED into a LANDED line; 2 narrower named-skip rows OPENED inside the new function -- the zap_updown call site 3459-3460 (`weffects` token) + the zap_dig call site 3473-3474 (standing `zap-dig` token); no new tokens).  PIN RE-GROUNDING: every `use_wand` SeqRng pin prepends ONE draw (the WIS exercise) -- test_zap.py (5), test_breathb.py (6), test_zap_intents.py (6), test_breathc.py (1), test_experience.py (1) -- computed from the formula (C wins).  5 new pins (`tests/test_zap_h1b2c.py`); one mutation killed (the magic-missile power 2 -> 6 -- the pin died with an IndexError mid-beam), restored by read-back.  Suite **5853 -> 5858 passed / 64 skipped**.  Gotchas hit: the RAY arm initially dispatched off `item.wand_type` (a WandType), but WandType has NO MAGIC_MISSILE member -- the fine-otyp dispatch (C's own) needed the `WAND_RAY_ZAPS` table; the `events.extend(ubuzz(...))` call must sit OUTSIDE the per-branch spec assignment (a branch-local call left the otyp branch driving no beam); the fixture wands carry no `otyp`, so `_wand_dir`'s fallback to the port's tables is what keeps the engine choice identical for both shapes.
+
+**THE IMMEDIATE TASK (next session): H1b-2c-ii -- `bhit`'s ZAPPED_WAND walk** (the full IMMEDIATE-wand beam; `core/bhit.py`'s `bhit()` raises NotImplementedError for `BhitType.ZAPPED_WAND`).  The walk: the per-square `zap_map` call, the monster-first stop, `range -= 2` pass-through, the ZAPPED_WAND terrain re-read.  Landing it lets `_zap_immediate` be deleted and its `apply.c 4008-4093` SKIP row close.  Then H1b-2c-iii (`zap_map` 3641-3815: the engraving subset, the probing reveal, maybe_explode_trap head; drawbridge / map-mem arms = named skips) and H1b-2c-iv (`zap_updown` 3232-3425: the TRAPDOOR<->HOLE write, the probe-down bhitpile, the stone-to-flesh blood lines; drawbridge / stairs / quest / holding-trap tails = named skips).  Then H2 (transforms / revival / terrain) and H3 (the wish).
 
 **2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
 four self-contained H1b ends: `lightdamage` (3039-3070, the H1a

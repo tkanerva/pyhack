@@ -789,7 +789,7 @@ def test_no_target_fire_wand_still_consumes_the_charge():
     )
     w.items["wand_0"] = wand
     w.hero.inventory.append(wand)
-    use_wand(w, "player", WandType.FIRE, Direction.N, SeqRng(2))
+    use_wand(w, "player", WandType.FIRE, Direction.N, SeqRng(0, 2))
     assert "wand_0" not in w.items  # spent: charge AND wand consumed
 
 

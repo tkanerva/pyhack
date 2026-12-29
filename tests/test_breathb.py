@@ -108,7 +108,7 @@ def test_beam_misses_a_dragon_and_says_so():
     w = _wand_world(WandType.FIRE, monsters=[mon])
     # range 3 (the dragon at distance 2 is inside), zap_hit: chance 5,
     # then -rnd(3) = -3 -> 3 - 5 = -2 < -3 is False -> miss
-    ev = use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(3, 5, 3))
+    ev = use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(0, 3, 5, 3))
     assert w.actors[mon.id].hp == 20  # untouched
     assert any("misses" in e.text for e in ev if isinstance(e, MessageEvent))
 
@@ -134,7 +134,7 @@ def test_second_monster_behind_the_first_is_hit_too():
         "player",
         WandType.FIRE,
         Direction.E,
-        SeqRng(4, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1),
+        SeqRng(0, 4, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1),
     )
     assert w.actors[mon.id].hp < 8  # hit (12 damage: six 2s)
     assert w.actors[orc.id].hp < 15  # hit too
@@ -150,7 +150,7 @@ def test_range_runs_out_before_the_target():
     mon = make_monster(kind="goblin", pos=(12, 4), hp=8, max_hp=8)
     w = _wand_world(WandType.FIRE, monsters=[mon])
     # range 3: squares (7,4), (8,4), (9,4) are empty; the walk ends
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(3))
+    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(0, 3))
     assert w.actors[mon.id].hp == 8
 
 
@@ -162,7 +162,7 @@ def test_zap_hit_duck_arm_on_the_walk():
     mon = make_monster(kind="goblin", pos=(8, 4), hp=8, max_hp=8)
     w = _wand_world(WandType.FIRE, monsters=[mon])
     # range 3, chance 0 (the duck arm), rnd(10) = 9: 9 < 7 false -> duck
-    ev = use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(3, 0, 9))
+    ev = use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(0, 3, 0, 9))
     assert w.actors[mon.id].hp == 8
     assert any("misses" in e.text for e in ev if isinstance(e, MessageEvent))
 
@@ -176,7 +176,7 @@ def test_immediate_wand_still_uses_the_reduced_walk():
     mon = make_monster(kind="goblin", pos=(9, 4), hp=8, max_hp=8)
     w = _wand_world(WandType.STRIKING, monsters=[mon])
     # the reduced walk: range 4 (no zap_hit), then d(2,12)
-    use_wand(w, "player", WandType.STRIKING, Direction.E, SeqRng(4, 6, 6))
+    use_wand(w, "player", WandType.STRIKING, Direction.E, SeqRng(0, 4, 6, 6))
     assert w.actors[mon.id].hp == 0  # 8 - 12, dead (apply_damage floors at 0)
     assert not w.actors[mon.id].alive
     assert w.items == {}
@@ -193,7 +193,7 @@ def test_ray_wand_emits_intents_processed_once():
         "player",
         WandType.FIRE,
         Direction.E,
-        SeqRng(2, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1),
+        SeqRng(0, 2, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1),
     )
     # range 2, chance 1, six d6 summing to 8 -> hp 0, then the
     # Wave-223 fire tail: burnarmor rn2(5) preset 1 (torso tier) and

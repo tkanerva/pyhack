@@ -99,7 +99,7 @@ def test_fire_wand_deals_six_d6_damage():
         "player",
         WandType.FIRE,
         Direction.E,
-        SeqRng(2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1),
+        SeqRng(0, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1),
     )
     assert w.actors["goblin_0"].hp == 1  # 8 - 7
     # PORT MODEL: the port drops the spent wand; C leaves it at spe 0.
@@ -139,7 +139,7 @@ def test_death_wand_does_not_hurt_undead():
     """
     w = world_with_wand(WandType.DEATH, is_undead=True, hp=3, max_hp=20)
     # range rn1(7,7), zap_hit rn2(20) -- no dice: resisted
-    ev = use_wand(w, "player", WandType.DEATH, Direction.E, SeqRng(2, 1))
+    ev = use_wand(w, "player", WandType.DEATH, Direction.E, SeqRng(0, 2, 1))
     assert w.actors["goblin_0"].hp == 3  # resisted: neither healed nor hurt
     # PORT MODEL, the port's rendering: C's only line for this hit is the
     # generic "The bolt hits the goblin." (dobuzz 4949-4950 -> hit(),
@@ -177,7 +177,7 @@ def test_sleep_wand_puts_to_sleep():
     """
     w = world_with_wand(WandType.SLEEP)
     # range rn1(7,7), zap_hit rn2(20) -- the sleep itself draws nothing
-    use_wand(w, "player", WandType.SLEEP, Direction.E, SeqRng(2, 1))
+    use_wand(w, "player", WandType.SLEEP, Direction.E, SeqRng(0, 2, 1))
     assert w.actors["goblin_0"].sleeping == 25
 
 
@@ -205,7 +205,7 @@ def test_demon_resists_fire_wand():
     """
     w = world_with_wand(WandType.FIRE, is_demon=True)
     # range rn1(7,7), zap_hit rn2(20) -- no dice: fire resistance
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(2, 1))
+    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(0, 2, 1))
     assert w.actors["goblin_0"].hp == 8  # untouched
 
 
@@ -228,7 +228,7 @@ def test_no_target_still_consumes_charge():
     """
     w = world_with_wand(WandType.FIRE)
     w.actors["goblin_0"].pos = (50, 4)  # off the 12-wide map
-    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(1))
+    use_wand(w, "player", WandType.FIRE, Direction.E, SeqRng(0, 1))
     assert w.items == {}  # the charge is gone (C spends it too)
     assert w.actors["goblin_0"].hp == 8
 

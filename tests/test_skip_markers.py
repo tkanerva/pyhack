@@ -1429,7 +1429,13 @@ def test_the_ledger_size_is_pinned():
     # mimic_hit_msg) and `quest-art` (the knight double-damage
     # gate's u.uhave.questart half): 1969 -> 1990 rows,
     # 459 -> 461 tokens.
-    assert len(skips) == 1990 and len(tokens) == 461 and bad == [], facts
+    # PLAN-ITEMS phase H wave H1b-2c-i (weffects, zap.c 3444-3490):
+    # the 3445-3490 header row CLOSED (turned into a LANDED line) and
+    # 2 narrower named-skip rows OPENED inside the new function -- the
+    # zap_updown call site (3459-3460, the `weffects` token) and the
+    # zap_dig call site (3473-3474, the standing `zap-dig` token): no
+    # NEW tokens: 1990 - 1 + 2 = 1991 rows, 461 tokens.
+    assert len(skips) == 1991 and len(tokens) == 461 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

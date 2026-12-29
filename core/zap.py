@@ -179,7 +179,7 @@ docstrings point at them):
   SKIP: zap.c 4266 — needs mon-worn-gear — the ``defended(mon, AD_x)`` disjuncts of zhitm's resistance tests (4266, 4275, 4293, 4332, 4361, 4381, 4388)
   SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
   SKIP: zap.c 1170-1236 — needs revival — ``unturn_dead`` (the carried corpse / egg revival of WAN_UNDEAD_TURNING)
-  SKIP: zap.c 3445-3490 — needs weffects — the unported ``weffects()`` wand cases: WAN_MAKE_INVISIBLE (bhitm 348-369), WAN_LOCKING / WAN_OPENING (370-432), WAN_PROBING (376-381), WAN_SLOW_MONSTER / SPEED_MONSTER (218-242), zapnodir (2553-2616), zap_dig (3473-3474)
+  LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it).  The zap_updown (3459-3460) + zap_dig (3473-3474) call sites stay named skips inside it (see the function's rows).
   SKIP: priest.c 870 — needs priest-ranged — the priest's divine lightning ``buzz(BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)), 6, ...)``
   SKIP: timeout.c 1872 — needs air-levels — the Plane of Air thunderstorm ``buzz(...)``
   SKIP: music.c 634 — needs instruments — the fire / frost horns' ``ubuzz(BZ_U_WAND(type), rn1(6, 6))``
@@ -196,7 +196,7 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   LANDED: zap.c 2718-3027 (H1b-2a) -- zapyourself (the self-zap tail; the cancellation / speed / revival / trap / probe / petrification arms stay named skips inside it).
   LANDED: zap.c 2552-2628 (H1a) -- zapnodir / backfire / zappable / learnwand (the WISHING arm stays a named skip at 2589-2599).
   SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command: getobj / getdir / shop halves; zappable / backfire / zapyourself land in H1a/H1b)
-  LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  OPEN: zap.c 3444-3490 -- weffects (the wand dispatch; the port's use_wand is the reduced form) -- needs weffects -- H1b.
+  LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it; the zap_updown / zap_dig call sites stay named skips inside it).
   SKIP: zap.c 3641-3815 -- needs weffects -- zap_map (the map-wand family; no map wands)
   SKIP: zap.c 3232-3425 -- needs weffects -- zap_updown (the up/down stair wands; no stair wands)
   SKIP: zap.c 1252-2126 -- needs polyself -- cancel_item / cancel_monst / drain_item / poly_obj / stone_to_flesh_obj / polyuse / create_polymon / do_osshock / obj_unpolyable / obj_shudders (the transform family; no polymorph-of-object state)
@@ -3819,7 +3819,9 @@ _ZT_DIGIT = {
 # unported wands (make invisible, slow, speed, opening, locking,
 # probing, digging, nothing) are absent: they land with their
 # machinery (the C weffects() cases stay the provenance list).
-# SKIP: zap.c 3445-3490 — needs weffects — the unported wand cases above (make invisible / slow / speed / opening / locking / probing / digging / nothing)
+# (H1b-2c-i: weffects itself LANDED -- this table is its RAY /
+# IMMEDIATE dispatch source; the absent wand cases keep their
+# individual named-skip rows in bhitm / bhitpile / zapnodir.)
 WAND_ZAPS: Dict[WandType, Tuple[ZapEffect, int]] = {
     WandType.FIRE: (ZapEffect.FIRE, 6),
     WandType.COLD: (ZapEffect.COLD, 6),
@@ -3849,6 +3851,21 @@ RAY_WANDS = frozenset(
         WandType.DEATH,
     }
 )
+
+# C: weffects' RAY branch keys off the fine otyp (zap.c 3477-3479:
+# `otyp >= WAN_MAGIC_MISSILE && otyp <= WAN_LIGHTNING`), NOT the coarse
+# WandType -- and the magic-missile wand fires 2 dice while every
+# other ray wand fires 6.  WandType has no MAGIC_MISSILE member, so
+# the RAY dispatch reads this otyp-keyed table (the effect + the dice
+# count); the fixture fallback (no otyp) stays on WAND_ZAPS / RAY_WANDS.
+WAND_RAY_ZAPS: Dict[int, Tuple[ZapEffect, int]] = {
+    int(ObjType.WAN_MAGIC_MISSILE): (ZapEffect.MAGIC, 2),
+    int(ObjType.WAN_FIRE): (ZapEffect.FIRE, 6),
+    int(ObjType.WAN_COLD): (ZapEffect.COLD, 6),
+    int(ObjType.WAN_SLEEP): (ZapEffect.SLEEP, 6),
+    int(ObjType.WAN_DEATH): (ZapEffect.DEATH, 6),
+    int(ObjType.WAN_LIGHTNING): (ZapEffect.LIGHTNING, 6),
+}
 
 
 def _find_wand(caster: Monster, wand_type: WandType) -> Optional[Item]:
@@ -3912,6 +3929,162 @@ def _zap_immediate(
     return _apply(world, events, rng) + effect_events
 
 
+def _wand_dir(item: Item, otyp: Optional[str]) -> int:
+    """C: ``objects[otyp].oc_dir`` (the NODIR / IMMEDIATE / RAY dispatch
+    key of weffects).  The port reads the real table row when the item
+    carries a fine ``otyp`` (the generated-world case); a hand-built
+    fixture wand (no ``otyp``, only the coarse ``wand_type``) falls back
+    to the port's own RAY / IMMEDIATE tables (``RAY_WANDS`` /
+    ``WAND_ZAPS``) -- the same split ``use_wand``'s pre-weffects form
+    made, so the engine choice is identical for both shapes."""
+    from .objects import IMMEDIATE, NODIR, RAY, object_type
+
+    if item.otyp:
+        return object_type(item.otyp).dir
+    if item.wand_type in RAY_WANDS:
+        return RAY
+    if item.wand_type in WAND_ZAPS:
+        return IMMEDIATE
+    return NODIR
+
+
+def weffects(
+    world: World, item: Item, dx: int, dy: int, dz: int = 0, rng=None
+) -> List[Event]:
+    """C: weffects (zap.c 3444-3490) -- the wand / spell effect dispatch.
+
+    A LIST-RETURNING ENTRY POINT (like zapyourself / bhitm / use_wand;
+    the purity gate scans only PRODUCERS, so this stays outside it).
+    C keys the dispatch off ``objects[otyp].oc_dir``; the port reads
+    the same table row through ``object_type(item.otyp).dir`` (the
+    NODIR / IMMEDIATE / RAY constants of core.objects).
+
+    Dispatch, in C's order:
+
+    1. ``exercise(A_WIS, True)`` FIRST (C 3450) -- one rn2(19) draw per
+       call (the AVAL cap / the polymorph gate may return first).
+    2. the steed arm (C 3451-3453): ``u.usteed`` and the row is not
+       NODIR and ``dx == dy == 0`` and ``dz > 0`` -> ``zap_steed``;
+       its True result sets ``disclose``.  (The port carries no ``dz``
+       on ``ZapCommand`` yet -- it lands with zap_updown, H1b-2c-iv --
+       so the arm is dormant until then.)
+    3. the IMMEDIATE arm (C 3454-3465): ``zapsetup()``; swallowed ->
+       ``bhitm(ustuck)``; ``dz`` -> ``zap_updown`` (a NAMED SKIP -- no
+       stair-wand machinery); else the beam.  The beam half stays the
+       REDUCED ``_zap_immediate`` walk this wave (the full ``bhit``
+       ZAPPED_WAND walk is H1b-2c-ii); ``zapwrapup()`` rides the tail.
+    4. the NODIR arm (C 3467-3468): ``zapnodir(item)`` -- ``disclose``
+       stays False (zapnodir owns its own disclosure tail).
+    5. the RAY arm (C 3470-3483): ``ubuzz(BZ_U_WAND(...), 6)`` (the
+       magic-missile wand fires 2 dice); ``disclose = True``.  (SPE_DIG
+       -> ``zap_dig`` stays a named skip; the SPELL branch
+       ``ubuzz(BZ_U_SPELL(...), ulevel/2 + 1)`` stays in spells.py --
+       C's spelleffects builds a pseudo-object and calls weffects, the
+       port keeps the split.)
+
+    The disclosure tail (C 3484-3488): ``disclose`` -> ``learnwand``
+    plus ``more_experienced(0, 10)`` when ``was_unkn`` (C's
+    ``!objects[otyp].oc_name_known``; the port reads
+    ``item.otyp not in world.obj_tables.name_known``).
+
+    SKIP: zap.c 3459-3460 -- needs weffects -- the ``dz`` arm's zap_updown call (the up/down stair wands; no stair-wand machinery, H1b-2c-iv)
+    SKIP: zap.c 3473-3474 -- needs zap-dig -- the WAN_DIGGING / SPE_DIG arm's zap_dig call (the digging beam; dig.py has no zap_dig)
+    """
+    from .objects import IMMEDIATE, NODIR
+
+    caster = world.hero
+    events: List[Event] = []
+    was_unkn = bool(item.otyp) and item.otyp not in world.obj_tables.name_known
+    disclose = False
+
+    # C 3450: every zap exercises wisdom (one rn2(19) draw per call).
+    events.extend(exercise(world, A_WIS, True, rng))
+
+    _otyp = _otyp_name(item)
+    odir = _wand_dir(item, _otyp)
+
+    if (
+        you(caster).usteed is not None
+        and odir != NODIR
+        and dx == 0
+        and dy == 0
+        and dz > 0
+    ):
+        # C 3451-3453: the steed arm.
+        _steedhit, _sev = zap_steed(world, item, rng)
+        events.extend(_sev)
+        disclose = _steedhit
+    elif odir == IMMEDIATE:
+        # C 3454-3465: the IMMEDIATE arm.
+        zapsetup(world)
+        if you(caster).uswallow:
+            ustuck_id = you(caster).ustuck
+            ustuck = world.actors.get(ustuck_id) if ustuck_id else None
+            if ustuck is not None:
+                _ret, _bev = bhitm(world, ustuck, item, rng)
+                events.extend(_bev)
+        elif dz:
+            # SKIP: zap.c 3459-3460 -- needs weffects -- the zap_updown call (the up/down stair wands; H1b-2c-iv)
+            pass
+        else:
+            _wt = item.wand_type
+            _dir = _direction(dx, dy)
+            if _wt in WAND_ZAPS and _dir is not None:
+                effect, power = WAND_ZAPS[_wt]
+                spec = ZapSpec(effect=effect, power=power, source=item, noun="bolt")
+                events.extend(_zap_immediate(world, caster.id, _dir, spec, rng))
+        events.extend(zapwrapup(world))
+    elif odir == NODIR:
+        # C 3467-3468: the NODIR arm (zapnodir owns its disclosure).
+        events.extend(zapnodir(world, item, rng))
+    else:
+        # C 3470-3483: the RAY arm.
+        if _otyp in ("WAN_DIGGING", "SPE_DIG"):
+            # SKIP: zap.c 3473-3474 -- needs zap-dig -- the zap_dig call (the digging beam)
+            pass
+        else:
+            if item.otyp in WAND_RAY_ZAPS:
+                # C 3477-3479: the fine-otyp dispatch (the magic-missile
+                # wand fires 2 dice, every other ray wand 6).
+                effect, power = WAND_RAY_ZAPS[item.otyp]
+            elif item.wand_type in WAND_ZAPS:
+                effect, power = WAND_ZAPS[item.wand_type]
+            else:
+                effect, power = None, 0
+            if effect is not None:
+                spec = ZapSpec(effect=effect, power=power, source=item, noun="bolt")
+                events.extend(
+                    ubuzz(
+                        world,
+                        caster.id,
+                        bz_u_wand(_ZT_DIGIT.get(effect, 8)),
+                        power,
+                        _direction(dx, dy) if (dx or dy) else None,
+                        spec,
+                        rng,
+                    )
+                )
+        disclose = True
+
+    # C 3484-3488: the disclosure tail.
+    if disclose:
+        learnwand(world, item)
+        if was_unkn:
+            from .experience import more_experienced
+
+            more_experienced(world, 0, 10)
+    return events
+
+
+def _direction(dx: int, dy: int) -> Optional[Direction]:
+    """The Direction whose delta is (dx, dy), or None when no member
+    matches (C's u.dx / u.dy pair -> the port's Direction enum)."""
+    for direction in Direction:
+        if direction.delta == (dx, dy):
+            return direction
+    return None
+
+
 def use_wand(
     world: World, caster_id: str, wand_type: WandType, direction: Direction, rng
 ) -> List[Event]:
@@ -3923,10 +4096,14 @@ def use_wand(
     WAND_ZAPS table) and the discharge consuming a charge even when
     the bolt hits a wall (C: useup in dozap after weffects).
 
-    The engine split is C's own (decision 7): a RAY wand runs on
-    `dobuzz` (the real walk, an effect-yielding producer PLAN-ZAP-PURE
-    drives with ``run_effects``); an IMMEDIATE wand stays on the
-    reduced `_zap_immediate` walk, byte-identical to the pre-phase-B
+    The beam itself now runs through ``weffects`` (H1b-2c-i): the
+    leading ``exercise(A_WIS, True)`` draw + the disclosure tail
+    (``learnwand`` + ``more_experienced``) are C's, so every use_wand
+    pin re-grounds with one extra leading draw (the WIS exercise).
+    The engine split stays C's own (decision 7): a RAY wand runs on
+    ``dobuzz`` (the real walk, an effect-yielding producer PLAN-ZAP-
+    PURE drives with ``run_effects``); an IMMEDIATE wand stays on the
+    reduced ``_zap_immediate`` walk, byte-identical to the pre-phase-B
     beam."""
     caster = world.actors[caster_id]
     wand = _find_wand(caster, wand_type)
@@ -3942,27 +4119,12 @@ def use_wand(
         useup(world, caster_id, wand)
 
     if wand_type not in WAND_ZAPS:
-        # SKIP: zap.c 3445-3490 — needs weffects — the remaining weffects() wand cases (see the module STUBs block)
-        # not ported yet (C: the remaining weffects() cases)
+        # The wand's case has no ported effect yet (C: the remaining
+        # weffects() / bhitm() cases -- make invisible / slow / speed /
+        # opening / locking / probing / digging / nothing); each stays a
+        # named skip in the module it lands with (bhitm / zapnodir).
         name = wand_type.name.lower().replace("_", " ")
         return [MessageEvent(f"The {name} wand does nothing.")]
 
-    effect, power = WAND_ZAPS[wand_type]
-    spec = ZapSpec(effect=effect, power=power, source=wand, noun="bolt")
-    if wand_type in RAY_WANDS:
-        _value, events = run_effects(
-            world,
-            dobuzz(
-                world,
-                bz_u_wand(_ZT_DIGIT.get(effect, 8)),
-                power,
-                caster.pos,
-                direction,
-                spec,
-                rng,
-                caster_id,
-            ),
-            rng,
-        )
-        return events
-    return _zap_immediate(world, caster_id, direction, spec, rng)
+    dx, dy = direction.delta
+    return weffects(world, wand, dx, dy, 0, rng)

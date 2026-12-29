@@ -71,7 +71,7 @@ def test_polymorph_wand_renames_the_target():
     # the pick's first draw (0 -> the band's first row, the giant
     # ant: polyok) plus the newmonhp dice of the picked form (the
     # ant's m_lev 0 -> rnd(4), one draw).
-    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(4, 0, 0))
+    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(0, 4, 0, 0))
     # the form changed (newcham's swap) and the line rides the stream
     assert w.actors[mon.id].mnum != mon.mnum or any(
         "turns into" in e.text for e in ev if isinstance(e, MessageEvent)
@@ -92,7 +92,7 @@ def test_polymorph_refusal_on_a_placeholder():
     mon.mdata = MONS[PM_LONG_WORM_TAIL]
     mon.mnum = PM_LONG_WORM_TAIL
     w = _wand_world(WandType.POLYMORPH, monsters=[mon])
-    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(2))
+    ev = use_wand(w, "player", WandType.POLYMORPH, Direction.E, SeqRng(0, 2))
     assert w.actors[mon.id].mnum == PM_LONG_WORM_TAIL  # untouched
     assert any(
         "cannot be polymorphed" in e.text for e in ev if isinstance(e, MessageEvent)
@@ -113,7 +113,7 @@ def test_cancellation_wand_zeroes_the_charges():
     mon.inventory.append(wand)
     w = _wand_world(WandType.CANCELLATION, monsters=[mon])
     w.items["mwand"] = wand
-    ev = use_wand(w, "player", WandType.CANCELLATION, Direction.E, SeqRng(2))
+    ev = use_wand(w, "player", WandType.CANCELLATION, Direction.E, SeqRng(0, 2))
     assert wand.spe == 0
     assert any("cancelled" in e.text for e in ev if isinstance(e, MessageEvent))
 
@@ -138,7 +138,7 @@ def test_teleport_wand_moves_the_target_once():
     # Wave 204: u_teleport_mon -> rloc -- the reduced walk's range, then
     # rloc's rnd(COLNO - 1) / rn2(ROWNO) pair (presets 2, 1 -> (3, 1)).
     # A second move would spend a second pair (the SeqRng tripwire).
-    use_wand(w, "player", WandType.TELEPORTATION, Direction.E, SeqRng(4, 2, 1))
+    use_wand(w, "player", WandType.TELEPORTATION, Direction.E, SeqRng(0, 4, 2, 1))
     assert w.actors[mon.id].pos == (3, 1)  # moved exactly once
 
 
@@ -153,13 +153,13 @@ def test_undead_turning_wand_hurts_the_undead_only():
     the living are unaffected.  Draws: the range, then the rnd(8)."""
     undead = make_monster(pos=(8, 4), is_undead=True, hp=8, max_hp=8)
     w = _wand_world(WandType.UNDEAD_TURNING, monsters=[undead])
-    ev = use_wand(w, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(2, 5))
+    ev = use_wand(w, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(0, 2, 5))
     assert w.actors[undead.id].hp == 3  # 8 - rnd(8)=5
     assert any("turned and flees" in e.text for e in ev if isinstance(e, MessageEvent))
 
     living = make_monster(pos=(8, 4), hp=8, max_hp=8)
     w2 = _wand_world(WandType.UNDEAD_TURNING, monsters=[living])
-    ev2 = use_wand(w2, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(2))
+    ev2 = use_wand(w2, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(0, 2))
     assert w2.actors[living.id].hp == 8  # untouched
     assert any("unaffected" in e.text for e in ev2 if isinstance(e, MessageEvent))
 

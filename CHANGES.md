@@ -1,3 +1,68 @@
+# PLAN-ITEMS phase H wave H1b-2c-i: weffects (zap.c 3444-3490)
+
+**What landed** -- `weffects` in `core/zap.py`, the wand / spell effect
+dispatch C's dozap calls (a LIST-RETURNING ENTRY POINT, like
+zapyourself / bhitm / use_wand; the purity gate scans only PRODUCERS,
+so it stays outside it).  `use_wand` now routes through it, so every
+zap gains C's leading `exercise(A_WIS, TRUE)` draw + the disclosure
+tail.
+
+- `weffects(world, item, dx, dy, dz=0, rng) -> List[Event]` (C
+  3444-3490).  Dispatch in C's order, keyed off the real objects-table
+  row (`object_type(item.otyp).dir` -- NODIR / IMMEDIATE / RAY):
+  1. `exercise(A_WIS, True)` FIRST (C 3450) -- one rn2(19) draw.
+  2. the steed arm (3451-3453): `u.usteed` + not-NODIR + `dx==dy==0` +
+     `dz > 0` -> `zap_steed`, disclose on hit (dormant: no `dz` on
+     `ZapCommand` yet -- lands with zap_updown, H1b-2c-iv).
+  3. the IMMEDIATE arm (3454-3465): `zapsetup`; swallowed ->
+     `bhitm(ustuck)`; `dz` -> `zap_updown` (named skip); else the
+     reduced `_zap_immediate` beam; `zapwrapup` tail.
+  4. the NODIR arm (3467-3468): `zapnodir` (disclose stays False --
+     zapnodir owns its own disclosure tail).
+  5. the RAY arm (3470-3483): `ubuzz(BZ_U_WAND(...), 6)`; disclose =
+     True.  A new `WAND_RAY_ZAPS` otyp-keyed table carries the
+     effect + dice count (C keys the RAY branch off the fine otyp,
+     3477-3479: the magic-missile wand fires 2 dice, every other ray
+     wand 6 -- and `WandType` has no MAGIC_MISSILE member, so the
+     otyp table is the faithful dispatch).  SPE_DIG -> `zap_dig` stays
+     a named skip; the SPELL branch stays in spells.py (C's
+     spelleffects builds a pseudo-object; the port keeps the split).
+  - the disclosure tail (3484-3488): disclose -> `learnwand` +
+    `more_experienced(0, 10)` when `was_unkn`.
+
+- `_wand_dir(item, otyp)` -- the dispatch-key reader: the real table
+  row when the item carries a fine `otyp` (the generated-world case),
+  the port's `RAY_WANDS` / `WAND_ZAPS` tables as the fixture fallback
+  (a hand-built wand carries only the coarse `wand_type`).
+
+**Pin re-grounding** -- every `use_wand` SeqRng pin prepends ONE draw
+(the WIS exercise): test_zap.py (5), test_breathb.py (6),
+test_zap_intents.py (6), test_breathc.py (1), test_experience.py (1).
+Computed from the formula (C wins), never by observing the run.
+
+**Ledger** 1990 -> 1991 rows / 461 -> 461 tokens: the 3445-3490
+header row CLOSED (-> a LANDED line); 2 narrower named-skip rows
+OPENED inside the new function (the zap_updown call site 3459-3460,
+the `weffects` token; the zap_dig call site 3473-3474, the standing
+`zap-dig` token).  No new tokens.
+
+**Pins** -- 5 new (`tests/test_zap_h1b2c.py`): the leading WIS draw,
+the NODIR arm, the IMMEDIATE reduced walk, the disclosure tail (a
+sleep wand), the magic-missile 2-dice override.  One mutation killed
+(the magic-missile power 2 -> 6 -- the pin died with an IndexError
+mid-beam), restored by read-back.
+
+**Suite** 5853 -> 5858 passed / 64 skipped.
+
+**Gotchas hit**: the RAY arm initially dispatched off `item.wand_type`
+(a `WandType`), but `WandType` has NO MAGIC_MISSILE member -- the
+fine-otyp dispatch (C's own) needed the `WAND_RAY_ZAPS` table; the
+`events.extend(ubuzz(...))` call must sit OUTSIDE the per-branch
+spec assignment (a branch-local call left the otyp branch driving no
+beam).  The fixture wands carry no `otyp`, so `_wand_dir`'s fallback
+to the port's tables is what keeps the engine choice identical for
+both shapes.
+
 # PLAN-ITEMS phase H wave H1b-2b: bhitm / bhito / bhitpile (zap.c 159-573 / 2132-2520)
 
 **What landed** -- the three beam-hit switches in `core/zap.py`, all

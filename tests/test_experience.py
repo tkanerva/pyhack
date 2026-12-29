@@ -536,7 +536,7 @@ def test_zap_kill_by_the_hero_grants_xp():
     # zap_hit rn2(20) (chance 1, a hit against find_mac 7), then the
     # six d6 (all ones: 6 >= 3 hp)
     ev = use_wand(
-        w, "player", WandType.DEATH, Direction.E, SeqRng(1, 1, 1, 1, 1, 1, 1, 1)
+        w, "player", WandType.DEATH, Direction.E, SeqRng(0, 1, 1, 1, 1, 1, 1, 1, 1)
     )
     assert not mon.alive
     assert you(w.hero).uexp == 6
