@@ -1,3 +1,46 @@
+# PLAN-EQUIPMENT phase A wave A1: the property write half (hero side)
+
+**What landed** -- PLAN-EQUIPMENT §5 phase A, split in two waves.
+A1 is the hero-side write half; A2 (the monster masks + the
+`resists_*` signature move) is next.  Ledger **1943 -> 1940 rows /
+449 -> 449 tokens** (the three attrib.c source-query rows close).
+
+- **`You.prop_timers`** (`core/types.py`, filed in `YOU_FIELDS`): the
+  generic per-property timeout map -- C's `u.uprops[p].intrinsic`
+  TIMEOUT half (prop.h 135).  The five plain-int timeout fields
+  (hinvis / hfast / ...) stay, pinned by their potion arms.
+- **The writers** (`core/props.py`): `set_intrinsic` /
+  `clear_intrinsic` over the intrinsic set, `set_timeout` /
+  `add_timeout` / `timeout_left` over `prop_timers` (C's
+  set_itimeout / incr_itimeout / itimeout clamp, potion.c 54-86),
+  `tick_prop_timers` (nh_timeout's property loop, timeout.c
+  587-948; PLAN-STATE phase A is the caller).  C has no
+  `set_intrinsic` function in this tree -- the write is direct, so
+  the writer is the one place the set changes (decision 2).
+- **`has_property` grows**: intrinsic set OR timer > 0 OR worn
+  derivation OR the new `artifact_properties` hook (empty until
+  phase G1), minus a `w_blocks` block.  **`w_blocks`** (worn.c
+  38-44) is the three-case macro -- MUMMY_WRAPPING/W_ARMC blocks
+  INVIS, CORNUTHAUM/W_ARMH blocks CLAIRVOYANT for non-Wizards,
+  Eyes of the Overworld/W_TOOL blocks BLINDED -- evaluated in the
+  query, computed not cached.
+- **The source query** (`innately` / `is_innate` / `from_what` +
+  `what_blocks`, attrib.c 853-1001): `innately` reads
+  `core.attrib.check_innate_abil` (FROM_ROLE / FROM_EXP / FROM_RACE)
+  then the port's intrinsic set / form read (FROM_INTR / FROM_FORM);
+  `is_innate` adds the DRAIN_RES lycanthropy, Very_fast, Knight
+  jumping and eyeless-BLINDED arms; `from_what` runs the
+  "because of ..." ladder over the worn gear (OBJECTS row names --
+  no ysimple_name).  The port carries no wizard gate, roleplay
+  blind/deaf, ucreamed or FAST special cases (no state for them).
+
+Verification: **13 new pins** (`tests/test_props.py`: the writers,
+the clamp, the tick expiry, the three `w_blocks` cases, the source
+ladder).  One mutation check -- `w_blocks`'s mummy-wrapping gate
+flipped W_ARMC -> W_ARMH -- killed `test_w_blocks_mummy_wrapping_blocks_invis`,
+restored by read-back.  mypy / flake8 / black clean; whole suite
+5701 passed / 64 skipped (was 5688).
+
 # PLAN-EQUIPMENT phase 0: the ledger truth for gap-matrix row 10
 
 **What landed** -- the first phase of PLAN-EQUIPMENT (row 10,

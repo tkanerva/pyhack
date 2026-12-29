@@ -41,7 +41,8 @@ Elsewhere / deferred:
   token): it needs the killer-name machinery, ``shieldeff``, the
   ``done(POISONING)`` death and the caller sites;
 - the source classification of an innate ability (``innately`` /
-  ``is_innate`` / ``from_what``) waits for the prop-system's source
+  ``is_innate`` / ``from_what``) landed in core.props
+  (PLAN-EQUIPMENT phase A1)
   bits: the port's ``You.intrinsics`` is a plain set of ``Prop`` with no
   FROM_* mask (core.props), so a prop has no recorded origin to classify
   or to print in a "because of ..." suffix;
@@ -80,9 +81,6 @@ Ledger rows for what src/attrib.c still defers:
 
   SKIP: attrib.c 316-408 — needs poison — poisoned() (the killer-name / shieldeff / done(POISONING) machinery)
   SKIP: attrib.c 778-786 — needs map-display — postadjabil (the HWarning / HSee_invisible see_monsters hook)
-  SKIP: attrib.c 863-877 — needs prop-system — innately (the FROM_* source classification)
-  SKIP: attrib.c 879-900 — needs prop-system — is_innate (the prop source query)
-  SKIP: attrib.c 904-1001 — needs prop-system — from_what (the "because of ..." suffix)
   SKIP: attrib.c 1226-1227 — needs artifacts — acurr's A_CON 25 (u_wield_art(ART_OGRESMASHER))
   SKIP: attrib.c 1281-1282 — needs artifacts — extremeattr's A_CON lolimit (u_wield_art(ART_OGRESMASHER))
   SKIP: attrib.c 1319-1362 — needs alignment — uchangealign (conversion / helm of opposite alignment)

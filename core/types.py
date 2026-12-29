@@ -1768,6 +1768,18 @@ class You:
     # potions).  The worn-gear contribution is computed, never stored
     # (core.props.worn_properties / has_property).
     intrinsics: "set[Prop]" = field(default_factory=set)
+    # C: u.uprops[p].intrinsic's TIMEOUT half (prop.h 135, potion.c
+    # 55-86) for every property, as a per-property counter
+    # (PLAN-EQUIPMENT phase A1): the UP_TEMP / timed intrinsic, written
+    # by core.props.set_timeout / add_timeout (the set_itimeout /
+    # incr_itimeout pair), read by core.props.has_property (a prop
+    # holds while its timer is > 0), ticked once per turn by
+    # core.props.tick_prop_timers.  The five plain-int timeout fields
+    # below (hinvis / hsee_invisible / hfast / hlevitation /
+    # hdetect_monsters) predate this map and stay: the potion arms
+    # that write them are pinned against them; this map is the generic
+    # reader the spell / phase-B writers go through.
+    prop_timers: "Dict[Prop, int]" = field(default_factory=dict)
     # ---- the phase-A intrinsic timeout fields (PLAN-ITEMS, potion.c) ----
     # C keeps these as u.uprops[P_XXX].intrinsic (a long timeout field
     # per property, itimeout-clamped by set_itimeout / incr_itimeout,

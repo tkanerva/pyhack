@@ -153,6 +153,7 @@ YOU_FIELDS = [
     "twoweap",
     "skills",
     "intrinsics",
+    "prop_timers",  # C: u.uprops[p].intrinsic TIMEOUT half (PLAN-EQUIPMENT phase A1)
     "hinvis",  # C: HInvis (the phase-A intrinsic timeout, PLAN-ITEMS)
     "hsee_invisible",  # C: HSee_invisible (the phase-A intrinsic timeout)
     "hfast",  # C: HFast (the phase-A intrinsic timeout)
