@@ -13,177 +13,55 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: PLAN-EQUIPMENT phase B -- the 16
-`<Type>_on` / `<Type>_off` side-effect stubs in `core/worn.py`.**
-Phases 0 and A are DONE (commits `7b36add` phase 0, `3f43091` A1,
-`63bcaa6` A2; ledger **1940 rows / 449 tokens**, suite **5706
-passed / 64 skipped**).  Phase B is the prerequisite for PLAN-ITEMS
-**phase H**, then **phase J**.  Ground truth read this session:
-`NetHack/src/do_wear.c` 59-1534 (the toggles, the 16 stubs, the ring
-tails, Blindf).  The phase is invisible in the demo until magic gear
-is in play: every demo-gear arm is a bare `break` in C.
+**THE IMMEDIATE TASK: PLAN-ITEMS phase H -- zap.c: the ends of
+the beams.**  PLAN-EQUIPMENT phase B is DONE (B1 `32e9515`, B2
+`86330d1`; ledger **1941 rows / 452 tokens**, suite **5746 passed
+/ 64 skipped**).  The phase-A/B prerequisites H waits for are
+landed: the props writers, the `<Type>_on` switch, the blindfold
+slot.  Read PLAN-ITEMS.md §5 phase H and §2.1 (zap.c families)
+before writing anything.  The three waves, in order:
 
-**PHASE B PLAN (grounded 2026-12-29; execute in two waves, one
-commit each).**  Shared shape, binding for both waves:
+1. **H1 -- the beam ends** (dozap / zapnodir / zapsetup / zapwrapup /
+   zapyourself / zap_map / zap_updown / bhitm / bhito / bhitpile /
+   boomhit / zhitm / weffects / zap_steed / lightdamage / resist /
+   adtyp_to_prop / skiprange / learnwand / release_hold / zappable /
+   maybe_explode_trap / boxlock_invent / ubreatheu / ubuzz / buzz /
+   exclam / hit / miss).  Needs PLAN-EQUIPMENT phase A (landed).
+   Pins through `rules.run_effects` (the bhit / dobuzz pattern).
+2. **H2 -- transforms, revival, terrain** (cancel_item /
+   cancel_monst / drain_item / poly_obj / polyuse / create_polymon /
+   revive / revive_egg / unturn_dead / melt_ice / fracture_rock /
+   break_statue / the location probes).  The melt-ice timer waits
+   for PLAN-STATE phase 0/C -- land the timer-free arms and keep
+   `melt_ice`'s timer a named skip.
+3. **H3 -- the wish** (makewish / wishcmdassist / wish_history_* /
+   item_what / do_enlightenment_effect / spell_hit_bonus / ubuzz).
+   The wish needs a wish-source (wizard mode + djinni + wand of
+   wishing); land `spell_hit_bonus` and the history half first,
+   keep `makewish` gated on a `World.wizard` flag (default False,
+   the create_particular precedent) if the front-ends cannot ask.
 
-- **Signatures.**  The stubs become
-  `Boots_on(world, mon, item, rng) -> List[Event]` etc. (item =
-  the just-donned / just-doffed piece; rng for the draws: FUMBLE
-  `rnd(20)`, RESTFUL_SLEEP `rnd(98) + 2`).  `_type_on` / `_type_off`
-  gain `rng` and dispatch on the slot mask: `W_ARMF` Boots,
-  `W_ARMC` Cloak, `W_ARMH` Helmet, `W_ARMG` Gloves, `W_ARMS`
-  Shield, `W_ARMU` Shirt, `W_ARM` Armor, `W_AMUL` Amulet
-  (`W_TOOL` Blindf in B2).  C's `<Type>_off` calls `setworn`
-  itself; the port's `dotakeoff` already cleared the slot before
-  `_type_off` (the ring precedent) -- off-hooks run AFTER the
-  clear and must not re-clear.  `dowear` / `dotakeoff` already run
-  events through `process_events`, so hooks emit intents.
-- **State changes go through the phase-A writers only**
-  (`props.set_intrinsic` / `clear_intrinsic` / `set_timeout` /
-  `add_timeout`; decision 2) -- never a raw `you(mon).intrinsics`
-  write.  `oldprop` (C: `u.uprops[prop].extrinsic & ~WORN_<slot>`)
-  is computed, not cached: new helper
-  `_other_worn_prop(world, mon, item, prop)` -- True when some
-  OTHER worn item (identity != item) carries `OBJECTS[otyp].oprop
-  == prop`.  Timed-intrinsic checks read BOTH halves: `timeout_left`
-  (phase-A map) and the legacy plain-int fields (`hfast`,
-  `hlevitation`, `hinvis`, `hsee_invisible`) the potion arms write.
-  Fumbling has no legacy field: timed half only, and
-  `Prop.FUMBLING in you(mon).intrinsics` stands in for C's
-  `HFumbling & ~TIMEOUT` (FROMOUTSIDE) -- document it.
-  `Very_fast` = timed FAST (hfast / timer) while `has_property(FAST)`.
-- **Discovery is a producer.**  C's `makeknown(otyp)` becomes a
-  `DiscoveryEvent` (mirror `rings.learnring`); the unconditional
-  `uarmX->known = 1` tails become the same event's enchantment
-  reveal.  FIRST READ `core/events.py` (DiscoveryEvent fields) and
-  `rules.apply_discovery` before writing -- if there is no plain
-  item-`known` flag, add `mark_known_item` to the event rather than
-  mutating `item.known` in a hook (`adj_abon`'s direct mutation is
-  the one grandfathered exception).
-- **Computed-not-cached props.**  Where the OBJECTS row's `oprop`
-  already conveys the prop (verify per row next session), the C
-  `E<Prop> |= WORN_<slot>` write is a no-op: the worn mask is the
-  state.  This covers most dragon scales, the ALCHEMY_SMOCK acid
-  half (`worn_properties` altprop), shields, amulets of ESP /
-  life saving / regeneration / poison resistance / reflection.
-  Only arms with a message, a timer, a discovery or a *non*-oprop
-  effect do work.
-- **Named SKIP rows, not fakes** for arms whose machinery does
-  not exist yet: `see_monsters` (HELM_OF_CAUTION / HELM_OF_TELEPATHY
-  / AMULET_OF_ESP off -- `display` token), `uchangealign`
-  (HELM_OF_OPPOSITE_ALIGNMENT -- `alignment`), magical breathing
-  (`breathing`), unchanging/slimed (`slimed`), change-sex
-  (AMULET_OF_CHANGE -- `polymorph`), gold scales
-  (`hallucination`), strangulation (no `Strangled` state --
-  reuse an existing token if one fits, else `strangulation`).
-  The port has no `float_up` / `float_down` / `spoteffects` /
-  `float_vs_flight`: levitation / flying arms use the computed
-  queries (`has_property(LEVITATION/FLYING)`, `Monst.is_flying`)
-  and print C's "You suddenly start floating!" / "You descend to
-  the floor." / "You are now in flight." only on a real transition.
-  Check `attrib.acurr` next session for the worn-gear terms it
-  already computes (gauntlets of power STR 125, dunce cap INT/WIS
-  6 per `current_ability`'s docstring, DEX/BRILLIANCE spe,
-  cornuthaum CHA +-1); extend it if a term is missing and pin via
-  `current_ability`.  `adj_abon(world, mon, item, delta)` becomes
-  the C `adjust_attrib` discovery half (delta != 0 -> discovery),
-  keeping the existing DEX/BRILLIANCE `known` behaviour.
+**Phase B result (landed).**  B1 (`32e9515`): the 16
+`<Type>_on`/`_off` + the toggles + `dragon_armor_handling` /
+`Armor_gone` / `Ring_gone` / `adj_abon` (C `adjust_attrib`) /
+`fingers_or_gloves` / the `cantweararm` body check / `welded`,
+computed-not-cached throughout (`_other_worn_prop` recomputes
+`oldprop`; state changes through the phase-A writers only).
+`attrib.abon` computes the brilliance / dexterity spe and the
+cornuthaum +-1 CHA (role via an optional `world` on `abon` /
+`acurr` / `current_ability`).  B2 (`86330d1`): `Blindf_on` /
+`Blindf_off` over the `W_TOOL` eyewear slot (Blindf-local `_blind`
+reader; `Blindf_on` calls `setworn` itself), the apply.c
+4244-4258 toggle arm, and the ring stealth / invisibility tails
+in `rings.py`.  `blindfold` retired to `LANDED_SYSTEMS`.  Ledger
+1940 -> 1941 rows / 449 -> 452 tokens; suite 5706 -> 5746.
 
-**Wave B1 -- the core switch (do_wear.c 59-65, 105-1189, 1222-1458).**
-`toggle_stealth` (105-140: `!oldprop && !intrinsic STEALTH &&
-!blocked` -> discovery + "move very quietly." / "float
-imperceptibly." when levitating or flying / "walk very quietly.";
-off -> "Sure are noisy."; the riding / `x_monnam` arm is a named
-skip), `toggle_displacement` (147-178: gate on
-`!oldprop && !timed DISPLACED` and the see-self / telepathy /
-detect-monsters conditions, then discovery + "You feel that
-monsters have difficulty pinpointing your location." / "... no
-longer"), the 16 stubs (Boots speed / water-walking bare /
-fumble timer / levitation; Cloak stealth / displacement /
-mummy-wrapping invisibility lines via `has_property(INVIS)` +
-blind gate / invisibility cloak lines / oilskin line -- `Tobjnam`
-"fit" renders as `f"{xname(world, item)} fits very tightly."` /
-protection bare; Helmet fedora `change_luck` +-1 when
-`role_if(PM_ARCHEOLOGIST)` (verify `attrib.change_luck` signature),
-caution/telepathy bare, brilliance + dexterity `adj_abon`,
-cornuthaum CHA +-1 (computed in acurr), dunce cap curse via
-`mkobj.curse` + vibrate/glow line + "like sitting in a corner."
-/ "giddy" by the INT comparison + Hallucination "My brain hurts!",
-opposite-alignment falls through to the dunce-cap curse arm,
-alignment change SKIP; Gloves fumble timer / power discovery /
-dexterity `adj_abon` / off `encumber_msg` via `pickup.encumber_msg`
-+ `wielding_corpse` guard (wielded CORPSE + no gloves + no
-STONE_RES -> SKIP row, petrification machinery absent; the
-`Glib` clear stays a skip until phase C); Shield / Shirt bare
-+ `known` tail; Armor + `dragon_armor_handling` (797-884: blue
-speed up / slow down messages only; every other colour is
-oprop-derived or gold SKIP); `Amulet_on` / `Amulet_off`
-(ESP bare on, see-monsters SKIP off; GUARDING discovery;
-RESTFUL_SLEEP `add_timeout(SLEEPY, ...)` only when
-`newnap > oldnap or oldnap == 0`, off clears only when no other
-source; FLYING transition messages; CHANGE / STRANGULATION /
-MAGICAL_BREATHING / UNCHANGING as SKIP rows above; LIFE_SAVING,
-REGENERATION, POISON_RES, REFLECTION, YENDOR bare breaks),
-`Armor_gone` (938-960 = Armor_off with `setnotworn` + dragon off,
-no arti-light) and `Ring_gone` (1454-1458 = `rings.ring_off` via
-carrier lookup, like `Ring_off`).  `accessory_or_armor_on`'s
-uprops bookkeeping row (2208-2428) closes as a documented
-computed-style no-op (decision 3); check whether `can_wear`
-already applies `cantweararm` (2047-2056) -- if yes, close that
-row too, if no, land it.  Check whether `_remove_destroyed`
-should call the off-hooks (C `wornarm_destroyed`) -- stretch goal,
-not a blocker.  Pins: new `tests/test_worn_side_effects.py`,
-~35 pins built on `test_worn.py`'s `_item` / `_add` pattern
-(copy the builder; do not import across test files), covering
-each arm's message + prop/timer/known effect + the `oldprop`
-gate (two sources of one prop: second don is silent).  Mutation
-gates: `toggle_stealth`'s `!oldprop` guard; `Boots_on`'s fumble
-`!oldprop` guard (or the `W_ARMF` dispatch -- flip one, kill a
-pin); `Amulet_on` GUARDING discovery.  Ledger: B1 closes the
-`prop-system` rows at worn.py 124-132, 135, 145-149 (14 rows,
-minus any of 136 kept) and opens the named-skip rows above
-(exact net in the commit's pin update).
+**Work order after phase H:**
 
-**Wave B2 -- the blindfold slot + ring tails (do_wear.c 1460-1534,
-1241-1452 tail).**  `Blindf_on` / `Blindf_off` over the `W_TOOL`
-slot: `can_wear` + `_wear_mask` gain the eyewear branch (single
-slot, "You are already wearing eyewear."), `_type_on` / `_type_off`
-dispatch `W_TOOL`, `_on_msg` renders eyewear via `xname` (C
-`prinv`).  Blindness in the port is the `Monster.blind` timer, not
-gear-derived: add `props.is_blind(world, mon)` = `m.blind > 0 or
-has_property(BLINDED)` and use it ONLY in Blindf (full `is_blind`
-migration is later scope); messages "You can't see any more." /
-"You can see!" / "You still cannot see." / "You can see again."
-on transitions; LENSES (BLND_RES oprop) bare; the Eyes of the
-Overworld artifact arm stays SKIP (`artifacts`).  `Blindf_on`
-calls `setworn` itself like C (the one exception to the
-after-setworn rule -- pin it).  `fingers_or_gloves` (59-65):
-"gauntlets" when gloves are GAUNTLETS_* else "gloves" when
-gloves worn, else "fingers".  Ring tails: `rings.ring_on` /
-`ring_off` gain the `RIN_STEALTH` `toggle_stealth` call and the
-`RIN_INVISIBILITY` / `RIN_SEE_INVISIBLE` message arms
-("Suddenly you are transparent, but there!" / "Suddenly you
-cannot see yourself." / "Your body seems to unfade completely.."
--- blind / oldprop gated, via `props`), closing row 133; the
-levitation / warning / shape-changer arms stay SKIP rows in
-`rings.py`'s docstring (already there).  Pins: ~10 in the same
-new test file.  Ledger: closes 150 (blindfold), 145
-(fingers_or_gloves, if not B1), 133; `blindfold` token retires
-to `LANDED_SYSTEMS` if this is its last row (check the tree --
-apply.c 4244-4258 is the other row; land that apply arm in B2
-if it is a small `ApplyCommand` branch, else keep the row and
-note why).
-
-**Work order after phase B:**
-
-1. **PLAN-ITEMS H1** (beam ends: `bhito` / `bhitpile` / `bhitm` /
-   `boomhit` / `zhitm` / `weffects` / `dozap` / `zapnodir` /
-   `backfire` / `zapyourself` / `zap_map` / `zap_updown` / `resist`
-   / `adtyp_to_prop`) and **H2** (transforms, revival, terrain:
-   `cancel_item` / `cancel_monst` / `drain_item` / `poly_obj` /
-   `revive` / `melt_ice` + the timer half) and **H3** (the wish:
-   `makewish` / `wishcmdassist` / `wish_history_*`,
-   `spell_hit_bonus`).
+1. **PLAN-ITEMS H2** (transforms, revival, terrain: `cancel_item` /
+   `cancel_monst` / `drain_item` / `poly_obj` / `revive` /
+   `melt_ice` + the timer half) and **H3** (the wish: `makewish` /
+   `wishcmdassist` / `wish_history_*`, `spell_hit_bonus`).
 2. **PLAN-EQUIPMENT phases C/D/E/F/G** (don/doff occupation,
    worn.c slot algebra + `update_mon_extrinsics`, `core/do_name.py`
    `x_monnam` one home, naming commands + generators,
