@@ -1,3 +1,55 @@
+# PLAN-ITEMS phase H wave H1a: the zap.c dispatch ends
+
+**What landed** -- the dispatch ends of zap.c in `core/zap.py`,
+all C spans verified against the clone this session: `zappable`
+(2530-2536, WAND_WREST_CHANCE 121 / WAND_BACKFIRE_CHANCE 100,
+charges on Item.spe), `learnwand` (123-151, over
+`o_init.discover_object` / `observe_object` on `world.obj_tables`),
+`zapnodir` (2553-2616: LIGHT via `scrolls.litroom` +
+`lightdamage`, SECRET_DOOR_DETECTION via `detect.findit`, STASIS
+keeping the longest duration in the new `World.stasis_until`,
+CREATE_MONSTER via `makemon.create_critters`, ENLIGHTENMENT via
+`do_enlightenment_effect`; the WAN_WISHING arm is a named skip --
+`makewish` is H3), `zapsetup` / `zapwrapup` (3428-3441, the new
+`World.obj_zapped` scratch flag), `do_enlightenment_effect`
+(2538-2546), `backfire` (2619-2628, `d(spe+2, 6)` through a
+`DamageEvent` + `useupall` + `exercise(A_STR, FALSE)`), `skiprange`
+(3592-3602), `exclam` / `hit` / `miss` (3560-3590, the rendering
+folded into `hit_line` / `miss_line`), `maybe_explode_trap`
+(3607-3637, undestroyable traps reveal, magical traps explode
+through `scrolls.explode_generic` driven by `run_effects` and are
+deleted), `resist` (6113-6172, the alev/dlev lottery with the
+halving), `ubuzz` / `buzz` (4772-4782, thin `dobuzz` wrappers),
+`ubreatheu` (3030-3036), and `boxlock_invent` (2700-2716, a named
+skip -- no `boxlock` mechanics exist in `lock.py` yet).  `dozap`
+itself stays a named skip (getobj / getdir / shop halves); `use_wand`
+stays the entry point.  Ledger **1941 -> 1943 rows / 452 -> 453
+tokens**: 3 rows CLOSED (zap.c 2552-2628, zap.c 6113-6172, zap.c
+2538-2546) and 4 narrower rows OPENED (wizard x1, display x2,
+boxlock x1, the new `boxlock` token); the 3428-3441
+zapsetup/zapwrapup portion landed and the `weffects` row narrowed.
+
+**Grounded re-scoping (do not redo):** `zhitm` is already ported
+(`zap.py:1680`), `adtyp_to_prop` lives in `core/destroy.py:149`,
+`spell_hit_bonus` is `zap.py:1101`, and `ObjType` HAS WAN_* members
+(only `WandType` lacks the NODIR ones -- `zapnodir` keys off the
+fine `otyp`).  H1 therefore splits into H1a (this wave) / H1b
+(bhitm / zapyourself / zap_steed / lightdamage / bhito / bhitpile
+/ boomhit / zap_map / zap_updown / release_hold) / H2 / H3.
+
+Verification: **40 new pins** (`tests/test_zap_h1a.py`).  One
+mutation gate, killed: `resist`'s `(damage + 1) // 2` halving
+flipped to `// 3` -- the first pin survived (the goblin's `mr` is
+small, so the draw at 3 did not resist), which produced the
+strengthened pin that forces the resisting draw via `mr - 1`.
+mypy / flake8 / black clean; whole suite green (see the commit).
+
+Next: **phase H wave H1b** -- `bhitm` / `zapyourself` /
+`zap_steed` / `lightdamage` / `bhito` / `bhitpile` / `boomhit` /
+`zap_map` / `zap_updown` / `release_hold`, then H2 (transforms,
+revival, terrain) and H3 (the wish).  PLAN-EQUIPMENT phases
+C/D/E/F/G queue behind H.
+
 # PLAN-EQUIPMENT phase B wave B2: the blindfold slot + the ring stealth / invisibility tails
 
 **What landed** -- the last two pieces of PLAN-EQUIPMENT phase B.

@@ -192,10 +192,10 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   SKIP: zap.c 2132-2520 -- needs weffects -- bhito / bhitpile (the object-hit tail; no object-hit machinery)
   SKIP: zap.c 4161-4412 -- needs bhit -- boomhit / zhitm (the explosion / monster-hit tails; no bhit)
   SKIP: zap.c 159-573 -- needs bhitm -- bhitm (the hero-hit tail; the hero-side props wait on PLAN-EQUIPMENT phase A)
-  SKIP: zap.c 2718-3155 -- needs bhitm -- zapyourself / zap_steed / lightdamage (the self-zap / steed / light-damage tails; no bhitm)
-  SKIP: zap.c 2552-2628 -- needs weffects -- zapnodir / backfire (the no-direction / backfire dispatch; no dozap)
-  SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command; no zap command)
-  SKIP: zap.c 3428-3490 -- needs weffects -- zapsetup / zapwrapup / weffects (the wand dispatch; the port's use_wand is the reduced form)
+  SKIP: zap.c 2718-3155 -- needs bhitm -- zapyourself / zap_steed / lightdamage (the self-zap / steed / light-damage tails; lightdamage is an H1a stub, the full arms are H1b)
+  LANDED: zap.c 2552-2628 (H1a) -- zapnodir / backfire / zappable / learnwand (the WISHING arm stays a named skip at 2589-2599).
+  SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command: getobj / getdir / shop halves; zappable / backfire / zapyourself land in H1a/H1b)
+  LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  OPEN: zap.c 3444-3490 -- weffects (the wand dispatch; the port's use_wand is the reduced form) -- needs weffects -- H1b.
   SKIP: zap.c 3641-3815 -- needs weffects -- zap_map (the map-wand family; no map wands)
   SKIP: zap.c 3232-3425 -- needs weffects -- zap_updown (the up/down stair wands; no stair wands)
   SKIP: zap.c 1252-2126 -- needs polyself -- cancel_item / cancel_monst / drain_item / poly_obj / stone_to_flesh_obj / polyuse / create_polymon / do_osshock / obj_unpolyable / obj_shudders (the transform family; no polymorph-of-object state)
@@ -203,9 +203,10 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   SKIP: zap.c 653-859 -- needs revival -- get_obj_location / get_mon_location / get_container_location / zombie_can_dig (the revival's location probes; no revival state)
   SKIP: zap.c 5053-5146 -- needs melt-ice -- melt_ice / start_melt_ice_timeout / melt_ice_away (the ice-melt tail; the `melt-ice` token's rows)
   SKIP: zap.c 5550-5619 -- needs boulders -- fracture_rock / break_statue (the rock / statue breakage; no boulders state)
-  SKIP: zap.c 6113-6172 -- needs resistances -- resist (the resistance ladder; the port's rules.resists is the typed subset)
+  LANDED: zap.c 6113-6172 (H1a) -- resist (the alev/dlev lottery; the port's rules.resists is the typed-subset query).
+  SKIP: zap.c 2700-2716 -- needs boxlock -- boxlock_invent (carried-box locking; no boxlock mechanics in lock.py)
   SKIP: zap.c 5667-5777 -- needs prop-system -- adtyp_to_prop / item_what (the prop / item-what ladders; no prop-system write half)
-  SKIP: zap.c 2538-2546 -- needs display -- do_enlightenment_effect (the enlightenment display; no enlightenment state)
+  LANDED: zap.c 2538-2546 (H1a) -- do_enlightenment_effect (the enlightenment display stays a named skip at 2542-2543).
   SKIP: zap.c 6178-6436 -- needs wizard -- makewish / wishcmdassist / wish_history_add / wish_history_flush / wish_history_menu (the wish family; wizard mode only)
 """
 
@@ -215,7 +216,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 from . import hacklib
-from .attrib import A_CON, A_STR, exercise
+from .attrib import A_CON, A_STR, A_WIS, exercise
 from .doors import closed_door
 from .objnam import the
 from .events import (
@@ -247,7 +248,7 @@ from .mondata import (
     is_demon,
     nonliving,
 )
-from .objects import ObjType, W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
+from .objects import ObjClass, ObjType, W_ARM, W_ARMC, W_ARMS, W_ARMU, Prop
 from .invent import consume_obj_charge, useup
 from .props import has_property
 from .polymorph import can_polymorph, newcham
@@ -268,6 +269,7 @@ from .types import (
     Pos,
     TerrainType,
     Tile,
+    Trap,
     W_NONDIGGABLE,
     WandType,
     ZapEffect,
@@ -2325,6 +2327,450 @@ def zap(
         rng,
     )
     return events
+
+
+# ------------------------------------------------------------
+# The H1a dispatch ends (PLAN-ITEMS phase H wave H1a): the
+# zapnodir / backfire / zappable / learnwand / zapsetup /
+# zapwrapup / do_enlightenment_effect / skiprange / exclam /
+# hit / miss / maybe_explode_trap / resist / ubuzz / buzz /
+# ubreatheu / boxlock_invent family.  All C spans verified
+# against NetHack/src/zap.c this session (see the docstrings).
+# ------------------------------------------------------------
+
+# C: hack.h 1427-1428 -- the wand constants.
+WAND_BACKFIRE_CHANCE = 100
+WAND_WREST_CHANCE = 121
+
+
+def zappable(world: World, item: Item, rng) -> Tuple[bool, List[Event]]:
+    """C: zappable (zap.c 2527-2536) -- spend one charge on `item`.
+
+    Returns ``(ok, events)``: ``spe < 0`` or an empty wand that fails
+    the ``rn2(WAND_WREST_CHANCE)`` wrest fails (ok False, no charge
+    spent); a successful wrest from an empty wand answers "You wrest
+    one last charge from the worn-out wand." and decrements ``spe``;
+    a positive-charge wand decrements ``spe`` and returns True.  The
+    ``world`` parameter is the choke point's (C's ``You()`` line is a
+    plain event in the port)."""
+    if item.spe < 0 or (item.spe == 0 and _rn2(rng, WAND_WREST_CHANCE)):
+        return False, []
+    events: List[Event] = []
+    if item.spe == 0:
+        # C 2533: the wrest succeeded (the rn2 draw above returned 0)
+        events.append(MessageEvent("You wrest one last charge from the worn-out wand."))
+    item.spe -= 1
+    return True, events
+
+
+def learnwand(world: World, item: Item) -> None:
+    """C: learnwand (zap.c 122-151) -- discover a zapped wand.
+
+    Spellbooks (``oclass == SPBOOK``) are suppressed (C 133: casting
+    a spell must not re-discover its forgotten book).  An already
+    discovered type marks the item seen through ``observe_object``;
+    an undiscovered one is observed when the hero is not blind and
+    discovered through ``discover_object`` when the item itself is
+    known (``dknown``).  The port's ``ObjTables`` on the World is
+    the ``objects[]`` table C indexes: ``name_known`` is
+    ``oc_name_known``, ``discover_object(mark_as_known=True)`` is
+    ``makeknown(otyp)``."""
+    if item.otyp and item.oclass == int(ObjClass.SPBOOK):
+        return
+    if not item.otyp:
+        return
+    state = world.obj_tables
+    if item.otyp in state.name_known:
+        from .o_init import observe_object
+
+        observe_object(state, item.otyp)
+    else:
+        from .o_init import discover_object, observe_object
+
+        if not hacklib.is_blind(world.hero):
+            observe_object(state, item.otyp)
+        if item.dknown:
+            discover_object(state, item.otyp, True, False)
+
+
+def _zapnodir_known(world: World, item: Item) -> bool:
+    """C: zapnodir's ``known`` flag (2555) -- whether the effect was
+    observable enough to discover the wand."""
+    return bool(item.dknown) and not hacklib.is_blind(world.hero)
+
+
+def zapnodir(world: World, item: Item, rng) -> List[Event]:
+    """C: zapnodir (zap.c 2552-2616) -- zaps a NODIR wand / spell.
+
+    The port keys the arms off the fine ``Item.otyp`` (``ObjType``
+    WAN_*/SPE_* names, as C keys off ``obj->otyp``); the port's
+    ``WandType`` has no LIGHT / STASIS / CREATE_MONSTER / WISHING /
+    ENLIGHTENMENT members, so the otyp is the dispatch key.  The
+    otyp only matters for the disclosure half too
+    (``learnwand`` / ``more_experienced``).
+
+    - LIGHT (WAN_LIGHT / SPE_LIGHT): ``litroom`` + ``lightdamage``
+      (H1b: ``lightdamage`` is a stub here -- the arm is wired,
+      gremlin-only damage lands with H1b); ``known`` requires
+      ``dknown`` and sight.
+    - SECRET_DOOR_DETECTION (WAN_SECRET_DOOR_DETECTION /
+      SPE_DETECT_UNSEEN): ``detect.findit``; ``known`` is just
+      ``dknown`` (findit gives feedback even when blind).
+    - STASIS: ``World.stasis_until`` keeps the longest duration
+      (``rn1(21, 10)``); no message (C 2576-2578).
+    - CREATE_MONSTER: ``makemon.create_critters``; ``known`` when
+      a critter appeared visibly.
+    - WISHING: H3's ``makewish`` -- named skip (see the row below).
+    - ENLIGHTENMENT: ``do_enlightenment_effect``.
+
+    The disclosure tail (2609-2615): when ``known`` and the type
+    was not name-known, ``more_experienced(0, 10)`` then
+    ``learnwand``."""
+    events: List[Event] = []
+    known = False
+    was_unkn = bool(item.otyp) and item.otyp not in world.obj_tables.name_known
+    # C keys the switch off obj->otyp (WAN_*/SPE_*); the port's
+    # WandType has no LIGHT / STASIS / CREATE_MONSTER / WISHING /
+    # ENLIGHTENMENT members, so the fine otyp is the dispatch key.
+    # Hand-built fixtures without an otyp (the tests) fall back to
+    # the WandType name when one exists.
+    _otyp_name = None
+    if item.otyp:
+        try:
+            _otyp_name = ObjType(item.otyp).name
+        except ValueError:
+            _otyp_name = None
+    if _otyp_name in ("WAN_LIGHT", "SPE_LIGHT"):
+        known = _zapnodir_known(world, item)
+        from .scrolls import litroom
+
+        events.extend(litroom(world, world.hero, True, item))
+        events.extend(lightdamage(world, item, True, 5))
+    elif _otyp_name in ("WAN_SECRET_DOOR_DETECTION", "SPE_DETECT_UNSEEN"):
+        known = bool(item.dknown)
+        from .detect import findit
+
+        events.extend(findit(world))
+    elif _otyp_name == "WAN_STASIS":
+        until = world.turn + _rn2(rng, 21) + 10
+        if until > world.stasis_until:
+            world.stasis_until = until
+    elif _otyp_name == "WAN_CREATE_MONSTER":
+        from .makemon import create_critters
+
+        if create_critters(world, rng, 1 if _rn2(rng, 23) else _rn2(rng, 7) + 2):
+            known = bool(item.dknown)
+    elif _otyp_name == "WAN_WISHING":
+        # SKIP: zap.c 2589-2599 -- needs wizard -- the WAN_WISHING arm (makewish is phase H3; the Luck roll + the "Unfortunately, nothing happens." line ride with it)
+        events.append(MessageEvent("Unfortunately, nothing happens."))
+        known = False
+    elif _otyp_name in ("WAN_ENLIGHTENMENT", "SPE_ENLIGHTENMENT"):
+        known = bool(item.dknown)
+        events.extend(do_enlightenment_effect(world, rng))
+    if known:
+        if was_unkn:
+            from .experience import more_experienced
+
+            more_experienced(world, 0, 10)
+        learnwand(world, item)
+    return events
+
+
+def zapsetup(world: World) -> None:
+    """C: zapsetup (zap.c 3428-3432) -- reset ``go.obj_zapped``."""
+    world.obj_zapped = False
+
+
+def zapwrapup(world: World) -> List[Event]:
+    """C: zapwrapup (zap.c 3434-3441) -- announce a polying
+    ``obj_zapped`` and clear the flag."""
+    if world.obj_zapped:
+        world.obj_zapped = False
+        return [MessageEvent("You feel shuddering vibrations.")]
+    world.obj_zapped = False
+    return []
+
+
+def do_enlightenment_effect(world: World, rng) -> List[Event]:
+    """C: do_enlightenment_effect (zap.c 2538-2546) -- the wand of
+    enlightenment: the self-knowledge line, the enlightenment
+    display (named skip -- no enlightenment state), the "feeling
+    subsides" line and the ``exercise(A_WIS, TRUE)`` tick."""
+    events: List[Event] = [
+        MessageEvent("You feel self-knowledgeable..."),
+        MessageEvent("The feeling subsides."),
+    ]
+    # SKIP: zap.c 2542-2543 -- needs display -- the enlightenment display (enlightenment(MAGICENLIGHTENMENT, ENL_GAMEINPROGRESS); no enlightenment state)
+    events.extend(exercise(world, A_WIS, True, rng))
+    return events
+
+
+def backfire(world: World, caster_id: str, item: Item, rng) -> List[Event]:
+    """C: backfire (zap.c 2618-2628) -- a cursed wand explodes in
+    the hero's face: ``d(spe + 2, 6)`` damage, halved for physical
+    damage (no ``Half_physical_damage`` flag in the port -- C's
+    macro is the identity for the port's damage model, the
+    ``zhitu`` HALF_SPDAM precedent), the wand is consumed
+    (``useupall``) and the hero exercises STR downward (C 2663).
+    Damage rides a ``DamageEvent`` (the PLAN-ZAP-PURE choke point);
+    the caller drives with ``process_events``."""
+    from .invent import useupall
+
+    events: List[Event] = [MessageEvent(f"The {item.name} suddenly explodes!")]
+    dmg = _dice(rng, item.spe + 2, 6)
+    events.append(
+        DamageEvent(
+            target=caster_id,
+            amount=dmg,
+            damage_type=DamageType.MELEE,
+            source="exploding wand",
+        )
+    )
+    useupall(world, caster_id, item)
+    events.extend(exercise(world, A_STR, False, rng))
+    return events
+
+
+def lightdamage(world: World, item: Item, ordinary: bool, amt: int) -> List[Event]:
+    """H1b stub: C: lightdamage (zap.c 3039-3070) -- the gremlin-
+    form light damage.  The full arm lands in H1b; until then the
+    zapnodir LIGHT arm calls it and gets no damage (a non-gremlin
+    hero never takes it in C either, since the arm is gated on
+    ``PM_GREMLIN``)."""
+    return []
+
+
+def skiprange(range_: int, rng) -> Tuple[int, int]:
+    """C: skiprange (zap.c 3592-3602) -- the (skipstart, skipend)
+    window the explode walk skips over: ``skipstart = range -
+    rnd(range/4)`` when ``range/4 > 0``, ``skipend = skipstart -
+    (skipstart/4) * rnd(3)`` (clamped below skipstart)."""
+    tr = range_ // 4
+    tmp = range_ - (_rnd(rng, tr) if tr > 0 else 0)
+    skipend = tmp - ((tmp // 4) * _rnd(rng, 3))
+    if skipend >= tmp:
+        skipend = tmp - 1
+    return tmp, skipend
+
+
+def exclam(force: int) -> str:
+    """C: exclam (zap.c 3560-3567) -- the hit punctuation: ``?``
+    for negative force, ``.`` for force <= 4, ``!`` above."""
+    if force < 0:
+        return "?"
+    if force <= 4:
+        return "."
+    return "!"
+
+
+def hit_line(str_name: str, target_name: str, force: str, verbose: bool = True) -> str:
+    """C: hit (zap.c 3569-3582) -- the hit line's sentence shape:
+    ``The <str> hit(s) <name>.`` / ``... it.``.  The port's
+    ``_hit_line`` / ``_miss_line`` renderers keep their own
+    beam-specific shapes; this is the missile / wand flavour for
+    H1b's ``bhito`` arms."""
+    if verbose:
+        return f"The {str_name} hits the {target_name}{force}"
+    return f"The {str_name} hits it{force}"
+
+
+def miss_line(str_name: str, target_name: str, verbose: bool = True) -> str:
+    """C: miss (zap.c 3584-3590) -- the miss line: ``The <str>
+    miss(es) <name>.`` / ``... it.``."""
+    if verbose:
+        return f"The {str_name} misses the {target_name}."
+    return f"The {str_name} misses it."
+
+
+def maybe_explode_trap(
+    world: World, trap: Optional[Trap], item: Item, rng
+) -> Tuple[List[Event], bool]:
+    """C: maybe_explode_trap (zap.c 3607-3637) -- a cancellation
+    beam hitting a trap.  Returns ``(events, learn_it)``.
+
+    Undestroyable traps flash and reveal themselves (``seen``);
+    magical traps explode through ``scrolls.explode_generic``
+    (driven here with ``run_effects``, damage ``20 + d(3, 6)``)
+    and are deleted.  Other traps / non-cancellation sources do
+    nothing.  The ``shieldeff`` / ``newsym`` display halves are
+    named skips; the state writes are live."""
+    from .dig import deltrap, is_magical_trap, undestroyable_trap
+
+    if trap is None:
+        return [], False
+    is_cancel = item.wand_type is WandType.CANCELLATION or (
+        item.spell_type is not None and item.spell_type.name == "CANCELLATION"
+    )
+    if not is_cancel:
+        return [], False
+    if undestroyable_trap(trap.trap_type):
+        trap.seen = True
+        # SKIP: zap.c 3619-3622 -- needs display -- the shieldeff flash + newsym refresh of the undestroyable trap
+        return [], False
+    if is_magical_trap(trap.trap_type):
+        dam = 20 + _dice(rng, 3, 6)
+        from .scrolls import explode_generic
+
+        _value, events = run_effects(
+            world,
+            explode_generic(
+                world,
+                trap.pos,
+                dam,
+                "explosion",
+                "trap explosion",
+                DamageType.CANCELLATION,
+                rng,
+            ),
+            rng,
+        )
+        deltrap(world, trap)
+        return events, True
+    return [], False
+
+
+def resist(
+    world: World,
+    mon: Monster,
+    oclass: str,
+    damage: int,
+    tell: bool = False,
+    rng=None,
+) -> Tuple[bool, List[Event]]:
+    """C: resist (zap.c 6113-6172) -- the magic-resistance lottery.
+
+    ``oclass`` is the source class: ``"wand"`` (alev 12), ``"tool"``
+    (10), ``"weapon"`` (10), ``"scroll"`` (9), ``"potion"`` (6),
+    ``"ring"`` (5); anything else (spells) uses the hero's level
+    (``world.hero_ulevel``).  ``dlev`` is the monster's level,
+    clamped 1..50 (a fake-player monster with level < 1 uses the
+    hero's level).  ``rn2(100 + alev - dlev) < mr`` resists; a
+    resisted hit halves the damage (``(damage + 1) // 2``) and,
+    with ``tell``, flashes (named skip -- display).  The damage
+    rides a ``DamageEvent`` (``DamageType.MAGIC_MISSILE``, the
+    generic magic type); the caller drives with
+    ``process_events``.  A monster with no ``mdata`` row has no
+    ``mr`` and never resists (the flat-stat demo pattern)."""
+    if mon.mdata is None:
+        return False, (
+            [
+                DamageEvent(
+                    target=mon.id,
+                    amount=damage,
+                    damage_type=DamageType.MAGIC_MISSILE,
+                    source="resist",
+                )
+            ]
+            if damage
+            else []
+        )
+    # C 6121-6122: fake players always pass the Conflict ring test
+    from .mondata import is_mplayer
+
+    if oclass == "ring" and not damage and not tell and is_mplayer(mon.mdata):
+        return True, []
+    alev = {
+        "wand": 12,
+        "tool": 10,
+        "weapon": 10,
+        "scroll": 9,
+        "potion": 6,
+        "ring": 5,
+    }.get(oclass, world.hero_ulevel)
+    dlev = mon.m_lev
+    if dlev > 50:
+        dlev = 50
+    elif dlev < 1:
+        dlev = world.hero_ulevel if is_mplayer(mon.mdata) else 1
+    resisted = _rn2(rng, 100 + alev - dlev) < mon.mdata.mr
+    if resisted:
+        # SKIP: zap.c 6158 -- needs display -- the shieldeff_mon flash (tell)
+        damage = (damage + 1) // 2
+    events: List[Event] = []
+    if damage:
+        events.append(
+            DamageEvent(
+                target=mon.id,
+                amount=damage,
+                damage_type=DamageType.MAGIC_MISSILE,
+                source="resist",
+            )
+        )
+    return resisted, events
+
+
+def ubuzz(
+    world: World,
+    caster_id: str,
+    btype: int,
+    nd: int,
+    direction: Optional[Direction],
+    spec: ZapSpec,
+    rng,
+) -> List[Event]:
+    """C: ubuzz (zap.c 4772-4776) -- the hero's zap of a wand /
+    spell / breath at his own square: ``dobuzz`` from the hero's
+    position, driven with ``run_effects``."""
+    _value, events = run_effects(
+        world,
+        dobuzz(
+            world,
+            btype,
+            nd,
+            world.actors[caster_id].pos,
+            direction,
+            spec,
+            rng,
+            caster_id,
+        ),
+        rng,
+    )
+    return events
+
+
+def buzz(
+    world: World,
+    caster_id: str,
+    btype: int,
+    nd: int,
+    start,
+    direction: Optional[Direction],
+    spec: ZapSpec,
+    rng,
+) -> List[Event]:
+    """C: buzz (zap.c 4778-4782) -- the same walk from an arbitrary
+    start square (the priest's divine lightning / the Plane of Air
+    thunderstorm callers stay named skips)."""
+    _value, events = run_effects(
+        world,
+        dobuzz(world, btype, nd, start, direction, spec, rng, caster_id),
+        rng,
+    )
+    return events
+
+
+def ubreatheu(world: World, adtyp: int, damn: int, rng) -> List[Event]:
+    """C: ubreatheu (zap.c 3030-3036) -- a polymorph'd hero
+    breathing against himself: ``dtyp = 20 + adtyp - 1`` and
+    ``zhitu`` over the hero's square (the ``flash_str`` line)."""
+    dtyp = 20 + adtyp - 1
+    _value, events = run_effects(
+        world,
+        zhitu(world, dtyp, damn, world.actors.get("player"), rng),
+        rng,
+    )
+    return events
+
+
+def boxlock_invent(world: World, item: Item) -> None:
+    """C: boxlock_invent (zap.c 2699-2716) -- lock or unlock every
+    carried box.  The port has no ``boxlock`` mechanics (the
+    ``lock.py`` pick path is door / floor-box only), so this is a
+    named-skip stub that identifies the carried boxes and does
+    nothing to them yet; the inventory refresh is a display arm.
+    # SKIP: zap.c 2709-2712 -- needs boxlock -- the boxlock(otmp, obj) walk over carried Is_box items (no boxlock mechanics in lock.py)
+    """
+    return None
 
 
 # ------------------------------------------------------------

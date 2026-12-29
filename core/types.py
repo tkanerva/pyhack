@@ -2669,6 +2669,18 @@ class World:
     # hero is not mid-task.  Advanced by core.occupation
     # (run_occupation) at the top of the hero's turn in step().
     occupation: Optional["Occupation"] = None
+    # C: go.obj_zapped (decl.h / zap.c 3428-3441) -- "do_osshock()
+    # set obj_zapped while polying": the polying flag zapwrapup
+    # announces.  Per-zap scratch (zapsetup clears it, zapwrapup
+    # consumes it); the port's zap path never sets it yet (poly is
+    # H2), so it stays False in practice -- the flag exists so the
+    # zapsetup / zapwrapup pair has a home.
+    obj_zapped: bool = False
+    # C: svl.level.flags.stasis_until (zap.c 2573-2581) -- the level's
+    # stasis deadline: the wand of stasis keeps the longest duration
+    # rather than the latest.  0 = unset (never zapped).  World-level
+    # because the port keeps one level in memory (PLAN-STAIRS.md).
+    stasis_until: int = 0
     # which level generator new_world()/worldgen.generate_level use
     # ("demo" = the pinned 40x20 cave every earlier session was built
     # on, "mklev" = the ported rooms+corridors+doors generator of

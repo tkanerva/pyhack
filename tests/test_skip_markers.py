@@ -145,7 +145,18 @@ def test_the_ledger_size_is_pinned():
     # OPENED in the new arms (ball-chain x2, roles); `blindfold`
     # retired (its last row closed): 1941 - 3 + 3 = 1941 rows,
     # 452 - 1 + 1 = 452 tokens (`roles` is new).
-    facts = "rows=%d (pinned 1941), tokens=%d (pinned 452), malformed=%d" % (
+    # PLAN-ITEMS phase H wave H1a (the zap.c dispatch ends -- zappable /
+    # learnwand / zapnodir / backfire / zapsetup / zapwrapup /
+    # do_enlightenment_effect / skiprange / exclam / hit / miss /
+    # maybe_explode_trap / resist / ubuzz / buzz / ubreatheu /
+    # boxlock_invent in core/zap.py): 3 rows CLOSED (zap.c 2552-2628,
+    # zap.c 6113-6172, zap.c 2538-2546) and 4 narrower named-skip
+    # rows OPENED in the new arms (wizard x1 -- the WAN_WISHING arm,
+    # display x2 -- the enlightenment display + shieldeff_mon,
+    # boxlock x1 -- the carried-box walk; the 3428-3441 zapsetup /
+    # zapwrapup portion landed, the weffects row narrowed): 1941 - 3
+    # + 4 = 1943 rows, 452 + 1 = 453 tokens (`boxlock` is new).
+    facts = "rows=%d (pinned 1943), tokens=%d (pinned 453), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1387,7 +1398,7 @@ def test_the_ledger_size_is_pinned():
     # + the writers / w_blocks / the source query in core/props.py): 3
     # rows CLOSED (attrib.c 863-877 / 879-900 / 904-1001, the innately /
     # is_innate / from_what source query): 1943 -> 1940 rows, 449 tokens.
-    assert len(skips) == 1941 and len(tokens) == 452 and bad == [], facts
+    assert len(skips) == 1943 and len(tokens) == 453 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

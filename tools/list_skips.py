@@ -360,7 +360,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     altars amnesia annoyance-throttle appearance appeasement
     apply-branches archon artifact artifact-dmgval artifact-immovable artifacts
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
-    bear-traps beg beliefs bhit bhitpos bill-sentinel branch-visited branch-walk
+    bear-traps beg beliefs bhit bhitpos bill-sentinel boxlock branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
     caitiff cancellation candles ceiling cham chant chest-trap

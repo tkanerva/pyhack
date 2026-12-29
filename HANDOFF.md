@@ -13,21 +13,58 @@ still bind.
 
 ## 2. Status
 
-**THE IMMEDIATE TASK: PLAN-ITEMS phase H -- zap.c: the ends of
-the beams.**  PLAN-EQUIPMENT phase B is DONE (B1 `32e9515`, B2
-`86330d1`; ledger **1941 rows / 452 tokens**, suite **5746 passed
-/ 64 skipped**).  The phase-A/B prerequisites H waits for are
-landed: the props writers, the `<Type>_on` switch, the blindfold
-slot.  Read PLAN-ITEMS.md §5 phase H and §2.1 (zap.c families)
-before writing anything.  The three waves, in order:
+**H1a LANDED (this session, uncommitted until the commit step) -- see §2b. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b -- the
+dispatch ends (grounded 2026-12-29, this session).**  PLAN-
+EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
+**1941 rows / 452 tokens**, suite **5746 passed / 64 skipped**).
+The phase-A/B prerequisites are landed.  Grounding found H1 as
+planned is partly landed already, so it splits into three waves,
+in order:
 
-1. **H1 -- the beam ends** (dozap / zapnodir / zapsetup / zapwrapup /
-   zapyourself / zap_map / zap_updown / bhitm / bhito / bhitpile /
-   boomhit / zhitm / weffects / zap_steed / lightdamage / resist /
-   adtyp_to_prop / skiprange / learnwand / release_hold / zappable /
-   maybe_explode_trap / boxlock_invent / ubreatheu / ubuzz / buzz /
-   exclam / hit / miss).  Needs PLAN-EQUIPMENT phase A (landed).
-   Pins through `rules.run_effects` (the bhit / dobuzz pattern).
+0. **H1a (this session) -- the dispatch ends in `core/zap.py`**, all
+   pure or intent-driven, all pinned in `tests/test_zap_h1a.py`:
+   `zappable` (2530-2536, WAND_WREST_CHANCE 121 / WAND_BACKFIRE_
+   CHANCE 100, charges the Item.spe), `learnwand` (123-151, over
+   `o_init.discover_object` / `observe_object` on `world.obj_tables`
+   + `exercise(A_WIS, TRUE)` only via `weffects`' disclosure arm),
+   `zapnodir` (2553-2616: LIGHT via `scrolls.litroom` +
+   `lightdamage`, SECRET_DOOR via `detect.findit`, STASIS (World.
+   stasis_until, new field), CREATE_MONSTER via
+   `makemon.create_critters`, WISHING (named skip: `makewish` is
+   H3), ENLIGHTENMENT via `do_enlightenment_effect`), `zapsetup` /
+   `zapwrapup` (3428-3441, `World.obj_zapped` scratch flag),
+   `do_enlightenment_effect` (2538-2546: "self-knowledgeable" +
+   `exercise(A_WIS, TRUE)`), `backfire` (2619-2628, `d(spe+2, 6)`
+   -> `DamageEvent` + `useupall` + `exercise(A_STR, FALSE)`),
+   `skiprange` (3592-3602), `exclam` (3560-3567) + `hit`/`miss`
+   (3569-3590, the `_hit_line`/`_miss_line` rendering folded -- do
+   NOT duplicate), `maybe_explode_trap` (3607-3637:
+   `dig.undestroyable_trap` / `is_magical_trap` / `deltrap`,
+   explosion via `scrolls.explode_generic` driven by `run_effects`,
+   `World.trap_at` lookup), `resist` (6113-6172, the alev/dlev
+   lottery, damage halved, `DamageEvent`), `ubuzz` / `buzz`
+   (4772-4782, thin `dobuzz` wrappers), `ubreatheu` (3030-3036:
+   `dtyp = 20 + adtyp - 1`, `zhitu` with `flash_str`), `boxlock_invent`
+   (2700-2716: boxes are `Is_box` LARGE_BOX/CHEST carried by the
+   hero; the `boxlock` mechanics are a named skip -- no `boxlock`
+   exists in `lock.py`, `Is_box` lives at lock.py:202).  `dozap`
+   itself is NOT a wave here: its getobj / getdir / shop halves
+   stay named skips; `use_wand` stays the entry point.  Ledger
+   rows this closes: `zap.c 2552-2628` (zapnodir/backfire),
+   `zap.c 2538-2546` (do_enlightenment_effect), `zap.c 6113-6172`
+   (resist), `zap.c 3592-3602` (skiprange), `zap.c 3560-3590`
+   (exclam/hit/miss), `zap.c 4772-4782` (ubuzz/buzz), `zap.c
+   3428-3441` (zapsetup/zapwrapup).  Rows that stay open, narrower:
+   `zap.c 2640-2697` (dozap), `zap.c 3428-3490` (`weffects` itself
+   is H1b), `zap.c 2132-2520` (bhito/bhitpile -- H1b), `zap.c
+   2718-3155` (zapyourself/zap_steed/lightdamage -- H1b).
+1. **H1b -- bhitm / zapyourself / zap_steed / lightdamage / bhito /
+   bhitpile / boomhit / zap_map / zap_updown / release_hold /
+   zappable** (the 415-line bhitm switch needs H2's poly/cancel
+   arms; land the damage arms now, keep poly/cancel as named
+   skips; `zap_map`'s engraving arms over `engrave.engr_at` /
+   `wipe_engr_at` / `del_engr` are in reach).  `zap_updown` and
+   `zap_map`'s drawbridge/stairs arms stay named skips.
 2. **H2 -- transforms, revival, terrain** (cancel_item /
    cancel_monst / drain_item / poly_obj / polyuse / create_polymon /
    revive / revive_egg / unturn_dead / melt_ice / fracture_rock /
@@ -36,10 +73,47 @@ before writing anything.  The three waves, in order:
    `melt_ice`'s timer a named skip.
 3. **H3 -- the wish** (makewish / wishcmdassist / wish_history_* /
    item_what / do_enlightenment_effect / spell_hit_bonus / ubuzz).
-   The wish needs a wish-source (wizard mode + djinni + wand of
-   wishing); land `spell_hit_bonus` and the history half first,
-   keep `makewish` gated on a `World.wizard` flag (default False,
-   the create_particular precedent) if the front-ends cannot ask.
+   `do_enlightenment_effect` lands in H1a; `spell_hit_bonus` is
+   already ported (`zap.py:1101`); keep `makewish` gated on a
+   `World.wizard` flag (default False, the create_particular
+   precedent) if the front-ends cannot ask.
+
+**2b. SESSION NOTE (H1a -- LANDED).**  `core/zap.py` gained the
+dispatch ends: `zappable` (Tuple[bool, List[Event]] -- the wrest
+line rides the return, C's bool contract), `learnwand` over
+`world.obj_tables` (discover_object(mark_as_known=True) is
+makeknown; observe_object is the seen-mark), `zapnodir` keyed off
+the fine `Item.otyp` (ObjType WAN_*/SPE_* -- WandType has no
+LIGHT/STASIS/CREATE_MONSTER/WISHING/ENLIGHTENMENT), `zapsetup` /
+`zapwrapup` over the new `World.obj_zapped`, `do_enlightenment_effect`,
+`backfire` (DamageEvent + useupall + exercise(A_STR, FALSE)),
+`skiprange` (returns (tmp, skipend)), `exclam` + `hit_line` /
+`miss_line` (the _hit_line/_miss_line renderers keep their own
+beam shapes), `maybe_explode_trap` (explode_generic driven by
+run_effects, deltrap), `resist` (oclass strings, DamageType.
+MAGIC_MISSILE, halving), `ubuzz` / `buzz` (dobuzz wrappers),
+`ubreatheu`, `boxlock_invent` (named skip).  `World.stasis_until`
+is new (svl.level.flags).  Ledger 1941 -> 1943 rows / 452 -> 453
+tokens (3 closed, 4 opened, new `boxlock` token in tools/list_skips.py
+KNOWN_NEED_TOKENS); 40 new pins in tests/test_zap_h1a.py; one
+mutation killed (resist halving, strengthened pin via mr-1).
+`lightdamage` is an H1a STUB returning [] -- the gremlin arm
+lands in H1b.  Gotchas hit: `burnarmor`'s _rn2(5) walk re-rolls
+while nothing is affected (case 0 then case 1 = 2 draws, not 1);
+`create_critters` draws through rng.rn2 (needs the real `Rng`,
+not SeqRng); `_rnd` is _rn2+1, so SeqRng(2) draws 3, not 2.
+
+**Already-landed facts (do not redo):** `zhitm` is ported
+(`zap.py:1680`); `adtyp_to_prop` lives in `core/destroy.py:149`
+(`_ADTYP_TO_PROP`, read by `u_adtyp_resistance_obj`); `spell_hit_bonus`
+is `zap.py:1101`; `flashburn` / `zap_over_floor` / `dobuzz` /
+`zap` are live.  `Item.dknown` exists; `world.obj_tables` is the
+per-World discovery state; `more_experienced` is `experience.py:218`;
+`exercise` is `attrib.py:791` and draws one draw per call (budget it
+in pins).  `ObjType` has NO WAN_* members -- zapnodir keying goes
+off `Item.wand_type` (a `WandType`) and `Item.spell_type`, not
+`otyp`.  There is no `Half_physical_damage` flag and no `boxlock`
+in `lock.py`.
 
 **Phase B result (landed).**  B1 (`32e9515`): the 16
 `<Type>_on`/`_off` + the toggles + `dragon_armor_handling` /
