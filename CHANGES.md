@@ -1,3 +1,41 @@
+# PLAN-ITEMS phase H wave H3a: the pure wish helpers (zap.c 6178-6323)
+
+**What landed** -- NEW `core/wish.py`: `wishcmdassist` (6178-6233) returns
+the display lines instead of creating a NetHack window; `wish_history_add`
+(6240-6269), `wish_history_flush` (6272-6284), the menu ordering and C's
+selection-value mapping (6286-6323).  `World.wish_history` (20 optional
+slots) and `World.wish_history_idx` replace C's file statics; `cmdassist`
+joins `OptionsState` with its C default On (optlist.h 239-240).
+
+C fidelity details pinned: `wish_history_add` is wizard-gated and suppresses
+an addition when an existing entry is a case-insensitive prefix of the new
+text (C's `strncmpi` length is `strlen(existing)`); flush clears every slot
+and resets the index without adding a new wizard gate.  The menu lists the
+newest entry first and selection values 20..1 map back to C's ring indices.
+
+**Still deferred** -- `makewish` (6327-6436), `item_what` (5735-5777), the
+interactive history window and getlin front-end, and the WAN_WISHING call
+site.  In particular, C's `makewish` calls the 492-line `readobjnam` parser
+(objnam.c 4943-5434), whose preparse/postparse helpers span objnam.c
+3966-4933; H3b must port that parser before attempting object creation.
+
+**Ledger** -- the broad zap.py `6178-6436` SKIP row became a LANDED(part)
+row for 6178-6323 and a narrower `6327-6436 -- needs objname` SKIP row for
+`makewish`.  No row or token count changed: **2000 rows / 464 tokens**.
+
+**Verification** -- 7 pins in `tests/test_wish.py`.  Mutation: exact-equality
+instead of C's prefix comparison was killed by
+`test_history_add_uses_c_prefix_comparison_not_exact_equality`, then restored
+and read back.  Full mypy clean (475 files), flake8 and Black clean, whole
+suite **5957 -> 5964 passed / 64 skipped**.  The ledger test remains green.
+A pre-existing optional-steed-id mypy narrowing error in `core/revive.py`
+was repaired as a baseline fix (local narrowed id, no behavior change).
+
+**Next** -- H3b: port `readobjnam` in bounded parser waves (init/preparse,
+charges, postparse1/2/3), then `makewish` and its placement/conduct tails;
+keep terrain wishes, artifacts, timers, and `item_what` as named skips until
+their systems land.
+
 # PLAN-ITEMS phase H wave H2c: the revival family (zap.c 611-1249)
 
 **What landed** -- the H2c revival family in the NEW `core/

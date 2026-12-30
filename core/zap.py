@@ -211,7 +211,8 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   SKIP: zap.c 2700-2716 -- needs boxlock -- boxlock_invent (carried-box locking; no boxlock mechanics in lock.py)
   SKIP: zap.c 5667-5777 -- needs prop-system -- adtyp_to_prop / item_what (the prop / item-what ladders; no prop-system write half)
   LANDED: zap.c 2538-2546 (H1a) -- do_enlightenment_effect (the enlightenment display stays a named skip at 2542-2543).
-  SKIP: zap.c 6178-6436 -- needs wizard -- makewish / wishcmdassist / wish_history_add / wish_history_flush / wish_history_menu (the wish family; wizard mode only)
+  LANDED (part): zap.c 6178-6323 (H3a) -- wishcmdassist / wish_history_add / wish_history_flush / wish_history_menu (core/wish.py; C window I/O returned as data)
+  SKIP: zap.c 6327-6436 -- needs objname -- makewish (the readobjnam / hold-another-object / livelog / artifact / corpse / terrain arms; H3b)
 """
 
 from __future__ import annotations

@@ -2859,6 +2859,10 @@ class World:
     # Set by core.adarms.corpse_chance's swallowed arm; the hook
     # (scrolls.monster_death_effects) reads and CLEARS it.
     suppress_boom: bool = False
+    # C: zap.c 6235-6237's file-static wish ring.  Per-game state, with
+    # the same 20 optional slots and next-write index as core.wish.
+    wish_history: List[Optional[str]] = field(default_factory=lambda: [None] * 20)
+    wish_history_idx: int = 0
     # C: getpos.c's file-level statics (the coordinate prompt's callbacks,
     # hilite state, area-filter selection and cursor square) -- GetposState,
     # the role_state / u_init pattern.  Read and written by core.getpos.

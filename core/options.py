@@ -233,6 +233,7 @@ class OptionsState:
     mention_decor: bool = False  # optlist.h 434: opt_in, Off
     lit_corridor: bool = False  # optlist.h 423: opt_in, Off
     mention_map: bool = False  # optlist.h 437: opt_in, Off
+    cmdassist: bool = True  # iflags.cmdassist, optlist.h 239-240: On
     paranoia_bits: int = DEFAULT_PARANOIA_BITS
 
 
@@ -251,6 +252,7 @@ _BOOL_OPTIONS: Dict[str, Tuple[str, bool]] = {
     "mention_decor": ("mention_decor", False),  # opt_in, Off
     "lit_corridor": ("lit_corridor", False),  # opt_in, Off
     "mention_map": ("mention_map", False),  # opt_in, Off
+    "cmdassist": ("cmdassist", True),  # optlist.h 239-240: opt_out, On
 }
 
 

@@ -170,8 +170,9 @@ def get_mon_location(
     # you(hero) call.
     from .types import you
 
-    if you(hero).usteed is not None:
-        steed = world.actors.get(you(hero).usteed)
+    usteed_id = you(hero).usteed
+    if usteed_id is not None:
+        steed = world.actors.get(usteed_id)
         if steed is mon:
             return True, hero.pos[0], hero.pos[1]
     # C's ``!mx || !my`` migrating-monster arm is vacuous (the port's

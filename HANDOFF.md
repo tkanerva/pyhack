@@ -13,11 +13,35 @@ still bind.
 
 ## 2. Status
 
-**H2c LANDED (this session, an unfinished-round finish -- see §2q) --
-THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H3 -- the wish (`makewish`
-/ `wishcmdassist` / `wish_history_*` / `item_what`; `do_enlightenment_
-effect` landed in H1a, `spell_hit_bonus` is already ported).
-Ledger **2000 rows / 464 tokens**, suite **5957 passed / 64 skipped**.
+**H3a LANDED -- pure wish helpers; H3b is the next wave.**  `core/wish.py`
+ports `wishcmdassist` (zap.c 6178-6233) as returned display lines and the
+wish-history add / flush / menu-data helpers (6240-6323).  The 20-slot ring
+is `World.wish_history` + `World.wish_history_idx`; `cmdassist` is an
+`OptionsState` boolean (default On).  Seven pins in `tests/test_wish.py`;
+mutation killed by the C-prefix dedup pin and restored.  Ledger **2000 rows
+/ 464 tokens** (the broad wish row was split into LANDED 6178-6323 and a
+narrow `makewish` SKIP 6327-6436); suite **5964 passed / 64 skipped**.
+
+**THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b, parser first.**
+Port `readobjnam`'s helpers in bounded waves: `readobjnam_init` (objnam.c
+3966-3995), `readobjnam_preparse` (3999-4209), `readobjnam_parse_charges`
+(4211-4271), then `readobjnam_postparse1` (4273-4697), `postparse2`
+(4699-4758), `postparse3` (4760-4933), and `readobjnam` itself (4943-5434).
+Use a Python result/dataclass instead of C's sentinel `struct obj *` returns
+for "nothing", "hands_obj", failure, and a real item; preserve C's random
+fallback and five-try behavior only when the parser can actually create an
+item.  Then port `makewish` (zap.c 6327-6436) over that parser, with explicit
+named skips for terrain wishes, artifacts, timers, `hold_another_object`,
+and livelog where those systems are absent.  Do not substitute a reduced name
+parser and call it complete.  `item_what` (5735-5777) remains separate and
+waits for property-source/worn-name machinery.  The WAN_WISHING call site
+stays deferred until `makewish` exists.
+
+Session note: a pre-existing `core/revive.py` optional-steed-id mypy error
+was repaired by narrowing the id locally; no behavior change.  Gotcha for
+H3a pins: assistance lines end with blank, retry, random-item, blank,
+optional suppression line -- assert the exact tail rather than a guessed
+index.
 PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).
