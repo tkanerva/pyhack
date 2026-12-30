@@ -1,3 +1,69 @@
+# PLAN-ITEMS phase H wave H1b-2c-iv: zap_updown (zap.c 3232-3425)
+
+**What landed** -- `zap_updown` in `core/zap.py`, the up/down arm of
+`weffects` (the wand / spell zapped at the ceiling, `u.dz < 0`, or down
+through the floor, `u.dz > 0` rather than sideways), wired into
+`weffects`' IMMEDIATE arm at C's call site (3459-3460).  The `dz` axis
+landed with it: `ZapCommand.dz` (default 0), `use_wand`'s `dz` kwarg,
+`step.py`'s pass-through, and the prompts' `z` ladder now asks the THROW
+want so the `<` / `>` vertical keys are offered (the vertical answer
+rides `ZapCommand.dz`).
+
+**REACHABILITY (a C-fidelity fact, recorded not papered over)** -- C's
+plain `getdir` (dozap 2667) binds only the 8 movement keys (`N_DIRS`,
+cmd.c 3470), so `u.dz` is 0 for a zap and `zap_updown` is DEAD CODE in
+stock C NetHack (its live callers are the up-down-aware
+`getdir_up_down`, `use_pick_axe2`, the throw).  The port nonetheless
+lands it faithfully and threads the axis so the arms are reachable and
+pinnable -- a deliberate, written divergence (the player-facing reach is
+WIDER than C's); C's semantics for every branch that IS reached stay
+byte-faithful.
+
+**The arms** (keyed off the fine otyp through `_otyp_name`):
+- WAN_PROBING (3250-3276): the up line "You probe towards the %s."
+  (`ceiling`) + the early return; the down arm's bhitpile + zap_map +
+  "You probe beneath %s." (`surface`) + "Your probe reveals nothing."
+  (C's `ptmp` counts ONLY the bhitpile hits + the ICE/furniture
+  lastseentyp diff + display_binventory -- a trap reveal feeds NEITHER,
+  so C prints BOTH "You find a pit." AND "Your probe reveals nothing.";
+  the pin asserts the quirk).
+- WAN_OPENING / SPE_KNOCK (3277-3303): a dormant skeleton (named skips).
+- WAN_STRIKING / SPE_FORCE_BOLT (fall-through) + WAN_LOCKING /
+  SPE_WIZARD_LOCK (3304-3368): the striking + dz < 0 falling-rock arm
+  (the `rn2(3)` gate + `rnd(hard_helmet ? 2 : 6)` +
+  `losehp(Maybe_Half_Phys)` + `mksobj_at(ROCK)` + the dknown write
+  through `apply_discovery` + `stackobj`); the dz > 0 trap arm
+  (striking + TRAPDOOR -> HOLE with the three shatter lines + `tseen` +
+  `dotrap` through `traps._trigger_trap`; locking + HOLE -> TRAPDOOR
+  with the two swirls lines + `tseen`; `disclose` ONLY in the SEEN
+  branches, C 3344-3347 / 3359-3363).
+- SPE_STONE_TO_FLESH (3369-3391): the "Blood drips on your face." (up) +
+  the "Blood %ss %s your %s." (down, the engrave / pool / lava /
+  Levitation arms); the air/water/quest gates read constantly FALSE.
+- the tails (3396-3422): dz > 0 -> bhitpile + zap_map (the
+  `map_zapped` guard is C's own); the dz < 0 hides_under arm is a named
+  skip.
+
+**Named skips** (7 rows, all standing tokens): the probing map-terrain
+half + display_binventory (`mapseen`), the opening/knock trap-holding
+arms (`hole-trap`), the drawbridge arms (`drawbridge`),
+closeholdingtrap (`utrap-type`), the dotrap fall-through tail
+(`hole-trap`), the Is_qstart disjunct (`quests`), the hides_under upward
+arm (`hiding`).  The `zap_map` 3659-3697 engraving row CLOSED (the dz
+path landed, the subset is reachable).
+
+**Ledger** 2001 -> 2004 rows / 461 -> 461 tokens (4 rows closed -- the
+3232-3425 header, the 3659-3697 engraving row, the two 3459-3460
+call-site rows; 7 narrower rows opened; NO new tokens).
+
+**Tests** 16 new pins (`tests/test_zap_h1b2c_iv.py`); one mutation killed
+(the trapdoor striking gate flipped to locking -- the pin died on
+`disclose`), restored by read-back.  Suite 5870 -> 5886 passed / 64
+skipped.  PIN RE-GROUNDING: the `z` ladder question's `want` moved
+DIRECTION -> THROW (the `<` / `>` offer), moving the prompt-text pins in
+test_prompts.py (x3), test_console.py (x1) and test_web.py (x1) --
+re-grounded, never silently.
+
 # PLAN-ITEMS phase H wave H1b-2c-iii: zap_map (zap.c 3641-3815)
 
 **What landed** -- `zap_map` in `core/zap.py`, the per-square map

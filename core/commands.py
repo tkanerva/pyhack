@@ -27,6 +27,15 @@ class WaitCommand:
 class ZapCommand:
     wand_type: WandType
     direction: Direction
+    # C: u.dz -- the third (vertical) axis of getdir's answer.  C's
+    # plain getdir (dozap 2667) binds only the 8 movement keys, so u.dz
+    # is 0 for a zap and the vertical arm (zap_updown) is dead code in
+    # stock C; the port threads the axis anyway (the ZapCommand.dz field
+    # + use_wand's kwarg + the prompts' < / > keys) so the arm is
+    # reachable and pinnable -- the recorded reachability divergence in
+    # core.zap.zap_updown's docstring.  0 = lateral (C's only answer),
+    # < 0 = up at the ceiling, > 0 = down at your feet.
+    dz: int = 0
 
 
 @dataclass(frozen=True)

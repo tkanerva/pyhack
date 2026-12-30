@@ -13,9 +13,9 @@ still bind.
 
 ## 2. Status
 
-**H1b-2c-iii LANDED (this session) -- see §2l. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c-iv -- `zap_updown` (zap.c 3232-3425: the TRAPDOOR<->HOLE write, the probe-down bhitpile, the stone-to-flesh blood lines; the `dz` engraving subset inside `zap_map` is already written and dormant -- wire it; drawbridge / stairs / quest / holding-trap tails = named skips), then H2 (transforms / revival / terrain) and H3 (the wish).**  PLAN-
+**H1b-2c-iv LANDED (this session) -- see §2n. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H2 -- the transforms / revival / terrain family (cancel_item / cancel_monst / drain_item / poly_obj / polyuse / create_polymon / revive / revive_egg / unturn_dead / melt_ice / fracture_rock / break_statue / the location probes; the melt-ice timer waits for PLAN-STATE phase 0/C -- land the timer-free arms and keep the timer a named skip), then H3 (the wish: makewish / wishcmdassist / wish_history_* / item_what / spell_hit_bonus).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
-**2001 rows / 461 tokens**, suite **5870 passed / 64 skipped**).
+**2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
 planned is partly landed already, so it splits into three waves,
 in order:
@@ -429,6 +429,131 @@ needed a `traps=` kwarg (make_world has it, the local helper did not);
 (3) the token vocabulary: use STANDING tokens (`weffects`, `namegen`,
 `mapseen`, `rogue-level`, `drawbridge`) -- a new token must be added
 to tools/list_skips.py KNOWN_NEED_TOKENS in the same commit.
+
+**2n. SESSION NOTE (H1b-2c-iv -- LANDED, this session).**  `zap_updown`
+(zap.py, zap.c 3232-3425) landed as a LIST-RETURNING ENTRY POINT and was
+wired into `weffects`' IMMEDIATE arm at C's call site (3459-3460), and
+the `dz` axis landed with it: `ZapCommand.dz` (default 0), `use_wand`'s
+`dz` kwarg, `step.py`'s pass-through, and the prompts' `z` ladder now
+asks the THROW want so the `<` / `>` vertical keys are offered (the
+vertical answer rides `ZapCommand.dz`).  **REACHABILITY (a C-fidelity
+fact, recorded not papered over):** C's plain `getdir` (dozap 2667) binds
+only the 8 movement keys (`N_DIRS`, cmd.c 3470), so `u.dz` is 0 for a zap
+and `zap_updown` is DEAD CODE in stock C NetHack (its live callers are the
+up-down-aware `getdir_up_down`, `use_pick_axe2`, the throw).  The port
+nonetheless lands it faithfully and threads the axis so the arms are
+reachable and pinnable -- a deliberate, written divergence (the
+player-facing reach is WIDER than C's); C's semantics for every branch
+that IS reached stay byte-faithful.  Arms: the WAN_PROBING up line
+("You probe towards the %s.", `ceiling`) + the down arm's bhitpile +
+zap_map + "You probe beneath %s." (`surface`) + "Your probe reveals
+nothing."; the WAN_OPENING / SPE_KNOCK skeleton (named skips); the
+striking + dz < 0 falling-rock arm (the `rn2(3)` gate + `rnd(hard_helmet
+? 2 : 6)` + `losehp(Maybe_Half_Phys)` + `mksobj_at(ROCK)` + the dknown
+write through `apply_discovery` + `stackobj`); the dz > 0 trap arm
+(striking + TRAPDOOR -> HOLE with the three shatter lines + `tseen` +
+`dotrap` through `traps._trigger_trap`; locking + HOLE -> TRAPDOOR with
+the two swirls lines + `tseen`; `disclose` only in the SEEN branches,
+C 3344-3347 / 3359-3363); the SPE_STONE_TO_FLESH blood lines (the
+air/water/quest gates read constantly FALSE); the dz > 0 bhitpile +
+zap_map tail.  Named skips: the probing map-terrain half +
+display_binventory (`mapseen`), the opening/knock trap-holding arms
+(`hole-trap`), the drawbridge arms (`drawbridge`), closeholdingtrap
+(`utrap-type`), the dotrap fall-through tail (`hole-trap`), the Is_qstart
+disjunct (`quests`), the hides_under upward arm (`hiding`).  The
+`zap_map` 3659-3697 engraving row CLOSED (the dz path landed, the subset
+is reachable).  Ledger **2001 -> 2004 rows / 461 -> 461 tokens** (4 rows
+closed -- the 3232-3425 header, the 3659-3697 engraving row, the two
+3459-3460 call-site rows; 7 narrower rows opened; NO new tokens).  16 new
+pins (`tests/test_zap_h1b2c_iv.py`); one mutation killed (the trapdoor
+striking gate flipped to locking -- the pin died on `disclose`).  Suite
+5870 -> 5886 passed / 64 skipped.  PIN RE-GROUNDING: the `z` ladder
+question's `want` moved DIRECTION -> THROW (the `<` / `>` offer), moving
+the prompt-text pins in test_prompts.py (x3), test_console.py (x1) and
+test_web.py (x1) -- re-grounded, never silently.  Gotchas hit: (1) C's
+probing `ptmp` counts ONLY the bhitpile hits + the ICE/furniture
+lastseentyp diff + display_binventory -- a trap reveal feeds NEITHER, so
+C prints BOTH "You find a pit." AND "Your probe reveals nothing." (the
+pin asserts the quirk); (2) the `disclose` flag on the trap arm is set
+ONLY in the SEEN branches (an unseen trapdoor / hole prints its line and
+stays quiet); (3) the stone-to-flesh dz > 0 tail still runs `zap_map`,
+whose SPE_STONE_TO_FLESH arm erodes an ENGRAVE (drawing d(2,4) + the wipe
+roll) and speaks its own line -- the pin budgets the draws and asserts
+the BLOOD line's absence, not silence.
+
+**2m. WAVE PLAN (H1b-2c-iv -- zap_updown, grounded 2026-12-30, this session).**
+The immediate task, grounded against the C clone (`NetHack/src/zap.c`
+3232-3425 re-read in full, plus weffects 3444-3490, trapeffect_hole
+2016-2070, fall_through 602-642, dozap 2640-2697, cmd.c getdir
+3964-4127 + move_funcs 2076-2089 + decl.c zdir 79):
+
+`zap_updown(world, item, dz, rng) -> (disclose, events)` -- a
+LIST-RETURNING ENTRY POINT (like zap_map / weffects / zapyourself: it
+writes state directly and returns the lines; the purity gate scans only
+PRODUCERS).  C keys the switch off the fine otyp through `_otyp_name`
+(the port's single home for C's `obj->otyp`).  The arms, in C's order:
+
+- **WAN_PROBING (3250-3276)**: `u.dz < 0` -> "You probe towards the
+  %s." (`ceiling`, throw.py) and early-return TRUE; `u.dz > 0` -> the
+  probe-down: `bhitpile` (the landed walk) + the `zap_map` call (the
+  landed entry, which runs the probing reveal + the learn_it tail) +
+  "You probe beneath %s." (`surface`, throw.py) + "probe reveals
+  nothing" when nothing was found.  `display_binventory` + the
+  map-terrain `lastseentyp` diff = NAMED SKIPs (no display_binventory;
+  the `mapseen` token).
+- **WAN_OPENING / SPE_KNOCK (3277-3303)**: the stairway walk + the
+  quest-ripple arm + `openholdingtrap` / `openfallingtrap` = NAMED
+  SKIPS (the port never asks a vertical direction for a zap -- see the
+  reachability note below -- and `openfallingtrap` / `openholdingtrap`
+  are unported).  The arm is written as a dormant skeleton.
+- **WAN_STRIKING / SPE_FORCE_BOLT (fall-through) + WAN_LOCKING /
+  SPE_WIZARD_LOCK (3304-3368)**: the drawbridge arms = NAMED SKIPs;
+  the striking + `u.dz < 0` falling-rock arm (the `rn2(3)` lottery, the
+  `rnd(hard_helmet ? 2 : 6)` damage, `losehp(Maybe_Half_Phys)`,
+  `mksobj_at(ROCK)` + `xname` + `stackobj`) -- the port has `hard_helmet`
+  (worn.py) and `mksobj_at` (mkobj.py), so this arm is LIVE but dormant
+  (the reachability note); the `u.dz > 0` trapdoor arm is LIVE: striking
+  + TRAPDOOR -> HOLE (the three shatter lines + `tseen = 1` + `dotrap`
+  -> `traps._trigger_trap`), locking + HOLE -> TRAPDOOR (the two swirls
+  lines + `tseen`).  The `closeholdingtrap` arm = NAMED SKIP (utrap-type).
+- **SPE_STONE_TO_FLESH (3369-3391)**: the air/water/quest gates + the
+  "Blood drips on your %s." (up) + the "Blood %ss %s your %s." (down,
+  the engrave / pool / lava / Levitation arms) = LIVE (the port has
+  `is_pool` / `is_lava` / `is_ice` / `has_property(Prop.LEVITATION)`).
+- **the tails (3396-3422)**: `u.dz > 0` -> `bhitpile` + `zap_map` (the
+  `map_zapped` guard is C's own; the port keeps it); `u.dz < 0` -> the
+  hides_under upward arm = NAMED SKIP (no `hideunder` writer; the
+  `hiding` token).
+
+**REACHABILITY (a C-fidelity fact, recorded not papered over):** C's
+plain `getdir` (dozap 2667) binds only the 8 movement keys (`N_DIRS`,
+cmd.c 3470) -- `u.dz` is 0 for a zap -- so `zap_updown` is DEAD CODE in
+stock C NetHack (its callers are the up-down-aware `getdir_up_down`,
+`use_pick_axe2`, the throw).  The port nonetheless lands `zap_updown`
+faithfully and threads a `dz` axis (ZapCommand.dz + use_wand's kwarg +
+step.py + prompts' `<`/`>` for the `z` prompt, C's own vertical keys) so
+the arms are reachable and pinnable.  This is a deliberate, written
+divergence (the user-facing reach is WIDER than C's); C's semantics for
+every branch that IS reached stay byte-faithful.
+
+Draw budget: the probing / trapdoor / stone-to-flesh arms are DRAW-FREE;
+the falling-rock arm draws `rn2(3)` (the gate) + `rnd(2|6)` (the damage)
++ the `mksobj_at(ROCK)` gen draws (a MINERAL rock is `may_generate_eroded`
+False -> the gen is draw-free); `bhitpile` / `zap_map` draw their own.
+
+Ledger: the `zap.c 3232-3425` header row (zap.py:201) CLOSES into a
+LANDED line; the `weffects` 3459-3460 call-site row (4293) + the
+in-function 4330 row CLOSE (the call is live); the `zap_map` 3659-3697
+dormant-engraving row (4111) CLOSES (the dz path lands).  New named-skip
+rows OPEN inside zap_updown (all STANDING tokens: drawbridge, utrap-type,
+hiding, mapseen, level-system, hole-trap).  The `weffects` token STAYS
+(rows 192 / 198 -- bhito / bhitpile / dozap -- still carry it; row 192
+is stale, bhito / bhitpile landed in H1b-2b, but retiring it is a
+separate cleanup).  Recompute the pin from the sandbox recount.
+
+**THE IMMEDIATE TASK (next session): execute the plan above -- land
+`zap_updown` + the `dz` axis, then H2 (transforms / revival / terrain)
+and H3 (the wish).**
 
 **2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
 four self-contained H1b ends: `lightdamage` (3039-3070, the H1a

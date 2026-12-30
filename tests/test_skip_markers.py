@@ -182,7 +182,16 @@ def test_the_ledger_size_is_pinned():
     # drawbridge x1, mapseen x2 -- the map-terrain half + the
     # force_decor arm, rogue-level x1 -- the SDOOR draft tail):
     # 1997 - 2 + 6 = 2001 rows, tokens UNCHANGED at 461.
-    facts = "rows=%d (pinned 2001), tokens=%d (pinned 461), malformed=%d" % (
+    # PLAN-ITEMS phase H wave H1b-2c-iv (zap_updown -- zap.c 3232-3425,
+    # core/zap.py + the dz axis on ZapCommand / use_wand / step / the
+    # prompts' z ladder): the 3232-3425 header row CLOSED (turned into a
+    # LANDED line) + the 3659-3697 engraving row CLOSED (the dz path
+    # landed, the subset is reachable) + the two 3459-3460 zap_updown
+    # call-site rows CLOSED (the call is live) and 7 narrower named-skip
+    # rows OPENED inside zap_updown (mapseen x1, hole-trap x2,
+    # drawbridge x1, utrap-type x1, quests x1, hiding x1):
+    # 2001 - 4 + 7 = 2004 rows, tokens UNCHANGED at 461.
+    facts = "rows=%d (pinned 2004), tokens=%d (pinned 461), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1454,7 +1463,7 @@ def test_the_ledger_size_is_pinned():
     # rogue-level 1137-1159, mb_trapped 1216, shop-billing 1263-1264,
     # occupation-interrupt 1267-1271 -- all standing tokens): 1991 - 1
     # + 7 = 1997 rows, 461 tokens (no NEW tokens).
-    assert len(skips) == 2001 and len(tokens) == 461 and bad == [], facts
+    assert len(skips) == 2004 and len(tokens) == 461 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

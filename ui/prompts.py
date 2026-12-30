@@ -916,10 +916,14 @@ def _after_item(question: Question, item: Optional[Item], key: str = "") -> Answ
         return build(item.id)
     if question.key == "z":
         # C: dozap -- getobj("zap", zap_ok) and then getdir (zap.c
-        # 2652-2667); a wand is the only thing with a beam to aim
+        # 2652-2667); a wand is the only thing with a beam to aim.
+        # The port asks the THROW want so the < / > vertical keys are
+        # offered (C's plain getdir binds only the 8 movement keys and
+        # never sets u.dz -- the recorded reachability divergence in
+        # core.zap.zap_updown); the vertical answer rides ZapCommand.dz.
         if item.wand_type is None:
             return Refusal(silly_thing(question.word))
-        return Question(question.key, DIRECTION, question.word, item.id)
+        return Question(question.key, THROW, question.word, item.id)
     if question.key == "Z":
         # C: docast -> getspell -> spelleffects, which asks a direction
         # only for the beam spells; the self spells (healing,
@@ -978,6 +982,18 @@ def _direction_answer(world: World, question: Question, key: str) -> Answer:
                 return FireCommand(None, 0, 0, UP)
             if key == THROW_DOWN:
                 return FireCommand(None, 0, 0, DOWN)
+        elif question.key == "z":
+            # C: dozap -- the < / > vertical keys ride ZapCommand.dz
+            # (the reachability divergence in core.zap.zap_updown; C's
+            # plain getdir never sets u.dz, so the vertical answer is
+            # the port's own reach).
+            item = world.items.get(question.item_id)
+            if item is None or item.wand_type is None:
+                return Refusal(silly_thing(question.word))
+            if key == THROW_UP:
+                return ZapCommand(item.wand_type, Direction.E, UP)
+            if key == THROW_DOWN:
+                return ZapCommand(item.wand_type, Direction.E, DOWN)
         elif key == THROW_UP:
             return ThrowCommand(question.item_id, 0, 0, UP)
         elif key == THROW_DOWN:

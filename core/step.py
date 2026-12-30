@@ -261,7 +261,9 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
             else:
                 events += _do_move(world, "player", cmd.dx, cmd.dy, rng)
         elif isinstance(cmd, ZapCommand):
-            events += use_wand(world, "player", cmd.wand_type, cmd.direction, rng)
+            events += use_wand(
+                world, "player", cmd.wand_type, cmd.direction, rng, cmd.dz
+            )
         elif isinstance(cmd, QuaffCommand):
             # C: dodrink (potion.c 525-615) -- the #quaff command.  The
             # phase-A dispatcher (dopotion -> PEFFECTS) is the effect

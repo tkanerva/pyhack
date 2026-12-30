@@ -703,8 +703,13 @@ def test_zap_asks_the_item_and_then_the_direction():
     assert frame["prompt"]["kind"] == prompts.ITEM
     assert [c["key"] for c in frame["prompt"]["choices"]] == ["b"]
     frame = game.apply("b")
-    assert frame["prompt"]["kind"] == prompts.DIRECTION
-    assert frame["prompt"]["text"] == "In what direction? [y k u h l b j n]"
+    # H1b-2c-iv: the `z` ladder question carries the THROW want so the
+    # < / > vertical keys are offered (C's plain getdir never sets u.dz
+    # -- the reachability divergence in core.zap.zap_updown).
+    assert frame["prompt"]["kind"] == prompts.THROW
+    assert (
+        frame["prompt"]["text"] == "In what direction? [y k u h l b j n, < up, > down]"
+    )
     assert game.world.turn == 0
     frame = game.apply("l")  # the vi key for east (C: gc.Cmd.dirchars)
     assert frame["prompt"] is None

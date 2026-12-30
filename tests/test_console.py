@@ -1033,7 +1033,7 @@ def test_the_direction_prompt_is_the_vi_set(monkeypatch):
     assert press("tb", "u") == ThrowCommand("weapon_0", 1, -1, 0)
     assert press("tb", ">") == ThrowCommand("weapon_0", 0, 0, 1)
     assert press("tb", "<") == ThrowCommand("weapon_0", 0, 0, -1)
-    assert seen[0] == "In what direction? [y k u h l b j n] "
+    assert seen[0] == "In what direction? [y k u h l b j n, < up, > down] "
 
 
 def test_a_strange_direction_is_c_refusal(monkeypatch):

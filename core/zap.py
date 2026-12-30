@@ -198,7 +198,7 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command: getobj / getdir / shop halves; zappable / backfire / zapyourself land in H1a/H1b)
   LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it; the zap_updown / zap_dig call sites stay named skips inside it).
   LANDED: zap.c 3641-3815 (H1b-2c-iii) -- zap_map (the per-square map effects: the cancellation head + the engraving subset + the WAN_PROBING reveal + the learn_it tail; the drawbridge / map-mem / map-terrain / force_decor arms are named skips inside it)
-  SKIP: zap.c 3232-3425 -- needs weffects -- zap_updown (the up/down stair wands; no stair wands)
+  LANDED: zap.c 3232-3425 (H1b-2c-iv) -- zap_updown (the up/down arm: the probing / striking-falling-rock / trapdoor-hole / stone-to-flesh arms; the drawbridge / openholding / closeholding / dotrap-fall / hides_under / map-terrain / quest arms are named skips inside it)
   SKIP: zap.c 1252-2126 -- needs polyself -- cancel_item / cancel_monst / drain_item / poly_obj / stone_to_flesh_obj / polyuse / create_polymon / do_osshock / obj_unpolyable / obj_shudders (the transform family; no polymorph-of-object state)
   SKIP: zap.c 883-1249 -- needs revival -- revive / revive_egg / unturn_dead / unturn_you (the revival family; no revival state)
   SKIP: zap.c 653-859 -- needs revival -- get_obj_location / get_mon_location / get_container_location / zombie_can_dig (the revival's location probes; no revival state)
@@ -4108,7 +4108,7 @@ def zap_map(world: World, pos: Pos, item: Item, dz: int = 0, rng=None) -> List[E
     - the ``learn_it`` -> ``learnwand`` tail (3812-3813), exactly as
       C (the caller reads the flag; the tail is NOT here).
 
-    SKIP: zap.c 3659-3697 -- needs weffects -- the zapping-down engraving arms (reachable only via zap_updown; H1b-2c-iv keeps them dormant until the dz path lands)
+    LANDED: zap.c 3659-3697 (H1b-2c-iv) -- the zapping-down engraving arms (the dz path landed with zap_updown; the subset was written dormant in H1b-2c-iii and is now reachable -- the random_engraving text stays the namegen skip below)
     SKIP: zap.c 3669-3670 -- needs namegen -- the WAN_POLYMORPH arm's random_engraving text (the engrave / rumors text files; the port deletes + rewrites nothing -- named skip)
     SKIP: zap.c 3699-3732 -- needs drawbridge -- the find_drawbridge open / close / destroy arms (no drawbridge machinery)
     SKIP: zap.c 3741-3749 -- needs mapseen -- the probing map-terrain half (svl.lastseentyp diff, show_map_spot, the TODO message)
@@ -4251,6 +4251,265 @@ def zap_map(world: World, pos: Pos, item: Item, dz: int = 0, rng=None) -> List[E
     return events
 
 
+def zap_updown(world: World, item: Item, dz: int, rng) -> Tuple[bool, List[Event]]:
+    """C: zap_updown (zap.c 3232-3425) -- the up/down arm of weffects:
+    the wand / spell zapped at the ceiling (``dz < 0``) or down through
+    the floor (``dz > 0``) rather than sideways.
+
+    A LIST-RETURNING ENTRY POINT (like zap_map / weffects / zapyourself:
+    it writes state directly and returns the lines; the purity gate scans
+    only PRODUCERS).  Returns ``(disclose, events)`` -- C's ``boolean``
+    return is the disclosure flag weffects feeds to its learnwand tail.
+
+    REACHABILITY (a C-fidelity fact, recorded not papered over): C's
+    plain ``getdir`` (dozap 2667) binds only the 8 movement keys
+    (``N_DIRS``, cmd.c 3470), so ``u.dz`` is 0 for a zap and zap_updown
+    is DEAD CODE in stock C NetHack (its live callers are the up-down-
+    aware ``getdir_up_down``, ``use_pick_axe2`` and the throw).  The port
+    nonetheless lands it faithfully and threads a ``dz`` axis
+    (ZapCommand.dz + use_wand's kwarg + step.py) so the arms are
+    reachable and pinnable -- a deliberate, written divergence (the
+    player-facing reach is WIDER than C's); C's semantics for every
+    branch that IS reached stay byte-faithful.
+
+    The arms, in C's order (keyed off the fine otyp through
+    ``_otyp_name``, as C keys off ``obj->otyp``):
+
+    - WAN_PROBING (3250-3276): the up arm says "You probe towards the
+      %s." (``ceiling``) and early-returns; the down arm runs the
+      ``bhitpile`` + ``zap_map`` pair (the landed walks; ``zap_map``
+      owns the probing reveal + its learn_it tail) + "You probe beneath
+      %s." (``surface``) + "Your probe reveals nothing." when nothing
+      was found.
+    - WAN_OPENING / SPE_KNOCK (3277-3303): a dormant skeleton (the named
+      skip row below).
+    - WAN_STRIKING / SPE_FORCE_BOLT (fall-through) + WAN_LOCKING /
+      SPE_WIZARD_LOCK (3304-3368): the ``dz < 0`` striking falling-rock
+      arm is LIVE (the ``rn2(3)`` gate + ``rnd(hard_helmet ? 2 : 6)``
+      + ``losehp(Maybe_Half_Phys)`` + ``mksobj_at(ROCK)`` + the dknown
+      write + ``stackobj``); the ``dz > 0`` trap arm is LIVE: striking +
+      TRAPDOOR -> HOLE (the three shatter lines + ``tseen`` + ``dotrap``
+      through ``traps._trigger_trap``), locking + HOLE -> TRAPDOOR (the
+      two swirls lines + ``tseen``).
+    - SPE_STONE_TO_FLESH (3369-3391): the "Blood drips on your %s." (up)
+      + the "Blood %ss %s your %s." (down, the engrave / pool / lava /
+      Levitation arms) -- LIVE.
+    - the tails (3396-3422): ``dz > 0`` -> ``bhitpile`` + ``zap_map``
+      (the ``map_zapped`` guard is C's own); the ``dz < 0`` hides_under
+      arm is a named skip.
+
+    SKIP: zap.c 3256-3273 -- needs mapseen -- the probing down arm's map-terrain half (update_mapseen_for / lastseentyp diff) + the display_binventory line (no inventory-display machinery)
+    SKIP: zap.c 3279-3302 -- needs hole-trap -- the WAN_OPENING / SPE_KNOCK arm's openholdingtrap / openfallingtrap + stairway-walk + quest-ripple arms (the trap-holding machinery is unported)
+    SKIP: zap.c 3312-3320 -- needs drawbridge -- the striking / locking drawbridge open / close / destroy arms
+    SKIP: zap.c 3336-3337 -- needs utrap-type -- the closeholdingtrap arm (the port's stuck counter omits WHICH trap held him)
+    SKIP: zap.c 3352 -- needs hole-trap -- the dotrap fall-through tail (the port's TRAP_EFFECTS has no HOLE fall; no Can_fall_thru / fall_through)
+    SKIP: zap.c 3371 -- needs quests -- the Is_qstart disjunct of the stone-to-flesh gate (no quest levels; the air / water / Underwater gates read constantly FALSE -- the port has none)
+    SKIP: zap.c 3411-3421 -- needs hiding -- the dz < 0 hides_under upward arm (no hideunder writer; the hero never hides under)
+    """
+    from .engrave import E_ENGRAVE, engr_at
+    from .hacklib import is_blind
+    from .types import TrapType, is_ice
+
+    hero = world.hero
+    pos = hero.pos
+    events: List[Event] = []
+    disclose = False
+    map_zapped = False
+    _otyp = _otyp_name(item)
+
+    if _otyp == "WAN_PROBING":
+        # C 3250-3276: the probing wand up / down.
+        if dz < 0:
+            from .throw import ceiling
+
+            events.append(
+                MessageEvent(
+                    f"You probe towards the {ceiling(world.map.tile_at(pos).typ)}."
+                )
+            )
+            return True, events
+        # C 3258-3272: the down arm -- bhitpile first, then zap_map.
+        from .throw import surface
+
+        ptmp, _pEvents = bhitpile(world, item, pos[0], pos[1], dz, rng)
+        events += _pEvents
+        # C 3262: zap_map runs the map / probing reveal (the landed
+        # entry point owns the learn_it tail); the update_mapseen_for /
+        # lastseentyp diff (3256) + display_binventory (3272) are the
+        # mapseen named skip.
+        events += zap_map(world, pos, item, dz, rng)
+        map_zapped = True
+        events.append(MessageEvent(f"You probe beneath {surface(world, pos)}."))
+        if not ptmp:
+            events.append(MessageEvent("Your probe reveals nothing."))
+        return True, events
+
+    if _otyp in ("WAN_OPENING", "SPE_KNOCK"):
+        # C 3277-3303: the knock / opening arm -- a skeleton (the named
+        # skip row in the docstring): the stairway walk + the quest
+        # ripple + openholdingtrap / openfallingtrap are unported, and
+        # the port never asks a vertical direction for a zap.
+        pass
+
+    if _otyp in ("WAN_STRIKING", "SPE_FORCE_BOLT", "WAN_LOCKING", "SPE_WIZARD_LOCK"):
+        striking = _otyp in ("WAN_STRIKING", "SPE_FORCE_BOLT")
+        # C 3312-3320: the drawbridge arms -- named skips (the port
+        # generates no drawbridges the arms could find).
+        if striking and dz < 0 and _rn2(rng, 3):
+            # C 3321-3334: the falling-rock arm.  The Is_airlevel /
+            # Is_waterlevel / Underwater gates (3321-3323) read
+            # constantly FALSE here (the port has no air / water levels
+            # and is never underwater); the Is_qstart disjunct is the
+            # quests named skip.
+            from .display import newsym
+            from .events import DiscoveryEvent
+            from .invent import stackobj
+            from .mkobj import mksobj_at
+            from .objects import W_ARMH
+            from .rules import apply_damage, apply_discovery
+            from .throw import ceiling
+            from .worn import hard_helmet, which_armor
+
+            uarmh = which_armor(world, hero, W_ARMH)
+            dmg = _rnd(rng, 2 if hard_helmet(uarmh) else 6)
+            events.append(
+                MessageEvent(
+                    f"A rock is dislodged from the {ceiling(world.map.tile_at(pos).typ)}"
+                    " and falls on your head."
+                )
+            )
+            # C 3329: losehp(Maybe_Half_Phys(dmg), "falling rock", ...)
+            # -- hack.h 1252's halve ROUNDS UP on odd damage.
+            half = has_property(world, hero, Prop.HALF_PHDAM)
+            events += apply_damage(
+                world,
+                hero.id,
+                (dmg + 1) // 2 if half else dmg,
+                DamageType.MELEE,
+                "falling rock",
+                rng=rng,
+            )
+            # C 3330-3332: mksobj_at(ROCK, init=FALSE) + xname (the dknown
+            # side effect) + stackobj.  The port's xname is pure, so the
+            # discovery rides the choke point directly (apply_discovery
+            # is the single dknown writer and is idempotent).
+            otmp = mksobj_at(
+                world, rng, int(ObjType.ROCK), pos, world.lev, False, False
+            )
+            apply_discovery(
+                world,
+                DiscoveryEvent(
+                    otyp=int(ObjType.ROCK),
+                    item_id=otmp.id,
+                    mark_known=True,
+                    mark_encountered=True,
+                ),
+            )
+            stackobj(world, otmp)
+            newsym(world, pos)
+        elif dz > 0:
+            from .display import trap_at
+
+            ttmp = trap_at(world, pos)
+            if ttmp is not None:
+                if striking and ttmp.trap_type == TrapType.TRAPDOOR:
+                    # C 3338-3352: striking transforms a trapdoor into a
+                    # hole.  (The closeholdingtrap arm above it, 3336, is
+                    # the utrap-type named skip.)
+                    if is_blind(hero) and not ttmp.seen:
+                        events.append(MessageEvent("Something beneath you shatters."))
+                    elif not ttmp.seen:
+                        events.append(
+                            MessageEvent("There's a trapdoor beneath you; it shatters.")
+                        )
+                    else:
+                        events.append(
+                            MessageEvent("The trapdoor beneath you shatters.")
+                        )
+                        disclose = True
+                    # C 3348-3350: the conversion + tseen -- the entry
+                    # point writes state directly, as zap_map does.
+                    ttmp.trap_type = TrapType.HOLE
+                    ttmp.seen = True
+                    # C 3352: dotrap -- the hero might fall down the
+                    # hole.  The port's trigger driver runs the trap's
+                    # tail; TRAP_EFFECTS has no HOLE fall (no
+                    # Can_fall_thru / fall_through -- the named skip).
+                    from .rules import run_effects
+                    from .traps import _trigger_trap
+
+                    _v, _trEvents = run_effects(
+                        world, _trigger_trap(world, ttmp, hero.id, rng), rng
+                    )
+                    events += _trEvents
+                    from .display import newsym
+
+                    newsym(world, pos)
+                elif not striking and ttmp.trap_type == TrapType.HOLE:
+                    # C 3353-3366: locking transforms a hole into a
+                    # trapdoor.
+                    ttmp.trap_type = TrapType.TRAPDOOR
+                    if is_blind(hero) or not ttmp.seen:
+                        events.append(
+                            MessageEvent(
+                                "Some {} swirls beneath you.".format(
+                                    "frost"
+                                    if is_ice(world.map.tile_at(pos).typ)
+                                    else "dust"
+                                )
+                            )
+                        )
+                    else:
+                        ttmp.seen = True
+                        from .display import newsym
+
+                        newsym(world, pos)
+                        events.append(MessageEvent("A trapdoor appears beneath you."))
+                        disclose = True
+
+    if _otyp == "SPE_STONE_TO_FLESH":
+        # C 3369-3391: the blood lines.  The Is_airlevel / Is_waterlevel
+        # / Underwater gates read constantly FALSE (no air / water
+        # levels, never underwater); the Is_qstart disjunct is the
+        # quests named skip.
+        if dz < 0:
+            events.append(MessageEvent("Blood drips on your face."))
+        elif dz > 0 and not world.items_at(pos):
+            # C 3375: !OBJ_AT -- the engraving check (3380-3381): a
+            # plain ENGRAVE square suppresses the line.
+            ep = engr_at(world.map, pos[0], pos[1])
+            if not (ep is not None and ep.type == E_ENGRAVE):
+                typ = world.map.tile_at(pos).typ
+                if is_pool(typ) or is_ice(typ):
+                    events.append(MessageEvent("Nothing happens."))
+                else:
+                    # C 3385-3388: makeplural(body_part(FOOT)) is always
+                    # "feet" (the human hero).
+                    events.append(
+                        MessageEvent(
+                            "Blood {} {} your feet.".format(
+                                "boils" if is_lava(typ) else "pools",
+                                (
+                                    "beneath"
+                                    if has_property(world, hero, Prop.LEVITATION)
+                                    else "at"
+                                ),
+                            )
+                        )
+                    )
+
+    # C 3396-3422: the tails.
+    if dz > 0:
+        _hit, _tEvents = bhitpile(world, item, pos[0], pos[1], dz, rng)
+        events += _tEvents
+        if not map_zapped:
+            events += zap_map(world, pos, item, dz, rng)
+    # C 3405-3422: the dz < 0 hides_under upward arm -- named skip (the
+    # hiding row; no hideunder writer, the hero never hides under).
+
+    return disclose, events
+
+
 def weffects(
     world: World, item: Item, dx: int, dy: int, dz: int = 0, rng=None
 ) -> List[Event]:
@@ -4268,12 +4527,11 @@ def weffects(
        call (the AVAL cap / the polymorph gate may return first).
     2. the steed arm (C 3451-3453): ``u.usteed`` and the row is not
        NODIR and ``dx == dy == 0`` and ``dz > 0`` -> ``zap_steed``;
-       its True result sets ``disclose``.  (The port carries no ``dz``
-       on ``ZapCommand`` yet -- it lands with zap_updown, H1b-2c-iv --
-       so the arm is dormant until then.)
+       its True result sets ``disclose``.  (``dz`` rides the
+       ``ZapCommand.dz`` field since H1b-2c-iv.)
     3. the IMMEDIATE arm (C 3454-3465): ``zapsetup()``; swallowed ->
-       ``bhitm(ustuck)``; ``dz`` -> ``zap_updown`` (a NAMED SKIP -- no
-       stair-wand machinery); else the beam.  The beam half stays the
+       ``bhitm(ustuck)``; ``dz`` -> ``zap_updown`` (LANDED, H1b-2c-iv);
+       else the beam.  The beam half stays the
        C-shaped ``_zap_beam`` walk (H1b-2c-ii: the full ``bhit``
        ZAPPED_WAND walk); ``zapwrapup()`` rides the tail.
     4. the NODIR arm (C 3467-3468): ``zapnodir(item)`` -- ``disclose``
@@ -4290,7 +4548,6 @@ def weffects(
     ``!objects[otyp].oc_name_known``; the port reads
     ``item.otyp not in world.obj_tables.name_known``).
 
-    SKIP: zap.c 3459-3460 -- needs weffects -- the ``dz`` arm's zap_updown call (the up/down stair wands; no stair-wand machinery, H1b-2c-iv)
     SKIP: zap.c 3473-3474 -- needs zap-dig -- the WAN_DIGGING / SPE_DIG arm's zap_dig call (the digging beam; dig.py has no zap_dig)
     """
     from .objects import IMMEDIATE, NODIR
@@ -4327,8 +4584,13 @@ def weffects(
                 _ret, _bev = bhitm(world, ustuck, item, rng)
                 events.extend(_bev)
         elif dz:
-            # SKIP: zap.c 3459-3460 -- needs weffects -- the zap_updown call (the up/down stair wands; H1b-2c-iv)
-            pass
+            # C 3459-3460: the up/down arm (H1b-2c-iv: zap_updown is
+            # LANDED; the port threads dz so the arm is reachable --
+            # C's plain getdir never sets it, the reachability note in
+            # zap_updown's docstring).
+            _disclose, _updownEv = zap_updown(world, item, dz, rng)
+            events.extend(_updownEv)
+            disclose = disclose or _disclose
         else:
             _wt = item.wand_type
             _dir = _direction(dx, dy)
@@ -4406,7 +4668,12 @@ def _direction(dx: int, dy: int) -> Optional[Direction]:
 
 
 def use_wand(
-    world: World, caster_id: str, wand_type: WandType, direction: Direction, rng
+    world: World,
+    caster_id: str,
+    wand_type: WandType,
+    direction: Direction,
+    rng,
+    dz: int = 0,
 ) -> List[Event]:
     """C: dozap() -> zappable() -> weffects(): fire a wand of
     `wand_type` in `direction` and return the events.
@@ -4449,4 +4716,4 @@ def use_wand(
         return [MessageEvent(f"The {name} wand does nothing.")]
 
     dx, dy = direction.delta
-    return weffects(world, wand, dx, dy, 0, rng)
+    return weffects(world, wand, dx, dy, dz, rng)

@@ -230,7 +230,10 @@ def test_a_direction_prompt_is_the_vi_set_in_compass_order():
     rather than sdir's declaration order, and lists the two vertical keys
     "< up", "> down" -- up first, the reverse of sdir."""
     world = _world()
-    zap = prompts.Question("z", prompts.DIRECTION, "zap", item_id="wand")
+    # H1b-2c-iv: the `z` ladder question carries the THROW want so the
+    # < / > vertical keys are offered (C's plain getdir never sets u.dz
+    # -- the reachability divergence in core.zap.zap_updown).
+    zap = prompts.Question("z", prompts.THROW, "zap", item_id="wand")
     prompt = prompts.prompt_for(world, zap)
     assert [choice.key for choice in prompt.choices] == [
         "y",  # nw
@@ -241,8 +244,10 @@ def test_a_direction_prompt_is_the_vi_set_in_compass_order():
         "b",  # sw
         "j",  # s
         "n",  # se
+        "<",  # up
+        ">",  # down
     ]
-    assert prompt.text == "In what direction? [y k u h l b j n]"
+    assert prompt.text == "In what direction? [y k u h l b j n, < up, > down]"
     throw = prompts.prompt_for(
         world, prompts.Question("t", prompts.THROW, "throw", "d")
     )
@@ -311,8 +316,11 @@ def test_reply_hands_back_the_second_question():
     "%s glows and fades." and still spends the turn (2667-2669, 2696)."""
     world = _world(_wand())
     outcome = prompts.reply(world, prompts.ask("z"), "d")
+    # H1b-2c-iv: the `z` ladder question carries the THROW want so the
+    # < / > vertical keys are offered (C's plain getdir never sets u.dz
+    # -- the reachability divergence in core.zap.zap_updown).
     assert outcome.question == prompts.Question(
-        "z", prompts.DIRECTION, "zap", item_id="wand"
+        "z", prompts.THROW, "zap", item_id="wand"
     )
     assert outcome.command is None
 
@@ -373,7 +381,7 @@ def test_interview_walks_the_two_question_chain():
     )
     assert host.prompts == [
         "What do you want to zap? [d or ?*]",
-        "In what direction? [y k u h l b j n]",
+        "In what direction? [y k u h l b j n, < up, > down]",
     ]
 
 
