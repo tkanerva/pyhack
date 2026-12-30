@@ -7,7 +7,9 @@ hallucination names, xcalled's full form, the fruit machinery, oname,
 the shop's paydoname, readobjnam's postparse / top-level parser, the whole
 simple-name family) stay unported -- the full list is at the bottom.
 H3b-1 lands readobjnam_init / preparse / parse_charges (objnam.c
-3966-4271) below.
+3966-4271).  H3b-2a lands the object-name resolution primitives below:
+wishymatch (3271-3367), rnd_otyp_by_namedesc (3488-3563), and the C
+o_ranges / spellings tables (3369-3463).
 
 The two entry points callers want:
 
@@ -50,8 +52,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional, Protocol
 
-from .hacklib import mungspaces
-from .hacklib_inflection import an, makeplural, s_suffix
+from .hacklib import fuzzymatch, mungspaces
+from .hacklib_inflection import an, makesingular, makeplural, s_suffix
 from .mondata import type_is_pname
 from .monst import (
     LOW_PM,
@@ -67,6 +69,8 @@ from .monst_defs import FEMALE, MALE, MGender, NEUTRAL, NON_PM
 from .monst_data import PM_NAMES
 from .objects import (
     DEF_OC_SYMS,
+    MAXOCLASSES,
+    NUM_OBJECTS,
     OBJECTS,
     Material,
     ObjClass,
@@ -1434,6 +1438,281 @@ def readobjnam_parse_charges(d: ReadObjNameData) -> None:
     # top-level parse, random fallback, creation and special-object tails)
 
 
+# ------------------------------------------------------------
+# readobjnam object-name resolution (C: objnam.c 3271-3563)
+# ------------------------------------------------------------
+
+
+class _NamedDescRng(Protocol):
+    def rn2(self, x: int) -> int: ...
+
+
+def _find_ci(text: str, needle: str) -> Optional[int]:
+    """C: strstri -- the first case-insensitive occurrence, or None."""
+    if not needle:
+        return 0
+    at = text.lower().find(needle.lower())
+    return at if at >= 0 else None
+
+
+def _replace_first(text: str, old: str, new: str) -> str:
+    """C: strsubst -- the first case-sensitive occurrence."""
+    at = text.find(old)
+    if at < 0:
+        return text
+    end = at + len(old)
+    return text[:at] + new + text[end:]
+
+
+def wishymatch(u_str: str, o_str: str, retry_inverted: bool) -> bool:
+    """C: wishymatch (objnam.c 3271-3367).
+
+    Spaces, hyphens, and case are ignored by fuzzymatch.  When retry_inverted
+    is true, a single "foo of bar" side is converted to "bar foo".  The
+    remaining special cases are C's exact spelling repairs, in their original
+    order.  strsubst is case-sensitive; if it cannot change a case-only variant,
+    Python returns false instead of recursing forever on the identical string.
+    """
+    if fuzzymatch(u_str, o_str, " -", True):
+        return True
+
+    if retry_inverted:
+        u_of = _find_ci(u_str, " of ")
+        o_of = _find_ci(o_str, " of ")
+        if u_of is not None and o_of is None:
+            u_of += 4
+            buf = u_str[u_of:] + " " + u_str[: u_of - 4]
+            if fuzzymatch(buf, o_str, " -", True):
+                return True
+        elif o_of is not None and u_of is None:
+            o_of += 4
+            buf = o_str[o_of:] + " " + o_str[: o_of - 4]
+            if fuzzymatch(u_str, buf, " -", True):
+                return True
+
+    if o_str.startswith("dwarvish "):
+        if _starts_at(u_str, "dwarven "):
+            return fuzzymatch(u_str[8:], o_str[9:], " -", True)
+    elif o_str.startswith("elven "):
+        if _starts_at(u_str, "elvish "):
+            return fuzzymatch(u_str[7:], o_str[6:], " -", True)
+        if _starts_at(u_str, "elfin "):
+            return fuzzymatch(u_str[6:], o_str[6:], " -", True)
+    elif _find_ci(o_str, "helm") is not None and _find_ci(u_str, "helmet") is not None:
+        buf = _replace_first(u_str, "helmet", "helm")
+        if buf != u_str:
+            return wishymatch(buf, o_str, True)
+    elif (
+        _find_ci(o_str, "gauntlets") is not None
+        and _find_ci(u_str, "gloves") is not None
+    ):
+        buf = _replace_first(u_str, "gloves", "gauntlets")
+        if buf != u_str:
+            return wishymatch(buf, o_str, True)
+    elif o_str.startswith("detect "):
+        p = _find_ci(u_str, " detection")
+        if p is not None and p + len(" detection") == len(u_str):
+            head = u_str[:p]
+            buf = "detect " + head
+            if head.lower() == "monster":
+                buf += "s"
+            return fuzzymatch(buf, o_str, " -", True)
+    elif _find_ci(o_str, " detection") is not None:
+        if _starts_at(u_str, "detect "):
+            detect_len = len("detect ")
+            buf = makesingular(u_str[detect_len:]) + " detection"
+            return fuzzymatch(buf, o_str, " -", True)
+    elif _find_ci(o_str, "ability") is not None:
+        p = _find_ci(u_str, "abilities")
+        if p is not None and p + len("abilities") == len(u_str):
+            buf = u_str[:p] + "ability"
+            return fuzzymatch(buf, o_str, " -", True)
+    elif o_str == "aluminum":
+        if u_str.lower() == "aluminium":
+            return fuzzymatch(u_str[9:], o_str[8:], " -", True)
+    return False
+
+
+# C o_range rows: name, object class, first otyp, last otyp.
+O_RANGES = (
+    ("bag", int(ObjClass.TOOL), int(O.SACK), int(O.BAG_OF_TRICKS)),
+    ("lamp", int(ObjClass.TOOL), int(O.OIL_LAMP), int(O.MAGIC_LAMP)),
+    ("candle", int(ObjClass.TOOL), int(O.TALLOW_CANDLE), int(O.WAX_CANDLE)),
+    ("horn", int(ObjClass.TOOL), int(O.TOOLED_HORN), int(O.HORN_OF_PLENTY)),
+    ("shield", int(ObjClass.ARMOR), int(O.SMALL_SHIELD), int(O.SHIELD_OF_REFLECTION)),
+    ("hat", int(ObjClass.ARMOR), int(O.FEDORA), int(O.DUNCE_CAP)),
+    ("helm", int(ObjClass.ARMOR), int(O.ELVEN_LEATHER_HELM), int(O.HELM_OF_TELEPATHY)),
+    (
+        "gloves",
+        int(ObjClass.ARMOR),
+        int(O.LEATHER_GLOVES),
+        int(O.GAUNTLETS_OF_DEXTERITY),
+    ),
+    (
+        "gauntlets",
+        int(ObjClass.ARMOR),
+        int(O.LEATHER_GLOVES),
+        int(O.GAUNTLETS_OF_DEXTERITY),
+    ),
+    ("boots", int(ObjClass.ARMOR), int(O.LOW_BOOTS), int(O.LEVITATION_BOOTS)),
+    ("shoes", int(ObjClass.ARMOR), int(O.LOW_BOOTS), int(O.IRON_SHOES)),
+    ("cloak", int(ObjClass.ARMOR), int(O.MUMMY_WRAPPING), int(O.CLOAK_OF_DISPLACEMENT)),
+    ("shirt", int(ObjClass.ARMOR), int(O.HAWAIIAN_SHIRT), int(O.T_SHIRT)),
+    (
+        "dragon scales",
+        int(ObjClass.ARMOR),
+        int(O.GRAY_DRAGON_SCALES),
+        int(O.YELLOW_DRAGON_SCALES),
+    ),
+    (
+        "dragon scale mail",
+        int(ObjClass.ARMOR),
+        int(O.GRAY_DRAGON_SCALE_MAIL),
+        int(O.YELLOW_DRAGON_SCALE_MAIL),
+    ),
+    ("sword", int(ObjClass.WEAPON), int(O.SHORT_SWORD), int(O.KATANA)),
+    ("venom", int(ObjClass.VENOM), int(O.BLINDING_VENOM), int(O.ACID_VENOM)),
+    ("gray stone", int(ObjClass.GEM), int(O.LUCKSTONE), int(O.FLINT)),
+    ("grey stone", int(ObjClass.GEM), int(O.LUCKSTONE), int(O.FLINT)),
+)
+
+
+# C alt_spellings rows: accepted spelling, canonical otyp.
+ALT_SPELLINGS = (
+    ("pickax", int(O.PICK_AXE)),
+    ("whip", int(O.BULLWHIP)),
+    ("saber", int(O.SILVER_SABER)),
+    ("silver sabre", int(O.SILVER_SABER)),
+    ("smooth shield", int(O.SHIELD_OF_REFLECTION)),
+    ("grey dragon scale mail", int(O.GRAY_DRAGON_SCALE_MAIL)),
+    ("grey dragon scales", int(O.GRAY_DRAGON_SCALES)),
+    ("iron ball", int(O.HEAVY_IRON_BALL)),
+    ("lantern", int(O.BRASS_LANTERN)),
+    ("mattock", int(O.DWARVISH_MATTOCK)),
+    ("amulet of poison resistance", int(O.AMULET_VERSUS_POISON)),
+    ("amulet of protection", int(O.AMULET_OF_GUARDING)),
+    ("amulet of telepathy", int(O.AMULET_OF_ESP)),
+    ("helm of esp", int(O.HELM_OF_TELEPATHY)),
+    ("gauntlets of ogre power", int(O.GAUNTLETS_OF_POWER)),
+    ("gauntlets of giant strength", int(O.GAUNTLETS_OF_POWER)),
+    ("elven chain mail", int(O.ELVEN_MITHRIL_COAT)),
+    ("silver shield", int(O.SHIELD_OF_REFLECTION)),
+    ("potion of sleep", int(O.POT_SLEEPING)),
+    ("scroll of recharging", int(O.SCR_CHARGING)),
+    ("scroll of identification", int(O.SCR_IDENTIFY)),
+    ("spellbook of identification", int(O.SPE_IDENTIFY)),
+    ("recharging", int(O.SCR_CHARGING)),
+    ("stone", int(O.ROCK)),
+    ("camera", int(O.EXPENSIVE_CAMERA)),
+    ("tee shirt", int(O.T_SHIRT)),
+    ("can", int(O.TIN)),
+    ("can opener", int(O.TIN_OPENER)),
+    ("kelp", int(O.KELP_FROND)),
+    ("eucalyptus", int(O.EUCALYPTUS_LEAF)),
+    ("lembas", int(O.LEMBAS_WAFER)),
+    ("tripe", int(O.TRIPE_RATION)),
+    ("cookie", int(O.FORTUNE_COOKIE)),
+    ("pie", int(O.CREAM_PIE)),
+    ("huge meatball", int(O.ENORMOUS_MEATBALL)),
+    ("huge chunk of meat", int(O.ENORMOUS_MEATBALL)),
+    ("marker", int(O.MAGIC_MARKER)),
+    ("hook", int(O.GRAPPLING_HOOK)),
+    ("grappling iron", int(O.GRAPPLING_HOOK)),
+    ("grapnel", int(O.GRAPPLING_HOOK)),
+    ("grapple", int(O.GRAPPLING_HOOK)),
+    ("protection from shape shifters", int(O.RIN_PROTECTION_FROM_SHAPE_CHAN)),
+    ("accuracy", int(O.RIN_INCREASE_ACCURACY)),
+    ("ring of constitution", int(O.RIN_GAIN_CONSTITUTION)),
+    ("ring of strength", int(O.RIN_GAIN_STRENGTH)),
+    ("ring of damage", int(O.RIN_INCREASE_DAMAGE)),
+    ("box", int(O.LARGE_BOX)),
+    ("luck stone", int(O.LUCKSTONE)),
+    ("load stone", int(O.LOADSTONE)),
+    ("touch stone", int(O.TOUCHSTONE)),
+    ("flintstone", int(O.FLINT)),
+)
+
+
+def rnd_otyp_by_namedesc(
+    world: World,
+    name: Optional[str],
+    oclass: int,
+    xtra_prob: int,
+    rng: _NamedDescRng,
+) -> int:
+    """C: rnd_otyp_by_namedesc (objnam.c 3488-3563).
+
+    Candidate order is objects[] order.  Live probabilities, shuffled
+    descriptions, class bases, and player-assigned names come from
+    world.obj_tables (C's svb / svd state).  The single rn2 draw is bounded by
+    the sum of each candidate's live probability plus xtra_prob; selection then
+    subtracts those weights in candidate order, exactly as C does.
+    """
+    if not name:
+        return int(O.STRANGE_OBJECT)
+
+    check_of = _find_ci(name, " of ") is None
+    minglob = int(O.GLOB_OF_GRAY_OOZE)
+    maxglob = int(O.GLOB_OF_BLACK_PUDDING)
+    state = world.obj_tables
+    if oclass:
+        lo = state.bases[oclass]
+        hi = state.bases[oclass + 1] - 1
+    else:
+        lo = MAXOCLASSES
+        hi = NUM_OBJECTS - 1
+
+    validobjs: list[int] = []
+    maxprob = 0
+    for i in range(lo, hi + 1):
+        row = OBJECTS[i]
+        zn = row.name
+        if not zn:
+            continue
+        matched = wishymatch(name, zn, True)
+        if (
+            not matched
+            and check_of
+            and i != int(O.BELL_OF_OPENING)
+            and not (minglob <= i <= maxglob)
+        ):
+            of = _find_ci(zn, " of ")
+            if of is not None:
+                of += 4
+                if wishymatch(name, zn[of:], False):
+                    matched = True
+        if not matched:
+            descr = state.descr[i]
+            if descr is not None:
+                matched = wishymatch(name, descr, False)
+                if not matched and check_of:
+                    of = _find_ci(descr, " of ")
+                    if of is not None:
+                        of += 4
+                        if wishymatch(name, descr[of:], False):
+                            matched = True
+        if not matched:
+            uname = state.uname.get(i)
+            if uname is not None and wishymatch(name, uname, False):
+                matched = True
+        if matched:
+            validobjs.append(i)
+            maxprob += state.prob[i] + xtra_prob
+
+    if validobjs and maxprob:
+        prob = rng.rn2(maxprob)
+        # C's for-loop leaves i == n-1 when no subtraction is negative;
+        # Python's for variable must not be reused as that final index.
+        index = len(validobjs) - 1
+        for candidate in range(len(validobjs) - 1):
+            prob -= state.prob[validobjs[candidate]] + xtra_prob
+            if prob < 0:
+                index = candidate
+                break
+        return validobjs[index]
+    return int(O.STRANGE_OBJECT)
+
+
 __all__ = [
     "An",
     "The",
@@ -1458,4 +1737,8 @@ __all__ = [
     "readobjnam_init",
     "readobjnam_preparse",
     "readobjnam_parse_charges",
+    "wishymatch",
+    "rnd_otyp_by_namedesc",
+    "O_RANGES",
+    "ALT_SPELLINGS",
 ]

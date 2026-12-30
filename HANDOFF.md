@@ -13,31 +13,34 @@ still bind.
 
 ## 2. Status
 
-**H3b-1 LANDED -- readobjnam input helpers; H3b-2 is next.**  `core/objnam.py`
-ports `ReadObjNameData`, `readobjnam_init` (objnam.c 3966-3995),
-`readobjnam_preparse` (3999-4209), and `readobjnam_parse_charges`
-(4211-4271).  The dataclass preserves C's mutable buffer and pointer offsets;
-`World.current_fruit` supplies `ftype`.  Twelve focused pins cover the C
-qualifier ladder, RNG draws, wizard gates, glob guards, gender backtracking,
-charge parsing, malformed suffixes, and caps.  Ledger **2002 rows / 464
-tokens** (two deferred parser rows opened); suite **5976 passed / 64
-skipped**.  H3a's pure wish helpers remain landed in `core/wish.py`.
+**H3b-2a LANDED -- object-name resolution; H3b-2b is next.**  `core/objnam.py`
+now also ports `wishymatch` (objnam.c 3271-3367), `rnd_otyp_by_namedesc`
+(3488-3563), and the C `o_ranges` / `spellings` tables (3369-3463).
+`World.obj_tables` supplies the live probabilities, shuffled descriptions,
+class bases, and player-assigned names.  Nine focused pins cover fuzzy matching,
+both `of` inversion directions, special spelling cases, live object state,
+zero-probability candidates, and weighted draws.  The full suite is **5985
+passed / 64 skipped**; the ledger remains **2002 rows / 464 tokens** because
+this wave opened no new deferred rows.
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b-2, postparse.**
-Port `readobjnam_postparse1` (objnam.c 4273-4697), then `postparse2`
+**THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b-2b, postparse1.**
+Port `readobjnam_postparse1` (objnam.c 4273-4697), reusing `wishymatch`,
+`rnd_otyp_by_namedesc`, `O_RANGES`, and `ALT_SPELLINGS`.  Account for its
+remaining dependencies rather than substituting a reduced parser: C's
+`name_to_monplus` remainder pointer needs a remainder-returning helper or an
+extension that preserves existing callers, and `tin_variety_txt` (eat.c
+1409-1426) is needed for tin variety parsing.  Then port `postparse2`
 (4699-4758), `postparse3` (4760-4933), and top-level `readobjnam`
-(4943-5434).  Reuse `ReadObjNameData`; do not substitute a reduced name
-parser and call it complete.  Only after the parser can create an item,
-port `makewish` (zap.c 6327-6436), with named skips for terrain wishes,
-artifacts, timers, `hold_another_object`, and livelog where those systems
-are absent.  `item_what` (5735-5777) and the WAN_WISHING call site remain
-deferred.
+(4943-5434).  Only after the parser can create an item, port `makewish`
+(zap.c 6327-6436), with named skips for terrain wishes, artifacts, timers,
+`hold_another_object`, and livelog where those systems are absent.
+`item_what` (5735-5777) and the WAN_WISHING call site remain deferred.
 
 Other queues: PLAN-STATE is still proposed; its phase 0 timer queue is the
 first state wave.  PLAN-EQUIPMENT phase B is done (B1 `32e9515`, B2
 `86330d1`); phase C (don/doff occupation and callbacks) is the next
 equipment wave, while phase G artifacts remain deferred.  These are separate
-from H3b-2.
+from H3b-2b.
 
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).

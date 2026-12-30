@@ -1,3 +1,35 @@
+# PLAN-ITEMS phase H wave H3b-2a: object-name resolution (objnam.c 3271-3563)
+
+**What landed** -- `core/objnam.py` gains `wishymatch` (3271-3367),
+`rnd_otyp_by_namedesc` (3488-3563), and the complete C `o_ranges` (19 rows)
+and `spellings` (51 rows) tables.  The resolver reads live per-game state from
+`World.obj_tables`: class bases, probabilities, shuffled descriptions, and
+player-assigned names.  Nine pins in `tests/test_readobjnam_resolve.py` cover
+fuzzy spelling, both `of` inversion directions, the ordered special cases,
+real names / descriptions / user names, zero-probability candidates, and the
+weighted draw boundary.  The existing 12 H3b-1 parser pins remain green.
+
+**C fidelity details** -- candidate order is `objects[]` order, and the single
+`rn2(maxprob)` draw subtracts each candidate's `prob + xtra_prob` with a strict
+`< 0` comparison.  The last-candidate fallback is explicitly `n - 1`; C's
+loop-exit index is not Python's exhausted `for` variable.  `strsubst` remains
+case-sensitive; a no-change guard prevents pathological recursion on case-only
+variants without changing normal C matches.
+
+**Still deferred** -- `readobjnam_postparse1` (4273-4697), postparse2/3
+(4699-4933), top-level `readobjnam` (4943-5434), `makewish`, `item_what`,
+terrain wishes, artifacts, timers, and the WAN_WISHING call site.  No ledger
+rows were opened or closed: **2002 rows / 464 tokens**.
+
+**Verification** -- mypy and flake8 clean, Black clean, focused resolver tests
+9 passed, full suite **5985 passed / 64 skipped**.  Mutation check: changing
+the last-candidate fallback index to 0 killed the weighted-draw pin; the
+correct index was restored and verified by read-back.
+
+**Next** -- H3b-2b: port `readobjnam_postparse1`, including the required
+monster-remainder and tin-variety dependencies, then continue postparse2/3
+and top-level `readobjnam`.
+
 # PLAN-ITEMS phase H wave H3b-1: readobjnam input helpers (objnam.c 3966-4271)
 
 **What landed** -- `core/objnam.py` gains `ReadObjNameData`, the C parser

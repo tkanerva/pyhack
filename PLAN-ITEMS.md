@@ -1,17 +1,18 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PHASE H3b-1 LANDED:** `core/objnam.py` now ports
+**CURRENT WAVE -- PHASE H3b-2a LANDED:** `core/objnam.py` now ports
 `ReadObjNameData`, `readobjnam_init` (3966-3995), `readobjnam_preparse`
-(3999-4209), and `readobjnam_parse_charges` (4211-4271).  The parser state
-keeps C's mutable text and pointer offsets; `World.current_fruit` supplies
-C's `svc.context.current_fruit` value to `ftype`.  Twelve pins cover the
-qualifier ladder, RNG draws, wizard gates, glob guards, corpse-gender
-backtracking, charge suffixes, malformed parentheses, and caps.  The full
-suite is 5976 passed / 64 skipped after the ledger pin moves to **2002
-rows / 464 tokens** (two new deferred rows; no new token).
+(3999-4209), `readobjnam_parse_charges` (4211-4271), plus the object-name
+resolution primitives `wishymatch` (3271-3367), `rnd_otyp_by_namedesc`
+(3488-3563), and the C `o_ranges` / `spellings` tables (3369-3463).  The
+parser state keeps C's mutable text and pointer offsets; `World.current_fruit`
+supplies `ftype`, and `World.obj_tables` supplies live object-name state.  Nine
+new resolver pins cover matching, inversion, special cases, live descriptions,
+player names, probabilities, and weighted draws.  The full suite is 5985 passed
+/ 64 skipped; the ledger remains 2002 rows / 464 tokens.
 
-H3b-2 is next: `readobjnam_postparse1` (4273-4697), `postparse2`
-(4699-4758), `postparse3` (4760-4933), then top-level `readobjnam`
+H3b-2b is next: `readobjnam_postparse1` (4273-4697), then `postparse2`
+(4699-4758), `postparse3` (4760-4933), and top-level `readobjnam`
 (4943-5434).  Do not substitute a reduced name parser and call it complete.
 `makewish` (zap.c 6327-6436), `item_what`, terrain wishes, artifacts,
 timers, and the WAN_WISHING call site remain deferred.
