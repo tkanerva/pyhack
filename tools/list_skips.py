@@ -100,6 +100,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # Blindf_off over the W_TOOL eyewear slot + the apply.c 4244-4258
     # toggle arm -- the LAST blindfold row closed)
     "blindfold": "core/worn.py (Blindf_on / Blindf_off) + core/apply.py (the eyewear toggle arm)",
+    # the object transform family (PLAN-ITEMS phase H wave H2b: the
+    # zap.c 1489-2126 transform family landed as core/transforms.py --
+    # obj_shudders / polyuse / create_polymon / do_osshock /
+    # obj_unpolyable / poly_obj / stone_to_flesh_obj -- so the LAST
+    # `polyself` row closed)
+    "polyself": "core/transforms.py (obj_shudders / polyuse / create_polymon / do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj) + core/zap.py (the bhito / bhitpile arms)",
     # the shop
     "shop": "core/shk.py (the shopkeeper, phases 4a-4d)",
     "shop-billing": "core/shk.py (add_one_tobill / sub_one_frombill / do_pay / paybill)",
@@ -408,7 +414,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     option-system options-table orcus-level paralysis paralyze passive
     passive-dmg passive-objects per-instance-monster pet pet-sadness pet-trap-sense
     petrification pets pick-axe plname poison poison-gas
-    poly polymorph polypath polyself portal potions
+    poly polymorph polypath portal potions
     pray-system prayer price-quotes priest-names priest-ranged priest-talk
     pronoun prop-system propellor protection-source punishment-ball quest-artifacts
     quests quiver reachability rebound reflection region

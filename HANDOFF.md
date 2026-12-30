@@ -13,14 +13,12 @@ still bind.
 
 ## 2. Status
 
-**H2a LANDED (this session, an unfinished-round finish -- see §2o) --
-THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H2b -- the remaining
-transform family (`polyuse` / `create_polymon` / `do_osshock` /
-`obj_unpolyable` / `poly_obj` / `stone_to_flesh_obj`, zap.c
-1518-2126, the `polyself` token), then revival H2c (`revive` /
-`revive_egg` / `unturn_dead` / `unturn_you`, zap.c 883-1249, the
-`revival` token; the melt-ice timer waits for PLAN-STATE phase 0/C).
-Ledger **2001 rows / 461 tokens**, suite **5900 passed / 64 skipped**.
+**H2b LANDED (this session, an unfinished-round finish -- see §2p) --
+THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H2c -- revival (`revive`
+883-1154 / `revive_egg` / `unturn_dead` / `unturn_you`, zap.c
+883-1249, the `revival` token; the melt-ice timer waits for
+PLAN-STATE phase 0/C), then H3 (the wish).
+Ledger **1998 rows / 460 tokens**, suite **5932 passed / 64 skipped**.
 PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).
@@ -176,6 +174,49 @@ killed two pins, restored by read-back.  Suite 5886 -> 5900 passed /
 restricted interpreter -- an apostrophe inside any single-quoted string
 (abandoned) kills the WHOLE script (three failed writes before the
 lesson); `make_world`'s default map is 12x8 with the hero at (6, 4).
+
+**2p. SESSION NOTE (H2b -- LANDED, an unfinished-round finish).**  The
+previous session left the tree dirty (core/transforms.py new +
+untracked, core/zap.py modified, HANDOFF untouched).  This session
+finished it: (1) black + re-verify (transforms.py / zap.py already
+black-clean); (2) ONE C-fidelity fix -- C's `poly_obj` STRANGE_OBJECT
+branch calls `mkobj(obj->oclass, FALSE)` (init FALSE), the port's
+first draft passed the default `init=True`; fixed to
+`mkobj(world, rng, oclass, False, False)`; (3) the NEW pin suite
+`tests/test_zap_h2b.py` (32 pins) -- the deep draw chains (makemon's
+initweap / initinv / muse pickers, mkobj's class walk) need the
+`rnd` / `rn1` / `rne` / `d` dice surface, so the suite carries a
+`_ScriptRng` (the test_weapon.ScriptedRng shape); conftest.SeqRng
+answers presets VERBATIM through randint / rn2 only and runs dry on
+the makemon chain -- the _ScriptRng is the fix; (4) the ledger pin
+re-grounded: THREE rows CLOSED (the zap.py module-ledger
+`1518-2126 -- needs polyself` row, the bhito `2205-2235 -- needs
+polymorph` row, the `2426-2428 -- needs petrification` row), the
+`polyself` token RETIRES (out of KNOWN_NEED_TOKENS, into
+LANDED_SYSTEMS in tools/list_skips.py in the same commit), 2001 ->
+1998 rows, 461 -> 460 tokens; (5) `test_zap_h1b2b.py`'s
+`test_bhito_default_is_affected` re-grounded (the poly arm now DRAWS);
+(6) one mutation killed one pin (obj_shudders' `zap_odds //= 2` ->
+`//3`, killed by the draw-RANGE pin `(0, 5)` vs `(0, 3)`) and was
+restored with read-back; (7) CHANGES.md entry + this note.  Suite
+5900 -> 5932 passed / 64 skipped.  Gotchas hit: (a) the meld line in
+`create_polymon` is `can_see`-gated (C 1643) -- the fixture needs
+`vision_recalc` + `viz_clear` all-True (the `_sight` shape); (b) the
+`does_block` port reads TERRAIN only (no boulder object state), so the
+boulder block-point pin exercises the arm through `block_point`'s
+row-cache instead; (c) `stone_to_flesh_obj`'s material gate needs a
+MINERAL / GEMSTONE item -- `RIN_ADORNMENT` is WOOD, `RIN_GAIN_STRENGTH`
+is MINERAL (granite); (d) the `SeqRng`-vs-`_ScriptRng` split is now a
+standing pattern: shallow pins (one or two randint draws) stay on
+SeqRng, deep chains (makemon / mkobj) ride _ScriptRng.
+
+**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H2c --
+revival (`revive` 883-1154 / `revive_egg` / `unturn_dead` /
+`unturn_you`, zap.c 883-1249, the `revival` token; the location probes
+`get_obj_location` / `get_mon_location` / `get_container_location` /
+`zombie_can_dig` 653-859 ride with it), then H3 (the wish:
+`makewish` / `wishcmdassist` / `wish_history_*` / `item_what`).**
+
 
 ## 2d. SESSION NOTE (phase E core -- LANDED)
 

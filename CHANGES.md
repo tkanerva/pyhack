@@ -1,3 +1,61 @@
+# PLAN-ITEMS phase H wave H2b: the object transform family (zap.c 1489-2126)
+
+**What landed** -- the H2b transform family in the NEW `core/
+transforms.py` (878 lines): `obj_shudders` (1489-1511), `polyuse`
+(1518-1553), `create_polymon` (1559-1647), `do_osshock` (1650-1688),
+`obj_unpolyable` (1691-1697), `poly_obj` (1715-2003) and
+`stone_to_flesh_obj` (2006-2126), plus the helpers `_dead_species` /
+`_fixup_oil` / `_wearslot_bits` / `_obj_pos` / `_wielded` /
+`_animate_figurine` / `_corpse_tail` / `_drain_messages`.
+
+**Call sites wired** (`core/zap.py`): `bhito`'s WAN_POLYMORPH /
+SPE_POLYMORPH arm (2205-2235: the `obj_unpolyable` gate, the polypiles
+conduct through `world.conduct_log` + `you(hero).uconduct.polypiles`,
+`obj_shudders` -> `do_osshock` + learn_it on can_see, else `poly_obj`
+(STRANGE_OBJECT)) and the SPE_STONE_TO_FLESH arm (2426-2428:
+`stone_to_flesh_obj` with its `(res, messages)` shape); `bhitpile`'s
+`world.poly_zapped = -1` head (2479) + the `>= 0` -> `create_polymon`
+tail (2498-2499).
+
+**C-fidelity fix found while writing the pins**: C's `poly_obj`
+STRANGE_OBJECT branch calls `mkobj(obj->oclass, FALSE)` -- the init
+flag is FALSE (the object is made uninitialised, C's mksobj runs its
+!init tail only); the port's first draft passed the default
+`init=True`.  Fixed to `mkobj(world, rng, oclass, False, False)`.
+
+**Recorded divergences** (the transforms.py docstring, not papered
+over): the pile walk order (C's chain head is the newest, the port's
+`items_at` is insertion order -- `create_polymon`'s "top of pile" is
+`pile[-1]`); `_wearslot_bits` reads BOTH ring bits (C's wearslot),
+unlike `_wear_mask` which picks left-first; the LARGEST_INT overflow
+guards are dead; the bypass / uball / uchain / SCR_MAIL / sokoban /
+kill_egg-timer / spbestudied / animate_statue / leash / shop-billing /
+newsym arms are named skips; `stone_to_flesh_obj` returns
+`(res, messages)` because C's int cannot carry the Norep lines.
+
+**Ledger**: THREE rows CLOSED -- the zap.py module-ledger
+`zap.c 1518-2126 -- needs polyself` row, the bhito `2205-2235 -- needs
+polymorph` row and the `2426-2428 -- needs petrification` row (all
+turned into LANDED lines).  The `polyself` token RETIRES (out of
+KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit);
+`polymorph` / `petrification` keep their other rows.  2001 -> 1998
+rows, 461 -> 460 tokens.
+
+**Pins**: `tests/test_zap_h2b.py` (NEW, 32 pins: obj_shudders x3,
+obj_unpolyable x2, polyuse x3, create_polymon x4, do_osshock x3,
+poly_obj x7, stone_to_flesh_obj x7, bhito x2, bhitpile x1).  The deep
+draw chains (makemon's initweap / initinv / muse pickers, mkobj's
+class walk) need the `rnd` / `rn1` / `rne` / `d` dice surface, so the
+suite carries a `_ScriptRng` (the test_weapon.ScriptedRng shape);
+conftest.SeqRng stays for the shallow pins.  `test_zap_h1b2b.py`'s
+`test_bhito_default_is_affected` re-grounded (the poly arm now DRAWS).
+One mutation killed one pin (obj_shudders' `zap_odds //= 2` -> `//3`,
+killed by the draw-RANGE pin `(0, 5)` vs `(0, 3)`) and was restored
+with read-back.  Suite 5900 -> 5932 passed / 64 skipped.
+
+**Next**: H2c (revival: `revive` 883-1154 / `revive_egg` /
+`unturn_dead` / `unturn_you`, the `revival` token), then H3 (the wish).
+
 # PLAN-ITEMS phase H wave H2a: the cancellation family (zap.c 1252-1469, 3163-3229)
 
 **What landed** -- the H2a cancellation family in `core/items.py`:

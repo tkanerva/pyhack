@@ -209,10 +209,44 @@ def test_bhito_no_effect_arms_return_zero():
 
 
 def test_bhito_default_is_affected():
-    # C 2135: res starts at 1; a named-skip arm (poly) leaves it.
+    # C 2135: res starts at 1; the poly arm now runs (H2b) -- it draws
+    # the obj_unpolyable lottery + obj_shudders + the poly_obj draws
+    # (mkobj's class walk needs the rnd / rn1 dice surface, so this pin
+    # carries the test_zap_h2b _ScriptRng shape inline).
+    class _R:
+        def __init__(self, *v):
+            self.v = list(v)
+
+        def rnd(self, x):
+            return 1 + self.v.pop(0) % x
+
+        def rn2(self, x):
+            return self.v.pop(0) % x
+
+        def rn1(self, x, y):
+            return y + self.v.pop(0) % x
+
+        def rne(self, x, ulevel=1):
+            utmp = max(5, ulevel // 3)
+            tmp = 1
+            while tmp < utmp and not self.rn2(x):
+                tmp += 1
+            return tmp
+
+        def d(self, n, x):
+            return n + sum(self.v.pop(0) % x for _ in range(n))
+
+        def randint(self, a, b):
+            return self.v.pop(0)
+
+        def choice(self, seq):
+            return self.v.pop(0)
+
     obj = Item(id="a", otype=ObjectType.FOOD, name="food", pos=(3, 3))
     otmp = _wand(int(ObjType.WAN_POLYMORPH))
-    res, events = bhito(_world(), obj, otmp, SeqRng())
+    # preset 99 -> obj_unpolyable polyable; 2 -> obj_shudders miss;
+    # the rest feed poly_obj's mkobj class walk + mksobj init.
+    res, events = bhito(_world(), obj, otmp, _R(99, 2, *([0] * 40)))
     assert res == 1
 
 

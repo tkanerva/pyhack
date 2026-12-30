@@ -202,7 +202,7 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   LANDED: zap.c 3232-3425 (H1b-2c-iv) -- zap_updown (the up/down arm: the probing / striking-falling-rock / trapdoor-hole / stone-to-flesh arms; the drawbridge / openholding / closeholding / dotrap-fall / hides_under / map-terrain / quest arms are named skips inside it)
   LANDED (part): zap.c 1252-1469 (H2a) -- cancel_item / blank_novel / drain_item (the cancellation family; the worn-gear ABON arms are computed from the worn spe, the costly_alteration shop-billing + the corpse revive-timer arms are named skips)
   LANDED (part): zap.c 3163-3229 (H2a) -- cancel_monst (the resist / self-cancel / clay-golem arms; normal_shape's cham field is a named skip)
-  SKIP: zap.c 1518-2126 -- needs polyself -- polyuse / create_polymon / do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj / obj_shudders (the transform family; no polymorph-of-object state)
+  LANDED (part): zap.c 1489-2126 (H2b) -- obj_shudders / polyuse / create_polymon / do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj (the transform family; core/transforms.py; the bypass / mail / sokoban / shop-billing / timer / spbestudied / animate_statue / leash arms are named skips inside it)
   SKIP: zap.c 883-1249 -- needs revival -- revive / revive_egg / unturn_dead / unturn_you (the revival family; no revival state)
   SKIP: zap.c 653-859 -- needs revival -- get_obj_location / get_mon_location / get_container_location / zombie_can_dig (the revival's location probes; no revival state)
   SKIP: zap.c 5053-5146 -- needs melt-ice -- melt_ice / start_melt_ice_timeout / melt_ice_away (the ice-melt tail; the `melt-ice` token's rows)
@@ -3747,13 +3747,13 @@ def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
     transform / revival / probe / boulder / cancel / boxlock /
     stone-to-flesh arms are named skips (their machinery is absent).
 
-    SKIP: zap.c 2205-2235 -- needs polymorph -- the WAN_POLYMORPH / SPE_POLYMORPH arm (obj_unpolyable / poly_obj / do_osshock, H2)
+    LANDED (part): zap.c 2205-2235 (H2b) -- the WAN_POLYMORPH / SPE_POLYMORPH arm (obj_unpolyable / obj_shudders / do_osshock / poly_obj; the polypiles conduct + the boxlock / cover / newsym arms are named skips).
     SKIP: zap.c 2236-2288 -- needs probe-monster -- the WAN_PROBING arm (the container / egg / tin / statue probe, H2)
     SKIP: zap.c 2289-2326 -- needs boulders -- the WAN_STRIKING / SPE_FORCE_BOLT arm (the boulder / statue fracture, H2)
     LANDED (part): zap.c 2327-2331 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_item; the newsym colour refresh is a named skip).
     SKIP: zap.c 2346-2406 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (revive / revive_egg, H2)
     SKIP: zap.c 2407-2417 -- needs boxlock -- the WAN_OPENING / SPE_KNOCK / WAN_LOCKING / SPE_WIZARD_LOCK arm (boxlock, H2)
-    SKIP: zap.c 2426-2428 -- needs petrification -- the SPE_STONE_TO_FLESH arm (stone_to_flesh_obj, H2)
+    LANDED (part): zap.c 2426-2428 (H2b) -- the SPE_STONE_TO_FLESH arm (stone_to_flesh_obj; the STATUE / animate_statue arm is a named skip).
     """
     res = 1  # C 2135: affected object by default
     learn_it = False
@@ -3797,8 +3797,37 @@ def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
         "SPE_EXTRA_HEALING",
     ):
         res = 0  # C 2418-2425: no effect on objects
-    # the named-skip arms (poly / probe / striking / cancel / turning /
-    # knock / stone-to-flesh) fall through with res left at C's default.
+    elif _otyp in ("WAN_POLYMORPH", "SPE_POLYMORPH"):
+        # C 2205-2235: the polymorph arm.
+        from .transforms import do_osshock, obj_shudders, obj_unpolyable, poly_obj
+
+        if obj_unpolyable(world, obj, rng):
+            res = 0
+        else:
+            # C 2211-2214: the polypiles conduct (the first object).
+            hero = world.hero
+            if not you(hero).uconduct.polypiles:
+                world.conduct_log.append("polymorphed first object")
+            you(hero).uconduct.polypiles += 1
+            # C 2216-2218: boxlock(obj, otmp) -- named skip (no boxlock).
+            if obj_shudders(obj, rng):
+                # C 2220-2231: the cover arm (hides_under) is a named
+                # skip; do_osshock zaps the stack.
+                if can_see(world, obj.pos or (0, 0)):
+                    learn_it = True
+                do_osshock(world, obj, rng)
+            else:
+                poly_obj(world, obj, int(ObjType.STRANGE_OBJECT), rng)
+                # C 2234: newsym -- the display redraw no-op.
+    elif _otyp == "SPE_STONE_TO_FLESH":
+        # C 2426-2428: the stone-to-flesh arm.
+        from .transforms import stone_to_flesh_obj
+
+        res, msgs = stone_to_flesh_obj(world, obj, rng)
+        for m in msgs:
+            events.append(MessageEvent(m))
+    # the named-skip arms (probe / striking / turning / knock) fall
+    # through with res left at C's default.
 
     if learn_it:
         learnwand(world, otmp)
@@ -3815,9 +3844,10 @@ def bhitpile(
     object on the square (tx, ty) call ``bhito`` and accumulate C's
     ``hitanything``.  Returns ``(hitanything, events)``.
 
-    The ``hidingunder`` skip logic, the statue-trap / create_polymon /
+    The ``hidingunder`` skip logic, the statue-trap arm, the
     boulder-restack / fill_pit tails are named skips (their machinery
-    is absent); the walk itself is live.  C's ``fhito`` callback
+    is absent); the walk + the go.poly_zapped head / create_polymon
+    tail (C 2479, 2498-2499) are live (H2b).  C's ``fhito`` callback
     parameter is fixed to ``bhito`` here (C's other callers pass
     ``mbhito`` / the muse half, which is out of scope).
     """
@@ -3827,12 +3857,27 @@ def bhitpile(
         return 0, []
     hitanything = 0
     events: List[Event] = []
+    # C 2479: gp.poly_zapped = -1 (the do_osshock stamp reset before
+    # the walk; the tail reads it >= 0).
+    world.poly_zapped = -1
     for obj in pile:
         # C 2493: the where / ox / oy guard (the port's items_at is
         # already the lev-filtered floor chain at this square).
         _res, _ev = bhito(world, obj, otmp, rng)
         events += _ev
         hitanything += _res
+    # C 2498-2499: if gp.poly_zapped >= 0, create_polymon over the
+    # pile's head (the port's "head" is the LAST items_at element --
+    # the recorded divergence).
+    if world.poly_zapped >= 0:
+        from .transforms import create_polymon
+
+        events += create_polymon(world, pile, world.poly_zapped, rng)
+        world.poly_zapped = -1
+    # C 2501-2512: the boulder re-stack (recreate_pile_at) -- named
+    # skip (no boulders state).
+    # C 2514-2515: the hidingunder maybe_unhide_at -- named skip.
+    # C 2517: fill_pit(tx, ty) -- named skip (no pit state).
     from .rules import process_events
 
     events = process_events(world, events, rng)

@@ -191,7 +191,7 @@ def test_the_ledger_size_is_pinned():
     # rows OPENED inside zap_updown (mapseen x1, hole-trap x2,
     # drawbridge x1, utrap-type x1, quests x1, hiding x1):
     # 2001 - 4 + 7 = 2004 rows, tokens UNCHANGED at 461.
-    facts = "rows=%d (pinned 2004), tokens=%d (pinned 461), malformed=%d" % (
+    facts = "rows=%d (pinned 1998), tokens=%d (pinned 460), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1463,7 +1463,25 @@ def test_the_ledger_size_is_pinned():
     # rogue-level 1137-1159, mb_trapped 1216, shop-billing 1263-1264,
     # occupation-interrupt 1267-1271 -- all standing tokens): 1991 - 1
     # + 7 = 1997 rows, 461 tokens (no NEW tokens).
-    assert len(skips) == 2001 and len(tokens) == 461 and bad == [], facts
+    # PLAN-ITEMS phase H wave H2b (the object transform family --
+    # core/transforms.py: obj_shudders / polyuse / create_polymon /
+    # do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj,
+    # zap.c 1489-2126, wired into zap.py's bhito 2205-2235 +
+    # 2426-2428 and bhitpile 2479 / 2498-2499): THREE rows CLOSED --
+    # the zap.py module-ledger `zap.c 1518-2126 -- needs polyself`
+    # row (turned into a LANDED line), the bhito `zap.c 2205-2235 --
+    # needs polymorph` row and the bhito `zap.c 2426-2428 -- needs
+    # petrification` row (both turned into LANDED lines) -- and NO
+    # rows opened (the family's named skips -- the bypass / mail /
+    # sokoban / shop-billing / timer / spbestudied / animate_statue /
+    # leash arms -- are recorded as divergences in the transforms.py
+    # docstring, not as ledger rows).  The `polyself` token RETIRES
+    # (its last row closed: out of KNOWN_NEED_TOKENS, into
+    # LANDED_SYSTEMS in the same commit); `polymorph` /
+    # `petrification` keep their other rows (zap.py 263-334 /
+    # 2980-3017 / 490-520 + the rest of the tree): 2001 - 3 = 1998
+    # rows, 461 - 1 = 460 tokens.
+    assert len(skips) == 1998 and len(tokens) == 460 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
