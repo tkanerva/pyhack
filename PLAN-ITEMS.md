@@ -722,6 +722,14 @@ The file's whole home is new: **`core/write.py`**.
 
 ### Phase H — zap.c: the ends of the beams (L, three waves)
 
+> **STATUS (wave H2a LANDED)**: the cancellation family landed --
+> `cancel_item` / `blank_novel` / `drain_item` / `cancel_monst`
+> (zap.c 1252-1469, 3163-3229) + the `CancelMonstEvent` intent through
+> `rules.apply_cancel_monst`; the bhitm / zapyourself / bhito call sites
+> wired.  Remaining H2: the transform family (`polyuse` /
+> `create_polymon` / `do_osshock` / `obj_unpolyable` / `poly_obj` /
+> `stone_to_flesh_obj`, zap.c 1518-2126), then revival (H2b/c).
+
 **H1 — the beam ends (object / hero / dispatch / maps)**
 
 - `bhito` (2132-2438) and `bhitpile` (2441-2520): the beam-hits-object

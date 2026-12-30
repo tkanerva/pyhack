@@ -24,7 +24,7 @@ The gate checks:
   - no producer assigns a Monster or Item field (the old
     ``target.name = ...`` of ``_zap_polymorph``);
   - no producer calls a mutation choke point or a writer the appliers
-    own now (``process_events`` / ``run_effects`` / ``cancel_items`` /
+    own now (``process_events`` / ``run_effects`` / ``cancel_items`` / ``cancel_monst`` /
     ``teleport_to_floor`` / ``monstseesu`` / ``monstunseesu`` /
     ``erode_armor`` / ``setnotworn`` / ``destroy_door`` / ``burn_web`` /
     ``delfloortrap`` / ``cvt_sdoor_to_door`` / ``stop_occupation`` /
@@ -82,6 +82,7 @@ FORBIDDEN_CALLS = {
     "run_effects",
     "apply_damage",
     "cancel_items",
+    "cancel_monst",
     "teleport_to_floor",
     "monstseesu",
     "monstunseesu",

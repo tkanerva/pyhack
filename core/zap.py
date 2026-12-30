@@ -85,6 +85,7 @@ The engine (PLAN-BREATH phase B, `dobuzz` part 1):
   later square's reads see the applied world and no path applies an
   intent twice.  The seven intents the conversion added live in
   `core/events.py` (`PolymorphEvent`, `CancelItemsEvent`,
+   `CancelMonstEvent`,
   `TeleportEvent`, `SeenResEvent`, `UnwornEvent`, `SecretDoorEvent`,
   `DoorDestroyEvent`) with their appliers in `core/rules.py`; the
   gate is `tests/test_zap_purity.py`.
@@ -199,7 +200,9 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it; the zap_updown / zap_dig call sites stay named skips inside it).
   LANDED: zap.c 3641-3815 (H1b-2c-iii) -- zap_map (the per-square map effects: the cancellation head + the engraving subset + the WAN_PROBING reveal + the learn_it tail; the drawbridge / map-mem / map-terrain / force_decor arms are named skips inside it)
   LANDED: zap.c 3232-3425 (H1b-2c-iv) -- zap_updown (the up/down arm: the probing / striking-falling-rock / trapdoor-hole / stone-to-flesh arms; the drawbridge / openholding / closeholding / dotrap-fall / hides_under / map-terrain / quest arms are named skips inside it)
-  SKIP: zap.c 1252-2126 -- needs polyself -- cancel_item / cancel_monst / drain_item / poly_obj / stone_to_flesh_obj / polyuse / create_polymon / do_osshock / obj_unpolyable / obj_shudders (the transform family; no polymorph-of-object state)
+  LANDED (part): zap.c 1252-1469 (H2a) -- cancel_item / blank_novel / drain_item (the cancellation family; the worn-gear ABON arms are computed from the worn spe, the costly_alteration shop-billing + the corpse revive-timer arms are named skips)
+  LANDED (part): zap.c 3163-3229 (H2a) -- cancel_monst (the resist / self-cancel / clay-golem arms; normal_shape's cham field is a named skip)
+  SKIP: zap.c 1518-2126 -- needs polyself -- polyuse / create_polymon / do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj / obj_shudders (the transform family; no polymorph-of-object state)
   SKIP: zap.c 883-1249 -- needs revival -- revive / revive_egg / unturn_dead / unturn_you (the revival family; no revival state)
   SKIP: zap.c 653-859 -- needs revival -- get_obj_location / get_mon_location / get_container_location / zombie_can_dig (the revival's location probes; no revival state)
   SKIP: zap.c 5053-5146 -- needs melt-ice -- melt_ice / start_melt_ice_timeout / melt_ice_away (the ice-melt tail; the `melt-ice` token's rows)
@@ -221,7 +224,7 @@ from .attrib import A_CON, A_STR, A_WIS, exercise, luck
 from .doors import closed_door
 from .objnam import the
 from .events import (
-    CancelItemsEvent,
+    CancelMonstEvent,
     DamageEvent,
     DoorDestroyEvent,
     ErodeArmorEvent,
@@ -1033,12 +1036,28 @@ def _zap_polymorph(
 def _zap_cancellation(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
-    """C: bhitm WAN_CANCELLATION + SPE_CANCELLATION -> cancel_monst.
-    The wand cancels the TARGET's items; the spell cancels the
-    CASTER's (the caster side picks the actor).  The zeroing is the
-    ``CancelItemsEvent`` intent (``rules.apply_cancel_items`` ->
-    ``items.cancel_items``, which speaks the line)."""
-    yield [CancelItemsEvent(target=target.id)]
+    """C: bhitm WAN_CANCELLATION + SPE_CANCELLATION -> cancel_monst
+    (zap.c 335-340: ``cancel_monst(mtmp, otmp, TRUE, TRUE, FALSE)``).
+    The wand cancels the TARGET; the spell cancels the CASTER (the
+    caster side picks the actor).  The full cancellation -- the resist
+    lottery, the self-cancel head, the clay-golem / Upolyd arms -- is
+    the ``CancelMonstEvent`` intent (``rules.apply_cancel_monst`` ->
+    ``items.cancel_monst``; the resist draw rides ``rng`` through the
+    driver, the ``apply_teleport`` precedent).  The producer stays
+    pure: C's own call passes ``youattack=TRUE, allow_cancel_kill=
+    TRUE, self_cancel=FALSE`` and the SOURCE class of the wand."""
+    source = spec.source
+    oclass = int(source.oclass) if source is not None else 11  # ObjClass.WAND
+    yield [
+        CancelMonstEvent(
+            target=target.id,
+            oclass=oclass,
+            youattack=True,
+            allow_cancel_kill=True,
+            self_cancel=False,
+            rng=rng,
+        )
+    ]
 
 
 def _zap_teleport(
@@ -3156,7 +3175,7 @@ def zapyourself(
     self_invis_message's See_invisible half rides the potions helper's
     existing scope.
 
-    SKIP: zap.c 2826-2829 -- needs cancellation -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst, H2)
+    LANDED (part): zap.c 2826-2829 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst, self_cancel).
     SKIP: zap.c 2859-2863 -- needs speed-system -- the WAN_SPEED_MONSTER arm (speed_up, no speed state)
     SKIP: zap.c 2882-2888 -- needs speed-system -- the WAN_SLOW_MONSTER / SPE_SLOW_MONSTER arm (u_slow_down)
     SKIP: zap.c 2917-2921 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_you, the revival family)
@@ -3292,6 +3311,13 @@ def zapyourself(
             from .polymorph import polyself
 
             events += polyself(world, hero.id, rng)
+    elif _otyp in ("WAN_CANCELLATION", "SPE_CANCELLATION"):
+        # C 2826-2829: cancel_monst(&gy.youmonst, obj, TRUE, TRUE, TRUE)
+        # -- the SELF-cancel arm (self_cancel cancels the pack first).
+        from .items import cancel_monst
+
+        _res, _cev = cancel_monst(world, hero, item.oclass, True, True, True, rng)
+        events += _cev
     elif _otyp == "SPE_DRAIN_LIFE":
         if not has_property(world, hero, Prop.DRAIN_RES):
             learn_it = True  # (no effect for spells...)
@@ -3479,7 +3505,7 @@ def bhitm(world: World, mon: Monster, item: Item, rng) -> Tuple[int, List[Event]
 
     SKIP: zap.c 243-262 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_dead + the rnd(8) undead damage, H2)
     SKIP: zap.c 263-334 -- needs polymorph -- the WAN_POLYMORPH / SPE_POLYMORPH / POT_POLYMORPH arm (system shock + newmcorpsenm + bypass; the poly itself is the landed _zap_polymorph path)
-    SKIP: zap.c 335-340 -- needs cancellation -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst, H2)
+    LANDED (part): zap.c 335-340 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst).
     SKIP: zap.c 370-432 -- needs trap-type -- the WAN_LOCKING / SPE_WIZARD_LOCK + WAN_OPENING / SPE_KNOCK arms (the trap-holding / boxlock / saddle machinery)
     SKIP: zap.c 376-381 -- needs probe-monster -- the WAN_PROBING arm (probe_monster, H2)
     SKIP: zap.c 490-520 -- needs petrification -- the SPE_STONE_TO_FLESH arm (stone-to-flesh)
@@ -3661,11 +3687,22 @@ def bhitm(world: World, mon: Monster, item: Item, rng) -> Tuple[int, List[Event]
                         events.append(
                             MessageEvent(f"{_mon_nam(mon)} suddenly seems weaker!")
                         )
+    elif _otyp in ("WAN_CANCELLATION", "SPE_CANCELLATION"):
+        # C 335-340: cancel_monst(mtmp, otmp, TRUE, TRUE, FALSE).
+        from .items import cancel_monst
+
+        if disguised_mimic:
+            seemimic(world, mon)
+        # C leaves `wake` at its TRUE initial for this arm (339's
+        # cancel_monst does not clear it), so the 552-558 wake tail
+        # wakes the target -- the port keeps C's order.
+        _res, _cev = cancel_monst(world, mon, item.oclass, True, True, False, rng)
+        events += _cev
     elif _otyp == "WAN_NOTHING":
         wake = False
-    # the named-skip arms (revival / polymorph / cancellation / trap /
-    # probe / petrification) fall through with wake / ret untouched,
-    # exactly C's default arm leaving them at their initial values.
+    # the named-skip arms (revival / polymorph / trap / probe /
+    # petrification) fall through with wake / ret untouched, exactly
+    # C's default arm leaving them at their initial values.
 
     # C 552-558: the wake tail.
     if wake and mon.alive:
@@ -3713,7 +3750,7 @@ def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
     SKIP: zap.c 2205-2235 -- needs polymorph -- the WAN_POLYMORPH / SPE_POLYMORPH arm (obj_unpolyable / poly_obj / do_osshock, H2)
     SKIP: zap.c 2236-2288 -- needs probe-monster -- the WAN_PROBING arm (the container / egg / tin / statue probe, H2)
     SKIP: zap.c 2289-2326 -- needs boulders -- the WAN_STRIKING / SPE_FORCE_BOLT arm (the boulder / statue fracture, H2)
-    SKIP: zap.c 2327-2331 -- needs cancellation -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_item, H2)
+    LANDED (part): zap.c 2327-2331 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_item; the newsym colour refresh is a named skip).
     SKIP: zap.c 2346-2406 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (revive / revive_egg, H2)
     SKIP: zap.c 2407-2417 -- needs boxlock -- the WAN_OPENING / SPE_KNOCK / WAN_LOCKING / SPE_WIZARD_LOCK arm (boxlock, H2)
     SKIP: zap.c 2426-2428 -- needs petrification -- the SPE_STONE_TO_FLESH arm (stone_to_flesh_obj, H2)
@@ -3738,9 +3775,18 @@ def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
 
         _rloco(world, rng, obj, obj.lev)
         # C 2341: maybe_unhide_at(ox, oy) -- no hiding-under state
+    elif _otyp in ("WAN_CANCELLATION", "SPE_CANCELLATION"):
+        # C 2327-2331: cancel_item(obj) + newsym (the colour change is
+        # a display redraw -- a named divergence).
+        from .items import cancel_item
+
+        cancel_item(world, obj)
+        # SKIP: zap.c 2330 -- needs display -- the newsym(obj->ox, obj->oy) refresh
     elif _otyp == "SPE_DRAIN_LIFE":
-        # SKIP: zap.c 2332-2334 -- needs cancellation -- drain_item (the drain-life object arm; the cancel_item / drain_item family is H2)
-        pass
+        # C 2332-2334: drain_item(obj, TRUE).
+        from .items import drain_item
+
+        drain_item(world, obj, True, rng)
     elif _otyp == "WAN_MAKE_INVISIBLE":
         pass  # C 2344-2345: no effect on objects
     elif _otyp in (

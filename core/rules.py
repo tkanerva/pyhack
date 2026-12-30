@@ -15,6 +15,7 @@ from . import o_init
 from .events import (
     BurnArmorEvent,
     CancelItemsEvent,
+    CancelMonstEvent,
     CooldownEvent,
     DamageEvent,
     DeathEvent,
@@ -1484,6 +1485,45 @@ def apply_cancel_items(world: World, e: CancelItemsEvent) -> List[Event]:
     return cancel_items(world, target)
 
 
+def apply_cancel_monst(world: World, e: CancelMonstEvent, rng) -> List[Event]:
+    """Apply a ``CancelMonstEvent``: ``items.cancel_monst`` (C:
+    cancel_monst, zap.c 3163-3229 -- the resist lottery, the
+    self-cancel head, the clay-golem / Upolyd arms).  The resist draw
+    rides ``e.rng`` when the producer threaded one (the
+    ``apply_teleport`` precedent); the driver's ``rng`` is the
+    fallback.  The applier OWNS the death ride: cancel_monst's
+    DamageEvent batches ride ``apply_damage`` (the choke point, the
+    kill-XP hook), so the clay-golem kill actually lands here."""
+    from .items import cancel_monst  # local import: items reads no cycle
+
+    target = world.actors.get(e.target)
+    if target is None:
+        return []
+    _res, events = cancel_monst(
+        world,
+        target,
+        e.oclass,
+        e.youattack,
+        e.allow_cancel_kill,
+        e.self_cancel,
+        e.rng if e.rng is not None else rng,
+    )
+    out: List[Event] = []
+    for ev in events:
+        if isinstance(ev, DamageEvent):
+            out += apply_damage(
+                world,
+                ev.target,
+                ev.amount,
+                ev.damage_type,
+                ev.source,
+                rng=e.rng if e.rng is not None else rng,
+            )
+        else:
+            out.append(ev)
+    return out
+
+
 def apply_teleport(world: World, e: TeleportEvent, rng) -> List[Event]:
     """Apply a ``TeleportEvent``: ``teleport_to_floor`` (C:
     u_teleport_mon).  The move happens EXACTLY ONCE -- the intent
@@ -1629,6 +1669,8 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_polymorph(world, e)
         elif isinstance(e, CancelItemsEvent):
             out += apply_cancel_items(world, e)
+        elif isinstance(e, CancelMonstEvent):
+            out += apply_cancel_monst(world, e, rng)
         elif isinstance(e, TeleportEvent):
             out += apply_teleport(world, e, rng)
         elif isinstance(e, SeenResEvent):

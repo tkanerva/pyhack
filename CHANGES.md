@@ -1,3 +1,54 @@
+# PLAN-ITEMS phase H wave H2a: the cancellation family (zap.c 1252-1469, 3163-3229)
+
+**What landed** -- the H2a cancellation family in `core/items.py`:
+`cancel_item` (1252-1376), `blank_novel` (1380-1390), `drain_item`
+(1395-1469), `cancel_monst` (3163-3229) + `_clay_golem_index`.  The
+port's ABON is *computed* from the worn `spe`, so C's `ABON(A_x) -=
+spe` arms need no write -- the `spe` write IS the effect.  A cancelled
+wand / crystal ball lands `spe = -1` (C 1319-1320); `costly_alteration`
+(shop billing), the corpse revive-timer arm and `normal_shape`'s cham
+field are named skips.
+
+**Call sites wired**: `bhitm` 335-340 (cancel_monst, `self_cancel=
+FALSE`, the `seemimic` disguised-mimic pre-arm, `wake` stays C's
+initial True), `zapyourself` 2826-2829 (cancel_monst, `self_cancel=
+TRUE`), `bhito` 2327-2331 (cancel_item) + 2332-2334 (drain_item).
+
+**The beam path (the known gap this session closed)**: `_zap_cancellation`
+now yields a `CancelMonstEvent(target, oclass, youattack, allow_cancel_kill,
+self_cancel, rng)` intent instead of the old `CancelItemsEvent`
+(zeroed `spe`, no resist draw).  `rules.apply_cancel_monst` is the
+applier: it calls `items.cancel_monst` (the resist draw rides `e.rng`,
+the `apply_teleport` precedent) and OWNS the death ride -- `cancel_monst`'s
+DamageEvent batches go through `apply_damage` (the choke point, the
+kill-XP hook), so the clay-golem kill actually lands.  The producer
+stays pure (PLAN-ZAP-PURE); `test_zap_purity`'s FORBIDDEN_CALLS gained
+`cancel_monst`.
+
+**C-fidelity facts found by the scratch probes** (recorded, not
+papered over): (1) the fixture wand's `otyp=0` ("strange object",
+dir=NODIR) made `weffects` dispatch the cancellation pin down the
+zapnodir arm -- a silent no-op; the pin now carries the fine
+`otyp=int(ObjType.WAN_CANCELLATION)` (the objects table marks it
+IMMEDIATE).  (2) C's bhitm cancel arm passes `self_cancel=FALSE` --
+the target's pack is NOT cancelled; the re-grounded pin
+(`test_cancellation_wand_cancels_the_monster`) asserts `mcan` flips and
+the packed wand's `spe` SURVIVES at 5.  (3) `resist()` returns False
+with NO draw for a monster with no `mdata` (the dataless flat-stat
+fixture), so the pin budgets only the A_WIS exercise + the range draw.
+
+**Pins**: `tests/test_zap_h2a.py` (NEW, 14 pins: cancel_item x6,
+blank_novel, drain_item x3, cancel_monst x4); `test_zap_intents.py`'s
+cancellation pin re-grounded + renamed.  One mutation killed two pins
+(cancel_item's `cancelled_spe` -1 -> 0) and was restored by read-back.
+
+**Ledger**: rows 2004 -> 2001, tokens 461 -> 461 (`cancellation` token
+retired via the three call-site rows; `polyself` kept -- the narrowed
+1518-2126 transform-family row STARTS its line now; the previous
+session packed two LANDED rows + one SKIP on one line, which the
+marker grammar does not count -- split into three lines).  Suite
+5886 -> 5900 passed / 64 skipped.  Pin moved in the same commit.
+
 # PLAN-ITEMS phase H wave H1b-2c-iv: zap_updown (zap.c 3232-3425)
 
 **What landed** -- `zap_updown` in `core/zap.py`, the up/down arm of

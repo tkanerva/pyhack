@@ -1463,7 +1463,7 @@ def test_the_ledger_size_is_pinned():
     # rogue-level 1137-1159, mb_trapped 1216, shop-billing 1263-1264,
     # occupation-interrupt 1267-1271 -- all standing tokens): 1991 - 1
     # + 7 = 1997 rows, 461 tokens (no NEW tokens).
-    assert len(skips) == 2004 and len(tokens) == 461 and bad == [], facts
+    assert len(skips) == 2001 and len(tokens) == 461 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

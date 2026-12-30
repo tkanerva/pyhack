@@ -13,7 +13,15 @@ still bind.
 
 ## 2. Status
 
-**H1b-2c-iv LANDED (this session) -- see §2n. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H2 -- the transforms / revival / terrain family (cancel_item / cancel_monst / drain_item / poly_obj / polyuse / create_polymon / revive / revive_egg / unturn_dead / melt_ice / fracture_rock / break_statue / the location probes; the melt-ice timer waits for PLAN-STATE phase 0/C -- land the timer-free arms and keep the timer a named skip), then H3 (the wish: makewish / wishcmdassist / wish_history_* / item_what / spell_hit_bonus).**  PLAN-
+**H2a LANDED (this session, an unfinished-round finish -- see §2o) --
+THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H2b -- the remaining
+transform family (`polyuse` / `create_polymon` / `do_osshock` /
+`obj_unpolyable` / `poly_obj` / `stone_to_flesh_obj`, zap.c
+1518-2126, the `polyself` token), then revival H2c (`revive` /
+`revive_egg` / `unturn_dead` / `unturn_you`, zap.c 883-1249, the
+`revival` token; the melt-ice timer waits for PLAN-STATE phase 0/C).
+Ledger **2001 rows / 461 tokens**, suite **5900 passed / 64 skipped**.
+PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
@@ -131,12 +139,43 @@ whose SPE_STONE_TO_FLESH arm erodes an ENGRAVE (drawing d(2,4) + the wipe
 roll) and speaks its own line -- the pin budgets the draws and asserts
 the BLOOD line's absence, not silence.
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H2 -- the
-transforms / revival / terrain family (cancel_item / cancel_monst /
-drain_item / poly_obj / polyuse / create_polymon / revive / revive_egg /
-unturn_dead / melt_ice / fracture_rock / break_statue / the location
-probes; the melt-ice timer waits for PLAN-STATE phase 0/C -- land the
-timer-free arms and keep the timer a named skip), then H3 (the wish).**
+**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H2b --
+the remaining transform family (`polyuse` 1518-1553 / `create_polymon`
+1559-1647 / `do_osshock` 1650-1688 / `obj_unpolyable` 1691-1697 /
+`poly_obj` 1715-2003 / `stone_to_flesh_obj` 2006-2126 / `obj_shudders`
+1489-1511 -- the `polyself` token, the narrowed 1518-2126 ledger row),
+then H2c (revival: `revive` 883-1154 / `revive_egg` / `unturn_dead` /
+`unturn_you` / the location probes -- the `revival` token), then H3
+(the wish).**
+
+**2o. SESSION NOTE (H2a -- LANDED, an unfinished-round finish).**  The
+previous session left the tree dirty (items.py / zap.py /
+test_zap_intents.py modified, test_zap_h2a.py new, HANDOFF untouched).
+This session finished it: (1) the clay-golem pin fixed (vision_recalc +
+viz_clear, the test_mcastu._sight shape -- 14/14 green); (2) the KNOWN
+GAP closed: `_zap_cancellation` now yields `CancelMonstEvent` (the new
+intent in events.py: target / oclass / youattack / allow_cancel_kill /
+self_cancel / rng, `oclass` default 11 = ObjClass.WAND as a plain int
+-- events.py does not import objects_defs) applied by the new
+`rules.apply_cancel_monst`, which OWNS the death ride (cancel_monst's
+DamageEvent batches -> apply_damage, the kill-XP hook); the producer
+stays pure and `test_zap_purity`'s FORBIDDEN_CALLS gained
+`cancel_monst`.  (3) The re-grounded `test_cancellation_wand_cancels_
+the_monster` pin (renamed from `..._zeroes_the_charges`) found THREE
+fixture facts via scratch probes: the fixture wand's `otyp=0` read as
+NODIR (the pin now carries `otyp=int(ObjType.WAN_CANCELLATION)`);
+C's bhitm call passes `self_cancel=FALSE` (the pack SURVIVES -- the pin
+asserts `spe == 5`); a dataless monster's resist arm draws NOTHING
+(the pin budgets 2 draws: A_WIS + range).  (4) Ledger: the previous
+session's zap.py line 203 packed two LANDED rows + one SKIP row on ONE
+line -- the marker grammar counts a SKIP only when it STARTS the line,
+so `polyself` vanished from the token set; split into three lines.
+Rows 2004 -> 2001, tokens 461.  Mutation check: `cancelled_spe` -1 -> 0
+killed two pins, restored by read-back.  Suite 5886 -> 5900 passed /
+64 skipped.  Gotchas: the Monty sandbox parses the whole snippet with a
+restricted interpreter -- an apostrophe inside any single-quoted string
+(abandoned) kills the WHOLE script (three failed writes before the
+lesson); `make_world`'s default map is 12x8 with the hero at (6, 4).
 
 ## 2d. SESSION NOTE (phase E core -- LANDED)
 

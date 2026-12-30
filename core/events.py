@@ -268,10 +268,28 @@ class PolymorphEvent(Event):
 @dataclass(frozen=True)
 class CancelItemsEvent(Event):
     """Intent: every charged item in the target's pack is cancelled
-    (C: bhitm's WAN_CANCELLATION -> cancel_monst -> cancel_items).
+    (C: the anti-magic trap / potion-of-cancellation zeroing).
     Applied by ``core.rules.apply_cancel_items`` -> ``items.cancel_items``."""
 
     target: str
+
+
+@dataclass(frozen=True)
+class CancelMonstEvent(Event):
+    """Intent: cancel a monster or the hero (C: cancel_monst, zap.c
+    3163-3229 -- the resist lottery, the self-cancel head, the
+    Upolyd / mcan arms).  Producer: ``core.zap._zap_cancellation``
+    (C's bhitm WAN_CANCELLATION / SPE_CANCELLATION call sites pass
+    ``youattack=TRUE, allow_cancel_kill=TRUE, self_cancel=FALSE``).
+    Applied by ``core.rules.apply_cancel_monst`` -> ``items.cancel_monst``
+    (the resist draw rides ``rng``, the ``apply_teleport`` precedent)."""
+
+    target: str
+    oclass: int = 11  # ObjClass.WAND (the module does not import objects_defs)
+    youattack: bool = True
+    allow_cancel_kill: bool = True
+    self_cancel: bool = False
+    rng: Any = None
 
 
 @dataclass(frozen=True)

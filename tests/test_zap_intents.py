@@ -21,6 +21,7 @@ from core.events import MessageEvent, TeleportEvent
 from core.mondata import M_SEEN_FIRE, m_seenres
 from core.objects_defs import Prop
 from core.rules import run_effects
+from core.objects import ObjType
 from core.types import Item, ObjectType, WandType
 from core.vision import vision_recalc
 from core.zap import ZT_FIRE, bz_m_wand, use_wand, zhitu
@@ -104,18 +105,34 @@ def test_polymorph_refusal_on_a_placeholder():
 # ------------------------------------------------------------
 
 
-def test_cancellation_wand_zeroes_the_charges():
-    """C: bhitm WAN_CANCELLATION -> cancel_monst -> cancel_items: every
-    charged item's ``spe`` is zeroed and the line rides.  The write is
-    the ``CancelItemsEvent`` intent (``rules.apply_cancel_items``)."""
+def test_cancellation_wand_cancels_the_monster():
+    """C: bhitm WAN_CANCELLATION -> cancel_monst (zap.c 335-340,
+    H2a): the resist arm (no draw for a dataless monster), the mcan
+    write, and NOTHING to the pack -- C's bhitm call (339) passes
+    ``self_cancel=FALSE``.  The effect is the ``CancelMonstEvent``
+    intent through ``rules.apply_cancel_monst``.  Draws (in order):
+    the ``weffects`` A_WIS exercise, the ``_zap_beam`` range (rn1(8,
+    6)); the resist lottery draws ONLY for a monster with mdata
+    (``resist()``'s mdata-None early return)."""
     mon = make_monster(pos=(8, 4))
-    wand = Item(id="mwand", otype=ObjectType.WAND, name="wand", spe=5, carrier=mon.id)
-    mon.inventory.append(wand)
+    # The hero's wand needs the FINE otyp (C's objects table marks
+    # cancellation IMMEDIATE): the fixture's otyp-less wand reads as
+    # NODIR and weffects dispatches it to the zapnodir arm (a silent
+    # no-op) -- the scratch probe found this.  The monster carries a
+    # packed wand: C's bhitm cancel arm (339) passes self_cancel=FALSE,
+    # so the pack is NOT cancelled -- the wand survives with its
+    # charge (the pin trips if the applier flips that flag).
     w = _wand_world(WandType.CANCELLATION, monsters=[mon])
-    w.items["mwand"] = wand
-    ev = use_wand(w, "player", WandType.CANCELLATION, Direction.E, SeqRng(0, 2))
-    assert wand.spe == 0
-    assert any("cancelled" in e.text for e in ev if isinstance(e, MessageEvent))
+    w.hero.inventory[0].otyp = int(ObjType.WAN_CANCELLATION)
+    packed = Item(id="mwand", otype=ObjectType.WAND, name="wand", spe=5, carrier=mon.id)
+    mon.inventory.append(packed)
+    w.items["mwand"] = packed
+    # Draws: the A_WIS exercise (0), the range (2 -> 6+2 = 8); the
+    # goblin fixture carries no mdata, so cancel_monst's resist arm
+    # answers False with NO draw (resist()'s mdata-None early return).
+    use_wand(w, "player", WandType.CANCELLATION, Direction.E, SeqRng(0, 2))
+    assert mon.mcan is True  # the monster arm (C 3211: mdef->mcan = 1)
+    assert packed.spe == 5  # self_cancel=FALSE: the pack survives
 
 
 # ------------------------------------------------------------
