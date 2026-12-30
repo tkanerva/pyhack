@@ -13,7 +13,7 @@ Like the traps gate (not the mhitm whole-module scan) it is restricted
 to the producers: ``core/zap.py`` also owns the pure tables
 (``FLASH_TYPES`` / ``HALLU_BLASTS`` / ``WAND_ZAPS`` / ``TERRAIN_ZAPS``)
 and the list-returning entry points (``use_wand`` / ``zap`` /
-``_zap_immediate``, which C's dozap / weffects apply) that DRIVE the
+``_zap_beam``, which C's dozap / weffects apply) that DRIVE the
 producers with ``run_effects``.
 
 The gate checks:

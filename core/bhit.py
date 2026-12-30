@@ -56,10 +56,14 @@ Deliberate divergences (PLAN-THROW.md §5):
   and the web, one `rn2(3)` each) draw only when their terrain exists
   -- which is why this walker takes no rng at all.  When one of them
   lands, the draw arrives with it.
-- **Only two of C's six call types are ported.**  `ZAPPED_WAND`,
-  `FLASHED_LIGHT` and `INVIS_BEAM` walk the same squares with a
-  different "what happens on each" step; they belong to the wave that
-  ports real beams (PLAN-THROW.md phase I, PLAN-BREATH.md).
+- **Only two of C's six call types are ported here.**  `ZAPPED_WAND`
+  landed with H1b-2c-ii in `core/zap.py`'s `_zap_beam` -- C's `bhit`
+  is deliberately pure (no rng, no events), so the beam walk lives
+  with its only caller (weffects' IMMEDIATE arm); this module's
+  `BhitType.ZAPPED_WAND` stays unported on purpose.  `FLASHED_LIGHT`
+  and `INVIS_BEAM` walk the same squares with a different "what
+  happens on each" step; they belong to the wave that ports real
+  beams (PLAN-THROW.md phase I, PLAN-BREATH.md).
 
 The walker never mutates: it reads the map, the actors and the terrain
 and returns a value.  Every mutation of the missile (`freeinv`,

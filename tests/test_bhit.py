@@ -227,12 +227,16 @@ def test_a_kicked_weapon_walks_the_same_squares():
 @pytest.mark.parametrize(
     "kind",
     [
-        BhitType.ZAPPED_WAND,
         BhitType.FLASHED_LIGHT,
         BhitType.INVIS_BEAM,
     ],
 )
 def test_the_other_call_types_are_named_but_unported(kind):
+    # ZAPPED_WAND left this list with H1b-2c-ii: the IMMEDIATE-wand
+    # beam walk landed in core/zap.py's _zap_beam (C's bhit is
+    # deliberately pure -- no rng, no events -- so the walk lives with
+    # its only caller, not in this module; PLAN-THROW.md phase I
+    # defers merging the walkers).
     w = _world()
     with pytest.raises(NotImplementedError, match=kind.name):
         bhit(w, (1, 4), EAST, 5, kind)

@@ -173,7 +173,7 @@ def test_the_ledger_size_is_pinned():
     # petrification, sleep-duration, mummy-wrapping-block): 1952 - 1 +
     # 18 = 1969 rows, 458 + 1 = 459 tokens (`mummy-wrapping-block` is
     # new; the rest are standing tokens).
-    facts = "rows=%d (pinned 1969), tokens=%d (pinned 459), malformed=%d" % (
+    facts = "rows=%d (pinned 1997), tokens=%d (pinned 461), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1435,7 +1435,17 @@ def test_the_ledger_size_is_pinned():
     # zap_updown call site (3459-3460, the `weffects` token) and the
     # zap_dig call site (3473-3474, the standing `zap-dig` token): no
     # NEW tokens: 1990 - 1 + 2 = 1991 rows, 461 tokens.
-    assert len(skips) == 1991 and len(tokens) == 461 and bad == [], facts
+    # PLAN-ITEMS phase H wave H1b-2c-ii (bhit's ZAPPED_WAND walk --
+    # core/zap.py's _zap_beam + core/lock.py's doorlock): the reduced
+    # walk's `apply.c 4008-4093` row CLOSED (deleted with
+    # _zap_immediate) and 7 narrower named-skip rows OPENED (zap.py:
+    # the zap_map call site 3933-3938 (`weffects`), the probing
+    # invisible-object arm 4052-4057 (`invisible-state`), the
+    # shop-door damage tail 4081-4085 (`shop-billing`); lock.py:
+    # rogue-level 1137-1159, mb_trapped 1216, shop-billing 1263-1264,
+    # occupation-interrupt 1267-1271 -- all standing tokens): 1991 - 1
+    # + 7 = 1997 rows, 461 tokens (no NEW tokens).
+    assert len(skips) == 1997 and len(tokens) == 461 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

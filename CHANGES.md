@@ -1,3 +1,69 @@
+# PLAN-ITEMS phase H wave H1b-2c-ii: bhit's ZAPPED_WAND walk (_zap_beam + doorlock)
+
+**What landed** -- the full IMMEDIATE-wand beam, C's `bhit` ZAPPED_WAND
+half (zap.c 3933-3938 / 4008-4094), as `_zap_beam` in `core/zap.py`
+(replacing the reduced `_zap_immediate`, deleted) + `doorlock` in
+`core/lock.py` (lock.c 1103-1273).
+
+- `_zap_beam(world, caster_id, direction, spec, rng)` -- the C-shaped
+  walk, square by square: range `rn1(8, 6)` = `_rnd(rng, 8) + 5`
+  (6..13, ONE draw -- the old reduced walk's `7 + rnd(7)` was dobuzz's
+  formula); the map-edge back-up stop (3893-3897); water / lava-wall
+  NON-stop for a ZAPPED_WAND (3909-3912: only THROWN / KICKED break);
+  the terrain re-read after the (skipped) `zap_map` (3937); the
+  monster arm (4008-4051) driven by the REGISTRY effect
+  (`ZAP_EFFECTS[spec.effect]`, PLAN-BREATH decision 7 -- NOT `bhitm`,
+  which dispatches off the fine otyp the fixture wands do not carry);
+  `range -= 3` pass-through written (C 4050) but unreachable for the
+  five IMMEDIATE wands (C's `bhitm` returns 1 only for SPE_KNOCK, 403);
+  the per-square `bhitpile` arm (4059-4061, `fhito` = the landed
+  `bhito`, a hit spends one range); the door arm (4070-4089) through
+  `lock.doorlock` with the `learnwand` tail; the terrain stop
+  (4090-4094: `!ZAP_POS || closed_door` -> back up and stop).  The
+  hero is never the target (C's `m_at` walks `fmon`).  The `ZapEvent`
+  / wall-astray lines the old reduced walk spoke are GONE (C's weffects
+  beam emits no event of its own).
+
+- `doorlock(world, otmp, pos) -> (bool, events)` -- lock.c 1103-1273:
+  the SDOOR head (the opening / striking family turns a secret door
+  into a real one), the LOCKING / WIZARD_LOCK arm (the obstructed /
+  trapped-doorway guards, the doormask message switch, block_point +
+  D_LOCKED), the OPENING / KNOCK arm (the locked door unlocks), the
+  STRIKING / FORCE_BOLT arm (the trapped sub-arm + the D_BROKEN smash,
+  both with the loudness `wake_nearto` tail -- distance SQUARED).
+  Named skips: rogue-level (1137-1159), mb_trapped (1216), shop
+  billing (1263-1264), picking_at / stop_occupation (1267-1271).
+  DRAW-FREE.
+
+- `weffects`' IMMEDIATE arm now walks: the five registry wands keep
+  their `WAND_ZAPS` effects; opening / locking join the walk through
+  a new `DOOR_WANDS` set + a private `NONE_EFFECT` sentinel (their
+  weffects half is bhit's DOOR arm, not a registry effect -- C's
+  bhitm opening / locking / knock arms are the trap / boxlock / saddle
+  machinery, H2 named skips).  Striking KEEPS its registry effect
+  (C's bhitm WAN_STRIKING is the force bolt).
+
+**Pin re-grounding** -- the range formula change (dobuzz's `7+rnd(7)`
+-> C's `rn1(8,6)`) moves every IMMEDIATE pin's range draw; all
+existing pins survived (verified by running, formulas re-derived from
+C).  5 new pins in `tests/test_zap_h1b2c.py` (water non-stop, closed-
+door stop, opening unlock, locking lock + the cansee-gated line, SDOOR
+terrain stop).
+
+**Ledger** 1991 -> 1997 rows / 461 -> 461 tokens: the reduced walk's
+`apply.c 4008-4093` row CLOSED (deleted with `_zap_immediate`); 7
+narrower named-skip rows OPENED (zap.py: the zap_map call site
+3933-3938 `weffects`, the probing invisible-object arm 4052-4057
+`invisible-state`, the shop-door damage tail 4081-4085 `shop-billing`;
+lock.py: rogue-level, mb_trapped, shop-billing, occupation-interrupt
+-- all standing tokens).  NO new tokens.
+
+**Mutation check** -- the registry guard flipped (`is not NONE_EFFECT`
+-> `is NONE_EFFECT`): two pins died (the striking + undead-turning
+walks); restored by read-back.
+
+Suite **5858 -> 5862 passed / 64 skipped**.
+
 # PLAN-ITEMS phase H wave H1b-2c-i: weffects (zap.c 3444-3490)
 
 **What landed** -- `weffects` in `core/zap.py`, the wand / spell effect

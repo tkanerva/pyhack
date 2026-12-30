@@ -177,7 +177,7 @@ docstrings point at them):
   SKIP: zap.c 5042-5049 — needs shop-billing — dobuzz's ``pay_for_damage`` tail (the shop's charge for damage)
   SKIP: zap.c 4887-4896 — needs mon-worn-gear — the monster reflection arm (``mon_reflects``: the reflect line, the reversal, gas_hit = FALSE); nothing in the subset wears anything
   SKIP: zap.c 4266 — needs mon-worn-gear — the ``defended(mon, AD_x)`` disjuncts of zhitm's resistance tests (4266, 4275, 4293, 4332, 4361, 4381, 4388)
-  SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
+  SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the _zap_beam walk has no hit test)
   SKIP: zap.c 1170-1236 — needs revival — ``unturn_dead`` (the carried corpse / egg revival of WAN_UNDEAD_TURNING)
   LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it).  The zap_updown (3459-3460) + zap_dig (3473-3474) call sites stay named skips inside it (see the function's rows).
   SKIP: priest.c 870 — needs priest-ranged — the priest's divine lightning ``buzz(BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)), 6, ...)``
@@ -214,7 +214,7 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, cast
 
 from . import hacklib
 from .attrib import A_CON, A_STR, A_WIS, exercise, luck
@@ -232,7 +232,6 @@ from .events import (
     StatusEvent,
     TeleportEvent,
     TrapDestroyedEvent,
-    ZapEvent,
 )
 from .hack import nomul_zero
 from .monst_defs import (
@@ -268,7 +267,6 @@ from .invent import consume_obj_charge, useup
 from .props import has_property
 from .polymorph import can_polymorph, newcham
 from .rules import (
-    find_target_in_line,
     resists,
     roll,
     run_effects,
@@ -290,7 +288,9 @@ from .types import (
     WandType,
     ZapEffect,
     World,
+    is_door,
     is_lava,
+    is_obstructed,
     is_pool,
     is_room,
     is_sdoor,
@@ -955,7 +955,7 @@ def _zap_striking(
     the spell (C: `dmg = d(2, 12)`; the spell adds its bonus, which
     the spec carries).
 
-    SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the reduced _zap_immediate walk has no hit test)
+    SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the _zap_beam walk has no hit test)
     SKIP: zap.c 196-200 — needs display — the ``resists_magm`` arm's ``shieldeff`` + "Boing!" line (the port speaks "is unaffected.")
     """
     if resists(target, DamageType.MAGIC_MISSILE, world):
@@ -3835,6 +3835,31 @@ WAND_ZAPS: Dict[WandType, Tuple[ZapEffect, int]] = {
     WandType.UNDEAD_TURNING: (ZapEffect.UNDEAD_TURNING, 0),
 }
 
+# C: the IMMEDIATE wands whose weffects walk has NO monster-arm effect
+# of its own -- opening / locking / striking / knock / wizard lock /
+# force bolt act through bhit's DOOR arm (4070-4089 -> lock.c
+# doorlock), not through bhitm (whose opening / locking / knock arms
+# are the trap-holding / boxlock / saddle machinery, H2 named skips).
+# The port keeps the same split: these coarse members walk with a
+# NONE sentinel effect (the registry has no key for them yet) and
+# reach the door arm through ``_zap_beam``.  (C's objects table:
+# opening / locking / striking are all oc_dir IMMEDIATE; striking
+# KEEPS its WAND_ZAPS registry effect -- C's bhitm WAN_STRIKING arm
+# is the force bolt, d(2,12) -- so it is NOT in this set.)
+DOOR_WANDS = frozenset({WandType.OPENING, WandType.LOCKING})
+
+
+class _NoneEffect:
+    """The ZapSpec.effect stand-in of the door-only wands (a private
+    sentinel -- NOT a ZapEffect member, so the registry can never
+    resolve it and a stray lookup is a loud KeyError)."""
+
+    def __repr__(self) -> str:  # pragma: no cover - debug helper
+        return "<none-effect>"
+
+
+NONE_EFFECT = _NoneEffect()
+
 # C: weffects' own split, decided by the objects table (PLAN-BREATH
 # decision 7): the RAY rows go to ubuzz/dobuzz (the real walk); the
 # IMMEDIATE rows go to bhit (the reduced walk -- the port keeps the
@@ -3888,45 +3913,127 @@ def _apply(world: World, events: List[Event], rng) -> List[Event]:
     return process_events(world, events, rng)
 
 
-def _zap_immediate(
+def _zap_beam(
     world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng
 ) -> List[Event]:
-    """The IMMEDIATE-wand walk (C: weffects -> bhit with the
-    ZAPPED_WAND flag, apply.c 4008-4093): the pre-phase-B reduced
-    beam -- the C roll, the first-monster stop, the wall / astray
-    line.  Kept byte-identical for the five IMMEDIATE wands (PLAN-
-    BREATH phase B exit test); the full bhit half of it lands with
-    the rest-of-weffects wave.  The registry effect is a producer
-    (PLAN-ZAP-PURE) and is driven with ``run_effects``.
+    """The IMMEDIATE-wand beam walk (C: weffects -> bhit with the
+    ZAPPED_WAND flag, zap.c 3933-3938 / 4008-4094).
 
-    SKIP: apply.c 4008-4093 — needs weffects — the full ``bhit`` half of the IMMEDIATE-wand walk (the port keeps the reduced line walk)
+    The C-shaped walk, square by square (the port's answer to C's
+    `bhit(ux, uy, rn1(8, 6), ZAPPED_WAND, bhitm, bhito, &obj)`):
+
+    - the range is C's `rn1(8, 6)` -- `_rnd(rng, 8) + 5` (6..13), ONE
+      draw (the old reduced walk's `7 + rnd(7)` was dobuzz's formula);
+    - the map edge backs the beam up one square and stops (3893-3897);
+    - a wall of water / lava wall does NOT stop it (3909-3912: only
+      THROWN / KICKED break there -- the beam flies over);
+    - the per-square `zap_map` call (3933-3938) is H1b-2c-iii -- a
+      named skip at the call site; the terrain re-read (3937) stays;
+    - the monster arm (4008-4051): the registry effect (PLAN-BREATH
+      decision 7 -- `ZAP_EFFECTS[spec.effect]`, NOT `bhitm`, which
+      dispatches off the fine otyp the fixture wands do not carry).
+      C's `bhitm` returns 0 for every otyp except SPE_KNOCK (zap.c
+      403), so the beam STOPS on the first monster for the five
+      IMMEDIATE wands; the `range -= 3` pass-through at 4050 is
+      unreachable for them and the constant is written anyway (C
+      wins);
+    - the per-square `bhitpile` arm (4059-4061, `fhito` = the landed
+      `bhito`): a pile that "hit" spends one range (4061);
+    - the door arm (4070-4089): the six door otyps through the landed
+      `lock.doorlock`, with the `learnwand` tail (4079-4080) and the
+      shop-door damage tail (a named skip);
+    - the terrain stop (4090-4094): `!ZAP_POS(typ) || closed_door(x,
+      y)` -- back up one square and stop.
+
+    The hero is never the target (C's `m_at` walks `fmon`, which does
+    not contain `&gy.youmonst` -- the same guard `core.bhit` keeps).
+    The `ZapEvent` / wall-astray lines the old reduced walk spoke are
+    GONE: C's weffects beam emits no event of its own (the monster
+    arm's lines are the effect's), so the port drops them too.
+
+    SKIP: zap.c 3933-3938 -- needs weffects -- the per-square zap_map call (the engraving subset / probing reveal / maybe_explode_trap head; H1b-2c-iii)
+    SKIP: zap.c 4052-4057 -- needs invisible-state -- the WAN_PROBING probing-invisible-object arm (glyph_is_invisible; no invisible map glyphs, no probing wand)
     """
     caster = world.actors[caster_id]
-    range_ = (
-        spec.range
-        if spec.range > 0
-        else BEAM_RANGE_BASE + rng.randint(1, BEAM_RANGE_RND)
-    )  # C: 7 + rnd(7)
-    target, hit_wall = find_target_in_line(world, caster.pos, direction, range_)
-    events: List[Event] = [
-        ZapEvent(caster_id, spec.effect, target.id if target else None)
-    ]
-    if target is None:
-        events.append(
-            MessageEvent(
-                f"💥 The {spec.noun} hits a wall."
-                if hit_wall
-                else f"The {spec.noun} goes astray."
-            )
-        )
-        return _apply(world, events, rng)
-    # the effect is a producer (PLAN-ZAP-PURE): drive it with
-    # run_effects and apply the wall/astray line first (the same
-    # stream order the old concatenation had)
-    _value, effect_events = run_effects(
-        world, ZAP_EFFECTS[spec.effect](world, caster, target, spec, rng), rng
-    )
-    return _apply(world, events, rng) + effect_events
+    from .lock import doorlock
+
+    range_ = _rnd(rng, 8) + 5  # C: rn1(8, 6) at weffects 3462 (6..13)
+    dx, dy = direction.delta
+    pos = caster.pos
+    events: List[Event] = []
+    while range_ > 0:
+        range_ -= 1
+        pos = (pos[0] + dx, pos[1] + dy)
+        if not world.map.in_bounds(pos):
+            # C 3893-3897: back up one square and stop
+            pos = (pos[0] - dx, pos[1] - dy)
+            break
+        typ = world.map.tile_at(pos).typ
+        # C 3909-3912: a wall of water / lava stops only THROWN /
+        # KICKED -- a ZAPPED_WAND flies over (no arm here).
+        # C 3918-3927 (iron bars) is THROWN / KICKED only -- no arm.
+        # C 3933-3938: the per-square zap_map call + the terrain
+        # re-read (the named skip above; the re-read stays).
+        typ = world.map.tile_at(pos).typ
+        monster = world.monster_at(pos)
+        if monster is not None and not monster.is_hero:
+            # C 4008-4051: the monster arm.  The opening / locking /
+            # striking wands carry effect None (their weffects half is
+            # the DOOR arm below, not a registry effect); C's bhitm
+            # would answer them through its trap / boxlock arms (H2
+            # named skips) and return 0 either way, so the beam still
+            # stops on the monster.
+            if spec.effect is not NONE_EFFECT:
+                _value, effect_events = run_effects(
+                    world,
+                    ZAP_EFFECTS[spec.effect](world, caster, monster, spec, rng),
+                    rng,
+                )
+                events += effect_events
+            # C 4046-4050: `if ((*fhitm)(mtmp, obj)) { result = mtmp;
+            # goto bhit_done; } range -= 3;` -- C's bhitm returns 1
+            # ONLY for SPE_KNOCK (403), so the beam stops on the first
+            # monster for every IMMEDIATE wand; the pass-through
+            # constant is written anyway (C wins).
+            range_ -= 3
+            break
+        # C 4052-4057: the probing invisible-object arm (named skip).
+        # C 4059-4061: the bhitpile arm (fhito = bhito); weffects
+        # always passes the wand (C's &obj), so the source is never
+        # None on this path.
+        if spec.source is not None:
+            _hit, _pEvents = bhitpile(world, spec.source, pos[0], pos[1], 0, rng)
+            if _hit:
+                range_ -= 1
+            events += _pEvents
+        # C 4070-4089: the door arm.
+        if is_door(typ) or typ == TerrainType.SDOOR:
+            if spec.source is not None and _otyp_name(spec.source) in (
+                "WAN_OPENING",
+                "WAN_LOCKING",
+                "WAN_STRIKING",
+                "SPE_KNOCK",
+                "SPE_WIZARD_LOCK",
+                "SPE_FORCE_BOLT",
+            ):
+                _dres, _devts = doorlock(world, spec.source, pos)
+                events += _devts
+                if _dres:
+                    # C 4079-4080: the learnwand tail (the Deaf gate of
+                    # the striking arm is unported -- no Deaf state).
+                    learnwand(world, spec.source)
+                    # SKIP: zap.c 4081-4085 -- needs shop-billing -- the shop-door add_damage(SHOP_DOOR_COST) tail
+        if is_obstructed(typ) or closed_door(world, pos):
+            # C 4090-4094: !ZAP_POS(typ) || closed_door(x, y) -- back
+            # up one square and stop in front of it.
+            pos = (pos[0] - dx, pos[1] - dy)
+            break
+    # C 4139-4141: no tmp_at cleanup for ZAPPED_WAND.  The stream is
+    # ALREADY applied (run_effects / bhitpile each pumped their batches
+    # through process_events -- the entry-point rule), so there is no
+    # second _apply: re-applying the concrete DamageEvents would double
+    # every hit.
+    return events
 
 
 def _wand_dir(item: Item, otyp: Optional[str]) -> int:
@@ -3971,8 +4078,8 @@ def weffects(
     3. the IMMEDIATE arm (C 3454-3465): ``zapsetup()``; swallowed ->
        ``bhitm(ustuck)``; ``dz`` -> ``zap_updown`` (a NAMED SKIP -- no
        stair-wand machinery); else the beam.  The beam half stays the
-       REDUCED ``_zap_immediate`` walk this wave (the full ``bhit``
-       ZAPPED_WAND walk is H1b-2c-ii); ``zapwrapup()`` rides the tail.
+       C-shaped ``_zap_beam`` walk (H1b-2c-ii: the full ``bhit``
+       ZAPPED_WAND walk); ``zapwrapup()`` rides the tail.
     4. the NODIR arm (C 3467-3468): ``zapnodir(item)`` -- ``disclose``
        stays False (zapnodir owns its own disclosure tail).
     5. the RAY arm (C 3470-3483): ``ubuzz(BZ_U_WAND(...), 6)`` (the
@@ -4029,10 +4136,24 @@ def weffects(
         else:
             _wt = item.wand_type
             _dir = _direction(dx, dy)
-            if _wt in WAND_ZAPS and _dir is not None:
+            if _wt in DOOR_WANDS and _dir is not None:
+                # C: opening / locking / striking walk with no registry
+                # effect of their own -- bhit's DOOR arm (4070-4089 ->
+                # lock.doorlock) is their whole weffects half (bhitm's
+                # opening / locking / knock arms are the trap-holding /
+                # boxlock / saddle machinery, H2 named skips).  The
+                # effect is None: _zap_beam guards the registry call.
+                spec = ZapSpec(
+                    effect=cast(ZapEffect, NONE_EFFECT),
+                    power=0,
+                    source=item,
+                    noun="bolt",
+                )
+                events.extend(_zap_beam(world, caster.id, _dir, spec, rng))
+            elif _wt in WAND_ZAPS and _dir is not None:
                 effect, power = WAND_ZAPS[_wt]
                 spec = ZapSpec(effect=effect, power=power, source=item, noun="bolt")
-                events.extend(_zap_immediate(world, caster.id, _dir, spec, rng))
+                events.extend(_zap_beam(world, caster.id, _dir, spec, rng))
         events.extend(zapwrapup(world))
     elif odir == NODIR:
         # C 3467-3468: the NODIR arm (zapnodir owns its disclosure).
@@ -4118,11 +4239,13 @@ def use_wand(
     if wand.spe <= 0:
         useup(world, caster_id, wand)
 
-    if wand_type not in WAND_ZAPS:
+    if wand_type not in WAND_ZAPS and wand_type not in DOOR_WANDS:
         # The wand's case has no ported effect yet (C: the remaining
         # weffects() / bhitm() cases -- make invisible / slow / speed /
-        # opening / locking / probing / digging / nothing); each stays a
-        # named skip in the module it lands with (bhitm / zapnodir).
+        # probing / digging / nothing); each stays a named skip in the
+        # module it lands with (bhitm / zapnodir).  The opening /
+        # locking / striking wands DO walk (H1b-2c-ii: bhit's door arm
+        # through _zap_beam).
         name = wand_type.name.lower().replace("_", " ")
         return [MessageEvent(f"The {name} wand does nothing.")]
 

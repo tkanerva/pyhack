@@ -189,3 +189,123 @@ def test_weffects_magic_missile_fires_two_dice():
     # WIS, range 2, zap_hit chance 1 (hit), then TWO d6 (4 + 5 = 9)
     weffects(w, item, 1, 0, 0, SeqRng(5, 2, 1, 4, 5))
     assert mon.hp == 11  # 20 - 9: exactly two dice were drawn
+
+
+# ------------------------------------------------------------
+# H1b-2c-ii: the C-shaped _zap_beam walk (bhit ZAPPED_WAND)
+# ------------------------------------------------------------
+
+
+def test_zap_beam_water_does_not_stop_the_wand():
+    """C 3909-3912: a wall of water / lava stops only THROWN / KICKED
+    -- a ZAPPED_WAND flies over it.  A wall of water two squares east
+    of the hero does not stop the beam; the goblin BEHIND it takes the
+    bolt.  Draws: WIS, range (preset 3 -> 3 + 5 = 8, plenty), then the
+    effect's own (undead turning: rnd(8) = 5)."""
+    from core.monst import MONS, PM_GOBLIN
+    from core.types import Monster, TerrainType
+
+    mon = Monster(
+        id="goblin_0",
+        name="Goblin",
+        pos=(9, 4),
+        hp=20,
+        max_hp=20,
+        ac=7,
+        mdata=MONS[PM_GOBLIN],
+        mnum=PM_GOBLIN,
+    )
+    w = _world(monsters=[mon])
+    w.map.tiles[4][8].typ = TerrainType.WATER
+    item = _wand(WandType.UNDEAD_TURNING, otyp=int(ObjType.WAN_UNDEAD_TURNING))
+    # WIS, range 8, then rnd(8) = 5 (the goblin is NOT undead: the
+    # effect says "unaffected" and draws nothing more)
+    ev = weffects(w, item, 1, 0, 0, SeqRng(5, 3, 5))
+    assert w.map.tile_at((8, 4)).typ == TerrainType.WATER
+    assert any("unaffected" in e.text for e in ev if isinstance(e, MessageEvent))
+
+
+def test_zap_beam_stops_at_a_closed_door():
+    """C 4090-4094: !ZAP_POS(typ) || closed_door(x, y) -- back up one
+    square and stop.  A closed door two squares east stops the beam
+    in front of it; the goblin BEHIND the door is untouched."""
+    from core.monst import MONS, PM_GOBLIN
+    from core.types import DoorMask, Monster, TerrainType
+
+    mon = Monster(
+        id="goblin_0",
+        name="Goblin",
+        pos=(9, 4),
+        hp=20,
+        max_hp=20,
+        ac=7,
+        mdata=MONS[PM_GOBLIN],
+        mnum=PM_GOBLIN,
+    )
+    w = _world(monsters=[mon])
+    w.map.tiles[4][8].typ = TerrainType.DOOR
+    w.map.tile_at((8, 4)).door_mask = DoorMask.CLOSED
+    item = _wand(WandType.UNDEAD_TURNING, otyp=int(ObjType.WAN_UNDEAD_TURNING))
+    # WIS, range 8 -- the walk spends the range against the door stop
+    weffects(w, item, 1, 0, 0, SeqRng(5, 3))
+    assert w.actors[mon.id].hp == 20  # untouched: the door stopped it
+    assert w.map.tile_at((8, 4)).door_mask & DoorMask.CLOSED
+
+
+def test_zap_beam_opening_wand_unlocks_a_door():
+    """C 4070-4089 + lock.c doorlock: a wand of opening reaching a
+    LOCKED door unlocks it (D_CLOSED | D_TRAPPED) and the learnwand
+    tail runs.  Draws: WIS + the range only (doorlock is draw-free)."""
+    from core.types import DoorMask, TerrainType
+
+    w = _world()
+    w.map.tiles[4][8].typ = TerrainType.DOOR
+    w.map.tile_at((8, 4)).door_mask = DoorMask.LOCKED
+    item = _wand(WandType.OPENING, otyp=int(ObjType.WAN_OPENING))
+    # WIS, range 8 (the door is at distance 2, well inside)
+    weffects(w, item, 1, 0, 0, SeqRng(5, 3))
+    mask = w.map.tile_at((8, 4)).door_mask
+    assert mask & DoorMask.LOCKED == 0  # unlocked
+    assert mask & DoorMask.CLOSED  # ... and closed
+    # the learnwand tail: the type was discovered through the walk
+    assert (
+        int(ObjType.WAN_OPENING) in w.obj_tables.name_known
+        or int(ObjType.WAN_OPENING) in w.obj_tables.encountered
+    )
+
+
+def test_zap_beam_locking_wand_locks_a_door():
+    """C 4070-4089 + lock.c doorlock (1171-1191): a wand of locking
+    reaching an open door locks it ("The door swings shut, and locks!"
+    -- C's doormask switch; the msg arm is cansee-gated like C's 1258,
+    so the test runs vision_recalc first).  Draws: WIS + the range
+    only (doorlock is draw-free)."""
+    from core.types import DoorMask, TerrainType
+    from core.vision import vision_recalc
+
+    w = _world()
+    w.map.tiles[4][8].typ = TerrainType.DOOR
+    w.map.tile_at((8, 4)).door_mask = DoorMask.ISOPEN
+    vision_recalc(w)
+    item = _wand(WandType.LOCKING, otyp=int(ObjType.WAN_LOCKING))
+    ev = weffects(w, item, 1, 0, 0, SeqRng(5, 3))
+    mask = w.map.tile_at((8, 4)).door_mask
+    assert mask & DoorMask.LOCKED
+    assert any("swings shut" in e.text for e in ev if isinstance(e, MessageEvent))
+
+
+def test_zap_beam_terrain_re_read_after_the_wand_square():
+    """C 3937: the terrain re-read after the (skipped) zap_map -- the
+    beam reads typ once and the stop test uses it.  A secret door
+    (SDOOR, obstructed) stops the beam in front of it like any other
+    obstructed square (the SDOOR head of doorlock is only reached for
+    the six door otyps; the terrain stop is 4090-4094).  Draws: WIS +
+    range only."""
+    from core.types import TerrainType
+
+    w = _world()
+    w.map.tiles[4][8].typ = TerrainType.SDOOR
+    item = _wand(WandType.UNDEAD_TURNING, otyp=int(ObjType.WAN_UNDEAD_TURNING))
+    weffects(w, item, 1, 0, 0, SeqRng(5, 3))
+    # the SDOOR square is untouched by a non-door otyp
+    assert w.map.tile_at((8, 4)).typ == TerrainType.SDOOR

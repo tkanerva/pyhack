@@ -13,7 +13,7 @@ still bind.
 
 ## 2. Status
 
-**H1b-2c-i LANDED (this session) -- see §2j. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c-ii -- `bhit`'s ZAPPED_WAND walk (the full IMMEDIATE-wand beam), then H1b-2c-iii (`zap_map`) and H1b-2c-iv (`zap_updown`).**  PLAN-
+**H1b-2c-ii LANDED (this session) -- see §2k. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c-iii -- `zap_map` (zap.c 3641-3815: the engraving subset, the probing reveal, the maybe_explode_trap head; drawbridge / map-mem arms = named skips), then H1b-2c-iv (`zap_updown`).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **1991 rows / 461 tokens**, suite **5858 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
@@ -315,7 +315,89 @@ standing tokens).  NO new tokens expected.
 
 **2j. SESSION NOTE (H1b-2c-i -- LANDED, this session).**  `core/zap.py` gained `weffects` (zap.c 3444-3490), the wand / spell effect dispatch C's dozap calls -- a LIST-RETURNING ENTRY POINT (like zapyourself / bhitm / use_wand; the purity gate scans only PRODUCERS, so it stays outside it).  `use_wand` now routes through it, so every zap gains C's leading `exercise(A_WIS, TRUE)` draw + the disclosure tail (`learnwand` + `more_experienced(0, 10)` when `was_unkn`).  Dispatch in C's order, keyed off the real objects-table row (`object_type(item.otyp).dir`): the steed arm (dormant -- no `dz` on ZapCommand yet), the IMMEDIATE arm (zapsetup / swallowed -> bhitm / dz -> zap_updown named skip / else the reduced `_zap_immediate` beam + zapwrapup), the NODIR arm (zapnodir), the RAY arm (`ubuzz(BZ_U_WAND(...), 6)`; a new `WAND_RAY_ZAPS` otyp-keyed table carries the effect + dice count -- C keys the RAY branch off the fine otyp, 3477-3479: the magic-missile wand fires 2 dice, every other ray wand 6, and `WandType` has NO MAGIC_MISSILE member, so the otyp table is the faithful dispatch).  SPE_DIG -> `zap_dig` stays a named skip; the SPELL branch stays in spells.py (C's spelleffects builds a pseudo-object; the port keeps the split).  `_wand_dir(item, otyp)` is the dispatch-key reader: the real table row when the item carries a fine `otyp`, the port's `RAY_WANDS` / `WAND_ZAPS` tables as the fixture fallback (a hand-built wand carries only the coarse `wand_type`).  Ledger **1990 -> 1991 rows / 461 -> 461 tokens** (the 3445-3490 header row CLOSED into a LANDED line; 2 narrower named-skip rows OPENED inside the new function -- the zap_updown call site 3459-3460 (`weffects` token) + the zap_dig call site 3473-3474 (standing `zap-dig` token); no new tokens).  PIN RE-GROUNDING: every `use_wand` SeqRng pin prepends ONE draw (the WIS exercise) -- test_zap.py (5), test_breathb.py (6), test_zap_intents.py (6), test_breathc.py (1), test_experience.py (1) -- computed from the formula (C wins).  5 new pins (`tests/test_zap_h1b2c.py`); one mutation killed (the magic-missile power 2 -> 6 -- the pin died with an IndexError mid-beam), restored by read-back.  Suite **5853 -> 5858 passed / 64 skipped**.  Gotchas hit: the RAY arm initially dispatched off `item.wand_type` (a WandType), but WandType has NO MAGIC_MISSILE member -- the fine-otyp dispatch (C's own) needed the `WAND_RAY_ZAPS` table; the `events.extend(ubuzz(...))` call must sit OUTSIDE the per-branch spec assignment (a branch-local call left the otyp branch driving no beam); the fixture wands carry no `otyp`, so `_wand_dir`'s fallback to the port's tables is what keeps the engine choice identical for both shapes.
 
-**THE IMMEDIATE TASK (next session): H1b-2c-ii -- `bhit`'s ZAPPED_WAND walk** (the full IMMEDIATE-wand beam; `core/bhit.py`'s `bhit()` raises NotImplementedError for `BhitType.ZAPPED_WAND`).  The walk: the per-square `zap_map` call, the monster-first stop, `range -= 2` pass-through, the ZAPPED_WAND terrain re-read.  Landing it lets `_zap_immediate` be deleted and its `apply.c 4008-4093` SKIP row close.  Then H1b-2c-iii (`zap_map` 3641-3815: the engraving subset, the probing reveal, maybe_explode_trap head; drawbridge / map-mem arms = named skips) and H1b-2c-iv (`zap_updown` 3232-3425: the TRAPDOOR<->HOLE write, the probe-down bhitpile, the stone-to-flesh blood lines; drawbridge / stairs / quest / holding-trap tails = named skips).  Then H2 (transforms / revival / terrain) and H3 (the wish).
+**THE IMMEDIATE TASK (next session): H1b-2c-iii -- `zap_map` (zap.c 3641-3815: the engraving subset over `engrave.engr_at` / `wipe_engr_at` / `del_engr`, the probing reveal, the maybe_explode_trap head; drawbridge / map-mem / show_map_spot arms = named skips), then H1b-2c-iv (`zap_updown` 3232-3425: the TRAPDOOR<->HOLE write, the probe-down bhitpile, the stone-to-flesh blood lines; drawbridge / stairs / quest / holding-trap tails = named skips).  Then H2 (transforms / revival / terrain) and H3 (the wish).**
+
+**2k. WAVE PLAN (H1b-2c-ii -- bhit ZAPPED_WAND, grounded this session).**
+The immediate task, grounded against the C clone:
+
+`bhit`'s ZAPPED_WAND half (zap.c 3933-3938 / 4008-4093): the per-square
+`zap_map` call (zap_map is H1b-2c-iii -- a named skip at the call site;
+the terrain re-read at 3937 stays), the monster arm (4044-4051:
+`fhitm(mtmp, obj)` -> the bhitm port; non-zero -> stop; else
+`range -= 3` and CONTINUE THROUGH the monster -- HANDOFF's "range -= 2"
+wording was a dobuzz confusion, C's bhit is 3 at 4050), the bhito
+bhitpile half (4059-4061), the door arm (4070-4089 -- ported now, it
+is the draw-free doorlock call), the terrain stop (4090-4094) and the
+water / wallwater non-stop (3909-3912).  The IMMEDIATE wands (striking
+/ cancellation / teleportation / polymorph / undead turning -- the
+WAND_ZAPS rows whose dir is IMMEDIATE) route through it; the five RAY
+wands stay on dobuzz untouched (no draw-stream change for them).
+
+Draw budget per IMMEDIATE zap: exercise WIS (1) + range rn1(8,6) =
+`_rnd(rng, 8) + 5` (ONE draw) + the monster's own (striking: one
+_rnd(20) hit lottery in bhitm; the others: their own draws) + bhitpile
+(the floor pile at every square the flight passes).
+
+New: `core/lock.py` gains `doorlock` (lock.c 1103-1273) -- the wand /
+spell door arm (SDOOR head, the LOCKING / OPENING / STRIKING arms,
+the loudness wake_nearto tail; rogue level, shop billing, mb_trapped,
+picking_at are named skips).  **2k CORRECTION (executing session): the walk stays IN
+`zap.py`** -- `core/bhit.py`'s `bhit` is deliberately pure (no rng, no
+events; PLAN-THROW phase I defers merging the walkers), so option (b):
+`weffects` drives a C-shaped `_zap_beam` walk itself (range
+`_rnd(rng, 8) + 5`, the registry monster arm via `run_effects`,
+`range -= 3` pass-through, per-square `bhitpile`, the `doorlock` door
+arm, `!is_obstructed || closed_door` stop, water NON-stop for
+ZAPPED_WAND), and `bhit`'s ZAPPED_WAND mode stays a named skip
+(test_bhit.py's parametrization drops that case).  The registry
+(`ZAP_EFFECTS[spec.effect]`) drives the monster arm, NOT `bhitm`
+(PLAN-BREATH decision 7): the fixture wands carry no `otyp`, and
+`bhitm` dispatches off the fine otyp -- striking's `rnd(20)` lottery
+stays its existing named skip (zap.py:958, the `needs bhit` token
+row).  C's constant is `range -= 3` (zap.c 4050), NOT the "range -= 2"
+of the old wording (that is dobuzz's).
+
+Ledger: the 3909-3912 / 4059-4061 / 4070-4089 rows stay open until
+ported (this wave ports the door arm; the zap_map call site + the
+drawbridge / web / bars arms are the named skips).  New named-skip
+rows: the zap_map call site (the `weffects` token), the web /
+drawbridge / iron-bars arms (standing tokens).
+
+**2k. SESSION NOTE (H1b-2c-ii -- LANDED, this session).**  `_zap_beam`
+(zap.py, replacing the deleted `_zap_immediate`) + `doorlock`
+(lock.py, lock.c 1103-1273) landed: the full C-shaped IMMEDIATE-wand
+walk (range `_rnd(rng, 8) + 5` = C's `rn1(8,6)`, the registry monster
+arm via `run_effects`, `range -= 3` written but unreachable for the
+five IMMEDIATE wands -- C's `bhitm` returns 1 only for SPE_KNOCK,
+403, the per-square `bhitpile`, the `doorlock` door arm + `learnwand`
+tail, the `!is_obstructed || closed_door` stop, water NON-stop).
+`weffects`' IMMEDIATE arm walks; opening / locking joined the walk
+through a new `DOOR_WANDS` set + the private `NONE_EFFECT` sentinel
+(their weffects half is bhit's DOOR arm, not a registry effect --
+striking KEEPS its `WAND_ZAPS` effect, C's bhitm WAN_STRIKING is the
+force bolt).  `doorlock` returns `(bool, events)` and is DRAW-FREE.
+Ledger **1991 -> 1997 rows / 461 -> 461 tokens** (the reduced walk's
+`apply.c 4008-4093` row CLOSED; 7 narrower rows OPENED -- zap.py's
+zap_map call site `weffects`, the probing invisible-object arm
+`invisible-state`, the shop-door damage tail `shop-billing`; lock.py's
+rogue-level / mb_trapped / shop-billing / occupation-interrupt -- all
+standing tokens; NO new tokens).  PIN RE-GROUNDING: the range formula
+change (dobuzz's `7+rnd(7)` -> C's `rn1(8,6)`) moved every IMMEDIATE
+pin's range draw; ALL existing pins survived (verified by running).
+5 new pins (`tests/test_zap_h1b2c.py`: water non-stop, closed-door
+stop, opening unlock, locking lock + the cansee-gated line, SDOOR
+terrain stop).  One mutation killed (the registry guard flipped --
+two pins died), restored by read-back.  Suite **5858 -> 5862 passed /
+64 skipped**.  Gotchas hit: (1) the walk must NOT re-`_apply` its
+events -- `run_effects` / `bhitpile` already applied them, and
+re-applying the concrete `DamageEvent`s double-hits (the first
+undead-turning pin died on exactly that); (2) `STRIKING` was wrongly
+in `DOOR_WANDS` at first -- it shadows its `WAND_ZAPS` registry
+effect, so the door set is OPENING / LOCKING only; (3) `doorlock`'s
+message arm is cansee-gated (C 1258) -- a pin without
+`vision_recalc` sees no line; (4) `ZapSpec.effect` stays typed
+`ZapEffect` and the sentinel rides a `cast` (widening the annotation
+rippled through four `ZAP_EFFECTS[...]` index sites).
 
 **2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
 four self-contained H1b ends: `lightdamage` (3039-3070, the H1a

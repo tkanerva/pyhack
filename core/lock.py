@@ -121,13 +121,14 @@ Simplifications (documented, not bugs):
 
 from __future__ import annotations
 
-from typing import Generator, List, Optional
+from typing import Generator, List, Optional, Tuple
 
 from .attrib import A_DEX, exercise
 from .events import Event, MessageEvent
 from .hacklib_inflection import an
 from .mondata import nohands
-from .objects import ObjType
+from .monst_defs import MapAppearance
+from .objects import ObjClass, ObjType
 from .occupation import OccupationStopped, start_occupation
 from .role import PM_ROGUE, role_if
 from .types import (
@@ -135,13 +136,21 @@ from .types import (
     Item,
     Monster,
     Pos,
+    TerrainType,
     World,
     is_door,
+    is_sdoor,
     you,
 )
-from .vision import unblock_point
+from .vision import block_point, can_see, recalc_block_point, unblock_point
 
-__all__ = ["LOCK_TOOL_OTYPS", "apply_question", "lock_action", "pick_lock"]
+__all__ = [
+    "LOCK_TOOL_OTYPS",
+    "apply_question",
+    "doorlock",
+    "lock_action",
+    "pick_lock",
+]
 
 # C: the three tools doapply() hands to pick_lock (apply.c 4286-4288)
 LOCK_TOOL_OTYPS = frozenset(
@@ -230,6 +239,167 @@ def _box_chance(world: World, hero: Monster, picktyp: int) -> int:
     if picktyp == ObjType.LOCK_PICK.value:
         return 4 * you(hero).udex + 25 * rogue
     return 75 + you(hero).udex
+
+
+def doorlock(world: World, otmp: Item, pos: Pos) -> Tuple[bool, List[Event]]:
+    """C: doorlock (src/lock.c 1103-1273) -- the door / secret door was
+    hit with a wand or spell effect; True when something happened.
+
+    C's caller is bhit's ZAPPED_WAND door arm (zap.c 4070-4089: the
+    WAN_OPENING / WAN_LOCKING / WAN_STRIKING / SPE_KNOCK /
+    SPE_WIZARD_LOCK / SPE_FORCE_BOLT rows).  A LIST-RETURNING ENTRY
+    POINT (the state writes are C's own -- doorlock WRITES the doormask
+    inline, exactly like doors.open_door / doors.destroy_door); it is
+    not a beam producer, so the purity gate does not scan it.
+
+    Included (in C's order):
+
+    - the SDOOR head (1113-1132): the opening / striking family turns
+      a secret door into a real one ("A door appears in the wall!"),
+      the locking family refuses;
+    - the LOCKING / WIZARD_LOCK arm (1134-1192): the obstructed /
+      trapped-doorway guards, the doormask message switch, the
+      block_point + D_LOCKED write;
+    - the OPENING / KNOCK arm (1193-1200): the locked door unlocks;
+    - the STRIKING / FORCE_BOLT arm (1201-1253): the trapped sub-arm
+      (the door blows away, loudness 40) and the D_BROKEN smash
+      (loudness 20), both with the wake_nearto tail (1260-1265;
+      distance SQUARED -- C passes raw loudness into wake_nearto's
+      dist2 compare, the port's standing convention).
+
+    Named skips (each with its C span; none is silent):
+
+    - the rogue-level arm (1137-1159): no rogue level exists;
+    - the mb_trapped call of the trapped sub-arm (1216): the port has
+      no monster door-trap explosion (the standing mb_trapped token);
+    - the shop damage tail (1263-1264): no shop billing;
+    - the picking_at / stop_occupation + reset_pick tail (1267-1271):
+      the occupation-interrupt token.
+
+    The Deaf gates of the loud arms (1224 / 1242: the "You hear ..."
+    fallbacks) stay unported -- the port has no Deaf state (the
+    deafness token); the "KABOOM!!" / "crashes open" see lines ride
+    when the hero can see the square.
+
+    DRAW-FREE."""
+    events: List[Event] = []
+    tile = world.map.tile_at(pos)
+    if is_sdoor(tile.typ):
+        # C 1113-1132: the SDOOR head.
+        otyp = otmp.otyp
+        if otyp in (
+            ObjType.WAN_OPENING.value,
+            ObjType.SPE_KNOCK.value,
+            ObjType.WAN_STRIKING.value,
+            ObjType.SPE_FORCE_BOLT.value,
+        ):
+            tile.typ = TerrainType.DOOR
+            tile.door_mask = DoorMask.CLOSED | (tile.door_mask & DoorMask.TRAPPED)
+            from .display import newsym  # local import: display reads no cycle
+
+            newsym(world, pos)
+            if can_see(world, pos):
+                events.append(MessageEvent("A door appears in the wall!"))
+            if otyp in (ObjType.WAN_OPENING.value, ObjType.SPE_KNOCK.value):
+                return True, events
+            # striking: continue door handling below
+        else:
+            # C 1127-1131: WAN_LOCKING / SPE_WIZARD_LOCK / default.
+            return False, events
+    # C 1134-1257: the otyp switch.
+    res = True
+    loudness = 0
+    msg: Optional[str] = None
+    dustcloud = "A cloud of dust"
+    quickly_dissipates = "quickly dissipates"
+    mysterywand = otmp.oclass == ObjClass.WAND and not otmp.dknown
+    otyp = otmp.otyp
+    if otyp in (ObjType.WAN_LOCKING.value, ObjType.SPE_WIZARD_LOCK.value):
+        # SKIP: lock.c 1137-1159 -- needs rogue-level -- the Is_rogue_level arm (the doorway-hiding substitute; no rogue level)
+        if _obstructed(world, pos, mysterywand):
+            return False, events
+        # C 1162-1169: no doors over traps (the pits & trap doors).
+        from .display import trap_at  # local import: display reads no cycle
+
+        if trap_at(world, pos) is not None:
+            events.append(
+                MessageEvent(
+                    f"{dustcloud} springs up in the doorway, but "
+                    f"{quickly_dissipates}."
+                )
+            )
+            return False, events
+        mask = tile.door_mask & ~DoorMask.TRAPPED
+        if mask == DoorMask.CLOSED:
+            msg = "The door locks!"
+        elif mask == DoorMask.ISOPEN:
+            msg = "The door swings shut, and locks!"
+        elif mask == DoorMask.BROKEN:
+            msg = "The broken door reassembles and locks!"
+        elif not mask:
+            msg = "A cloud of dust springs up and assembles itself " "into a door!"
+        else:
+            res = False
+        block_point(world, pos)
+        tile.door_mask = DoorMask.LOCKED | (tile.door_mask & DoorMask.TRAPPED)
+        from .display import newsym  # local import: display reads no cycle
+
+        newsym(world, pos)
+    elif otyp in (ObjType.WAN_OPENING.value, ObjType.SPE_KNOCK.value):
+        # C 1193-1200.
+        if tile.door_mask & DoorMask.LOCKED:
+            msg = "The door unlocks!"
+            tile.door_mask = DoorMask.CLOSED | (tile.door_mask & DoorMask.TRAPPED)
+        else:
+            res = False
+    elif otyp in (ObjType.WAN_STRIKING.value, ObjType.SPE_FORCE_BOLT.value):
+        # C 1201-1253.
+        if tile.door_mask & (DoorMask.LOCKED | DoorMask.CLOSED):
+            if tile.door_mask & DoorMask.TRAPPED:
+                # C 1207-1233: the trapped sub-arm -- the door blows
+                # away, loudness 40.
+                mtmp = world.monster_at(pos)
+                tile.door_mask = DoorMask(0)  # D_NODOOR
+                unblock_point(world, pos)
+                from .display import newsym  # local import: display reads no cycle
+
+                newsym(world, pos)
+                # SKIP: lock.c 1216 -- needs mb_trapped -- the mb_trapped(mtmp, sawit || seeit) call (the monster door-trap explosion)
+                if mtmp is None:
+                    loudness = 40
+            else:
+                # C 1234-1250: the D_BROKEN smash, loudness 20.
+                tile.door_mask = DoorMask.BROKEN
+                recalc_block_point(world, pos)
+                loudness = 20
+        else:
+            res = False
+    # C 1258-1265: the tail.
+    if msg and can_see(world, pos):
+        events.append(MessageEvent(msg))
+    if loudness > 0:
+        # door was destroyed: the wake_nearto tail (C passes the raw
+        # loudness into dist2's compare -- SQUARED, the port's
+        # standing convention).
+        # SKIP: lock.c 1263-1264 -- needs shop-billing -- the add_damage(SHOP_DOOR_COST) shop-room arm
+        from .monmove import wake_nearto_core  # local import: monmove reads no cycle
+
+        wake_nearto_core(world, pos, loudness)
+    # SKIP: lock.c 1267-1271 -- needs occupation-interrupt -- the picking_at(x, y) stop_occupation / reset_pick arm (the hero's lock-picking interrupted by an unseen monster zap)
+    return res, events
+
+
+def _obstructed(world: World, pos: Pos, quietly: bool) -> bool:
+    """C: obstructed (src/lock.c 926-953) -- a monster (other than a
+    furniture mimic) or an object standing in the doorway.
+
+    The C "tail" / "blocks the way!" message arms are display-gated
+    (Some_Monnam + canspotmon); the port's quiet reading is the state
+    answer only -- the same shape doors._monster_at gives."""
+    mtmp = world.monster_at(pos)
+    if mtmp is not None and mtmp.m_ap_type != MapAppearance.M_AP_FURNITURE:
+        return True
+    return bool(world.items_at(pos))
 
 
 def _picklock(
