@@ -145,8 +145,8 @@ STUBs / named skips (each with the machinery it waits for):
     `touch_artifact` (always True -- no artifacts; the standing skip),
     `is_mines_prize` / `is_soko_prize` (vacuous, the standing note).
   SKIP: mon.c 1378-1379 — needs cold — the ICE_BOX ``removed_from_icebox`` half of meatbox (the floor-effects half IS ported)
-  SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatobj
-  SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse ``revive_corpse`` arm of meatcorpse
+  SKIP: mon.c 1563-1573 — needs rider-corpse — the Rider-corpse ``revive_corpse`` arm of meatobj
+  SKIP: mon.c 1683-1695 — needs rider-corpse — the Rider-corpse ``revive_corpse`` arm of meatcorpse
   SKIP: mon.c 1455-1456 — needs gift — ``mon_givit``
   SKIP: mon.c 1453-1454 — needs typed-eggs — the pyrolisk-egg explode (a generic egg's corpsenm is NON_PM)
   SKIP: mon.c 1976-1977 — needs artifacts — ``touch_artifact`` (always True; the plate also rides mon.c 1488 and 1592)
@@ -1529,7 +1529,7 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     changes nothing else; only the ``!ptr`` half (a forced-off-level
     shape) is unmodelled.
     SKIP: mon.c 1559-1560 — needs sokoban — the mines / sokoban prize exclusion (vacuous)
-    SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse revive arm (no revive_corpse: a Rider corpse is skipped, C's ``!revived_it`` continue)
+    SKIP: mon.c 1563-1573 — needs rider-corpse — the Rider-corpse revive arm (no revive_corpse: a Rider corpse is skipped, C's ``!revived_it`` continue)
     SKIP: mon.c 1581 — needs punishment-ball — the uball / uchain disjuncts
     SKIP: mon.c 1592 — needs artifacts — the ``touch_artifact`` disjunct of the engulf arm
     SKIP: mon.c 1626-1628 — needs scroll-discovery — the YUM YUM scroll arm
@@ -1555,7 +1555,7 @@ def meatobj(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
         # C 1563-1573: the Rider-corpse arm -- revive_corpse is unported;
         # C's !revived_it continue is the faithful reading (a Rider
         # corpse is neither eaten nor engulfed)
-        # SKIP: mon.c 1563-1573 — needs revival — the Rider-corpse revive arm (no revive_corpse)
+        # SKIP: mon.c 1563-1573 — needs rider-corpse — the Rider-corpse revive arm (no revive_corpse)
         if item.otyp == int(O.CORPSE) and item.corpsenm >= 0:
             cp = MONS[item.corpsenm]
             if cp is not None and is_rider(cp):
@@ -1666,7 +1666,7 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
     The named skips: the Rider-revive arm (1683-1695 -- no
     revive_corpse; a Rider corpse is SKIPPED, C's ``!revived_it``
     continue) and the minvis newsym tail (1721-1722, display no-op).
-    SKIP: mon.c 1683-1695 — needs revival — the Rider-corpse revive arm (no revive_corpse)
+    SKIP: mon.c 1683-1695 — needs rider-corpse — the Rider-corpse revive arm (no revive_corpse)
     SKIP: mon.c 1721-1722 — needs display — the minvis newsym tail"""
     if mon.mdata is None:
         return [], 0
@@ -1689,7 +1689,7 @@ def meatcorpse(world: World, mon: Monster, rng) -> Tuple[List[Event], int]:
             continue
         # C 1683-1695: the Rider-revive arm -- revive_corpse is
         # unported; C's !revived_it continue is the faithful reading
-        # SKIP: mon.c 1683-1695 — needs revival — the Rider-revive arm (no revive_corpse)
+        # SKIP: mon.c 1683-1695 — needs rider-corpse — the Rider-revive arm (no revive_corpse)
         if is_rider(corpsepm):
             continue
         if item.quan > 1:

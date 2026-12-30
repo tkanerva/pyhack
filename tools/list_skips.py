@@ -106,6 +106,14 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # obj_unpolyable / poly_obj / stone_to_flesh_obj -- so the LAST
     # `polyself` row closed)
     "polyself": "core/transforms.py (obj_shudders / polyuse / create_polymon / do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj) + core/zap.py (the bhito / bhitpile arms)",
+    # the revival family (PLAN-ITEMS phase H wave H2c: the zap.c
+    # 611-1249 revival + probe family landed as core/revive.py --
+    # probe_objchain / probe_monster / get_obj_location /
+    # get_mon_location / montraits / get_container_location /
+    # zombie_can_dig / revive / revive_egg / unturn_dead /
+    # unturn_you + corpse_revive_type -- so the LAST `revival` row
+    # closed)
+    "revival": "core/revive.py (probe_objchain / probe_monster / get_obj_location / get_mon_location / montraits / get_container_location / zombie_can_dig / revive / revive_egg / unturn_dead / unturn_you) + core/zap.py (the bhitm / bhito / zapyourself arms) + core/mkobj.py (corpse_revive_type)",
     # the shop
     "shop": "core/shk.py (the shopkeeper, phases 4a-4d)",
     "shop-billing": "core/shk.py (add_one_tobill / sub_one_frombill / do_pay / paybill)",
@@ -418,8 +426,8 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     pray-system prayer price-quotes priest-names priest-ranged priest-talk
     pronoun prop-system propellor protection-source punishment-ball quest-artifacts
     quests quiver reachability rebound reflection region
-    region-rects repair repo-loc resistances resume-context revisit-stream revival
-    riders rock-throwers rogue-level role-menu roles rolling-boulders
+    region-rects repair repo-loc resistances resume-context revisit-stream revival-ghosts revival-names revival-traits
+    rider-corpse riders rock-throwers rogue-level role-menu roles rolling-boulders
     rotting rust-traps saleable sanctuary sanctum-endgame save-format
     read-arms
     scroll-discovery seduce seduction setvoice shade
@@ -430,7 +438,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     special-levels special-rooms special-stock speed-system spells splitting
     spot-effects
     stamina stashed-gold statue-trap status-hilite status-updates stoning strangulation strategy
-    stun swallow swallowed-monster telekinesis
+    stun svc-bypass swallow swallowed-monster telekinesis
     teleport teleport-traps throne-loot throw-food thrown-axe thrwmm
     towel-state
     item-sanity pudding-merge sortloot spell-menu

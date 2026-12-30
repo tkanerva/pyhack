@@ -179,7 +179,7 @@ docstrings point at them):
   SKIP: zap.c 4887-4896 — needs mon-worn-gear — the monster reflection arm (``mon_reflects``: the reflect line, the reversal, gas_hit = FALSE); nothing in the subset wears anything
   SKIP: zap.c 4266 — needs mon-worn-gear — the ``defended(mon, AD_x)`` disjuncts of zhitm's resistance tests (4266, 4275, 4293, 4332, 4361, 4381, 4388)
   SKIP: zap.c 202 — needs bhit — the force bolt's own ``rnd(20) < 10 + find_mac(mtmp)`` hit check (bhitm's WAN_STRIKING arm; the _zap_beam walk has no hit test)
-  SKIP: zap.c 1170-1236 — needs revival — ``unturn_dead`` (the carried corpse / egg revival of WAN_UNDEAD_TURNING)
+  LANDED: zap.c 1169-1236 (H2c) -- unturn_dead (the carried corpse / egg revival of WAN_UNDEAD_TURNING; core/revive.py; the shop-owner naming is reduced, the shk_your / Shk_Your owner prefix is a named skip).
   LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it).  The zap_updown (3459-3460) + zap_dig (3473-3474) call sites stay named skips inside it (see the function's rows).
   SKIP: priest.c 870 — needs priest-ranged — the priest's divine lightning ``buzz(BZ_M_SPELL(BZ_OFS_AD(AD_ELEC)), 6, ...)``
   SKIP: timeout.c 1872 — needs air-levels — the Plane of Air thunderstorm ``buzz(...)``
@@ -203,8 +203,8 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   LANDED (part): zap.c 1252-1469 (H2a) -- cancel_item / blank_novel / drain_item (the cancellation family; the worn-gear ABON arms are computed from the worn spe, the costly_alteration shop-billing + the corpse revive-timer arms are named skips)
   LANDED (part): zap.c 3163-3229 (H2a) -- cancel_monst (the resist / self-cancel / clay-golem arms; normal_shape's cham field is a named skip)
   LANDED (part): zap.c 1489-2126 (H2b) -- obj_shudders / polyuse / create_polymon / do_osshock / obj_unpolyable / poly_obj / stone_to_flesh_obj (the transform family; core/transforms.py; the bypass / mail / sokoban / shop-billing / timer / spbestudied / animate_statue / leash arms are named skips inside it)
-  SKIP: zap.c 883-1249 -- needs revival -- revive / revive_egg / unturn_dead / unturn_you (the revival family; no revival state)
-  SKIP: zap.c 653-859 -- needs revival -- get_obj_location / get_mon_location / get_container_location / zombie_can_dig (the revival's location probes; no revival state)
+  LANDED (part): zap.c 883-1249 (H2c) -- revive / revive_egg / unturn_dead / unturn_you (the revival family; core/revive.py; the saved-mtraits / ghost / oname / oeaten / shop-billing / hatch-timer arms are named skips inside it)
+  LANDED (part): zap.c 611-875 (H2c) -- probe_objchain / probe_monster / get_obj_location / get_mon_location / montraits / get_container_location / zombie_can_dig (the revival's location probes; core/revive.py; the montraits saved-traits body and the minventory display are named skips inside it)
   SKIP: zap.c 5053-5146 -- needs melt-ice -- melt_ice / start_melt_ice_timeout / melt_ice_away (the ice-melt tail; the `melt-ice` token's rows)
   SKIP: zap.c 5550-5619 -- needs boulders -- fracture_rock / break_statue (the rock / statue breakage; no boulders state)
   LANDED: zap.c 6113-6172 (H1a) -- resist (the alev/dlev lottery; the port's rules.resists is the typed-subset query).
@@ -235,6 +235,7 @@ from .events import (
     StatusEvent,
     TeleportEvent,
     TrapDestroyedEvent,
+    UnturnDeadEvent,
 )
 from .hack import nomul_zero
 from .monst_defs import (
@@ -1076,31 +1077,32 @@ def _zap_teleport(
 def _zap_undead_turning(
     world: World, caster: Monster, target: Monster, spec: ZapSpec, rng
 ) -> Generator[List[Event], List[Event], None]:
-    """C: bhitm WAN_UNDEAD_TURNING + SPE_TURN_UNDEAD -> unturn_dead:
-    the undead take `rnd(8)` (+ the spell bonus, carried in the
-    spec) and flee; the living are unaffected.  The monflee() flee
-    itself is unported -- the port's ``Monster.mflee`` / ``mfleetim``
-    and the flee walk DO exist (monmove's appr -1, scrolls'
-    ``_monflee_untimed`` is the untimed subset), so the old "no flee
-    AI" wording was stale.
+    """C: bhitm WAN_UNDEAD_TURNING + SPE_TURN_UNDEAD (243-262):
+    ``unturn_dead(mtmp)`` first (the carried corpse / egg revival --
+    the ``UnturnDeadEvent`` intent, ``rules.apply_unturn_dead`` ->
+    ``revive.unturn_dead``), then the undead arm: ``dmg = rnd(8)``,
+    doubled for a knight (dbldam), + the spell bonus on the SPE side,
+    through ``resist`` (NOTELL).  The old port model ("the living are
+    unaffected" + "is turned and flees!") was re-grounded to C's
+    shapes: the undead take the damage; the LIVING get NO line at all
+    (C prints nothing for a non-undead target).
 
-    SKIP: zap.c 246 — needs revival — the ``unturn_dead(mtmp)`` call (the carried corpse / egg revival)
     SKIP: zap.c 259 — needs monflee — the ``monflee(mtmp, 0, FALSE, TRUE)`` flee call (monflee itself lives in scrolls.py's subset: SKIP: monmove.c 461-530, there)
     """
+    # C 246-247: unturn_dead first; its wake / reveal arms ride C's
+    # own tail flags (the registry path keeps the wake default).
+    yield [UnturnDeadEvent(target=target.id, you=False, by_hero=True, rng=rng)]
     if not target.is_undead:
-        yield [MessageEvent(f"{target.name} is unaffected.")]
         return
-    dmg = roll(rng, 8, 1) + spec.damage_bonus
-    # the caster id (decision 4)
-    yield [
-        DamageEvent(
-            target=target.id,
-            amount=dmg,
-            damage_type=DamageType.MELEE,
-            source=caster.id,
-        ),
-        MessageEvent(f"{target.name} is turned and flees!"),
-    ]
+    dmg = roll(rng, 8, 1)
+    # C 252-255: the knight double-damage gate (dbldam stays False --
+    # no quest-art state) then the SPE spell bonus (the spec carries
+    # it; wands pass 0).
+    if spec.damage_bonus:
+        dmg += spec.damage_bonus
+    oclass = ObjClass(spec.source.oclass) if spec.source is not None else ObjClass.WAND
+    _res, _rev = resist(world, target, oclass, dmg, False, rng)
+    yield _rev
 
 
 # ------------------------------------------------------------
@@ -3178,7 +3180,7 @@ def zapyourself(
     LANDED (part): zap.c 2826-2829 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst, self_cancel).
     SKIP: zap.c 2859-2863 -- needs speed-system -- the WAN_SPEED_MONSTER arm (speed_up, no speed state)
     SKIP: zap.c 2882-2888 -- needs speed-system -- the WAN_SLOW_MONSTER / SPE_SLOW_MONSTER arm (u_slow_down)
-    SKIP: zap.c 2917-2921 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_you, the revival family)
+    LANDED (part): zap.c 2917-2921 (H2c) -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_you, core/revive.py).
     SKIP: zap.c 2943-2968 -- needs trap-type -- the WAN_OPENING / SPE_KNOCK + WAN_LOCKING / SPE_WIZARD_LOCK arms (the trap-holding / boxlock machinery)
     SKIP: zap.c 2974-2979 -- needs probe-monster -- the WAN_PROBING arm (probe_objchain, H2's location probes)
     SKIP: zap.c 2980-3017 -- needs petrification -- the SPE_STONE_TO_FLESH arm (fix_petrification + the bhito inventory loop)
@@ -3402,6 +3404,13 @@ def zapyourself(
                 message=False,
                 rng=rng,
             )
+    elif _otyp in ("WAN_UNDEAD_TURNING", "SPE_TURN_UNDEAD"):
+        # C 2917-2921: unturn_you -- the carried corpse / egg revival
+        # walk + the undead-feel / stun arm or "You shudder in dread."
+        from .revive import unturn_you
+
+        learn_it = True  # C 2919
+        events += unturn_you(world, rng)
     elif _otyp in ("SPE_HEALING", "SPE_EXTRA_HEALING"):
         learn_it = True  # (no effect for spells...)
         from .rules import healup
@@ -3503,7 +3512,7 @@ def bhitm(world: World, mon: Monster, item: Item, rng) -> Tuple[int, List[Event]
     quest-artifact possession itself is a named skip (no quest-art
     state), so ``dbldam`` is always False.
 
-    SKIP: zap.c 243-262 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_dead + the rnd(8) undead damage, H2)
+    LANDED (part): zap.c 243-262 (H2c) -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (unturn_dead + the rnd(8) undead damage through resist; the is_vampshifter disjunct + the svc.context.bypasses + the monflee flee are named skips).
     SKIP: zap.c 263-334 -- needs polymorph -- the WAN_POLYMORPH / SPE_POLYMORPH / POT_POLYMORPH arm (system shock + newmcorpsenm + bypass; the poly itself is the landed _zap_polymorph path)
     LANDED (part): zap.c 335-340 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_monst).
     SKIP: zap.c 370-432 -- needs trap-type -- the WAN_LOCKING / SPE_WIZARD_LOCK + WAN_OPENING / SPE_KNOCK arms (the trap-holding / boxlock / saddle machinery)
@@ -3644,6 +3653,53 @@ def bhitm(world: World, mon: Monster, item: Item, rng) -> Tuple[int, List[Event]
                 world, mon, ObjClass(item.oclass), healamt // 2, True, rng
             )
             events += _rev
+    elif _otyp in ("WAN_UNDEAD_TURNING", "SPE_TURN_UNDEAD"):
+        # C 243-262: the undead-turning arm.  unturn_dead first; then
+        # the undead arm's rnd(8) (+ the knight dbldam gate, which
+        # stays False) + the SPE spell bonus, through resist(NOTELL).
+        # C's wake / reveal_invis head (245, 249-250) rides the
+        # arm's own flags.
+        from .mondata import is_undead
+        from .revive import unturn_dead
+
+        wake = False  # C 245
+        # C 1206's ``revive(otmp, !svc.context.mon_moving)``: the
+        # guard is FALSE at every hero-action site (the mthrowu 749
+        # precedent), so by_hero is always True.  C's unturn_dead
+        # pline()s the revival lines through the GLOBAL stream; the
+        # port's returns them, so the arm folds them into its own.
+        _rev_events = unturn_dead(world, mon, False, True, rng)
+        # C 246-247: ``if (unturn_dead(mtmp)) wake = TRUE`` -- C's
+        # unturn_dead returns the revival COUNT.  The port's returns
+        # the MESSAGE list, so wake rides "any revival line"; a
+        # revival that yields no line (youseeit false AND the revived
+        # monster unseen) would leave wake FALSE -- a recorded
+        # divergence, unreachable in the pinned shapes (the _sight
+        # fixture makes youseeit true).
+        if _rev_events:
+            wake = True
+        events += _rev_events
+        # C 248's is_vampshifter disjunct is dead (no vampshifter in
+        # the port -- the standing divergence, monmove 2124's shape).
+        if mon.mdata is not None and is_undead(mon.mdata):
+            reveal_invis = True  # C 249
+            wake = True  # C 250
+            dmg = roll(rng, 8, 1)  # C 251: rnd(8)
+            if dbldam:
+                dmg *= 2  # C 252-253
+            if _otyp == "SPE_TURN_UNDEAD":
+                from .spells import spell_damage_bonus
+
+                # C 3492-3516: the port's spell_damage_bonus RETURNS
+                # the bonus (bhp's 3668 adds it); C's takes the base
+                # dmg -- so the SPE arm adds the returned bonus.
+                dmg += spell_damage_bonus(hero)
+            # C 256: svc.context.bypasses -- no port state (named skip)
+            # SKIP: zap.c 256 -- needs svc-bypass -- the ``svc.context.bypasses = TRUE`` (make_corpse's no-corpsenm guard; no svc context state)
+            _res, _rev = resist(world, mon, ObjClass(item.oclass), dmg, False, rng)
+            events += _rev
+            # C 258-260: the monflee flee -- named skip (below).
+            # SKIP: zap.c 259 — needs monflee — the ``monflee(mtmp, 0, FALSE, TRUE)`` flee call (monflee itself lives in scrolls.py's subset: SKIP: monmove.c 461-530, there)
     elif _otyp == "WAN_SLEEP":
         from .potions import _sleep_monst
 
@@ -3751,7 +3807,7 @@ def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
     SKIP: zap.c 2236-2288 -- needs probe-monster -- the WAN_PROBING arm (the container / egg / tin / statue probe, H2)
     SKIP: zap.c 2289-2326 -- needs boulders -- the WAN_STRIKING / SPE_FORCE_BOLT arm (the boulder / statue fracture, H2)
     LANDED (part): zap.c 2327-2331 (H2a) -- the WAN_CANCELLATION / SPE_CANCELLATION arm (cancel_item; the newsym colour refresh is a named skip).
-    SKIP: zap.c 2346-2406 -- needs revival -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (revive / revive_egg, H2)
+    LANDED (part): zap.c 2346-2406 (H2c) -- the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm (revive / revive_egg + the resurrected / disappears / appears / reviving ladder; the mtame YMonnam naming + the Schroedinger / display_cinventory arms are named skips).
     SKIP: zap.c 2407-2417 -- needs boxlock -- the WAN_OPENING / SPE_KNOCK / WAN_LOCKING / SPE_WIZARD_LOCK arm (boxlock, H2)
     LANDED (part): zap.c 2426-2428 (H2b) -- the SPE_STONE_TO_FLESH arm (stone_to_flesh_obj; the STATUE / animate_statue arm is a named skip).
     """
@@ -3819,6 +3875,82 @@ def bhito(world: World, obj: Item, otmp: Item, rng) -> Tuple[int, List[Event]]:
             else:
                 poly_obj(world, obj, int(ObjType.STRANGE_OBJECT), rng)
                 # C 2234: newsym -- the display redraw no-op.
+    elif _otyp in ("WAN_UNDEAD_TURNING", "SPE_TURN_UNDEAD"):
+        # C 2346-2406: the revival arm.  An egg hatches (the timer is
+        # a named skip); a corpse revives through revive() with the
+        # explicit-magic norevive override (save / clear / restore on
+        # failure), then C's resurrected / disappears / appears /
+        # reviving-healer message ladder.
+        from .attrib import A_WIS, exercise
+        from .display import mon_visible
+        from .hacklib import is_hallucinating
+        from .mondata import mons, nonliving, type_is_pname
+        from .monst_defs import NON_PM
+        from .objnam import The, an, corpse_xname
+        from .revive import corpse_revive_type, get_obj_location, revive, revive_egg
+        from .role import PM_HEALER, role_if
+
+        if obj.otyp == int(ObjType.EGG):
+            revive_egg(world, obj)
+        elif obj.otyp == int(ObjType.CORPSE):
+            by_u = True  # C 2354: !svc.context.mon_moving -- FALSE at every hero-action site
+            corpsenm = corpse_revive_type(obj)
+            corpsname = corpse_xname(obj, article=False)
+            # C 2358-2360: the corpse's location BEFORE revive() uses
+            # it up (the "won't happen" fallback reads the port's own
+            # position field).
+            _ok, ox, oy = get_obj_location(world, obj, 0)
+            if not _ok:
+                ox, oy = obj.pos or (0, 0)
+            # C 2362-2364: explicit revival magic overrides the
+            # timer-based no-revive flag.
+            save_norevive = obj.norevive
+            obj.norevive = False
+            mtmp, _rev_events = revive(world, obj, True, rng)
+            if mtmp is None:
+                obj.norevive = save_norevive
+                res = 0  # C 2369: no monster implies the corpse survived
+            else:
+                hero = world.hero
+                row = mons(corpsenm) if corpsenm != NON_PM else None
+                learn_it = False
+                if can_see(world, (ox, oy)):
+                    if mon_visible(world, mtmp):
+                        # C 2373-2375: mtame ? YMonnam : Monnam -- the
+                        # port has no tame naming ladder at this site,
+                        # so the plain Monnam rides.
+                        events.append(MessageEvent(f"the {mtmp.name} is resurrected!"))
+                        learn_it = by_u  # C 2375
+                    else:
+                        # C 2377-2383: saw the corpse but not the
+                        # monster -- "The <name> corpse disappears."
+                        if row is not None and not type_is_pname(row):
+                            corpsname = The(corpsname)
+                        events.append(MessageEvent(f"{corpsname} disappears."))
+                else:
+                    # C 2384-2395: could not see the corpse's location
+                    if (
+                        role_if(world, PM_HEALER)
+                        and hero.deaf == 0
+                        and row is not None
+                        and not nonliving(row)
+                    ):
+                        if not type_is_pname(row):
+                            corpsname = an(corpsname)
+                        if not is_hallucinating(hero):
+                            events.append(
+                                MessageEvent(f"You hear {corpsname} reviving.")
+                            )
+                        else:
+                            events.append(MessageEvent("You hear a defibrillator."))
+                        learn_it = by_u  # C 2394
+                    if mon_visible(world, mtmp):
+                        # C 2396-2401: unseen corpse but seen monster
+                        events.append(MessageEvent(f"the {mtmp.name} appears."))
+                if learn_it:
+                    # C 2402-2403: exercise(A_WIS, TRUE) -- the port's
+                    # attrib.exercise is event-returning.
+                    events += exercise(world, A_WIS, True, rng)
     elif _otyp == "SPE_STONE_TO_FLESH":
         # C 2426-2428: the stone-to-flesh arm.
         from .transforms import stone_to_flesh_obj

@@ -165,20 +165,28 @@ def test_teleport_wand_moves_the_target_once():
 
 
 def test_undead_turning_wand_hurts_the_undead_only():
-    """C: bhitm WAN_UNDEAD_TURNING -> unturn_dead: the undead take
-    rnd(8) (+ the spell bonus) and the "turned and flees" line rides;
-    the living are unaffected.  Draws: the range, then the rnd(8)."""
+    """C: bhitm WAN_UNDEAD_TURNING (zap.c 243-262): unturn_dead runs
+    FIRST (the carried corpse / egg revival -- empty pack, no draws),
+    then the undead arm's rnd(8) rides resist(NOTELL).  The LIVING
+    get NO line at all (C prints nothing for a non-undead target) and
+    no damage; the old port model's "is unaffected." / "is turned and
+    flees!" lines were re-grounded away (the flee call is the named
+    skip `SKIP: zap.c 259`).  Draws: the walk's range pair, then the
+    rnd(8) -- the resist lottery draws nothing for a dataless monster
+    (the flat-stat demo pattern, resist's own guard)."""
     undead = make_monster(pos=(8, 4), is_undead=True, hp=8, max_hp=8)
     w = _wand_world(WandType.UNDEAD_TURNING, monsters=[undead])
     ev = use_wand(w, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(0, 2, 5))
     assert w.actors[undead.id].hp == 3  # 8 - rnd(8)=5
-    assert any("turned and flees" in e.text for e in ev if isinstance(e, MessageEvent))
+    assert not any(
+        "turned and flees" in e.text for e in ev if isinstance(e, MessageEvent)
+    )
 
     living = make_monster(pos=(8, 4), hp=8, max_hp=8)
     w2 = _wand_world(WandType.UNDEAD_TURNING, monsters=[living])
     ev2 = use_wand(w2, "player", WandType.UNDEAD_TURNING, Direction.E, SeqRng(0, 2))
     assert w2.actors[living.id].hp == 8  # untouched
-    assert any("unaffected" in e.text for e in ev2 if isinstance(e, MessageEvent))
+    assert not any("unaffected" in e.text for e in ev2 if isinstance(e, MessageEvent))
 
 
 # ------------------------------------------------------------

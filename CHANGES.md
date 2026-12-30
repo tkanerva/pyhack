@@ -1,3 +1,53 @@
+# PLAN-ITEMS phase H wave H2c: the revival family (zap.c 611-1249)
+
+**What landed** -- the H2c revival family in the NEW `core/
+revive.py`: `probe_objchain` (611-623), `probe_monster` (625-640),
+`get_obj_location` (653-689), `get_mon_location` (691-709),
+`montraits` (712-827, stub -> None + named skip),
+`get_container_location` (840-859), `container_nesting` (the C
+out-parameter), `zombie_can_dig` (862-875), `revive` (883-1154),
+`revive_egg` (1156-1166), `unturn_dead` (1169-1236), `unturn_you`
+(1238-1249), plus `corpse_revive_type` (mkobj.c 2143-2155).  The
+`Item.norevive` field (C: obj->norevive, obj.h) landed in the previous
+session's dirty tree and is exercised here.
+
+**Call sites wired** (`core/zap.py`): `bhitm`'s WAN_UNDEAD_TURNING /
+SPE_TURN_UNDEAD arm (243-262: `unturn_dead` first, then the undead's
+`rnd(8)` + the knight dbldam gate + the SPE `spell_damage_bonus`,
+through `resist(NOTELL)`); `bhito`'s arm (2346-2406: the `revive_egg`
+/ `revive` head with the norevive save/clear/restore override, then
+the resurrected / disappears / appears / reviving-healer ladder with
+the `exercise(A_WIS, TRUE)` tail); `zapyourself`'s arm (2917-2921:
+`unturn_you`); and the `_zap_undead_turning` registry producer
+rewritten to yield the new `UnturnDeadEvent` intent (applied by
+`rules.apply_unturn_dead` -> `revive.unturn_dead`) then the `rnd(8)`
+resist.
+
+**Re-groundings** (C wins, never silently): the old registry pin
+`test_undead_turning_wand_hurts_the_undead_only` asserted a "turned
+and flees!" line + an "is unaffected." line for the living -- C prints
+NEITHER (the flee call is the named skip `SKIP: zap.c 259`; a
+non-undead target gets no line at all).  `test_zap_beam_water_does_not_
+stop_the_wand`'s "unaffected" assertion re-grounded the same way.
+
+**Ledger**: 7 rows CLOSED (the zap.py module-ledger 1170-1236 /
+883-1249 / 653-859 rows + the bhitm 246 registry row + the zapyourself
+2917-2921 / bhitm 243-262 / bhito 2346-2406 rows); 8 named-skip rows
+OPENED in the new module + the bhitm arm (revival-traits /
+revival-ghosts / revival-names / eating / timers / shop-billing /
+eaten-food-tables / svc-bypass); the monmove.py Rider-corpse rows
+RE-TOKENISED `revival` -> `rider-corpse` (6 rows -- `revive_corpse`
+itself is unlanded).  The `revival` token RETIRES (out of
+KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit);
+`rider-corpse` / `revival-traits` / `revival-ghosts` /
+`revival-names` / `svc-bypass` are NEW.  Ledger 1998 -> 2000 rows /
+460 -> 464 tokens.
+
+**Verification**: 25 new pins (`tests/test_zap_h2c.py`); one mutation
+killed one pin (`revive`'s `corpse.quan > 1` -> `> 2`, killed by
+`test_revive_stack_splits_one_off`) and was restored by read-back.
+Suite 5932 -> 5957 passed / 64 skipped.
+
 # PLAN-ITEMS phase H wave H2b: the object transform family (zap.c 1489-2126)
 
 **What landed** -- the H2b transform family in the NEW `core/

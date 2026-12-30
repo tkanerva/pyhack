@@ -39,6 +39,7 @@ from .events import (
     TrapKnowledgeEvent,
     TrapSeenEvent,
     TrapTriggeredEvent,
+    UnturnDeadEvent,
     UnwornEvent,
     WieldEvent,
 )
@@ -1524,6 +1525,26 @@ def apply_cancel_monst(world: World, e: CancelMonstEvent, rng) -> List[Event]:
     return out
 
 
+def apply_unturn_dead(world: World, e: UnturnDeadEvent, rng=None) -> List[Event]:
+    """Apply an ``UnturnDeadEvent``: ``revive.unturn_dead`` (C:
+    unturn_dead, zap.c 1169-1236 -- the carried corpse / egg revival
+    walk).  The walk is stateful (the revived corpses leave the pack),
+    so it rides the choke point like ``apply_cancel_monst``; the
+    revival itself makes no further events (revive's lines are
+    MessageEvents the walk returns).  The revival's rng (the bag of
+    holding / enexto draws) rides ``e.rng`` when the producer
+    threaded one (the ``apply_cancel_monst`` precedent); the
+    driver's ``rng`` is the fallback."""
+    from .revive import unturn_dead  # local import: revive reads no cycle
+
+    target = world.actors.get(e.target)
+    if target is None:
+        return []
+    return unturn_dead(
+        world, target, e.you, e.by_hero, e.rng if e.rng is not None else rng
+    )
+
+
 def apply_teleport(world: World, e: TeleportEvent, rng) -> List[Event]:
     """Apply a ``TeleportEvent``: ``teleport_to_floor`` (C:
     u_teleport_mon).  The move happens EXACTLY ONCE -- the intent
@@ -1683,6 +1704,8 @@ def process_events(world: World, events: List[Event], rng) -> List[Event]:
             out += apply_door_destroy(world, e)
         elif isinstance(e, EdogEvent):
             out += apply_edog(world, e)
+        elif isinstance(e, UnturnDeadEvent):
+            out += apply_unturn_dead(world, e, rng)
         else:
             out.append(e)
     return out

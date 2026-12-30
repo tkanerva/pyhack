@@ -13,12 +13,11 @@ still bind.
 
 ## 2. Status
 
-**H2b LANDED (this session, an unfinished-round finish -- see §2p) --
-THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H2c -- revival (`revive`
-883-1154 / `revive_egg` / `unturn_dead` / `unturn_you`, zap.c
-883-1249, the `revival` token; the melt-ice timer waits for
-PLAN-STATE phase 0/C), then H3 (the wish).
-Ledger **1998 rows / 460 tokens**, suite **5932 passed / 64 skipped**.
+**H2c LANDED (this session, an unfinished-round finish -- see §2q) --
+THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H3 -- the wish (`makewish`
+/ `wishcmdassist` / `wish_history_*` / `item_what`; `do_enlightenment_
+effect` landed in H1a, `spell_hit_bonus` is already ported).
+Ledger **2000 rows / 464 tokens**, suite **5957 passed / 64 skipped**.
 PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).
@@ -210,12 +209,66 @@ is MINERAL (granite); (d) the `SeqRng`-vs-`_ScriptRng` split is now a
 standing pattern: shallow pins (one or two randint draws) stay on
 SeqRng, deep chains (makemon / mkobj) ride _ScriptRng.
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H2c --
-revival (`revive` 883-1154 / `revive_egg` / `unturn_dead` /
-`unturn_you`, zap.c 883-1249, the `revival` token; the location probes
-`get_obj_location` / `get_mon_location` / `get_container_location` /
-`zombie_can_dig` 653-859 ride with it), then H3 (the wish:
-`makewish` / `wishcmdassist` / `wish_history_*` / `item_what`).**
+**2q. SESSION NOTE (H2c -- LANDED, an unfinished-round finish).**  The
+previous session left the tree dirty exactly as its post-mortem
+predicted (`HANDOFF.md` / `core/events.py` / `core/rules.py` /
+`core/types.py` modified; `core/revive_part1.tmp` +
+`core/revive_part2.tmp` untracked; `core/revive.py` never written).
+This session finished it: (1) assembled `core/revive.py` from the two
+`.tmp` drafts (now in `.trash`) with the four KNOWN defects fixed --
+`newcham(..., mntmp=mptr)` (not `mdata=`), the `corpse.ox/oy` write
+DROPPED (Item has no ox/oy -- a recorded no-op divergence, the module
+docstring owns it), the doppelganger gate as
+`new_type == PM_NAMES.index("doppelganger")` (no `mlet == S_HUMAN`
+leftover), and the rng THREADED (`unturn_dead(..., rng)` /
+`UnturnDeadEvent.rng` / `apply_unturn_dead(world, e, rng)` with the
+driver-rng fallback, the `apply_cancel_monst` precedent); (2) wired
+the three call sites -- bhitm 243-262 (inline arm: `unturn_dead`
+first, then the undead's `rnd(8)` + dbldam + SPE `spell_damage_bonus`
+through `resist(NOTELL)`), bhito 2346-2406 (the norevive
+save/clear/restore + the resurrected/disappears/appears/reviving
+ladder + `exercise(A_WIS, TRUE)`), zapyourself 2917-2921
+(`unturn_you`), and the `_zap_undead_turning` registry producer
+rewritten to yield `UnturnDeadEvent` then the damage; (3) RE-GROUNDED
+two pins -- the old registry pin's "turned and flees!" / "is
+unaffected." lines are NOT C (C prints neither; the flee is the named
+skip `SKIP: zap.c 259`), same for `test_zap_beam_water_does_not_stop_
+the_wand`; (4) the ledger: 7 rows closed, 8 new named skips opened
+(`revival-traits` / `revival-ghosts` / `revival-names` / `svc-bypass`
+NEW tokens; `eating` / `timers` / `shop-billing` /
+`eaten-food-tables` standing), the monmove.py Rider-corpse rows
+RE-TOKENISED `revival` -> `rider-corpse` (6 rows) so `revival`
+retired into LANDED_SYSTEMS in the same commit; (5) 25 new pins
+(`tests/test_zap_h2c.py`); one mutation killed one pin (`revive`'s
+`corpse.quan > 1` -> `> 2`) and was restored by read-back.  Suite
+5932 -> 5957 passed / 64 skipped.  Ledger **1998 -> 2000 rows / 460 ->
+464 tokens**.  Gotchas hit: (a) the revival's makemon chain under
+`NO_MINVENT|NOWAIT|NOMSG` draws THREE presets (not four -- the
+`_sight`-less bhitm shape measured 3 with a counting rng); (b) C's
+`unturn_dead` returns the revival COUNT and pline()s the lines through
+the GLOBAL stream -- the port's returns the MESSAGE list, so the
+bhitm arm folds the list into its own events and `wake` rides "any
+revival line" (a recorded divergence, unreachable in the pinned
+shapes); (c) a kobold zombie IS undead, so C's `nonliving` verb is
+"reanimates", not "comes alive"; (d) the bare-access shape scanner
+(`test_monster_shape`) wants `you(hero).usteed` on a LITERAL -- no
+`hero_you = you(hero)` alias; (e) the pytest runner served STALE
+bytecode for several rounds (the same probe script gave different
+answers across runs) -- re-run before debugging a contradiction;
+(f) `PM_DOPPELGANGER` does not exist as a constant -- resolve it as
+`PM_NAMES.index("doppelganger")` (the post-mortem's warning held).
+
+**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H3 --
+the wish.  PLAN (surveyed against NetHack/src/zap.c 2589-2599 +
+the wish family):**
+
+- `makewish` / `wishcmdassist` / `wish_history_*` / `item_what`
+  (the wish's item-what ladder).  `do_enlightenment_effect` landed in
+  H1a; `spell_hit_bonus` is already ported (`zap.py:1101`).
+- Keep `makewish` gated on a `World.wizard` flag (default False, the
+  `create_particular` precedent) if the front-ends cannot ask.
+- The `WISHING` arm of `zapnodir` (2589-2599) is the named skip to
+  close; the `dowizcast` wizard-token row stays.
 
 
 ## 2d. SESSION NOTE (phase E core -- LANDED)

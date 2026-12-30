@@ -293,6 +293,29 @@ class CancelMonstEvent(Event):
 
 
 @dataclass(frozen=True)
+class UnturnDeadEvent(Event):
+    """Intent: revive the carried corpses / eggs of a monster or the
+    hero (C: unturn_dead, zap.c 1169-1236 -- the carried corpse / egg
+    revival of the WAN_UNDEAD_TURNING / SPE_TURN_UNDEAD arm).
+    Producer: ``core.zap.bhitm``'s undead-turning arm (C 243-262) and
+    ``core.zap.zapyourself``'s arm (C 2917-2921, the unturn_you head).
+    Applied by ``core.rules.apply_unturn_dead`` ->
+    ``core.revive.unturn_dead`` (the walk is stateful -- the corpses
+    go away -- so it rides the choke point like
+    ``apply_cancel_monst``).  ``you`` selects the hero's pack (C's
+    ``is_u``); ``by_hero`` is C's ``!svc.context.mon_moving`` (the
+    shop-charge gate of revive)."""
+
+    target: str
+    you: bool = False
+    by_hero: bool = True
+    # the revival's rng (C's global rn2: the bag-of-holding / enexto
+    # draws inside revive); None when the producer has no rng to
+    # thread (the revival then draws nothing).
+    rng: Any = None
+
+
+@dataclass(frozen=True)
 class TeleportEvent(Event):
     """Intent: the target is teleported to a random floor tile (C:
     bhitm's WAN_TELEPORTATION -> u_teleport_mon).  Applied by

@@ -199,9 +199,12 @@ def test_weffects_magic_missile_fires_two_dice():
 def test_zap_beam_water_does_not_stop_the_wand():
     """C 3909-3912: a wall of water / lava stops only THROWN / KICKED
     -- a ZAPPED_WAND flies over it.  A wall of water two squares east
-    of the hero does not stop the beam; the goblin BEHIND it takes the
-    bolt.  Draws: WIS, range (preset 3 -> 3 + 5 = 8, plenty), then the
-    effect's own (undead turning: rnd(8) = 5)."""
+    of the hero does not stop the beam; the goblin BEHIND it is still
+    standing (unharmed: a NON-undead target takes no damage and C
+    prints NO line for it -- the old port "unaffected." model was
+    re-grounded away in H2c).  Draws: WIS, range (preset 3 -> 3 + 5 =
+    8, plenty); the undead-turning arm draws NOTHING more for a
+    non-undead target."""
     from core.monst import MONS, PM_GOBLIN
     from core.types import Monster, TerrainType
 
@@ -218,11 +221,11 @@ def test_zap_beam_water_does_not_stop_the_wand():
     w = _world(monsters=[mon])
     w.map.tiles[4][8].typ = TerrainType.WATER
     item = _wand(WandType.UNDEAD_TURNING, otyp=int(ObjType.WAN_UNDEAD_TURNING))
-    # WIS, range 8, then rnd(8) = 5 (the goblin is NOT undead: the
-    # effect says "unaffected" and draws nothing more)
-    ev = weffects(w, item, 1, 0, 0, SeqRng(5, 3, 5))
+    # WIS, range 8; the goblin is NOT undead, so the arm draws nothing
+    # more and prints nothing.
+    weffects(w, item, 1, 0, 0, SeqRng(5, 3))
     assert w.map.tile_at((8, 4)).typ == TerrainType.WATER
-    assert any("unaffected" in e.text for e in ev if isinstance(e, MessageEvent))
+    assert mon.hp == 20  # the beam flew over the water and hit nothing
 
 
 def test_zap_beam_stops_at_a_closed_door():

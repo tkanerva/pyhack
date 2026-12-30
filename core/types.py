@@ -1423,6 +1423,12 @@ class Item:
     # by core.shk and cleared on leave).  A no_charge item picked up in
     # a shop is not billed (core.shk.billable).
     no_charge: bool = False
+    # norevive: the corpse / egg will not auto-revive (C: obj->norevive,
+    # obj.h 214 -- the revive timer's refusal flag; written by
+    # set_corpsenm's timer half, which the port does not have yet, and
+    # CLEARED (then restored on failure) by the explicit revival of
+    # unturn_dead / revive -- H2c).  The port writes it only there.
+    norevive: bool = False
 
 
 # ============================================================

@@ -191,7 +191,7 @@ def test_the_ledger_size_is_pinned():
     # rows OPENED inside zap_updown (mapseen x1, hole-trap x2,
     # drawbridge x1, utrap-type x1, quests x1, hiding x1):
     # 2001 - 4 + 7 = 2004 rows, tokens UNCHANGED at 461.
-    facts = "rows=%d (pinned 1998), tokens=%d (pinned 460), malformed=%d" % (
+    facts = "rows=%d (pinned 2000), tokens=%d (pinned 464), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1481,7 +1481,29 @@ def test_the_ledger_size_is_pinned():
     # `petrification` keep their other rows (zap.py 263-334 /
     # 2980-3017 / 490-520 + the rest of the tree): 2001 - 3 = 1998
     # rows, 461 - 1 = 460 tokens.
-    assert len(skips) == 1998 and len(tokens) == 460 and bad == [], facts
+    # PLAN-ITEMS phase H wave H2c (the revival family -- core/revive.py:
+    # probe_objchain / probe_monster / get_obj_location /
+    # get_mon_location / montraits / get_container_location /
+    # zombie_can_dig / revive / revive_egg / unturn_dead /
+    # unturn_you + corpse_revive_type; the bhitm 243-262 /
+    # bhito 2346-2406 / zapyourself 2917-2921 call sites wired):
+    # 7 rows CLOSED (the zap.py module-ledger 1170-1236 / 883-1249 /
+    # 653-859 rows + the bhitm 246 registry row folded into the
+    # _zap_undead_turning docstring + the zapyourself 2917-2921 /
+    # bhitm 243-262 / bhito 2346-2406 rows) and 6 named-skip rows
+    # OPENED in core/revive.py (revival-traits / revival-ghosts /
+    # revival-names / eating / timers / shop-billing /
+    # eaten-food-tables) + 1 in zap.py (svc-bypass, the bhitm
+    # 256 arm); the monmove.py Rider-corpse rows RE-TOKENISED
+    # `revival` -> `rider-corpse` (6 rows; `revive_corpse` itself is
+    # unlanded).  The `revival` token RETIRES (out of
+    # KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit);
+    # `rider-corpse` / `revival-traits` / `revival-ghosts` /
+    # `revival-names` / `svc-bypass` are NEW: 1998 - 7 + 7 = 1998...
+    # recount: 1998 - 3 (module rows) - 3 (call-site rows) + 7 (new
+    # revive.py rows) + 1 (svc-bypass) = 2000 rows; 460 - 1
+    # (`revival` out) + 5 (new) = 464 tokens.
+    assert len(skips) == 2000 and len(tokens) == 464 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
