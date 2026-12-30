@@ -2676,6 +2676,12 @@ class World:
     # H2), so it stays False in practice -- the flag exists so the
     # zapsetup / zapwrapup pair has a home.
     obj_zapped: bool = False
+    # C: go.poly_zapped (decl.h / zap.c 1661-1668, 2479-2499) -- the
+    # polymorph material do_osshock stamped while bhitpile walked a
+    # pile: bhitpile resets it to -1 before the walk, do_osshock sets
+    # it to the material when a roll succeeds, and bhitpile's tail
+    # reads it >= 0 to spawn create_polymon.  -1 = unset.
+    poly_zapped: int = -1
     # C: svl.level.flags.stasis_until (zap.c 2573-2581) -- the level's
     # stasis deadline: the wand of stasis keeps the longest duration
     # rather than the latest.  0 = unset (never zapped).  World-level

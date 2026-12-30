@@ -319,6 +319,9 @@ W_QUIVER = 0x00000200  # Quiver for (f)iring ammo
 W_SWAPWEP = 0x00000400  # Secondary weapon
 W_WEAPONS = W_WEP | W_SWAPWEP | W_QUIVER
 
+W_ART = 0x00001000  # Carrying artifact (not really worn; prop.h 114)
+W_ARTI = 0x00002000  # Invoked artifact (not really worn; prop.h 115)
+
 W_AMUL = 0x00010000  # Amulet
 W_RINGL = 0x00020000  # Left ring
 W_RINGR = 0x00040000  # Right ring
