@@ -68,7 +68,7 @@ Wave F2 landed the command half: doengrave (961-1285) + the engrave
   as in core.dig / core.invent); the ``uteetering_at_seen_pit`` /
   ``uescaped_shaft`` pit arms (C 210-212) are named skips (no
   teetering machinery); ``random_engraving`` (51-64) stays unported
-  (needs the rumors / engrave text files); ``disturb_grave`` (1728-1743)
+  (needs the rumors / engrave text files; wave H1b-2c-iii's ``zap_map``'s WAN_POLYMORPH arm carries the ``namegen`` row); ``disturb_grave`` (1728-1743)
   is a named divergence (no grave ``disturbed`` field; the ghoul
   spawn + exercise(A_WIS) half is unported).
 
@@ -294,7 +294,9 @@ def wipe_engr_at(
 
     The port's ``Engraving`` has no ``nowipeout`` bit (the minimal
     model drops it), so the C ``!ep->nowipeout`` half of the guard is
-    a no-op here; the HEADSTONE indelibility stays.  The BURN gate
+    a no-op here.  C (engrave.c 275) protects ONLY ``engr_type ==
+    HEADSTONE`` -- a MARK or ENGRAVE square IS erodible (the port had
+    this wrong until wave H1b-2c-iii).  The BURN gate
     (``ep->engr_type != BURN || is_ice(x, y) || (magical && !rn2(2))``)
     keeps only its ``magical`` half -- the port has no ice terrain
     (``is_ice`` is the standing ``water`` row; C 279's ``is_ice``
@@ -312,6 +314,7 @@ def wipe_engr_at(
     ep = tile.engr
     if ep is None or ep.type == E_HEADSTONE:
         return
+    # C 275 protects ONLY HEADSTONE; MARK / ENGRAVE squares erode.
     if ep.type == E_BURN and not (magical and not _rn2(rng, 2)):
         return
     eff_cnt = cnt

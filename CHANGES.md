@@ -1,3 +1,68 @@
+# PLAN-ITEMS phase H wave H1b-2c-iii: zap_map (zap.c 3641-3815)
+
+**What landed** -- `zap_map` in `core/zap.py`, the per-square map
+effects of a ZAPPED_WAND / cast spell, wired into `_zap_beam`'s walk at
+C's call site (3933-3938) with the terrain re-read (3937) following it.
+
+- `zap_map(world, pos, item, dz=0, rng) -> List[Event]` -- a
+  LIST-RETURNING ENTRY POINT (writes state directly, returns the
+  lines; C's `learn_it` flag + the `learnwand` tail live INSIDE, as C's
+  3812-3813 does).  The arms, in C's order:
+  - the cancellation head (3656-3657): `maybe_explode_trap` + the trap
+    re-read (a trap the explosion removed is gone from the probing
+    tail's `ttmp`);
+  - the zapping-down engraving subset (3659-3697): WRITTEN but
+    dormant on the lateral beam (only `zap_updown` passes `dz > 0` --
+    H1b-2c-iv).  Keyed off the fine otyp through `_otyp_name`, like
+    zapnodir / the cancellation head.
+  - the drawbridge arms (3699-3732): NAMED SKIPS (`drawbridge`
+    token; the port generates no drawbridges `find_drawbridge` could
+    find).
+  - the WAN_PROBING reveal (3734-3810): the SDOOR -> DOOR convert
+    (`cvt_sdoor_to_door` + `recalc_block_point` + `newsym`, the
+    cansee-gated "Probing reveals a secret door." line, the rogue-level
+    draft tail a named skip), the SCORR -> CORR convert + the "Probing
+    exposes a secret corridor." line, the trap reveal (`tseen = 1` +
+    the `You find %s%c` lottery -- the vibrating square takes "the" on
+    the invocation level via `dungeon.invocation_lev`, a hallucinating
+    hero rolls `rn2(4)` for "the" and never learns).  The map-terrain
+    half (`lastseentyp` diff / `show_map_spot` / `force_decor`) is a
+    NAMED SKIP (`mapseen` token; the port has no per-square last-seen
+    record).
+- `NONE_WANDS = DOOR_WANDS | {PROBING}` -- C's objects table marks
+  probing IMMEDIATE (objects.h 1484) and its whole weffects half is
+  the per-square `zap_map` inside the walk (no registry monster-arm
+  effect -- bhitm's WAN_PROBING arm is the container / egg / tin /
+  statue probe, H2).  So the probing wand walks with the NONE
+  sentinel; `weffects`' dispatch and `use_wand`'s gate read the new
+  set.
+- **engrave.py fix**: `wipe_engr_at`'s guard was over-broad (it
+  protected every non-DUST / non-BLOOD type as indelible); C 275
+  protects ONLY HEADSTONE.  MARK / ENGRAVE squares now erode (the
+  docstring's "HEADSTONE indelibility stays" was wrong -- corrected).
+  The `random_engraving` docstring row now names its token (`namegen`).
+- The module header's `zap.c 3641-3815` row CLOSED (LANDED line); the
+  bhit 3933-3938 call-site row CLOSED (the call is live).
+
+**Pins** -- 8 new in `tests/test_zap_h1b2c_iii.py` (the SDOOR reveal +
+the learnwand tail, the SCORR reveal, the unseen-trap reveal, the
+already-seen trap silence, the draw-free proof, and three through the
+bhit call site: the beam converts a secret door in its path, crosses a
+secret corridor, and leaves a non-probe wand's squares alone).
+
+**Ledger** 1997 -> 2001 rows / 461 -> 461 tokens: the 3641-3815 header
+row + the 3933-3938 call-site row CLOSED (2); 6 narrower named-skip
+rows OPENED inside `zap_map` (weffects x1 -- the dormant dz engraving
+subset, namegen x1 -- random_engraving, drawbridge x1, mapseen x2 --
+the map-terrain half + the force_decor arm, rogue-level x1 -- the SDOOR
+draft tail).  NO new tokens (all standing).
+
+**Mutation check** -- the trap-reveal gate flipped
+(`if not t_already_seen or hallu:` -> `if False:`): the unseen-trap pin
+died; restored by read-back.
+
+Suite **5862 -> 5870 passed / 64 skipped**.
+
 # PLAN-ITEMS phase H wave H1b-2c-ii: bhit's ZAPPED_WAND walk (_zap_beam + doorlock)
 
 **What landed** -- the full IMMEDIATE-wand beam, C's `bhit` ZAPPED_WAND

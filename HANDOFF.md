@@ -13,9 +13,9 @@ still bind.
 
 ## 2. Status
 
-**H1b-2c-ii LANDED (this session) -- see §2k. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c-iii -- `zap_map` (zap.c 3641-3815: the engraving subset, the probing reveal, the maybe_explode_trap head; drawbridge / map-mem arms = named skips), then H1b-2c-iv (`zap_updown`).**  PLAN-
+**H1b-2c-iii LANDED (this session) -- see §2l. THE IMMEDIATE TASK: PLAN-ITEMS phase H, wave H1b-2c-iv -- `zap_updown` (zap.c 3232-3425: the TRAPDOOR<->HOLE write, the probe-down bhitpile, the stone-to-flesh blood lines; the `dz` engraving subset inside `zap_map` is already written and dormant -- wire it; drawbridge / stairs / quest / holding-trap tails = named skips), then H2 (transforms / revival / terrain) and H3 (the wish).**  PLAN-
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
-**1991 rows / 461 tokens**, suite **5858 passed / 64 skipped**).
+**2001 rows / 461 tokens**, suite **5870 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
 planned is partly landed already, so it splits into three waves,
 in order:
@@ -398,6 +398,37 @@ message arm is cansee-gated (C 1258) -- a pin without
 `vision_recalc` sees no line; (4) `ZapSpec.effect` stays typed
 `ZapEffect` and the sentinel rides a `cast` (widening the annotation
 rippled through four `ZAP_EFFECTS[...]` index sites).
+
+**2l. SESSION NOTE (H1b-2c-iii -- LANDED, this session).**  `zap_map`
+(zap.py, zap.c 3641-3815) landed as a LIST-RETURNING ENTRY POINT and
+was wired into `_zap_beam` at C's call site (3933-3938) with the
+terrain re-read following.  Arms: the cancellation head (`maybe_explode_trap`
++ the trap re-read); the zapping-down engraving subset WRITTEN but
+dormant (only `zap_updown` passes dz > 0 -- H1b-2c-iv wires it); the
+WAN_PROBING reveal (SDOOR -> DOOR + the cansee-gated line, SCORR ->
+CORR + line, the trap reveal with the `You find %s%c` lottery +
+`invocation_lev` / hallucination arms); the `learn_it` -> `learnwand`
+tail INSIDE (C's 3812-3813 shape).  `NONE_WANDS = DOOR_WANDS |
+{PROBING}` -- C marks probing IMMEDIATE (objects.h 1484) and its whole
+weffects half is the per-square zap_map in the walk (no registry
+effect; bhitm's WAN_PROBING arm is the container/egg/tin/statue probe,
+H2).  Named skips: the drawbridge arms (`drawbridge`), the map-terrain
+half (`mapseen`: lastseentyp / show_map_spot / force_decor), the
+rogue-level draft tail (`rogue-level`), the WAN_POLYMORPH re-etch
+(`namegen`: random_engraving).  **engrave.py fix**: `wipe_engr_at`'s
+guard was over-broad (protected every non-DUST/non-BLOOD type); C 275
+protects ONLY HEADSTONE -- MARK / ENGRAVE squares now erode.  Ledger
+1997 -> 2001 rows / 461 -> 461 tokens (2 rows closed, 6 narrower rows
+opened, NO new tokens).  8 new pins
+(`tests/test_zap_h1b2c_iii.py`); one mutation killed (the trap-reveal
+gate flipped).  Suite 5862 -> 5870 passed / 64 skipped.  Gotchas hit:
+(1) the sandbox's `write_text` is LIVE even when the script later
+raises -- an assert failure mid-script can leave earlier writes in;
+re-read to confirm rather than assume; (2) the `_world` test helper
+needed a `traps=` kwarg (make_world has it, the local helper did not);
+(3) the token vocabulary: use STANDING tokens (`weffects`, `namegen`,
+`mapseen`, `rogue-level`, `drawbridge`) -- a new token must be added
+to tools/list_skips.py KNOWN_NEED_TOKENS in the same commit.
 
 **2b. SESSION NOTE (H1b-1 -- LANDED).**  `core/zap.py` gained the
 four self-contained H1b ends: `lightdamage` (3039-3070, the H1a

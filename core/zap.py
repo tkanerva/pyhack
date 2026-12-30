@@ -197,7 +197,7 @@ port's `zap()` / `use_wand` do not carry (PLAN-ITEMS phases H1-H3):
   LANDED: zap.c 2552-2628 (H1a) -- zapnodir / backfire / zappable / learnwand (the WISHING arm stays a named skip at 2589-2599).
   SKIP: zap.c 2640-2697 -- needs weffects -- dozap (the ``z`` command: getobj / getdir / shop halves; zappable / backfire / zapyourself land in H1a/H1b)
   LANDED (part): zap.c 3428-3441 (H1a) -- zapsetup / zapwrapup (World.obj_zapped).  LANDED: zap.c 3444-3490 (H1b-2c-i) -- weffects (the wand / spell dispatch; use_wand routes through it; the zap_updown / zap_dig call sites stay named skips inside it).
-  SKIP: zap.c 3641-3815 -- needs weffects -- zap_map (the map-wand family; no map wands)
+  LANDED: zap.c 3641-3815 (H1b-2c-iii) -- zap_map (the per-square map effects: the cancellation head + the engraving subset + the WAN_PROBING reveal + the learn_it tail; the drawbridge / map-mem / map-terrain / force_decor arms are named skips inside it)
   SKIP: zap.c 3232-3425 -- needs weffects -- zap_updown (the up/down stair wands; no stair wands)
   SKIP: zap.c 1252-2126 -- needs polyself -- cancel_item / cancel_monst / drain_item / poly_obj / stone_to_flesh_obj / polyuse / create_polymon / do_osshock / obj_unpolyable / obj_shudders (the transform family; no polymorph-of-object state)
   SKIP: zap.c 883-1249 -- needs revival -- revive / revive_egg / unturn_dead / unturn_you (the revival family; no revival state)
@@ -3848,6 +3848,15 @@ WAND_ZAPS: Dict[WandType, Tuple[ZapEffect, int]] = {
 # is the force bolt, d(2,12) -- so it is NOT in this set.)
 DOOR_WANDS = frozenset({WandType.OPENING, WandType.LOCKING})
 
+# C's objects table marks probing IMMEDIATE (objects.h 1484), and its
+# whole weffects half is bhit's ZAPPED_WAND walk -- the per-square
+# zap_map (3933-3938) plus the terrain stop; there is no registry
+# monster-arm effect for a probe (bhitm's WAN_PROBING arm is the
+# container / egg / tin / statue probe, H2's location probes).  So the
+# probing wand walks with the NONE sentinel like the door wands, and
+# its zap_map half does the revealing.  (H1b-2c-iii.)
+NONE_WANDS = DOOR_WANDS | frozenset({WandType.PROBING})
+
 
 class _NoneEffect:
     """The ZapSpec.effect stand-in of the door-only wands (a private
@@ -3914,7 +3923,7 @@ def _apply(world: World, events: List[Event], rng) -> List[Event]:
 
 
 def _zap_beam(
-    world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng
+    world: World, caster_id: str, direction: Direction, spec: ZapSpec, rng, dz: int = 0
 ) -> List[Event]:
     """The IMMEDIATE-wand beam walk (C: weffects -> bhit with the
     ZAPPED_WAND flag, zap.c 3933-3938 / 4008-4094).
@@ -3927,8 +3936,10 @@ def _zap_beam(
     - the map edge backs the beam up one square and stops (3893-3897);
     - a wall of water / lava wall does NOT stop it (3909-3912: only
       THROWN / KICKED break there -- the beam flies over);
-    - the per-square `zap_map` call (3933-3938) is H1b-2c-iii -- a
-      named skip at the call site; the terrain re-read (3937) stays;
+    - the per-square `zap_map` call (3933-3938) is LIVE (H1b-2c-iii):
+      the map-wand family runs per square, the terrain re-read (3937)
+      follows it, and the `learn_it` flag rides the (events, learn_it)
+      pair back to the `learnwand` tail (C 3812-3813 / 4080);
     - the monster arm (4008-4051): the registry effect (PLAN-BREATH
       decision 7 -- `ZAP_EFFECTS[spec.effect]`, NOT `bhitm`, which
       dispatches off the fine otyp the fixture wands do not carry).
@@ -3951,8 +3962,7 @@ def _zap_beam(
     GONE: C's weffects beam emits no event of its own (the monster
     arm's lines are the effect's), so the port drops them too.
 
-    SKIP: zap.c 3933-3938 -- needs weffects -- the per-square zap_map call (the engraving subset / probing reveal / maybe_explode_trap head; H1b-2c-iii)
-    SKIP: zap.c 4052-4057 -- needs invisible-state -- the WAN_PROBING probing-invisible-object arm (glyph_is_invisible; no invisible map glyphs, no probing wand)
+    SKIP: zap.c 4052-4057 -- needs invisible-state -- the WAN_PROBING probing-invisible-object arm (glyph_is_invisible; no invisible map glyphs -- the probing wand itself landed in H1b-2c-iii)
     """
     caster = world.actors[caster_id]
     from .lock import doorlock
@@ -3973,7 +3983,10 @@ def _zap_beam(
         # KICKED -- a ZAPPED_WAND flies over (no arm here).
         # C 3918-3927 (iron bars) is THROWN / KICKED only -- no arm.
         # C 3933-3938: the per-square zap_map call + the terrain
-        # re-read (the named skip above; the re-read stays).
+        # re-read (the terrain might have changed -- an exposed secret
+        # door / corridor).  H1b-2c-iii: the call is LIVE.
+        if spec.source is not None:
+            events += zap_map(world, pos, spec.source, dz, rng)
         typ = world.map.tile_at(pos).typ
         monster = world.monster_at(pos)
         if monster is not None and not monster.is_hero:
@@ -4053,6 +4066,189 @@ def _wand_dir(item: Item, otyp: Optional[str]) -> int:
     if item.wand_type in WAND_ZAPS:
         return IMMEDIATE
     return NODIR
+
+
+def zap_map(world: World, pos: Pos, item: Item, dz: int = 0, rng=None) -> List[Event]:
+    """C: zap_map (zap.c 3641-3815) -- the per-square map effects of a
+    ZAPPED_WAND / cast spell, run by the bhit walk BEFORE the monster
+    and object arms (3933-3938) and BEFORE the door / terrain stop.
+
+    A LIST-RETURNING ENTRY POINT (like weffects / zapyourself: it
+    writes state directly and returns the lines; the purity gate scans
+    only PRODUCERS).  C's ``learn_it`` flag and its ``learnwand`` tail
+    (3812-3813) live INSIDE zap_map; the port keeps that exact shape --
+    the flag is local and the tail runs here, the return is the event
+    list alone.
+
+    The arms, in C's order:
+
+    - the cancellation head (3656-3657): ``maybe_explode_trap`` +
+      the trap re-read (a trap the explosion removed is gone from the
+      probing tail's ``ttmp``);
+    - the zapping-down engraving subset (3659-3697): only reachable
+      through ``zap_updown`` (H1b-2c-iv) -- the lateral ``_zap_beam``
+      never passes ``dz > 0``, so the arm is live-but-dormant here.
+      The wand half is keyed off the fine otyp (C's ``obj->otyp``);
+      the spell half (SPE_POLYMORPH / SPE_CANCELLATION /
+      SPE_TELEPORT_AWAY / SPE_STONE_TO_FLESH) has no caster on this
+      path yet;
+    - the drawbridge arms (3699-3732): named skips (no drawbridge
+      machinery -- the standing ``drawbridge`` token; C's
+      ``find_drawbridge`` never fires on the port's levels anyway);
+    - the WAN_PROBING reveal (3734-3810): the SDOOR -> DOOR convert
+      + the cansee-gated line + the rogue-level draft (named skip),
+      the SCORR -> CORR convert + line, the trap reveal (``tseen = 1``
+      + the ``You find %s%c`` lottery: the vibrating square takes
+      "the" on the invocation level, a hallucinating hero rolls
+      ``rn2(4)`` for "the" and never learns).  The map-terrain half
+      (``lastseentyp`` / ``glyph_at`` / ``show_map_spot`` /
+      ``force_decor``) is a NAMED SKIP -- the port has no per-square
+      last-seen record (the ``map-mem`` token) and no furniture
+      description;
+    - the ``learn_it`` -> ``learnwand`` tail (3812-3813), exactly as
+      C (the caller reads the flag; the tail is NOT here).
+
+    SKIP: zap.c 3659-3697 -- needs weffects -- the zapping-down engraving arms (reachable only via zap_updown; H1b-2c-iv keeps them dormant until the dz path lands)
+    SKIP: zap.c 3669-3670 -- needs namegen -- the WAN_POLYMORPH arm's random_engraving text (the engrave / rumors text files; the port deletes + rewrites nothing -- named skip)
+    SKIP: zap.c 3699-3732 -- needs drawbridge -- the find_drawbridge open / close / destroy arms (no drawbridge machinery)
+    SKIP: zap.c 3741-3749 -- needs mapseen -- the probing map-terrain half (svl.lastseentyp diff, show_map_spot, the TODO message)
+    SKIP: zap.c 3759-3761 -- needs rogue-level -- the SDOOR arm's !cansee draft_message tail
+    SKIP: zap.c 3775-3780 -- needs mapseen -- the ICE / furniture arm (force_decor; no decor description, no furniture terrain)
+    """
+    from .display import trap_at
+    from .dungeon import invocation_lev
+    from .engrave import (
+        E_ENGRAVE,
+        E_HEADSTONE,
+        del_engr_at,
+        engr_at,
+        wipe_engr_at,
+    )
+    from .hacklib_inflection import an
+    from .objnam import the
+    from .traps import trapname
+    from .types import TrapType
+
+    hero = world.hero
+    events: List[Event] = []
+    learn_it = False
+    _otyp = _otyp_name(item)
+
+    # C 3656-3657: the cancellation head + the trap re-read (maybe_explode_trap
+    # may explode / delete the trap; the probing tail re-reads below).
+    ttmp = trap_at(world, pos)
+    _explode_events, _explode_learn = maybe_explode_trap(world, ttmp, item, rng)
+    events += _explode_events
+    learn_it = learn_it or _explode_learn
+    ttmp = trap_at(world, pos)  # C 3657: refresh in case the trap is gone
+
+    # C 3659-3697: the zapping-down engraving subset.  The lateral beam
+    # never passes dz > 0 (only zap_updown does -- H1b-2c-iv), so this
+    # arm is dormant on the _zap_beam path; it is written for the
+    # updown wave that lands on top of it.
+    if dz > 0:
+        ep = engr_at(world.map, pos[0], pos[1])
+        if ep is not None and ep.type != E_HEADSTONE:
+            if _otyp in ("WAN_POLYMORPH", "SPE_POLYMORPH"):
+                # C 3666-3671: del_engr + random_engraving + make_engr_at
+                del_engr_at(world.map, pos[0], pos[1])
+                # (the random_engraving re-etch text: the named skip
+                # row in the docstring, needs namegen -- the rumors /
+                # engrave text files; the deletion above stays.)
+            elif _otyp in (
+                "WAN_CANCELLATION",
+                "SPE_CANCELLATION",
+                "WAN_MAKE_INVISIBLE",
+            ):
+                # C 3672-3676: the vanish arm
+                del_engr_at(world.map, pos[0], pos[1])
+            elif _otyp in ("WAN_TELEPORTATION", "SPE_TELEPORT_AWAY"):
+                # C 3677-3680: rloc_engr -- move the engraving away.
+                # The port has no rloc_engr (the standing skip); C's
+                # teleport-warded move deletes it here as the nearest
+                # live equivalent.
+                del_engr_at(world.map, pos[0], pos[1])
+            elif _otyp == "SPE_STONE_TO_FLESH":
+                if ep.type == E_ENGRAVE:
+                    events.append(
+                        MessageEvent(
+                            "floor runs like butter!"
+                            if hacklib.is_hallucinating(hero)
+                            else "edges on the floor get smoother."
+                        )
+                    )
+                    wipe_engr_at(world.map, pos[0], pos[1], _dice(rng, 2, 4), rng, True)
+            elif _otyp in ("WAN_STRIKING", "SPE_FORCE_BOLT"):
+                # C 3690-3693: the force bolt erodes the engraving
+                wipe_engr_at(world.map, pos[0], pos[1], _dice(rng, 2, 4), rng, True)
+
+    # C 3699-3732: the !u.dz drawbridge arms -- named skips (the
+    # find_drawbridge machinery; the port generates no drawbridges the
+    # beam could find).
+
+    # C 3734-3810: the WAN_PROBING reveal (either up/down or lateral).
+    if _otyp == "WAN_PROBING":
+        # C 3741-3749: the map-terrain half (lastseentyp diff +
+        # show_map_spot + force_decor) -- named skips (no per-square
+        # last-seen record; the map-mem token).
+        typ = world.map.tile_at(pos).typ
+        # C 3752-3761: the SDOOR arm -- a secret door is revealed and
+        # converted into a regular (closed) door.
+        if typ == TerrainType.SDOOR:
+            from .mklev import cvt_sdoor_to_door
+
+            cvt_sdoor_to_door(world.map, pos)
+            recalc_block_point(world, pos)
+            from .display import newsym
+
+            newsym(world, pos)
+            if can_see(world, pos):
+                events.append(MessageEvent("Probing reveals a secret door."))
+                learn_it = True
+            # C 3759-3761: the !cansee rogue-level draft tail -- named
+            # skip (no rogue level; the standing token).
+        # C 3766-3771: the SCORR arm -- a secret corridor is exposed.
+        elif typ == TerrainType.SCORR:
+            from .vision import unblock_point
+
+            world.map.tile_at(pos).typ = TerrainType.CORR
+            unblock_point(world, pos)
+            from .display import newsym
+
+            newsym(world, pos)
+            events.append(MessageEvent("Probing exposes a secret corridor."))
+            learn_it = True
+        # C 3775-3780: the ICE / furniture arm (force_decor) -- named
+        # skip (no decor description; the map-mem / display token).
+        # C 3787-3809: the trap reveal -- an undiscovered trap under
+        # the probed square becomes known.
+        if ttmp is not None:
+            t_already_seen = ttmp.seen
+            hallu = hacklib.is_hallucinating(hero)
+            ttmp.seen = True
+            from .display import newsym
+
+            newsym(world, pos)
+            if not t_already_seen or hallu:
+                ttmpname = trapname(ttmp.trap_type)
+                use_the = (
+                    not hallu
+                    and ttmp.trap_type == TrapType.VIBRATING_SQUARE
+                    and invocation_lev(world)
+                ) or (hallu and not _rn2(rng, 4))
+                events.append(
+                    MessageEvent(
+                        f"You find {(the(ttmpname) if use_the else an(ttmpname))}"
+                        f"{chr(33) if use_the else chr(46)}"
+                    )
+                )
+                # C 3807: learn_it = !hallu
+                learn_it = learn_it or (not hallu)
+    # C 3812-3813: the learn_it -> learnwand tail (inside zap_map, as
+    # in C -- the bhit walk does NOT re-call learnwand here).
+    if learn_it:
+        learnwand(world, item)
+    return events
 
 
 def weffects(
@@ -4136,13 +4332,16 @@ def weffects(
         else:
             _wt = item.wand_type
             _dir = _direction(dx, dy)
-            if _wt in DOOR_WANDS and _dir is not None:
-                # C: opening / locking / striking walk with no registry
-                # effect of their own -- bhit's DOOR arm (4070-4089 ->
-                # lock.doorlock) is their whole weffects half (bhitm's
-                # opening / locking / knock arms are the trap-holding /
-                # boxlock / saddle machinery, H2 named skips).  The
-                # effect is None: _zap_beam guards the registry call.
+            if _wt in NONE_WANDS and _dir is not None:
+                # C: opening / locking / probing walk with no registry
+                # effect of their own -- opening / locking's whole
+                # weffects half is bhit's DOOR arm (4070-4089 ->
+                # lock.doorlock) and probing's is the per-square
+                # zap_map (3933-3938) inside the walk (bhitm's opening
+                # / locking / knock / probing arms are the trap-holding
+                # / boxlock / saddle / container machinery, H2 named
+                # skips).  The effect is None: _zap_beam guards the
+                # registry call.
                 spec = ZapSpec(
                     effect=cast(ZapEffect, NONE_EFFECT),
                     power=0,
@@ -4239,7 +4438,7 @@ def use_wand(
     if wand.spe <= 0:
         useup(world, caster_id, wand)
 
-    if wand_type not in WAND_ZAPS and wand_type not in DOOR_WANDS:
+    if wand_type not in WAND_ZAPS and wand_type not in NONE_WANDS:
         # The wand's case has no ported effect yet (C: the remaining
         # weffects() / bhitm() cases -- make invisible / slow / speed /
         # probing / digging / nothing); each stays a named skip in the
