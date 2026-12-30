@@ -4,8 +4,10 @@ phase C).
 This module is the port of the naming slice the inventory needs
 (PLAN-INVENT.md decision 9): objnam.c's other functions (the
 hallucination names, xcalled's full form, the fruit machinery, oname,
-the shop's paydoname, readobjnam's wish parser, the whole
+the shop's paydoname, readobjnam's postparse / top-level parser, the whole
 simple-name family) stay unported -- the full list is at the bottom.
+H3b-1 lands readobjnam_init / preparse / parse_charges (objnam.c
+3966-4271) below.
 
 The two entry points callers want:
 
@@ -31,8 +33,9 @@ strprepend (Python slicing), no bounds panics.
 Not ported (named, per decision 9): minimal_xname / safe_typename /
 distant_name (the end-of-game disclosure; ``simpleonames`` is the one
 caller-side stand-in, uhitm.c 1976), the fruit machinery
-(SLIME_MOLD), obj_is_pname / has_oname / the artifact name paths (no
-artifact system), the price / unpaid columns (PLAN-SPECIAL-ROOMS),
+(SLIME_MOLD; only the per-World current fruit id needed by
+readobjnam_init), obj_is_pname / has_oname / the artifact name paths
+(no artifact system), the price / unpaid columns (PLAN-SPECIAL-ROOMS),
 the leash / candelabrum / candle / tin / glob special cases (those
 items are not generated), the wizard-mode weight / gender disclosure,
 the opoisoned / odiluted / olocked / otrapped / obroken arms (no
@@ -44,7 +47,8 @@ capitalized-monster list; ``the``'s stand-in is documented there).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Optional, Protocol
 
 from .hacklib import mungspaces
 from .hacklib_inflection import an, makeplural, s_suffix
@@ -59,7 +63,7 @@ from .monst import (
     PM_WIZARD_OF_YENDOR,
     monname,
 )
-from .monst_defs import FEMALE, MALE, MGender, NEUTRAL
+from .monst_defs import FEMALE, MALE, MGender, NEUTRAL, NON_PM
 from .monst_data import PM_NAMES
 from .objects import (
     DEF_OC_SYMS,
@@ -966,6 +970,470 @@ def currency(amount: int) -> str:
     return "zorkmid" if amount == 1 else "zorkmids"
 
 
+# ------------------------------------------------------------
+# readobjnam input parsing (C: objnam.c 3962-4271, PLAN-ITEMS H3b-1)
+# ------------------------------------------------------------
+
+
+TIN_UNDEFINED = 0
+TIN_EMPTY = 1
+TIN_SPINACH = 2
+RANDOM_TIN = -2
+SPE_LIM = 99  # include/obj.h 49
+
+
+class _PrefixRng(Protocol):
+    """The two draws used by preparse (rn2 / rnd; RngLike also has d)."""
+
+    def rn2(self, x: int) -> int: ...
+
+    def rnd(self, x: int) -> int: ...
+
+
+@dataclass
+class ReadObjNameData:
+    """C's ``struct _readobjnam_data`` (objnam.c 13-33), with Python strings.
+
+    ``_text`` is C's mutable ``bp`` allocation and ``bp_idx`` its current
+    pointer offset.  Keeping both is necessary: ``strsubst`` in preparse
+    edits the allocation while ``bp`` still points into it.  ``remaining``
+    exposes the current suffix; ``original`` is the input snapshot.
+    ``ftype`` replaces C's ``svc.context.current_fruit`` read and lives
+    on ``World`` (include/context.h 150).  The C pointer fields that only
+    matter to later postparse stages are represented as optional strings
+    rather than sentinel pointers.
+    """
+
+    original: str
+    otmp: Optional[Item] = None
+    bp_idx: int = 0
+    oclass: int = 0
+    un: Optional[str] = None
+    dn: Optional[str] = None
+    actualn: Optional[str] = None
+    name: Optional[str] = None
+    p_idx: Optional[int] = None
+    cnt: int = 0
+    spe: int = 0
+    spesgn: int = 0
+    typ: int = 0
+    very: int = 0
+    rechrg: int = 0
+    blessed: int = 0
+    uncursed: int = 0
+    iscursed: int = 0
+    ispoisoned: int = 0
+    isgreased: int = 0
+    eroded: int = 0
+    eroded2: int = 0
+    erodeproof: int = 0
+    locked: int = 0
+    unlocked: int = 0
+    broken: int = 0
+    real: int = 0
+    fake: int = 0
+    halfeaten: int = 0
+    mntmp: int = NON_PM
+    contents: int = TIN_UNDEFINED
+    islit: int = 0
+    unlabeled: int = 0
+    ishistoric: int = 0
+    isdiluted: int = 0
+    trapped: int = 0
+    doorless: int = 0
+    open: int = 0
+    closed: int = 0
+    looted: int = 0
+    tmp: int = 0
+    tinv: int = 0
+    tvariety: int = RANDOM_TIN
+    mgend: int = -1
+    wetness: int = 0
+    gsize: int = 0
+    ftype: int = 0
+    zombify: bool = False
+    globbuf: str = ""
+    fruitbuf: str = ""
+    _text: str = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._text = self.original
+
+    @property
+    def remaining(self) -> str:
+        """C's ``d->bp`` suffix (not a copy of the whole input)."""
+        bound = len(self._text)
+        start = self.bp_idx
+        return self._text[start:bound]
+
+    def replace_from_bp(self, old: str, new: str = "") -> None:
+        """C ``strsubst(d->bp, old, new)``: first case-sensitive occurrence."""
+        at = self._text.find(old, self.bp_idx)
+        if at >= 0:
+            end = at + len(old)
+            self._text = self._text[:at] + new + self._text[end:]
+
+
+def readobjnam_init(text: str, world: World) -> ReadObjNameData:
+    """C: readobjnam_init (objnam.c 3966-3995).
+
+    This wave supplies the current fruit id explicitly.  The complete fruit
+    table / option writer remains deferred; a demo world has C's initial
+    ``slime mold`` fruit id 1.
+    """
+    return ReadObjNameData(original=text, ftype=world.current_fruit)
+
+
+def _starts_at(text: str, prefix: str) -> bool:
+    """C ``!strncmpi(text, prefix, strlen(prefix))``."""
+    return text[: len(prefix)].lower() == prefix.lower()
+
+
+def _digit_end(text: str, at: int) -> int:
+    """C's ``while (digit(*p)) p++`` pointer walk (ASCII digits only)."""
+    end = at
+    while end < len(text) and "0" <= text[end] <= "9":
+        end += 1
+    return end
+
+
+def _c_atoi(text: str, at: int) -> int:
+    """C ``atoi`` at ``at``: whitespace, an optional sign, then digits."""
+    i = at
+    while i < len(text) and text[i] in " \t\n\r\v\f":
+        i += 1
+    sign = 1
+    if i < len(text) and text[i] in "+-":
+        sign = -1 if text[i] == "-" else 1
+        i += 1
+    end = _digit_end(text, i)
+    return sign * int(text[i:end]) if end > i else 0
+
+
+def _skip_spaces(text: str, at: int) -> int:
+    while at < len(text) and text[at] == " ":
+        at += 1
+    return at
+
+
+def _corpse_prefix_length(text: str) -> int:
+    """C's corpse/statue/figurine ``of [a|an|the] `` prefix length."""
+    if _starts_at(text, "corpse ") or _starts_at(text, "statue "):
+        length = 7
+    elif _starts_at(text, "figurine "):
+        length = 9
+    else:
+        return 0
+    length += 3  # "of "
+    at = length - 3
+    if not _starts_at(text[at:], "of "):
+        return 0
+    rest = text[length:]
+    if _starts_at(rest, "a "):
+        length += 2
+    elif _starts_at(rest, "an "):
+        length += 3
+    elif _starts_at(rest, "the "):
+        length += 4
+    return length
+
+
+def readobjnam_preparse(d: ReadObjNameData, world: World, rng: _PrefixRng) -> bool:
+    """C: readobjnam_preparse (objnam.c 3999-4209).
+
+    Returns C's ``res``: true for an initially empty input.  C sets
+    ``res = 0`` on every nonempty iteration, so even a qualifier-only
+    nonempty input returns false after its qualifiers are consumed.
+    Wizard-only states are gated on ``world.wizard`` exactly where C reads
+    ``wizard``.
+    """
+    res = True
+    save_bp: Optional[int] = None
+
+    while True:
+        bp = d.remaining
+        if not bp:
+            break
+        res = False
+        consumed = 0
+
+        if _starts_at(bp, "an "):
+            consumed = 3
+            d.cnt = 1
+        elif _starts_at(bp, "a "):
+            consumed = 2
+            d.cnt = 1
+        elif _starts_at(bp, "the "):
+            consumed = 4
+        elif not d.cnt and "0" <= bp[0] <= "9" and bp != "0":
+            d.cnt = _c_atoi(bp, 0)
+            # C advances d->bp through the digits and spaces itself; l stays
+            # zero, so do not also add a second offset at the loop tail.
+            d.bp_idx += _skip_spaces(bp, _digit_end(bp, 0))
+            continue
+        elif bp[0] in "+-":
+            d.spesgn = 1 if bp[0] == "+" else -1
+            # C increments bp for the sign, then atoi and the digit walk
+            # start at that new pointer.  The final generic bp += l also
+            # consumes the prefix's trailing spaces.
+            d.spe = _c_atoi(bp, 1)
+            d.bp_idx += 1 + _skip_spaces(bp[1:], _digit_end(bp[1:], 0))
+            consumed = 0
+        elif _starts_at(bp, "blessed ") or _starts_at(bp, "holy "):
+            consumed = 8 if _starts_at(bp, "blessed ") else 5
+            d.blessed, d.uncursed, d.iscursed = 1, 0, 0
+        elif _starts_at(bp, "cursed ") or _starts_at(bp, "unholy "):
+            consumed = 7
+            d.iscursed, d.blessed, d.uncursed = 1, 0, 0
+        elif _starts_at(bp, "uncursed "):
+            consumed = 9
+            d.uncursed, d.blessed, d.iscursed = 1, 0, 0
+        elif _starts_at(bp, "rustproof "):
+            consumed = 10
+            d.erodeproof = 1
+        elif _starts_at(bp, "erodeproof "):
+            consumed = 11
+            d.erodeproof = 1
+        elif _starts_at(bp, "corrodeproof "):
+            consumed = 13
+            d.erodeproof = 1
+        elif _starts_at(bp, "fixed "):
+            consumed = 6
+            d.erodeproof = 1
+        elif _starts_at(bp, "fireproof "):
+            consumed = 10
+            d.erodeproof = 1
+        elif _starts_at(bp, "rotproof "):
+            consumed = 9
+            d.erodeproof = 1
+        elif _starts_at(bp, "tempered "):
+            consumed = 9
+            d.erodeproof = 1
+        elif _starts_at(bp, "crackproof "):
+            consumed = 11
+            d.erodeproof = 1
+        elif _starts_at(bp, "lit "):
+            consumed = 4
+            d.islit = 1
+        elif _starts_at(bp, "burning "):
+            consumed = 8
+            d.islit = 1
+        elif _starts_at(bp, "unlit "):
+            consumed = 6
+            d.islit = 0
+        elif _starts_at(bp, "extinguished "):
+            consumed = 13
+            d.islit = 0
+        elif _starts_at(bp, "moist ") or _starts_at(bp, "wet "):
+            if _starts_at(bp, "wet "):
+                consumed = 4
+                d.wetness = 3 + rng.rn2(3)
+            else:
+                consumed = 6
+                d.wetness = rng.rnd(2)
+        elif _starts_at(bp, "unlabeled "):
+            consumed = 10
+            d.unlabeled = 1
+        elif _starts_at(bp, "unlabelled "):
+            consumed = 11
+            d.unlabeled = 1
+        elif _starts_at(bp, "blank "):
+            consumed = 6
+            d.unlabeled = 1
+        elif _starts_at(bp, "poisoned "):
+            consumed = 9
+            d.ispoisoned = 1
+        elif _starts_at(bp, "trapped "):
+            consumed = 8
+            d.trapped = 1 if world.wizard else 0
+        elif _starts_at(bp, "untrapped "):
+            consumed = 10
+            d.trapped = 2
+        elif _starts_at(bp, "locked "):
+            consumed = 7
+            d.locked, d.closed = 1, 1
+            d.unlocked = d.broken = d.open = d.doorless = 0
+        elif _starts_at(bp, "unlocked "):
+            consumed = 9
+            d.unlocked, d.closed = 1, 1
+            d.locked = d.broken = d.open = d.doorless = 0
+        elif _starts_at(bp, "broken "):
+            consumed = 7
+            d.broken = 1
+            d.locked = d.unlocked = d.open = d.closed = d.doorless = 0
+        elif _starts_at(bp, "open "):
+            consumed = 5
+            d.open = 1
+            d.closed = d.locked = d.broken = d.doorless = 0
+        elif _starts_at(bp, "closed "):
+            consumed = 7
+            d.closed = 1
+            d.open = d.locked = d.broken = d.doorless = 0
+        elif _starts_at(bp, "doorless "):
+            consumed = 9
+            d.doorless = 1
+            d.open = d.closed = d.locked = d.unlocked = d.broken = 0
+        elif _starts_at(bp, "looted ") or _starts_at(bp, "disturbed "):
+            consumed = 7 if _starts_at(bp, "looted ") else 10
+            d.looted = 1
+        elif _starts_at(bp, "greased "):
+            consumed = 8
+            d.isgreased = 1
+        elif _starts_at(bp, "zombifying "):
+            consumed = 11
+            d.zombify = True
+        elif _starts_at(bp, "very "):
+            consumed = 5
+            d.very = 1
+        elif _starts_at(bp, "thoroughly "):
+            consumed = 11
+            d.very = 2
+        elif _starts_at(bp, "rusty "):
+            consumed = 6
+            d.eroded, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "rusted "):
+            consumed = 7
+            d.eroded, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "burnt "):
+            consumed = 6
+            d.eroded, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "burned "):
+            consumed = 7
+            d.eroded, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "cracked "):
+            consumed = 8
+            d.eroded, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "corroded "):
+            consumed = 9
+            d.eroded2, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "rotted "):
+            consumed = 7
+            d.eroded2, d.very = 1 + d.very, 0
+        elif _starts_at(bp, "partly eaten "):
+            consumed = 13
+            d.halfeaten = 1
+        elif _starts_at(bp, "partially eaten "):
+            consumed = 16
+            d.halfeaten = 1
+        elif _starts_at(bp, "historic "):
+            consumed = 9
+            d.ishistoric = 1
+        elif _starts_at(bp, "diluted "):
+            consumed = 8
+            d.isdiluted = 1
+        elif _starts_at(bp, "empty "):
+            consumed = 6
+            d.contents = TIN_EMPTY
+        elif _starts_at(bp, "small "):
+            consumed = 6
+            rest = bp[consumed:]
+            if not _starts_at(rest, "glob") and " glob" not in rest.lower():
+                break
+            d.gsize = 1
+        elif _starts_at(bp, "medium "):
+            consumed = 7
+            d.gsize = 2
+        elif _starts_at(bp, "large "):
+            consumed = 6
+            rest = bp[consumed:]
+            if not _starts_at(rest, "glob") and " glob" not in rest.lower():
+                break
+            d.gsize = 3 if d.very != 1 else 4
+        elif _starts_at(bp, "real "):
+            consumed = 5
+            d.real = 1
+        elif _starts_at(bp, "fake "):
+            consumed = 5
+            d.fake, d.real = 1, 0
+        elif _starts_at(bp, "female "):
+            consumed = 7
+            d.mgend = FEMALE
+            if save_bp is not None:
+                d.replace_from_bp("female ")
+                consumed = 0
+        elif _starts_at(bp, "male "):
+            consumed = 5
+            d.mgend = MALE
+            if save_bp is not None:
+                d.replace_from_bp("male ")
+                consumed = 0
+        elif _starts_at(bp, "neuter "):
+            consumed = 7
+            d.mgend = NEUTRAL
+            if save_bp is not None:
+                d.replace_from_bp("neuter ")
+                consumed = 0
+        elif _corpse_prefix_length(bp):
+            save_bp = d.bp_idx
+            consumed = _corpse_prefix_length(bp)
+        else:
+            break
+        d.bp_idx += consumed
+
+    if save_bp is not None:
+        d.bp_idx = save_bp
+    return res
+
+
+def readobjnam_parse_charges(d: ReadObjNameData) -> None:
+    """C: readobjnam_parse_charges (objnam.c 4211-4271).
+
+    A valid final parenthesized charge suffix is removed from ``bp`` and
+    any text after it is appended.  Malformed parentheses instead discard
+    the suffix.  ``spe`` is normalized to C's positive ``SPE_LIM`` range and
+    ``rechrg`` to 0..7.
+    """
+    bp = d.remaining
+    p = bp.rfind("(") if len(bp) > 1 else -1
+    if p >= 0:
+        d.p_idx = d.bp_idx + p
+        cut = d.bp_idx + p
+        if cut > d.bp_idx and d._text[cut - 1] == " ":
+            cut -= 1
+        # idx only chooses where the terminating NUL is written; C still
+        # increments the original '(' pointer to the character after it.
+        charge_start = d.bp_idx + p + 1
+        charge = d._text[charge_start:]
+        prefix_end = cut
+        d._text = d._text[:prefix_end]
+        d.p_idx = charge_start
+        keep_trailing = True
+        if _starts_at(charge, "lit)"):
+            d.islit = 1
+            charge_at = 4  # C: d->p += 4 - 1, then ++d->p before tail copy
+        else:
+            d.spe = _c_atoi(charge, 0)
+            charge_at = _digit_end(charge, 0)
+            if charge_at < len(charge) and charge[charge_at] == ":":
+                d.rechrg = d.spe
+                charge_at += 1
+                d.spe = _c_atoi(charge, charge_at)
+                charge_at = _digit_end(charge, charge_at)
+            if charge_at >= len(charge) or charge[charge_at] != ")":
+                d.spe = d.rechrg = 0
+                keep_trailing = False
+            else:
+                d.spesgn = 1
+                charge_at += 1  # C advances p past ')' before copying tail
+        if keep_trailing:
+            d._text += charge[charge_at:]
+            d.p_idx = len(d._text)
+        else:
+            d.p_idx = charge_start + charge_at
+    if d.spe < 0:
+        d.spesgn = -1
+        d.spe = abs(d.spe)
+    if d.spe > SPE_LIM:
+        d.spe = SPE_LIM
+    if d.rechrg < 0 or d.rechrg > 7:
+        d.rechrg = 7
+
+    # SKIP: objnam.c 4273-4933 -- needs objname -- readobjnam_postparse1/2/3
+    # (the object / monster / fruit / terrain recognition ladder; H3b-2)
+    # SKIP: objnam.c 4943-5434 -- needs objname -- readobjnam itself (the
+    # top-level parse, random fallback, creation and special-object tails)
+
+
 __all__ = [
     "An",
     "The",
@@ -986,4 +1454,8 @@ __all__ = [
     "the_unique_obj",
     "the_unique_pm",
     "xname",
+    "ReadObjNameData",
+    "readobjnam_init",
+    "readobjnam_preparse",
+    "readobjnam_parse_charges",
 ]

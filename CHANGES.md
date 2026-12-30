@@ -1,3 +1,40 @@
+# PLAN-ITEMS phase H wave H3b-1: readobjnam input helpers (objnam.c 3966-4271)
+
+**What landed** -- `core/objnam.py` gains `ReadObjNameData`, the C parser
+state (3966-3995), `readobjnam_init`, `readobjnam_preparse` (3999-4209),
+and `readobjnam_parse_charges` (4211-4271).  The dataclass keeps C's mutable
+text and pointer offsets, which is required for preparse's gender strsubst
+and backtracking.  `World.current_fruit` supplies the C current-fruit id to
+`ftype`; the complete fruit table remains deferred.  Twelve pins in
+`tests/test_readobjnam_parse.py` cover the qualifier ladder, C's exact
+`res` result, wet/moist draws, wizard gates, glob guards, corpse gender,
+charge suffixes, malformed parentheses, and `SPE_LIM` / recharge caps.
+
+C fidelity corrections during grounding: preparse consumes the sign before
+its digit walk (including malformed `+foo` / `++3 sword` inputs), exact
+`"0"` is exempt from count parsing while `"0 sword"` is not, `open` clears
+`doorless`, and `(spe:recharge)` stores the first value in `rechrg` and the
+second in `spe`.  The `(lit)` tail-copy pointer advance is pinned by a
+mutation check: changing 4 to 3 produced `candle) trailing` and killed the
+focused test; the correct value was restored and read back.
+
+**Still deferred** -- postparse1/2/3 (4273-4933), top-level `readobjnam`
+(4943-5434), `makewish`, `item_what`, terrain wishes, artifacts, timers,
+and the WAN_WISHING call site.  Two narrower `objname` SKIP rows were opened;
+the ledger is **2002 rows / 464 tokens**.
+
+**Other plan status** -- PLAN-STATE remains proposed (phase 0 timer queue is
+not started); PLAN-EQUIPMENT phases A/B are landed, phase C is next in that
+plan, and phase G artifacts remain deferred.  This wave does not claim either
+plan complete.
+
+**Verification** -- mypy clean across 476 files, flake8 and Black clean,
+focused parser tests 12 passed, whole suite **5976 passed / 64 skipped**
+after updating the ledger pin.  H3a's 7 wish pins remain green.
+
+**Next** -- H3b-2: port postparse1, then postparse2/3 and top-level
+`readobjnam`; only after that should `makewish` be attempted.
+
 # PLAN-ITEMS phase H wave H3a: the pure wish helpers (zap.c 6178-6323)
 
 **What landed** -- NEW `core/wish.py`: `wishcmdassist` (6178-6233) returns

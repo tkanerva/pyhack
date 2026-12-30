@@ -6,11 +6,12 @@ below port zap.c 6178-6233 and 6240-6323 without C's window I/O:
 ``wishcmdassist`` returns the lines a front end should display, and the
 history menu exposes C's internal selection values.
 
+H3b-1 has landed the input helpers in core.objnam (objnam.c 3966-4271).
 Not landed: ``makewish`` itself (zap.c 6327-6436), because its object
-parser is C's 492-line ``readobjnam`` (objnam.c 4943-5434), and its
-inventory / conduct / livelog / artifact / corpse / terrain tails need
-their own systems.  ``item_what`` also remains a named skip.  The wand of
-wishing's call site therefore stays deferred.
+parser still needs postparse1/2/3 and top-level ``readobjnam``
+(objnam.c 4273-5434), and its inventory / conduct / livelog / artifact /
+corpse / terrain tails need their own systems.  ``item_what`` also remains
+a named skip.  The wand of wishing's call site therefore stays deferred.
 
 C's wish history is under ``#ifdef DEBUG``.  ``wish_history_add`` retains
 C's wizard gate; ``wish_history_flush`` and the menu mapping do not add a

@@ -13,36 +13,32 @@ still bind.
 
 ## 2. Status
 
-**H3a LANDED -- pure wish helpers; H3b is the next wave.**  `core/wish.py`
-ports `wishcmdassist` (zap.c 6178-6233) as returned display lines and the
-wish-history add / flush / menu-data helpers (6240-6323).  The 20-slot ring
-is `World.wish_history` + `World.wish_history_idx`; `cmdassist` is an
-`OptionsState` boolean (default On).  Seven pins in `tests/test_wish.py`;
-mutation killed by the C-prefix dedup pin and restored.  Ledger **2000 rows
-/ 464 tokens** (the broad wish row was split into LANDED 6178-6323 and a
-narrow `makewish` SKIP 6327-6436); suite **5964 passed / 64 skipped**.
+**H3b-1 LANDED -- readobjnam input helpers; H3b-2 is next.**  `core/objnam.py`
+ports `ReadObjNameData`, `readobjnam_init` (objnam.c 3966-3995),
+`readobjnam_preparse` (3999-4209), and `readobjnam_parse_charges`
+(4211-4271).  The dataclass preserves C's mutable buffer and pointer offsets;
+`World.current_fruit` supplies `ftype`.  Twelve focused pins cover the C
+qualifier ladder, RNG draws, wizard gates, glob guards, gender backtracking,
+charge parsing, malformed suffixes, and caps.  Ledger **2002 rows / 464
+tokens** (two deferred parser rows opened); suite **5976 passed / 64
+skipped**.  H3a's pure wish helpers remain landed in `core/wish.py`.
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b, parser first.**
-Port `readobjnam`'s helpers in bounded waves: `readobjnam_init` (objnam.c
-3966-3995), `readobjnam_preparse` (3999-4209), `readobjnam_parse_charges`
-(4211-4271), then `readobjnam_postparse1` (4273-4697), `postparse2`
-(4699-4758), `postparse3` (4760-4933), and `readobjnam` itself (4943-5434).
-Use a Python result/dataclass instead of C's sentinel `struct obj *` returns
-for "nothing", "hands_obj", failure, and a real item; preserve C's random
-fallback and five-try behavior only when the parser can actually create an
-item.  Then port `makewish` (zap.c 6327-6436) over that parser, with explicit
-named skips for terrain wishes, artifacts, timers, `hold_another_object`,
-and livelog where those systems are absent.  Do not substitute a reduced name
-parser and call it complete.  `item_what` (5735-5777) remains separate and
-waits for property-source/worn-name machinery.  The WAN_WISHING call site
-stays deferred until `makewish` exists.
+**THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b-2, postparse.**
+Port `readobjnam_postparse1` (objnam.c 4273-4697), then `postparse2`
+(4699-4758), `postparse3` (4760-4933), and top-level `readobjnam`
+(4943-5434).  Reuse `ReadObjNameData`; do not substitute a reduced name
+parser and call it complete.  Only after the parser can create an item,
+port `makewish` (zap.c 6327-6436), with named skips for terrain wishes,
+artifacts, timers, `hold_another_object`, and livelog where those systems
+are absent.  `item_what` (5735-5777) and the WAN_WISHING call site remain
+deferred.
 
-Session note: a pre-existing `core/revive.py` optional-steed-id mypy error
-was repaired by narrowing the id locally; no behavior change.  Gotcha for
-H3a pins: assistance lines end with blank, retry, random-item, blank,
-optional suppression line -- assert the exact tail rather than a guessed
-index.
-PLAN-
+Other queues: PLAN-STATE is still proposed; its phase 0 timer queue is the
+first state wave.  PLAN-EQUIPMENT phase B is done (B1 `32e9515`, B2
+`86330d1`); phase C (don/doff occupation and callbacks) is the next
+equipment wave, while phase G artifacts remain deferred.  These are separate
+from H3b-2.
+
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).
 The phase-A/B prerequisites are landed.  Grounding found H1 as
@@ -160,7 +156,7 @@ whose SPE_STONE_TO_FLESH arm erodes an ENGRAVE (drawing d(2,4) + the wipe
 roll) and speaks its own line -- the pin budgets the draws and asserts
 the BLOOD line's absence, not silence.
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H2b --
+**HISTORICAL QUEUE (superseded; see the H3b-2 instruction above): PLAN-ITEMS phase H, wave H2b --
 the remaining transform family (`polyuse` 1518-1553 / `create_polymon`
 1559-1647 / `do_osshock` 1650-1688 / `obj_unpolyable` 1691-1697 /
 `poly_obj` 1715-2003 / `stone_to_flesh_obj` 2006-2126 / `obj_shudders`
@@ -282,7 +278,7 @@ answers across runs) -- re-run before debugging a contradiction;
 (f) `PM_DOPPELGANGER` does not exist as a constant -- resolve it as
 `PM_NAMES.index("doppelganger")` (the post-mortem's warning held).
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS phase H, wave H3 --
+**HISTORICAL QUEUE (superseded; H3b-1 is landed and H3b-2 is next): PLAN-ITEMS phase H, wave H3 --
 the wish.  PLAN (surveyed against NetHack/src/zap.c 2589-2599 +
 the wish family):**
 

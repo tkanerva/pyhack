@@ -1,6 +1,7 @@
 # PLAN-STATE.md — the state-over-time family (timeout.c + light.c + bones.c) and the save game
 
-Status: **PROPOSED — not started.**  Written after Wave 287 (suite
+Status: **PROPOSED — not started; phase 0 is the next state wave.**  Written after Wave 287
+(suite
 5348 passed / 64 skipped; ledger 1709 rows / 433 tokens).  Format
 follows PLAN-APPLY / PLAN-KICK / PLAN-THROW: phases, each phase its
 own wave, C spans verified against the symbol index

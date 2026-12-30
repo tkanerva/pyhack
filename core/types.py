@@ -2693,6 +2693,10 @@ class World:
     # rather than the latest.  0 = unset (never zapped).  World-level
     # because the port keeps one level in memory (PLAN-STAIRS.md).
     stasis_until: int = 0
+    # C: svc.context.current_fruit (context.h 150), the fruit id copied to
+    # readobjnam_data.ftype.  options.c initializes "slime mold" and gives
+    # it fid 1; custom fruit allocation remains a named parser dependency.
+    current_fruit: int = 1
     # which level generator new_world()/worldgen.generate_level use
     # ("demo" = the pinned 40x20 cave every earlier session was built
     # on, "mklev" = the ported rooms+corridors+doors generator of

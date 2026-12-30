@@ -58,7 +58,8 @@ turn. The core has **no I/O, no global state, and no broadcast bus**:
         |                          is; PLAN-INVENT.md)
         +-- objnam                 (objnam.py: the naming slice of
         |                          objnam.c -- xname / doname / the
-        |                          articles; PLAN-INVENT phase C)
+        |                          articles; PLAN-INVENT phase C; H3b-1
+        |                          also lands readobjnam's input helpers)
         +-- stairs                 (stairs.py: the do.c / dungeon.c subset)
         +-- search                 (detect.py: the detect.c dosearch /
         |                          find_trap / cvt_sdoor_to_door subset)

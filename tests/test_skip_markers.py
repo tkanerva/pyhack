@@ -1503,7 +1503,11 @@ def test_the_ledger_size_is_pinned():
     # recount: 1998 - 3 (module rows) - 3 (call-site rows) + 7 (new
     # revive.py rows) + 1 (svc-bypass) = 2000 rows; 460 - 1
     # (`revival` out) + 5 (new) = 464 tokens.
-    assert len(skips) == 2000 and len(tokens) == 464 and bad == [], facts
+    # PLAN-ITEMS H3b-1 (objnam.c 3966-4271): init / preparse /
+    # parse_charges landed; TWO narrower rows opened for postparse1/2/3
+    # (4273-4933) and readobjnam itself (4943-5434).  The objname token is
+    # still required, so 2000 + 2 = 2002 rows and 464 tokens are unchanged.
+    assert len(skips) == 2002 and len(tokens) == 464 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

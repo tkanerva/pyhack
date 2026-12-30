@@ -1,6 +1,7 @@
 # PLAN-EQUIPMENT.md — gap-matrix row 10 (Equipment & wearables), made DEEP
 
-Status: **PROPOSED — not started.**  Written after Wave 288 against
+Status: **PHASES A/B LANDED; phase C is next in this plan.**  Written after Wave 288
+against
 the tree measured that wave (suite **5368 passed / 64 skipped**;
 ledger **1708 rows / 436 tokens**, pinned in
 `tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format

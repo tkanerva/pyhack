@@ -1,14 +1,23 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PHASE H3a LANDED:** `core/wish.py` ports the pure
-`wishcmdassist` / `wish_history_add` / `wish_history_flush` / menu-data half
-(zap.c 6178-6323), with per-World history state and the `cmdassist` option;
-7 pins, suite 5964 passed / 64 skipped, ledger unchanged at 2000 rows /
-464 tokens.  `makewish` (6327-6436) remains a named `objname` skip: its
-prerequisite is C's `readobjnam` parser (objnam.c 3966-5434), not a partial
-object-creation stub.  H3b starts with the parser helpers, then object
-creation and `makewish`'s placement/conduct tails.  `item_what` remains
-deferred with the property-source half.
+**CURRENT WAVE -- PHASE H3b-1 LANDED:** `core/objnam.py` now ports
+`ReadObjNameData`, `readobjnam_init` (3966-3995), `readobjnam_preparse`
+(3999-4209), and `readobjnam_parse_charges` (4211-4271).  The parser state
+keeps C's mutable text and pointer offsets; `World.current_fruit` supplies
+C's `svc.context.current_fruit` value to `ftype`.  Twelve pins cover the
+qualifier ladder, RNG draws, wizard gates, glob guards, corpse-gender
+backtracking, charge suffixes, malformed parentheses, and caps.  The full
+suite is 5976 passed / 64 skipped after the ledger pin moves to **2002
+rows / 464 tokens** (two new deferred rows; no new token).
+
+H3b-2 is next: `readobjnam_postparse1` (4273-4697), `postparse2`
+(4699-4758), `postparse3` (4760-4933), then top-level `readobjnam`
+(4943-5434).  Do not substitute a reduced name parser and call it complete.
+`makewish` (zap.c 6327-6436), `item_what`, terrain wishes, artifacts,
+timers, and the WAN_WISHING call site remain deferred.
+
+H3a remains landed: `core/wish.py` ports the pure `wishcmdassist` /
+history helpers (zap.c 6178-6323), with 7 pins and per-World history state.
 
 Status: **PHASE 0 LANDED** (the ledger truth + the `objects.c` home +
 the `core/write.py` home rows; the pin moved 1708 -> 1805 rows /
