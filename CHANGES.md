@@ -1,3 +1,14 @@
+# H3b-2b audit follow-up: C single-character inflection correction
+
+The final source audit initially changed `makesingular("s")` to return "s".
+That was incorrect: C's suffix-removal guard is `p >= bp + 1`, and for the
+one-character input `p == bp + 1`, so C drops the final `s`.  The change was
+reverted, the postparse remainder expectation restored to `""`, and a pin now
+records that exact C edge case.  The focused parser suites and the full suite
+(6001 passed / 64 skipped) are green.  The remaining next-session prerequisite
+is to model C's allocation identities for `bp`, `origbp`, `p`, `actualn`, and
+`dn` before postparse2/3, especially across the glob-buffer switch and NUL writes.
+
 # PLAN-ITEMS phase H wave H3b-2b: readobjnam postparse1 (objnam.c 4273-4697)
 
 **What landed** -- `core/objnam.py` gains `readobjnam_postparse1`, with the

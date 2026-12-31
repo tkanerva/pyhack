@@ -131,9 +131,9 @@ def test_monster_remainder_strips_corpse_suffix_and_possessive_forms():
 
     d, result, _ = _parse("kobold zombies")
     assert result == 0
-    # C's remainder points at the final "s"; makesingular("s") leaves it
-    # unchanged because its suffix-removal guard requires p >= bp + 1.
-    assert d.remaining == "s"
+    # C's remainder points at the final "s"; makesingular("s") drops it
+    # because p == bp + 1 satisfies C's suffix-removal guard.
+    assert d.remaining == ""
 
 
 def test_alternate_spelling_armour_and_special_food_names():
@@ -266,10 +266,10 @@ def test_eos_pointer_is_recorded_for_later_postparse_stages():
     assert d.remaining == "healing"
 
 
-def test_single_character_plural_suffix_is_not_erased():
+def test_single_character_plural_suffix_is_dropped_like_c():
     from core.hacklib_inflection import makesingular
 
-    assert makesingular("s") == "s"  # C: p >= bp + 1 guard before dropping s
+    assert makesingular("s") == ""  # C: p == bp + 1 satisfies the guard
     d, result, _ = _parse("s")
     assert result == 0
-    assert d.remaining == "s"
+    assert d.remaining == ""

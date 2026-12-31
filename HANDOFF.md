@@ -27,6 +27,11 @@ names, gold creation and status refresh, class words, and wizard traps.  The
 full suite is **6001 passed / 64 skipped**; the ledger remains **2002 rows /
 464 tokens** because the broad postparse row was narrowed to postparse2/3.
 
+**AUDIT FOLLOW-UP LANDED:** the C inflection edge case `makesingular("s")`
+was checked against objnam.c 3109-3162 and restored to C's actual behavior:
+the final `s` is dropped because `p == bp + 1` satisfies the guard.  The
+handoff's postparse1 scope remains landed; no reduced-parser claim is made.
+
 **THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b-2c, postparse2/3.**
 Port `readobjnam_postparse2` (objnam.c 4699-4758), `readobjnam_postparse3`
 (4760-4933), and then top-level `readobjnam` (4943-5434).  Reuse the landed
