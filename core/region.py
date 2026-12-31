@@ -57,9 +57,9 @@ Named skips (ledger rows below):
   fault), so the monster arm's ``heros_fault`` gate reads always-TRUE
   (Wave 144 wires the anger through setmangry); C's full fault
   tracking (the scroll left behind, level faults) is not ported;
-- ``region_dialogue`` (timeout.c 554-570, the per-turn "You are
-  clouded over / begin to cough" lines) -- lands with the
-  breathing wave.
+- ``region_dialogue`` (timeout.c 554-570) is landed in
+  core.timeout; it reads the timed magical-breathing property and
+  the current gas-cloud danger state.
 
 The ``monstunseesu(M_SEEN_POISON)`` / ``monstseesu(M_SEEN_POISON)``
 bookkeeping LANDED (the SeenResEvent choke point, mondata.c
@@ -68,7 +68,6 @@ bookkeeping LANDED (the SeenResEvent choke point, mondata.c
 SKIP: region.c 100-345 -- needs region-rects -- create_region / add_rect_to_reg / clone_region (the port's Region is the square set itself)
 SKIP: region.c 1104-1105 -- needs fog-cloud -- the fog-cloud ttl maintenance arm (no fog cloud exists)
 SKIP: region.c 1123-1124 -- needs towel-state -- the Half_gas_damage worn-towel damage halving
-SKIP: timeout.c 554-570 -- needs breathing -- region_dialogue's per-turn clouded-over / coughing lines
 """
 
 from __future__ import annotations
@@ -80,9 +79,9 @@ from .events import DamageEvent, Event, MessageEvent, StatusEvent
 from .hacklib import dist2
 from .mondata import breathless, is_silent, nonliving, resists_poison
 from .objects_defs import Prop
-from .props import has_property
+from .props import has_property, worn_properties
 from .rules import process_events
-from .types import Pos, World, accessible, is_lava, is_pool
+from .types import Pos, World, accessible, is_lava, is_pool, you
 
 MAX_CLOUD_SIZE = 150  # C: region.c 1211 (the visited-coord arrays)
 
@@ -272,6 +271,33 @@ def hero_inside_gas_cloud(world: World) -> bool:
     standing inside any gas-cloud region?"""
     hero = world.hero
     return any(reg.contains(hero.pos) for reg in world.regions)
+
+
+def region_danger(world: World, *, ignore_breathing_timeout: bool = False) -> bool:
+    """C: region_danger (region.c 1341-1362) -- is the hero in danger?
+
+    Only a gas cloud containing the hero counts.  Nonliving or breathless
+    forms, Breathless itself, and poison resistance are safe.  The optional
+    flag is used by region_dialogue: C temporarily clears the timed
+    HMagical_breathing bit before asking this question, while other sources
+    of Breathless still apply.
+    """
+    hero = world.hero
+    if hero.mdata is not None and (nonliving(hero.mdata) or breathless(hero.mdata)):
+        return False
+    if has_property(world, hero, Prop.POISON_RES):
+        return False
+    if ignore_breathing_timeout:
+        breathing = Prop.MAGICAL_BREATHING in you(
+            hero
+        ).intrinsics or Prop.MAGICAL_BREATHING in worn_properties(hero)
+    else:
+        breathing = has_property(world, hero, Prop.MAGICAL_BREATHING)
+    if breathing:
+        return False
+    return any(
+        isinstance(reg, GasCloud) and reg.contains(hero.pos) for reg in world.regions
+    )
 
 
 # ============================================================

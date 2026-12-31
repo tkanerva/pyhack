@@ -1,13 +1,13 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PLAN-STATE PHASE 0 LANDED; H3b-3a REMAINS LANDED.**
+**CURRENT WAVE -- PLAN-STATE PHASE 0 + A1 HELPERS LANDED; H3b-3a REMAINS LANDED.**
 `core/objnam.py` ports the input helpers, all three postparse stages, and
 top-level `readobjnam` (objnam.c 4943-5434), including the `retry`, `srch`,
 `typfnd`, `any`, and `wiztrap` labels and the portable creation/fine-tuning
 arms.  The new state wave adds `core/timeout.py`, `World.timers` / `timer_id`,
 and `Item.timed`; `splitobj` now duplicates object timers as C does.  The queue
 is infrastructure only: corpse/glob/burn/hatch callbacks remain deferred.
-The current ledger is **2011 rows / 468 tokens**.
+The current ledger is **2012 rows / 468 tokens**.
 
 The previous uncommitted H3b-2c round was completed and audited in this round.
 The full suite is **6028 passed / 64 skipped**; the ledger is **2012 rows /
@@ -20,9 +20,9 @@ eaten food, and the ordinary wizard glob-weight prompt (the core accepts an
 optional override answer).  `makewish` (zap.c 6327-6436), `item_what`, and the
 WAN_WISHING call site remain deferred.
 
-**NEXT:** PLAN-STATE phase A is the next prerequisite wave: land `nh_timeout`
-and its dialogue/property loop, then apply the queue's `TimerEvent` callbacks in
-phase C.  After that, port `makewish` (zap.c 6327-6436) using the landed
+**NEXT:** PLAN-STATE phase A2 is the next prerequisite wave: integrate the remaining
+`nh_timeout` property loop, then apply the queue's `TimerEvent` callbacks in
+phase C.  The A1 sleep/region dialogue helpers and `region_danger` are landed;  After that, port `makewish` (zap.c 6327-6436) using the landed
 `readobjnam`; keep front-end input, inventory, conduct/livelog, artifacts,
 corpse, terrain, and `hold_another_object` tails as named skips until their
 systems land.

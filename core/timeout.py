@@ -1,15 +1,19 @@
-"""The ordered timeout queue (timeout.c 2221-2502).
+"""Timeout queue and the supported per-turn dialogue arms (timeout.c).
 
-This phase ports the queue and its bookkeeping only.  ``run_timers`` removes
-due entries and returns ``TimerEvent`` records; the actual rot/revive/burn/
-hatch/glob/melt callbacks belong to PLAN-STATE phases A/C and remain named
-skips.  The queue itself makes no random draws.
+Phase 0 ports the ordered queue and its bookkeeping.  Phase A1 adds the
+C-named sleep and region dialogue helpers.  The queue returns ``TimerEvent``
+records and draws no randomness; object callback effects remain phase C.  The
+full ``nh_timeout`` property countdown and its fatal expiry arms are not landed
+yet, so the existing actor, polymorph, region and end-of-turn queue call sites
+are not reordered.
 
 C arguments are pointers.  The port uses item/monster ids and ``(lev, pos)``
 for level timers, preserving identity without object graphs in ``World``.
 
-SKIP: timeout.c 587-948 -- needs timers -- nh_timeout dialogue/property loop (phase A)
+SKIP: timeout.c 587-948 -- needs timers -- the remaining nh_timeout property countdown and expiry arms (phase A)
+SKIP: timeout.c 950-974 -- needs sleep-duration -- fall_asleep and its C wakeup bookkeeping
 SKIP: timeout.c 980-1892 -- needs timers -- object timer callbacks (phase C)
+SKIP: timeout.c 1846-1892 -- needs air-levels -- do_storms lightning and thunder
 SKIP: timeout.c 2667-2728 -- needs save-format -- save_timers / restore_timers (phase D)
 """
 
@@ -17,7 +21,8 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from .events import Event, TimerEvent
+from .events import Event, MessageEvent, TimerEvent
+from .objects import Prop
 from .types import Item, Pos, Timer, TimerFunc, TimerKind, World
 
 
@@ -254,3 +259,36 @@ def spot_time_left(
     """C: spot_time_left (2458-2463), scoped to the requested level."""
     expires = spot_time_expires(world, x, y, func, lev)
     return expires - world.turn if expires > 0 else 0
+
+
+def sleep_dialogue(world: World) -> List[Event]:
+    """C: sleep_dialogue (timeout.c 267-274): a restful-sleep yawn at four."""
+    from .props import timeout_left
+
+    remaining = timeout_left(world, world.hero, Prop.SLEEPY)
+    return [MessageEvent("You yawn.")] if remaining == 4 else []
+
+
+def region_dialogue(world: World) -> List[Event]:
+    """C: region_dialogue (timeout.c 548-569), over the gas-cloud subset.
+
+    C temporarily clears the timed HMagical_breathing bit while asking
+    region_danger(), so an intrinsic or worn source of Breathless still
+    protects the hero.  The dialogue is drawn from the timeout value before
+    the generic property countdown runs.
+    """
+    from .props import timeout_left
+    from .region import region_danger
+
+    remaining = timeout_left(world, world.hero, Prop.MAGICAL_BREATHING)
+    if remaining == 0:
+        return []
+    if not region_danger(world, ignore_breathing_timeout=True):
+        return []
+    if remaining % 2 == 1 and 0 < remaining // 2 <= 2:
+        texts = (
+            "You seem to have some trouble breathing.",
+            "The air here seems foul.",
+        )
+        return [MessageEvent(texts[2 - remaining // 2])]
+    return []

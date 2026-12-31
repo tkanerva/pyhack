@@ -6,6 +6,8 @@ from core.invent import delobj, merged
 from core.mkobj import delete_contents, splitobj
 from core.objects import ObjType
 from core.timeout import (
+    sleep_dialogue,
+    region_dialogue,
     obj_has_timer,
     obj_move_timers,
     obj_split_timers,
@@ -19,8 +21,10 @@ from core.timeout import (
     stop_timer,
 )
 from core.step import step
+from core.objects import Prop
 from core.types import Item, ObjectType, TimerFunc, TimerKind
 from conftest import SeqRng, make_world
+from core.props import set_timeout
 
 
 def _item(id="obj", quan=3):
@@ -186,3 +190,32 @@ def test_delete_contents_stops_child_timers():
     assert world.timers == []
     assert "child" not in world.items
     assert box.contents == []
+
+
+def test_sleep_dialogue_only_yawns_at_four_turns():
+    world = _world()
+    set_timeout(world, world.hero, Prop.SLEEPY, 4)
+    events = sleep_dialogue(world)
+    assert [event.text for event in events] == ["You yawn."]
+    set_timeout(world, world.hero, Prop.SLEEPY, 3)
+    assert sleep_dialogue(world) == []
+
+
+def test_region_dialogue_uses_c_index_and_ignores_timed_breathing():
+    from core.region import GasCloud, region_danger
+
+    world = _world()
+    cloud = GasCloud(squares=frozenset({world.hero.pos}), damage=5, ttl=2)
+    world.regions.append(cloud)
+    assert region_danger(world)
+    set_timeout(world, world.hero, Prop.MAGICAL_BREATHING, 3)
+    assert not region_danger(world)
+    assert region_danger(world, ignore_breathing_timeout=True)
+    events = region_dialogue(world)
+    assert [event.text for event in events] == ["The air here seems foul."]
+    set_timeout(world, world.hero, Prop.MAGICAL_BREATHING, 2)
+    assert region_dialogue(world) == []
+    set_timeout(world, world.hero, Prop.MAGICAL_BREATHING, 5)
+    assert [event.text for event in region_dialogue(world)] == [
+        "You seem to have some trouble breathing."
+    ]

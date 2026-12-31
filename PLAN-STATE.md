@@ -1,12 +1,14 @@
 # PLAN-STATE.md — the state-over-time family (timeout.c + light.c + bones.c) and the save game
 
-Status: **PHASE 0 LANDED; phase A is the next state wave.**  The queue and
+Status: **PHASE 0 LANDED; phase A1 helpers landed; phase A2 is next.**  The queue and
 its bookkeeping are in `core/timeout.py`, with `World.timers`, `World.timer_id`,
-and `Item.timed`; `step` runs due timers after advancing `world.turn`.
+and `Item.timed`; `step` still runs due timers after advancing `world.turn`.
+Phase A1 adds the sleep/region dialogue helpers and `region_danger`; the full
+C property/expiry loop and its call-site integration remain phase A2.
 Written after the H3b-3a tree (suite 6028 passed / 64 skipped; ledger 2012
 rows / 468 tokens); phase 0 opened three named rows and closed four `mergable`
 rows, so the current ledger is
-**2011 rows / 468 tokens**.  Format follows PLAN-APPLY / PLAN-KICK / PLAN-THROW:
+**2012 rows / 468 tokens**.  Format follows PLAN-APPLY / PLAN-KICK / PLAN-THROW:
 phases, each phase its own wave, C spans verified against the symbol index before
 any code is written.
 
@@ -162,6 +164,13 @@ remain named skips for phases A/C.  Save/restore remains phase D.
 
 ### Phase A — `nh_timeout` and the dialogue tables (M)
 
+**Phase A1 — landed helper slice (this wave).**  `core/region.py` ports
+`region_danger` (region.c 1341-1362) over the gas-cloud subset, including the
+nonliving / breathless / poison-resistance safeguards.  `core/timeout.py` adds
+`sleep_dialogue` (267-274) and `region_dialogue` (548-569).  No partial
+`nh_timeout` wrapper is wired: the existing `step` call remains `run_timers`,
+and the full property countdown / fatal expiry loop plus its call-site
+integration is phase A2.  `fall_asleep` and `do_storms` stay named skips.
 `core/timeout.py`'s second half: C's `nh_timeout` (587-948) becomes
 the entry point the port's `step` calls once per turn, and the
 dialogues land as the C-named functions/data:

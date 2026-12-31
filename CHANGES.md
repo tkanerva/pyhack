@@ -1,3 +1,16 @@
+# PLAN-STATE phase A1: supported timeout dialogues and danger query
+
+This wave lands independent timeout dialogue helpers, not a partial `nh_timeout`
+wrapper.  `core/region.py` adds `region_danger` for the gas-cloud subset, with the C
+nonliving / breathless / poison-resistance safeguards.  `core/timeout.py` adds
+`sleep_dialogue` and `region_dialogue`.  The existing `step` call remains
+`run_timers`; the full property countdown/fatal expiry loop and its integration
+remain phase A2.  `fall_asleep` and `do_storms` stay named skips.  The ledger is
+**2012 rows / 468 tokens**.  Thirteen focused pins cover the dialogue indexing and
+breathing safeguards.  Mypy, flake8 and Black are clean; the full suite is
+**6043 passed / 64 skipped**, and the ledger checks pass.  A sleep-dialogue
+boundary mutation killed its pin and was restored with read-back.
+
 # PLAN-STATE phase 0: ordered timer queue
 
 `core/timeout.py` ports the timer queue and bookkeeping: absolute deadlines,

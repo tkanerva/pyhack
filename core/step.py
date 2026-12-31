@@ -598,7 +598,8 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
 
     world.turn += 1
     # C: svm.moves++ (allmain.c 245), then nh_timeout() (274), which ends
-    # in run_timers() (timeout.c 947).  The port's existing upkeep stays put.
+    # in run_timers() (timeout.c 947).  The port's existing upkeep stays put;
+    # the full nh_timeout property/dialogue loop is phase A2.
     events += run_timers(world, rng)
     return _finish(world, events)
 

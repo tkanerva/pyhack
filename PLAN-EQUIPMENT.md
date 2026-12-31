@@ -1,9 +1,9 @@
 # PLAN-EQUIPMENT.md — gap-matrix row 10 (Equipment & wearables), made DEEP
 
 Status: **PHASES A/B LANDED; phase C remains the next equipment wave.**
-PLAN-STATE phase 0 has also landed the independent timer queue, but it does not
-change the equipment work order.  The current tree has ledger **2015 rows /
-468 tokens** and eleven new focused timer pins.  Format follows PLAN-STATE /
+PLAN-STATE phase 0 and the phase-A1 dialogue/danger helpers have also landed,
+but do not change the equipment work order.  The current tree has ledger **2012 rows /
+468 tokens** and thirteen focused timeout pins.  Format follows PLAN-STATE /
 PLAN-APPLY: phases, each its own wave, every C span from
 `nethack_index/symbols/*.json`.
 

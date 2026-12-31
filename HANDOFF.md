@@ -13,32 +13,25 @@ still bind.
 
 ## 2. Status
 
-**PLAN-STATE PHASE 0 LANDED -- ordered timer queue.**  `core/timeout.py`
-now owns the C queue half: `TimerKind` / `TimerFunc` / `Timer` in `core/types.py`,
-`World.timers` and `World.timer_id`, and `Item.timed`.  It ports start/stop/
-peek, insertion/removal, run, object move/split/stop, `obj_has_timer`, and
-spot queries.  Deadlines are absolute; equal deadlines fire LIFO; duplicates
-are refused; object counts are maintained.  `run_timers` returns `TimerEvent`
-records and draws no randomness.  `step` runs the queue after `world.turn += 1`,
-matching C's `svm.moves++` then `nh_timeout()` boundary.  `splitobj` duplicates
-object timers as C does at `mkobj.c 498-499`; split children clear `timed` and
-`lamplit`, merges stop incoming timers, and `delobj` stops attached timers before
-deletion.  Spot helpers accept an optional level so parked-level timers keep identity.
+**PLAN-STATE PHASE 0 + PHASE A1 HELPERS LANDED.**  `core/timeout.py` now has
+`sleep_dialogue` and `region_dialogue`; `core/region.py` adds `region_danger`
+over the gas-cloud subset.  These are independent helper ports.  The full
+`nh_timeout` property countdown and its call-site integration remain phase A2;
+no partial `nh_timeout` wrapper was wired, and `step` still runs `run_timers` at
+the existing end-of-turn boundary.  The remaining property/fatal expiry arms,
+`fall_asleep`, and `do_storms` are named skips.  The ledger is **2012 rows /
+468 tokens**.  Thirteen focused pins are in `tests/test_timeout.py`; mypy,
+flake8, black and the full suite are green (**6043 passed / 64 skipped**).
+A sleep-dialogue boundary mutation killed its pin and was restored with read-back.
+Object callback bodies (phase C) and save/restore (phase D) remain separate queues.
 
-This is infrastructure, not completed timer gameplay.  `nh_timeout` (phase A)
-and the rot/revive/burn/hatch/glob/melt callback bodies (phase C) remain named
-skips; save/restore is phase D.  The ledger is **2011 rows / 468 tokens**
-(three new named rows and four closed `mergable` rows; no new tokens).  Eleven focused timer pins are in
-`tests/test_timeout.py`; mypy, flake8, black and the full suite are green
-(**6041 passed / 64 skipped**).
-
-**IMMEDIATE NEXT TASK:** PLAN-STATE phase A -- audit `nh_timeout` (timeout.c
-587-948), then land its existing port ticks/dialogue arms in `core/timeout.py`.
-Read the C span first.  Keep the already-landed `rules.tick_actor`,
-`polymorph.tick_polymorph`, and `region.run_regions` behavior unchanged; the
-phase-A call site must not add random draws or reorder those ticks.  Land only
-the dialogue/property arms whose state exists, and keep the rest as named
-`timers` rows.  After phase A, phase C applies the queue's object callbacks.
+**IMMEDIATE NEXT TASK:** PLAN-STATE phase A2 -- integrate the remaining `nh_timeout`
+property loop (timeout.c 587-948), preserving the existing tick order and RNG
+stream.  Start by auditing `rules.tick_actor`, `polymorph.tick_polymorph`, and
+`region.run_regions` against C's `nh_timeout` / `run_regions` call order.  Land only
+branches whose state exists; keep the rest as named `timers` rows.  `fall_asleep`
+(timeout.c 950-974) and `do_storms` (1846-1892) are separate named rows.  After A2,
+phase C applies the queue's object callbacks; phase D is save/restore.
 
 The other concrete queues are: `makewish` (zap.c 6327-6436) using landed
 `readobjnam`, with front-end input, inventory, conduct/livelog, artifacts,

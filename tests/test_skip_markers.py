@@ -1524,7 +1524,14 @@ def test_the_ledger_size_is_pinned():
     # The same wave also landed the C mergable lamplit / timed-egg checks at
     # invent.c 4470 and 4494-4498, closing their four duplicated ledger rows:
     # 2015 - 4 = 2011 rows; tokens remain 468.
-    assert len(skips) == 2011 and len(tokens) == 468 and bad == [], facts
+    # PLAN-STATE phase A1 (dialogue helpers + region_danger): the old
+    # region-dialogue row closes, while three named rows open for the
+    # remaining property countdown, fall_asleep, and do_storms.  The
+    # timeout.c 587-948 marker remains for the full property loop; no partial
+    # nh_timeout wrapper is wired.  The region-dialogue row closes and two new
+    # rows open, so 2011 -> 2012 rows; tokens remain 468 (sleep-duration and
+    # air-levels were already known).
+    assert len(skips) == 2012 and len(tokens) == 468 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
