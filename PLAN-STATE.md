@@ -1,13 +1,11 @@
 # PLAN-STATE.md — the state-over-time family (timeout.c + light.c + bones.c) and the save game
 
-Status: **PHASE 0 and A1 LANDED; phase A2a is the spell-protection slice.**
-The queue and its bookkeeping are in `core/timeout.py`, with `World.timers`,
-`World.timer_id`, and `Item.timed`.  `nh_timeout` now runs at the existing
-post-turn boundary and counts down spell protection, then runs `run_timers`.
-A1 adds the sleep/region dialogue helpers and `region_danger`.  The generic
-property/expiry loop and the full tick/region call-order reconciliation remain
-phase A2b, starting with reconciliation of the legacy potion fields and
-`You.prop_timers`.
+Status: **PHASE 0, A1, A2a AND A2b-1 LANDED.**  `core/timeout.py` has the
+ordered queue and a bounded `nh_timeout`; phases A1/A2a add the supported
+dialogue helpers and spell-protection countdown.  A2b-1 makes `You.prop_timers`
+the single timed-intrinsic representation for potion, spell and equipment state.
+The generic property/expiry loop and full tick/region call-order reconciliation
+remain phase A2b.
 The ledger is **2016 rows / 468 tokens**.  Format follows PLAN-APPLY /
 PLAN-KICK / PLAN-THROW:
 phases, each phase its own wave, C spans verified against the symbol index before
@@ -194,12 +192,20 @@ above.  `fall_asleep` and `do_storms` stay named skips.
   (267-274), `region_dialogue` (553-569), `done_timeout` (574-585).
   The rest (vomiting / choke / sickness / levitation / slime / phaze)
   have no port state yet and stay named `timers` rows.
-- A2b: the remaining `nh_timeout` heads (luck, other dialogues and counters),
-  the unported property expiry arms, and the legacy potion fields
-  (`hinvis`, `hsee_invisible`, `hfast`, `hlevitation`, `hdetect_monsters`).
-  Those fields and `You.prop_timers` must be reconciled before a generic
-  all-property countdown is wired; otherwise one source can be counted twice
-  or another can remain invisible to `has_property`.
+- A2b-1 LANDED: the legacy C names map to `INVIS`, `SEE_INVIS`, `FAST`,
+  `LEVITATION` and `DETECT_MONSTERS` entries in `You.prop_timers`; the five
+  independent `You` integer fields and `levitation_special` were removed.
+  Potion arms now use `add_timeout` (C's `incr_itimeout`) with unchanged RNG
+  order.  Blessed monster detection accumulates its timeout; unblessed
+  detection no longer writes it, matching C 916-949.  Equipment's timed FAST
+  and LEVITATION helpers read the canonical map.  Regression pins cover
+  repeated potions, mixed sources, clamping and one-per-property countdown.
+- A2b-2 NEXT: wire `tick_prop_timers` into `nh_timeout` and port only the
+  supported expiry arms (including FAST, INVIS, SEE_INVIS and DETECT_MONSTERS)
+  without inventing messages for unported machinery.  The remaining heads,
+  fatal expiry arms and dialogues stay named skips until their systems land.
+- A2b-3 remains the actor/polymorph/region tick-order audit.  Falling asleep,
+  storms and all other unsupported expiry arms remain separate named rows.
 - `fall_asleep` (950-974), `do_storms` (1846-1892).
 - `done_timeout`'s five expiry arms: stoned is already live in `rules`;
   slimed/sickness/strangulation and the other unsupported arms remain named

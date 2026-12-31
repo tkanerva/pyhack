@@ -1,19 +1,20 @@
 # PLAN-EQUIPMENT.md — gap-matrix row 10 (Equipment & wearables), made DEEP
 
 Status: **PHASES A/B LANDED; phase C remains the next equipment wave.**
-PLAN-STATE phases 0, A1 and the A2a spell-protection slice have also landed, but do not
-change the equipment work order.  The current tree has ledger **2016 rows /
-468 tokens**, fifteen focused timeout pins, and a green **6045 passed / 64
-skipped** suite.  Format follows PLAN-STATE / PLAN-APPLY: phases, each its own
+PLAN-STATE phases 0, A1, A2a and A2b-1 have also landed.  A2b-1 makes
+`You.prop_timers` the single timed-intrinsic store, so equipment's FAST and
+LEVITATION readers and potion writers share C's one-timeout semantics.  The
+current ledger is **2016 rows / 468 tokens**, and the suite is **6053 passed /
+64 skipped**.  Format follows PLAN-STATE / PLAN-APPLY: phases, each its own
 wave, every C span from `nethack_index/symbols/*.json`.
 
 The companion plan for row 9 is **PLAN-ITEMS.md** (mkobj / o_init /
 objects / potion / spell / zap / read / write / engrave).  The two
 share exactly one prerequisite — the text question (`getlin`, phase P
-below, PLAN-ITEMS phase P) — and nothing else.  The work order today
-is **PLAN-STATE A2b-1** (`HANDOFF.md` §2): reconcile the legacy potion
-timeout fields with `You.prop_timers` before expanding the countdown.  This
-plan is the next independent candidate; phases A, E are independent of it
+below, PLAN-ITEMS phase P) — and nothing else.  A2b-1 is landed.  The next
+state work is **PLAN-STATE A2b-2** (wire the reconciled countdown and supported
+expiry arms).  This plan is the next independent candidate; phases A, E are
+independent of it
 (its `timers` half touches PLAN-STATE only at phase D's `artifact_light` hook).
 
 **Divergence policy** (PLAN-STATE's header, unchanged): the port does

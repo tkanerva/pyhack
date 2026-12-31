@@ -847,8 +847,8 @@ def peffect_invisibility(world: World, actor: Monster, item: Item, rng) -> List[
     (core.props.hero_invis); the HInvis timeout is the phase-A field on
     the hero extra; C's is_spell mummy-wrapping gate (816-819) is dead
     (the port's quaff is the potion path only)."""
-    from .props import hero_invis
-    from .types import you
+    from .objects_defs import Prop
+    from .props import add_timeout, hero_invis
 
     events: List[Event] = []
     if hero_invis(world) or actor.blind:
@@ -858,7 +858,9 @@ def peffect_invisibility(world: World, actor: Monster, item: Item, rng) -> List[
         # C 823: self_invis_message (470-478)
         events.append(_self_invis_message(world))
     if actor.is_hero:
-        you(actor).hinvis = _dice(rng, 6 - 3 * _bcsign(item), 100) + 100
+        add_timeout(
+            world, actor, Prop.INVIS, _dice(rng, 6 - 3 * _bcsign(item), 100) + 100
+        )
     # C 825-828: the blessed FROMOUTSIDE arm (rn2(HInvis ? 15 : 30)) --
     # the port's hero-invisibility intrinsic IS the computed prop, so the
     # blessed arm's only observable is the skip (the FROMOUTSIDE bit is
@@ -887,8 +889,9 @@ def peffect_see_invisible(world: World, actor: Monster, item: Item, rng) -> List
     / newsym display half (871-877) is the named skip."""
     from .hacklib import is_hallucinating
     from .hunger import lesshungry
+    from .objects_defs import Prop
+    from .props import add_timeout
     from .rules import apply_blind
-    from .types import you
 
     events: List[Event] = []
     hero = actor.is_hero
@@ -924,7 +927,7 @@ def peffect_see_invisible(world: World, actor: Monster, item: Item, rng) -> List
         # C 867-870: the blessed FROMOUTSIDE arm (rn2(permchance)) is
         # the port's named skip (the timeout IS the state); the
         # uncursed / blessed timeout write is live.
-        you(actor).hsee_invisible = _rn1(rng, 100, 750)
+        add_timeout(world, actor, Prop.SEE_INVIS, _rn1(rng, 100, 750))
     # SKIP: potion.c 871-877 — needs map-display — the set_mimic_blocking / see_monsters / newsym display half
     return events
 
@@ -1168,7 +1171,8 @@ def peffect_speed(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     60*bcsign)) (the HFast timeout write; speed_up's own tail is the
     named skip -- the port has no speed state beyond the timeout) +
     the non-cursed "quickness feels very natural" intrinsic line."""
-    from .types import you
+    from .objects_defs import Prop
+    from .props import add_timeout
 
     events: List[Event] = []
     # C 1056-1061: the Wounded_legs heal arm -- named skip (no
@@ -1177,7 +1181,7 @@ def peffect_speed(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     # timeout IS the speed state the port has; speed_up's tail (the
     # nomul / moves bookkeeping) is the named skip (no speed system).
     if actor.is_hero:
-        you(actor).hfast = _rn1(rng, 10, 100 + 60 * _bcsign(item))
+        add_timeout(world, actor, Prop.FAST, _rn1(rng, 10, 100 + 60 * _bcsign(item)))
     # C 1065-1069: the non-cursed intrinsic-speed line
     if item.otyp == int(ObjType.POT_SPEED) and not item.cursed:
         events.append(
@@ -1346,18 +1350,17 @@ def peffect_monster_detection(world: World, actor: Monster, item: Item, rng):
     HDetect_monsters timeout write + the monster_detect core.  Returns
     C's int (1 = nothing detected)."""
     from .detect import monster_detect
-    from .types import you
+    from .objects_defs import Prop
+    from .props import add_timeout, timeout_left
 
     events: List[Event] = []
-    if actor.is_hero:
-        # C: the >= 300 "repeated uses become less effective" arm
-        if (you(actor).hdetect_monsters & 0xFFFFFF) >= 300:
+    if actor.is_hero and item.blessed:
+        # C 919-929: the >= 300 repeated-use arm, then incr_itimeout.
+        if timeout_left(world, actor, Prop.DETECT_MONSTERS) >= 300:
             i = 1
         else:
             i = _rn2(rng, 100) + 100
-        you(actor).hdetect_monsters = i
-    else:
-        i = _rn2(rng, 100) + 100
+        add_timeout(world, actor, Prop.DETECT_MONSTERS, i)
     # C: the swallowed / underwater fall-through -- the port has no
     # swallow / water level state on the hero, so the blessed arm's
     # see_monsters walk is skipped and the detector core runs.

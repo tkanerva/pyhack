@@ -12,7 +12,7 @@ exercised end to end.
 
 import itertools
 
-from core.objects import OBJECTS, ObjClass, ObjType
+from core.objects import OBJECTS, ObjClass, ObjType, Prop
 from core.props import has_property, timeout_left
 from core.rules import current_ability
 from core.types import Item, ObjectType, you
@@ -163,7 +163,9 @@ def test_speed_boots_on_off():
 
 def test_speed_boots_silent_when_timed_fast():
     w, hero = _world()
-    you(hero).hfast = 30
+    from core.props import set_timeout
+
+    set_timeout(w, hero, Prop.FAST, 30)
     boots = _add(w, hero, _item(ObjType.SPEED_BOOTS))
     assert "You feel yourself speed up." not in _texts(
         dowear(w, "player", boots.id, _Rng())

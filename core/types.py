@@ -1694,11 +1694,10 @@ class You:
     `ueninc`), the ability block (`ustr` `ucon` `udex` `uwis` `uint`
     `ucha`), the hunger state (`uhunger` `uhs` `fainted`), the
     confuse-monster charge (`umconf`), the two-weapon flag
-    (`twoweap`), the per-hero weapon-skill table (`skills`), the
-    intrinsic-prop set (`intrinsics`) and the phase-A intrinsic
-    timeout fields (`hinvis` `hsee_invisible` `hfast` `hlevitation`
-    `hdetect_monsters` + `levitation_special`; C's u.uprops[]
-    timeout half, PLAN-ITEMS phase A).
+    (`twoweap`), the per-hero weapon-skill table (`skills`) and the
+    intrinsic-prop set (`intrinsics`).  C's u.uprops[] timeout half lives
+    in prop_timers; the legacy C names hinvis, hsee_invisible, hfast,
+    hlevitation and hdetect_monsters have no second stored representation.
     """
 
     ulevel: int = 1  # hero level (C: u.ulevel; the XP
@@ -1823,47 +1822,16 @@ class You:
     # (core.props.worn_properties / has_property).
     intrinsics: "set[Prop]" = field(default_factory=set)
     # C: u.uprops[p].intrinsic's TIMEOUT half (prop.h 135, potion.c
-    # 55-86) for every property, as a per-property counter
-    # (PLAN-EQUIPMENT phase A1): the UP_TEMP / timed intrinsic, written
-    # by core.props.set_timeout / add_timeout (the set_itimeout /
-    # incr_itimeout pair), read by core.props.has_property (a prop
-    # holds while its timer is > 0), ticked once per turn by
-    # core.props.tick_prop_timers.  The five plain-int timeout fields
-    # below (hinvis / hsee_invisible / hfast / hlevitation /
-    # hdetect_monsters) predate this map and stay: the potion arms
-    # that write them are pinned against them; this map is the generic
-    # reader the spell / phase-B writers go through.
+    # 55-86) for every property, as a per-property counter.  This IS the
+    # single timed-intrinsic representation: potion, spell and equipment
+    # writers all use core.props.set_timeout / add_timeout, readers use
+    # timeout_left / has_property, and tick_prop_timers counts each entry
+    # once per turn.  The legacy C names are HInvis (INVIS), HSee_invisible
+    # (SEE_INVIS), HFast (FAST), HLevitation (LEVITATION) and
+    # HDetect_monsters (DETECT_MONSTERS); they do not have separate fields.
+    # HLevitation's I_SPECIAL (descend-at-will) bit remains a deferred
+    # levitation-system concern, not part of this timeout migration.
     prop_timers: "Dict[Prop, int]" = field(default_factory=dict)
-    # ---- the phase-A intrinsic timeout fields (PLAN-ITEMS, potion.c) ----
-    # C keeps these as u.uprops[P_XXX].intrinsic (a long timeout field
-    # per property, itimeout-clamped by set_itimeout / incr_itimeout,
-    # potion.c 55-86).  The port carries the ones the quaff ladder
-    # writes as plain ints on the hero extra; the query side is
-    # core.potions' is_* helpers (the port has no generic uprops
-    # reader yet -- PLAN-EQUIPMENT's phase unlocks that).
-    # C: HInvis -- the invisibility timeout (peffect_invisibility,
-    # potion.c 810-838: incr_itimeout(&HInvis, d(6 - 3*bcsign, 100) +
-    # 100); the FROMOUTSIDE bit of C's ring-of-invisibility half is
-    # the worn-gear contribution core.props already computes).
-    hinvis: int = 0
-    # C: HSee_invisible -- the see-invisible timeout (peffect_see_
-    # invisible, potion.c 840-878: rn1(100, 750))
-    hsee_invisible: int = 0
-    # C: HFast -- the speed timeout (peffect_speed -> speed_up,
-    # potion.c 1051-1070 + 2918-2928: rn1(10, 100 + 60*bcsign); the
-    # INTRINSIC bit of C's speed potion half is the worn-gear /
-    # species contribution)
-    hfast: int = 0
-    # C: HLevitation -- the levitation timeout (peffect_levitation,
-    # potion.c 1164-1221: rn1(50, 250) blessed / rn1(140, 10)
-    # uncursed; the I_SPECIAL bit is C's "descend at will" flag, the
-    # port keeps it as a bool)
-    hlevitation: int = 0
-    levitation_special: bool = False
-    # C: HDetect_monsters -- the monster-detection timeout
-    # (peffect_monster_detection, potion.c 913-952: rn2(100) + 100;
-    # the >= 300 "repeated uses become less effective" arm reads it)
-    hdetect_monsters: int = 0
     # C: u.ulycn -- the hero's were-beast form index: the ANIMAL-form
     # PM index lycanthropy turns the hero into (PM_WERERAT /
     # PM_WEREJACKAL / PM_WEREWOLF), NON_PM (-1) when the hero is not a

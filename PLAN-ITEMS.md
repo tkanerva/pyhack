@@ -1,17 +1,20 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PLAN-STATE PHASE 0 + A1 + A2a SUPPORTED SLICE LANDED; H3b-3a REMAINS LANDED.**
+**CURRENT WAVE -- PLAN-STATE PHASE 0 + A1 + A2a + A2b-1 LANDED; H3b-3a REMAINS LANDED.**
 `core/objnam.py` ports the input helpers, all three postparse stages, and
 top-level `readobjnam` (objnam.c 4943-5434), including the `retry`, `srch`,
 `typfnd`, `any`, and `wiztrap` labels and the portable creation/fine-tuning
 arms.  The state wave adds `core/timeout.py`, `World.timers` / `timer_id`,
 and `Item.timed`; `splitobj` duplicates object timers as C does.  A2a also
 lands the spell-protection `nh_timeout` countdown subset; corpse/glob/burn/hatch
-callbacks remain deferred.  The current ledger is **2016 rows / 468 tokens**.
+callbacks remain deferred.  A2b-1 also reconciles the five legacy potion
+timeout names into `You.prop_timers`; potion writes now accumulate through
+`add_timeout`, and blessed monster detection follows C's blessed-only write.
+The current ledger is **2016 rows / 468 tokens**.
 
 The previous uncommitted H3b-2c round was completed and audited in this round.
-The full suite is **6045 passed / 64 skipped**; the ledger is **2016 rows /
-468 tokens**.  Fifteen focused top-level pins cover dispatch, creation, glob
+The full suite is **6053 passed / 64 skipped**; the ledger is **2016 rows /
+468 tokens**.  Focused pins cover dispatch, creation, glob
 sizes/limits, retry, substitutions, and live weapon-skill ranges.
 
 **Still deferred:** terrain wishes, artifacts, timers/light, personal naming,
@@ -20,9 +23,9 @@ eaten food, and the ordinary wizard glob-weight prompt (the core accepts an
 optional override answer).  `makewish` (zap.c 6327-6436), `item_what`, and the
 WAN_WISHING call site remain deferred.
 
-**NEXT:** PLAN-STATE phase A2b-1 first reconciles the legacy potion timeout
-fields with `You.prop_timers`; A2b-2 then completes supported `nh_timeout`
-arms and A2b-3 audits the `step` call order.  Only after that does phase C
+**NEXT:** PLAN-STATE phase A2b-2 wires the reconciled property countdown into
+`nh_timeout` and lands its supported expiry arms; A2b-3 then audits the `step`
+call order.  Only after that does phase C
 apply the queue's `TimerEvent` callbacks.  After A2b, port `makewish`
 (zap.c 6327-6436) using the landed `readobjnam`; keep front-end input,
 inventory, conduct/livelog, artifacts, corpse, terrain, and
@@ -40,9 +43,8 @@ see CHANGES.md).  **PHASE A LANDED (the portable half)**: the
 the 21 portable `peffect_*` arms + `healup` + the `make_sick` /
 `make_slimed` / `make_vomiting` / `make_deaf` / `make_glib` family +
 the five new `Monster` status fields (`sick` / `slimed` / `deaf` /
-`glib` / `vomiting`) + the six new `You` intrinsic-timeout fields
-(`hinvis` / `hsee_invisible` / `hfast` / `hlevitation` /
-`levitation_special` / `hdetect_monsters`) + the talk-guarded
+`glib` / `vomiting`) + the timed-intrinsic state now canonical in
+`You.prop_timers` (legacy C names documented, not duplicated) + the talk-guarded
 `apply_confusion` / `apply_stun` / `apply_blind` /
 `apply_hallucination` upgrades; the pin moved 1812 -> 1837 rows /
 448 -> 450 tokens (2 new tokens: `enlightenment`,

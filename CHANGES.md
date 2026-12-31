@@ -1,3 +1,29 @@
+# PLAN-STATE phase A2b-1: canonical property timeout state
+
+`You.prop_timers` is now the single timed-intrinsic representation for potion,
+spell and equipment state.  The independent legacy fields `hinvis`,
+`hsee_invisible`, `hfast`, `hlevitation`, `levitation_special` and
+`hdetect_monsters` were removed.  Invisibility, see-invisible, speed and
+monster-detection potion arms use `add_timeout`, preserving C's
+`incr_itimeout` accumulation, masking and clamping without changing RNG order.
+Equipment's timed FAST/LEVITATION helpers and `has_property` read the same map.
+
+The monster-detection audit also corrected a C divergence: only the blessed arm
+writes `HDetect_monsters`; unblessed detection still runs `monster_detect` but
+does not create or extend that timeout.  Repeated-use behavior accumulates one
+turn when the previous timeout is at least 300.
+
+Eight focused regression pins cover the five legacy property mappings, mixed
+sources, repeated potions, clamping, countdown behavior, zap-driven shared state,
+and blessed/unblessed detection.  The frozen `You` shape ledger was updated.
+The generic countdown remains deferred to A2b-2; expiry arms and tick ordering
+are not claimed as landed.  The skip ledger remains **2016 rows / 468 tokens**.
+
+Verification: mypy clean, flake8 clean, Black clean, focused tests green, and
+the full suite **6053 passed / 64 skipped**.  A mutation changing `add_timeout`
+from accumulation to replacement was killed by the mixed-source pin; the
+original line was restored and read back.  A2b-2 is the next wave.
+
 # PLAN-STATE phase A2a: spell-protection countdown and AC integration
 
 `core/timeout.py` now has a bounded `nh_timeout` entry point wired at the existing

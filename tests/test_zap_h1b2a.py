@@ -295,6 +295,21 @@ def test_make_invisible_sets_the_timeout_and_message():
     assert "Gee!  All of a sudden, you can't see yourself." in _texts(events)
 
 
+def test_make_invisible_timeout_ticks_in_the_shared_map():
+    """The zap writer and the generic property countdown share one entry.
+    C's per-turn loop decrements HInvis once; it is not also hidden in a
+    legacy potion field.
+    """
+    from core.props import tick_prop_timers, timeout_left
+
+    world = _world()
+    zapyourself(world, _wand(int(ObjType.WAN_MAKE_INVISIBLE)), False, SeqRng(4))
+    assert timeout_left(world, world.hero, Prop.INVIS) == 35
+    assert tick_prop_timers(world, world.hero) == []
+    assert timeout_left(world, world.hero, Prop.INVIS) == 34
+    assert you(world.hero).prop_timers == {Prop.INVIS: 34}
+
+
 # ------------------------------------------------------------
 # WAN_SLEEP / SPE_SLEEP (C 2865-2880)
 # ------------------------------------------------------------

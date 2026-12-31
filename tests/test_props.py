@@ -379,6 +379,67 @@ def test_tick_prop_timers_counts_down_and_expires():
     assert timeout_left(w, hero, Prop.INVIS) == 0
 
 
+def test_potion_legacy_names_share_the_canonical_property_timer():
+    """PLAN-STATE A2b-1: HInvis/HFast/HLevitation/HSee_invisible/
+    HDetect_monsters are the same u.uprops[p] TIMEOUT fields as prop_timers.
+    Direct legacy-name state must therefore be migrated through set_timeout,
+    not kept as a second counter.
+    """
+    w = make_world()
+    hero = w.hero
+    for prop, legacy_name in (
+        (Prop.INVIS, "HInvis"),
+        (Prop.SEE_INVIS, "HSee_invisible"),
+        (Prop.FAST, "HFast"),
+        (Prop.LEVITATION, "HLevitation"),
+        (Prop.DETECT_MONSTERS, "HDetect_monsters"),
+    ):
+        set_timeout(w, hero, prop, 3)
+        assert timeout_left(w, hero, prop) == 3, legacy_name
+        assert you(hero).prop_timers[prop] == 3, legacy_name
+        assert has_property(w, hero, prop), legacy_name
+
+
+def test_mixed_potion_spell_equipment_timers_accumulate_once():
+    """C incr_itimeout accumulates every source in one intrinsic field.
+    A spell's INVIS timer and a later potion must share it, not hide one
+    source behind a separate legacy counter.  Worn gear remains independent
+    extrinsic state and is not counted as another timer.
+    """
+    w = make_world()
+    hero = w.hero
+    set_timeout(w, hero, Prop.INVIS, 20)  # WAN_MAKE_INVISIBLE precedent
+    add_timeout(w, hero, Prop.FAST, 10)  # equipment / spell precedent
+    add_timeout(w, hero, Prop.FAST, 7)  # speed_up / peffect_speed precedent
+    assert timeout_left(w, hero, Prop.INVIS) == 20
+    assert timeout_left(w, hero, Prop.FAST) == 17
+    assert you(hero).prop_timers == {
+        Prop.INVIS: 20,
+        Prop.FAST: 17,
+    }
+
+
+def test_nh_timeout_counts_each_reconciled_property_once():
+    """Once reconciled, the generic countdown decrements one C timeout per
+    property per turn.  This pin exercises tick_prop_timers directly; A2b-2
+    still wires its supported expiry arms into nh_timeout.
+    """
+    w = make_world()
+    hero = w.hero
+    set_timeout(w, hero, Prop.INVIS, 2)
+    set_timeout(w, hero, Prop.SEE_INVIS, 1)
+    set_timeout(w, hero, Prop.FAST, 1)
+    assert tick_prop_timers(w, hero) == [
+        (Prop.SEE_INVIS, 0),
+        (Prop.FAST, 0),
+    ]
+    assert timeout_left(w, hero, Prop.INVIS) == 1
+    assert not has_property(w, hero, Prop.SEE_INVIS)
+    assert not has_property(w, hero, Prop.FAST)
+    assert tick_prop_timers(w, hero) == [(Prop.INVIS, 0)]
+    assert not has_property(w, hero, Prop.INVIS)
+
+
 def test_w_blocks_mummy_wrapping_blocks_invis():
     """w_blocks (worn.c 38-40): a MUMMY_WRAPPING worn as a cloak
     blocks INVIS -- through has_property, not a cached bit.  The

@@ -2,8 +2,9 @@
 
 Phase 0 ports the ordered queue and its bookkeeping.  Phase A1 adds the
 C-named sleep and region dialogue helpers.  Phase A2a adds the spell-protection
-countdown; the generic property loop is deferred until the legacy potion
-fields and You.prop_timers are reconciled.  The queue returns ``TimerEvent``
+countdown.  A2b-1 reconciled the legacy potion fields into You.prop_timers;
+the generic property loop and supported expiry arms remain A2b-2.  The queue
+returns ``TimerEvent``
 records and draws no randomness; object callback effects remain phase C.  The
 existing actor, polymorph, region and end-of-turn queue ordering is unchanged.
 
@@ -297,11 +298,12 @@ def nh_timeout(world: World) -> List[Event]:
     """C: the landed A2a slice of nh_timeout (timeout.c 587-948).
 
     The spell-protection countdown is landed; region_dialogue remains an
-    independent A1 helper until the C call order is reconciled.  The generic
-    property loop is deliberately deferred: the port
-    has legacy potion fields (hinvis / hfast / ...) alongside You.prop_timers,
-    and has_property does not yet read all of them.  Counting only prop_timers
-    could expire a property whose other source is still live.  The actor,
+    independent A1 helper until the C call order is reconciled.  A2b-1 made
+    You.prop_timers the single timed-intrinsic store for potion, spell and
+    equipment state.  A2b-2 will wire tick_prop_timers and supported expiry
+    arms here; other sources remain independent (untimed intrinsic or worn
+    gear), so expiry messages must still test the complete property query.
+    The actor,
     polymorph and region ticks remain at their current step sites; their order
     is a separate A2b audit.  run_timers remains last.
     """

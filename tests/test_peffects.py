@@ -163,7 +163,9 @@ def test_invisibility_arm_writes_hinvis():
     uncursed.  The port's HInvis is the phase-A hero-extra field."""
     w, pot = _world_with(int(ObjType.POT_INVISIBILITY))
     dopotion(w, w.hero, pot, random.Random(1))
-    assert 106 <= you(w.hero).hinvis <= 700
+    from core.props import timeout_left
+
+    assert 106 <= timeout_left(w, w.hero, Prop.INVIS) <= 700
 
 
 def test_see_invisible_arm_cures_blindness_and_writes_the_timeout():
@@ -174,7 +176,62 @@ def test_see_invisible_arm_cures_blindness_and_writes_the_timeout():
     w.hero.blind = 10
     dopotion(w, w.hero, pot, random.Random(1))
     assert w.hero.blind == 0
-    assert 750 <= you(w.hero).hsee_invisible <= 849
+    from core.props import timeout_left
+
+    assert 750 <= timeout_left(w, w.hero, Prop.SEE_INVIS) <= 849
+
+
+def test_invisibility_potion_accumulates_with_spell_timeout():
+    """C potion.c 828 and zap.c 2850 both incr_itimeout(&HInvis).  A later
+    potion extends the wand's one timeout instead of replacing or hiding it.
+    """
+    from core.props import set_timeout, timeout_left
+
+    w, pot = _world_with(int(ObjType.POT_INVISIBILITY))
+    set_timeout(w, w.hero, Prop.INVIS, 35)
+    dopotion(w, w.hero, pot, random.Random(1))
+    remaining = timeout_left(w, w.hero, Prop.INVIS)
+    assert 141 <= remaining <= 735  # 35 + 106..700
+
+
+def test_repeated_speed_potions_accumulate_and_clamp():
+    """C potion.c 2919-2928: speed_up calls incr_itimeout(&HFast), not a set.
+    Two uncursed potions therefore sum their durations, with C's TIMEOUT cap.
+    """
+    from core.props import TIMEOUT_MAX, set_timeout, timeout_left
+
+    w, pot = _world_with(int(ObjType.POT_SPEED))
+    set_timeout(w, w.hero, Prop.FAST, TIMEOUT_MAX - 5)
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert timeout_left(w, w.hero, Prop.FAST) == TIMEOUT_MAX
+
+
+def test_see_invisible_potion_accumulates_existing_timeout():
+    """C potion.c 867-870 uses incr_itimeout(&HSee_invisible)."""
+    from core.props import set_timeout, timeout_left
+
+    w, pot = _world_with(int(ObjType.POT_SEE_INVISIBLE))
+    set_timeout(w, w.hero, Prop.SEE_INVIS, 10)
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert 760 <= timeout_left(w, w.hero, Prop.SEE_INVIS) <= 859
+
+
+def test_blessed_monster_detection_accumulates_and_unblessed_does_not_write():
+    """C potion.c 916-949 writes HDetect_monsters only in the blessed arm.
+    The >=300 arm adds just one; an unblessed potion still detects but leaves
+    the existing intrinsic timeout untouched.
+    """
+    from core.props import set_timeout, timeout_left
+
+    w, pot = _world_with(int(ObjType.POT_MONSTER_DETECTION), blessed=True)
+    set_timeout(w, w.hero, Prop.DETECT_MONSTERS, 300)
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert timeout_left(w, w.hero, Prop.DETECT_MONSTERS) == 301
+
+    w, pot = _world_with(int(ObjType.POT_MONSTER_DETECTION))
+    set_timeout(w, w.hero, Prop.DETECT_MONSTERS, 300)
+    dopotion(w, w.hero, pot, random.Random(1))
+    assert timeout_left(w, w.hero, Prop.DETECT_MONSTERS) == 300
 
 
 def test_water_uncursed_arm_tastes_and_fills():
@@ -309,7 +366,9 @@ def test_speed_arm_writes_hfast():
     = 100..109 uncursed."""
     w, pot = _world_with(int(ObjType.POT_SPEED))
     dopotion(w, w.hero, pot, random.Random(1))
-    assert 100 <= you(w.hero).hfast <= 109
+    from core.props import timeout_left
+
+    assert 100 <= timeout_left(w, w.hero, Prop.FAST) <= 109
 
 
 def test_see_invisible_fruit_juice_arm_fills_hunger():

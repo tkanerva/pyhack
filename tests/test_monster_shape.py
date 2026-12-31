@@ -156,12 +156,6 @@ YOU_FIELDS = [
     "skills",
     "intrinsics",
     "prop_timers",  # C: u.uprops[p].intrinsic TIMEOUT half (PLAN-EQUIPMENT phase A1)
-    "hinvis",  # C: HInvis (the phase-A intrinsic timeout, PLAN-ITEMS)
-    "hsee_invisible",  # C: HSee_invisible (the phase-A intrinsic timeout)
-    "hfast",  # C: HFast (the phase-A intrinsic timeout)
-    "hlevitation",  # C: HLevitation (the phase-A intrinsic timeout)
-    "levitation_special",  # C: HLevitation's I_SPECIAL bit (the phase-A levitation flag)
-    "hdetect_monsters",  # C: HDetect_monsters (the phase-A intrinsic timeout)
     "ulycn",  # C: u.ulycn (the were-creature wave, were.c 191-237)
     "usteed",  # C: u.usteed (the riding wave, steed.c)
     "urideturns",  # C: u.urideturns (the riding wave, steed.c 386-398)

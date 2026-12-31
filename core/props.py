@@ -258,9 +258,11 @@ def tick_prop_timers(world: World, mon: Monster) -> List[Tuple[Prop, int]]:
     drops out.  Returns the ``(prop, remaining)`` pairs that expired
     this tick, in the order they were stored, so the caller (the
     upkeep, PLAN-STATE phase A) can print the "no longer <prop>"
-    lines.  PLAN-ITEMS phase A's five plain-int timeout fields
-    (hinvis / hfast / ...) are ticked by their own call sites, not
-    here -- this is the generic map only."""
+    lines.  A2b-1 reconciled the legacy potion names into this same map:
+    HInvis/INVIS, HSee_invisible/SEE_INVIS, HFast/FAST, HLevitation/LEVITATION
+    and HDetect_monsters/DETECT_MONSTERS are not separate counters.  The generic
+    map is ready for A2b-2's nh_timeout wiring; supported expiry arms remain a
+    separate step."""
     timers = you(mon).prop_timers
     expired: List[Tuple[Prop, int]] = []
     for prop in list(timers):

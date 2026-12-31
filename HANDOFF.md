@@ -13,29 +13,31 @@ still bind.
 
 ## 2. Status
 
-**PLAN-STATE PHASE 0 + A1 + A2a SPELL-PROTECTION SLICE LANDED.**  `core/timeout.py`
-now has `nh_timeout(world)` at `step`'s existing post-turn boundary.  It
-decrements spell-protection `usptime`, then runs `run_timers`.  The A1
-`region_dialogue` helper remains independent until the C call order is
-reconciled.  `core/worn.py`'s `uac` includes hero `uspellprot`, matching C
-`find_ac`.  The generic property loop is deliberately deferred: legacy potion
-fields and `You.prop_timers` are not yet unified.  The actor/polymorph/region
-ticks stay at their current sites.  The ledger is **2016 rows / 468 tokens**.
-Fifteen focused pins are in `tests/test_timeout.py`; mypy, flake8, Black and
-the full suite are green (**6045 passed / 64 skipped**).  The hero-`uspellprot`
-AC mutation was killed and restored with read-back.  Object callbacks (phase C)
-and save/restore (phase D) remain separate queues.
+**PLAN-STATE PHASE 0 + A1 + A2a + A2b-1 LANDED.**  `core/timeout.py` has
+`nh_timeout(world)` at `step`'s existing post-turn boundary; it decrements spell
+protection and then runs `run_timers`.  A2b-1 removed the five independent
+legacy timeout integers (and the unused levitation flag): `You.prop_timers` is
+now the single timed-intrinsic map.  Potion arms use `add_timeout`, preserving
+C's accumulation/clamping and RNG order.  Blessed monster detection writes the
+timeout; unblessed detection does not.  Equipment FAST/LEVITATION readers and
+spell/zap writers share the same entries.  Eight new regression pins plus the
+existing pins cover mapping, accumulation, clamping and countdown.  The ledger
+is **2016 rows / 468 tokens**; mypy, flake8, Black and the full suite are green
+(**6053 passed / 64 skipped**).  The `add_timeout` replacement mutation was
+killed and restored with read-back.  The generic countdown is NOT yet wired.
 
-**IMMEDIATE NEXT TASK: PLAN-STATE phase A2b-1 -- unify timeout state before
-expanding the countdown.**  Audit the writers/readers of `You.hinvis`,
-`hsee_invisible`, `hfast`, `hlevitation` and `hdetect_monsters` in
-`core/potions.py` / `core/worn.py` against `You.prop_timers` in `core/props.py`
-and `core/zap.py`.  Choose one canonical representation or an explicit adapter,
-preserve C's `set_itimeout` / `incr_itimeout` semantics without double counting,
-and add regression pins for both potion and equipment/zap expiry.  Do not wire
-an all-property countdown until this is done.
+**IMMEDIATE NEXT TASK: PLAN-STATE phase A2b-2 -- wire the reconciled property
+countdown and supported expiry arms.**  In `core/timeout.py`, call
+`tick_prop_timers(world, world.hero)` at C's property-loop position (after the
+spell-protection arm, before `run_timers`).  Port only arms whose complete state
+and side effects exist; for FAST/INVIS/SEE_INVIS/DETECT_MONSTERS, test the full
+`has_property` result before printing expiry text because untimed intrinsic and
+worn sources remain independent.  Keep luck/other heads, fatal illness/slime/
+stone arms, unsupported dialogues, levitation movement, and display refreshes as
+named skips.  Add step-boundary pins that prove one decrement per property per
+turn and no expiry message while another source still holds the property.
+Do not change actor/polymorph/region sites in this wave; their order is A2b-3.
 
-Then A2b-2 ports the remaining `nh_timeout` heads and supported expiry arms;
 A2b-3 audits `step.py`'s `run_regions` / `tick_polymorph` / `tick_actor` sites
 against `allmain.c` 266-306 and `timeout.c` 587-948, preserving RNG order.
 `fall_asleep` (950-974) and `do_storms` (1846-1892) stay separate named rows.

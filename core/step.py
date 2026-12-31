@@ -599,8 +599,8 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     world.turn += 1
     # C: svm.moves++ (allmain.c 245), then nh_timeout() (274), which ends
     # in run_timers() (timeout.c 947).  A2a lands the spell-protection arm;
-    # the generic property loop waits for the timeout-state reconciliation.
-    # The existing actor/polymorph/region ticks stay at their current sites.
+    # A2b-1 reconciled the shared property state; A2b-2 will add the property
+    # countdown and supported expiry arms.  Existing tick sites are unchanged.
     events += nh_timeout(world)
     return _finish(world, events)
 

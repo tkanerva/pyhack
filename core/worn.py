@@ -1198,7 +1198,7 @@ def _fumble_timed(world: World, mon: Monster) -> bool:
 
 def _timed_fast(world: World, mon: Monster) -> bool:
     """C's ``HFast & TIMEOUT``: a timed speed source is live."""
-    return timeout_left(world, mon, Prop.FAST) > 0 or you(mon).hfast > 0
+    return timeout_left(world, mon, Prop.FAST) > 0
 
 
 def _very_fast(world: World, mon: Monster) -> bool:
@@ -1209,7 +1209,7 @@ def _very_fast(world: World, mon: Monster) -> bool:
 
 def _timed_levitation(world: World, mon: Monster) -> bool:
     """C's ``HLevitation``: a timed levitation source is live."""
-    return timeout_left(world, mon, Prop.LEVITATION) > 0 or you(mon).hlevitation > 0
+    return timeout_left(world, mon, Prop.LEVITATION) > 0
 
 
 def _discover(world: World, item, *, reveal_spe: bool = False) -> List[Event]:
