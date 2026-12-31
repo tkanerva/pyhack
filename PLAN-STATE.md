@@ -1,12 +1,14 @@
 # PLAN-STATE.md — the state-over-time family (timeout.c + light.c + bones.c) and the save game
 
-Status: **PROPOSED — not started; phase 0 is the next state wave.**  Written after Wave 287
-(suite
-5348 passed / 64 skipped; ledger 1709 rows / 433 tokens).  Format
-follows PLAN-APPLY / PLAN-KICK / PLAN-THROW: phases, each phase its
-own wave, C spans verified against the symbol index
-(`nethack_index/symbols/timeout.json`, `light.json`, `bones.json`,
-`save.json`, `restore.json`) before any code is written.
+Status: **PHASE 0 LANDED; phase A is the next state wave.**  The queue and
+its bookkeeping are in `core/timeout.py`, with `World.timers`, `World.timer_id`,
+and `Item.timed`; `step` runs due timers after advancing `world.turn`.
+Written after the H3b-3a tree (suite 6028 passed / 64 skipped; ledger 2012
+rows / 468 tokens); phase 0 opened three named rows and closed four `mergable`
+rows, so the current ledger is
+**2011 rows / 468 tokens**.  Format follows PLAN-APPLY / PLAN-KICK / PLAN-THROW:
+phases, each phase its own wave, C spans verified against the symbol index before
+any code is written.
 
 **Divergence policy (the user's directive, this session): the port
 does NOT need to be 100 % compatible with C NetHack.**  A deliberate,
@@ -140,6 +142,23 @@ state on `World`:
   order; `run_timers` fires only at `when <= turn`; the duplicate
   refusal; `obj_stop_timers` / `obj_has_timer`; `spot_time_left`;
   the draw-free queue.
+
+### Phase 0 result — landed
+
+`core/timeout.py` ports `start_timer` / `stop_timer` / `peek_timer` /
+`run_timers` / `insert_timer` / `remove_timer`, the object move/split/stop
+helpers, `obj_has_timer`, and the spot queries.  Timers use absolute deadlines,
+LIFO ordering for equal deadlines, duplicate refusal, and `Item.timed`
+bookkeeping.  `run_timers` returns `TimerEvent` data and draws no randomness.
+`splitobj` duplicates object timers as C does (`mkobj.c 498-499`) and clears
+both `timed` and `lamplit` on the child (`mkobj.c 470-471`).  `merged` stops the
+incoming item's timers (`invent.c 850-854`), and `delobj` stops attached timers
+before deletion (`mkobj.c 2780-2782`).  The spot helpers accept an optional level
+so parked-level timers retain identity.
+
+The callback bodies are NOT landed: `TimerEvent` records expiry, while the
+`nh_timeout` dialogue/property loop and rot/revive/burn/hatch/glob/melt effects
+remain named skips for phases A/C.  Save/restore remains phase D.
 
 ### Phase A — `nh_timeout` and the dialogue tables (M)
 

@@ -13,41 +13,42 @@ still bind.
 
 ## 2. Status
 
-**H3b-3a LANDED -- top-level readobjnam and portable creation.**  This
-session finished the interrupted round: the tree initially contained modified
-`core/mkobj.py`, `core/objnam.py`, `core/types.py`, the ledger files, and a new
-`tests/test_readobjnam_top.py`, with scratch probes.  The finished round ports
-`readobjnam` (objnam.c 4943-5434), its stage dispatcher, random-class and
-weapon-skill fallback, and the portable creation/fine-tuning arms.  It also
-lands `Item.globby`, `World.wizkit_wishing`, and pudding-glob initialization.
+**PLAN-STATE PHASE 0 LANDED -- ordered timer queue.**  `core/timeout.py`
+now owns the C queue half: `TimerKind` / `TimerFunc` / `Timer` in `core/types.py`,
+`World.timers` and `World.timer_id`, and `Item.timed`.  It ports start/stop/
+peek, insertion/removal, run, object move/split/stop, `obj_has_timer`, and
+spot queries.  Deadlines are absolute; equal deadlines fire LIFO; duplicates
+are refused; object counts are maintained.  `run_timers` returns `TimerEvent`
+records and draws no randomness.  `step` runs the queue after `world.turn += 1`,
+matching C's `svm.moves++` then `nh_timeout()` boundary.  `splitobj` duplicates
+object timers as C does at `mkobj.c 498-499`; split children clear `timed` and
+`lamplit`, merges stop incoming timers, and `delobj` stops attached timers before
+deletion.  Spot helpers accept an optional level so parked-level timers keep identity.
 
-The audit fixed C-fidelity issues in the draft: the dispatcher now follows
-C's label flow (including `6 -> retry`), `very large` uses `gsize == 4`, and
-the glob cap follows `!wizard || wizkit_wishing || y_n(...) != 'y'`.  The
-optional `glob_weight_override` argument is the prompt answer; no interactive
-prompt is hidden in the core.  `rnd_otyp_by_wpnskill` uses live
-`World.obj_tables.bases`.
+This is infrastructure, not completed timer gameplay.  `nh_timeout` (phase A)
+and the rot/revive/burn/hatch/glob/melt callback bodies (phase C) remain named
+skips; save/restore is phase D.  The ledger is **2011 rows / 468 tokens**
+(three new named rows and four closed `mergable` rows; no new tokens).  Eleven focused timer pins are in
+`tests/test_timeout.py`; mypy, flake8, black and the full suite are green
+(**6041 passed / 64 skipped**).
 
-Fifteen focused top-level pins pass.  The ledger is **2012 rows / 468
-tokens**; mypy, flake8, black, and both ledger checks are clean; the full
-suite is **6028 passed / 64 skipped**.  Scratch probes were moved to `.trash`.
+**IMMEDIATE NEXT TASK:** PLAN-STATE phase A -- audit `nh_timeout` (timeout.c
+587-948), then land its existing port ticks/dialogue arms in `core/timeout.py`.
+Read the C span first.  Keep the already-landed `rules.tick_actor`,
+`polymorph.tick_polymorph`, and `region.run_regions` behavior unchanged; the
+phase-A call site must not add random draws or reorder those ticks.  Land only
+the dialogue/property arms whose state exists, and keep the rest as named
+`timers` rows.  After phase A, phase C applies the queue's object callbacks.
 
-**IMMEDIATE NEXT TASK:** audit and port `makewish` (zap.c 6327-6436) using the
-now-landed `readobjnam`.  Start with its input/retry contract and the existing
-`core/wish.py` helpers.  Keep the tails that need missing systems as named
-skips: front-end `getlin`/menu input, inventory and `hold_another_object`,
-livelog/conduct/artifact bookkeeping, corpse safety, terrain wishes, and the
-WAN_WISHING call site.  Do not claim those tails complete.  If choosing a
-prerequisite wave instead, PLAN-STATE phase 0 is the timer queue and closes
-the glob timer dependency; PLAN-EQUIPMENT phase C is the independent don/doff
-occupation/callback wave.
+The other concrete queues are: `makewish` (zap.c 6327-6436) using landed
+`readobjnam`, with front-end input, inventory, conduct/livelog, artifacts,
+corpse, terrain, and `hold_another_object` tails still named skips; and
+PLAN-EQUIPMENT phase C (do_wear.c 1538-1727, 1861-1870, 2016-2020, 2527-2692,
+2989-3138, 3450-3461), the independent don/doff occupation/callback wave.
 
-
-Other queues: PLAN-STATE is still proposed; its phase 0 timer queue is the
-first state wave.  PLAN-EQUIPMENT phase B is done (B1 `32e9515`, B2
-`86330d1`); phase C (don/doff occupation and callbacks) is the next
-equipment wave, while phase G artifacts remain deferred.  These are separate
-from H3b-2b.
+Other queues: PLAN-EQUIPMENT phase B is done (B1 `32e9515`, B2 `86330d1`);
+phase C is the next equipment wave, while phase G artifacts remain deferred.
+These are separate from H3b-2b.
 
 EQUIPMENT phase B is DONE (B1 `32e9515`, B2 `86330d1`; ledger
 **2004 rows / 461 tokens**, suite **5886 passed / 64 skipped**).

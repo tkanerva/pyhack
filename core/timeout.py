@@ -1,0 +1,256 @@
+"""The ordered timeout queue (timeout.c 2221-2502).
+
+This phase ports the queue and its bookkeeping only.  ``run_timers`` removes
+due entries and returns ``TimerEvent`` records; the actual rot/revive/burn/
+hatch/glob/melt callbacks belong to PLAN-STATE phases A/C and remain named
+skips.  The queue itself makes no random draws.
+
+C arguments are pointers.  The port uses item/monster ids and ``(lev, pos)``
+for level timers, preserving identity without object graphs in ``World``.
+
+SKIP: timeout.c 587-948 -- needs timers -- nh_timeout dialogue/property loop (phase A)
+SKIP: timeout.c 980-1892 -- needs timers -- object timer callbacks (phase C)
+SKIP: timeout.c 2667-2728 -- needs save-format -- save_timers / restore_timers (phase D)
+"""
+
+from __future__ import annotations
+
+from typing import List, Optional
+
+from .events import Event, TimerEvent
+from .types import Item, Pos, Timer, TimerFunc, TimerKind, World
+
+
+def _kind(value) -> TimerKind:
+    kind = TimerKind(value)
+    if kind == TimerKind.NONE:
+        raise ValueError("start_timer: TIMER_NONE is invalid")
+    return kind
+
+
+def _func(value) -> TimerFunc:
+    return TimerFunc(value)
+
+
+def _same_argument(
+    timer: Timer, arg: Optional[str], pos: Optional[Pos], lev: Optional[int]
+) -> bool:
+    if pos is not None:
+        return (
+            timer.kind == TimerKind.LEVEL
+            and timer.pos == pos
+            and (lev is None or timer.lev == lev)
+        )
+    return timer.arg == arg
+
+
+def _item(world: World, item_id: str) -> Item:
+    try:
+        return world.items[item_id]
+    except KeyError as exc:
+        raise ValueError(f"timer refers to unknown item {item_id}") from exc
+
+
+def insert_timer(world: World, timer: Timer) -> None:
+    """C: insert_timer (2466-2480): before the first equal/larger deadline."""
+    index = len(world.timers)
+    for i, current in enumerate(world.timers):
+        if current.when >= timer.when:
+            index = i
+            break
+    world.timers.insert(index, timer)
+
+
+def remove_timer(
+    world: World,
+    func: TimerFunc,
+    arg: Optional[str] = None,
+    pos: Optional[Pos] = None,
+    lev: Optional[int] = None,
+) -> Optional[Timer]:
+    """C: remove_timer (2482-2502), matching func and argument identity."""
+    func = _func(func)
+    for i, timer in enumerate(world.timers):
+        if timer.func == func and _same_argument(timer, arg, pos, lev):
+            return world.timers.pop(i)
+    return None
+
+
+def start_timer(
+    world: World,
+    when: int,
+    kind: TimerKind,
+    func: TimerFunc,
+    arg: Optional[str] = None,
+    pos: Optional[Pos] = None,
+    lev: Optional[int] = None,
+) -> bool:
+    """C: start_timer (2246-2292); ``when`` is relative to ``world.turn``.
+
+    Returns False for C's duplicate refusal.  Invalid kinds/functions and
+    missing level/entity arguments are Python errors, not silent timers.
+    """
+    kind = _kind(kind)
+    func = _func(func)
+    if kind == TimerKind.LEVEL:
+        if pos is None:
+            raise ValueError("a level timer needs pos")
+        lev = world.lev if lev is None else lev
+    elif kind in (TimerKind.OBJECT, TimerKind.MONSTER) and arg is None:
+        raise ValueError("an object/monster timer needs an entity id")
+    if kind == TimerKind.OBJECT:
+        _item(world, arg)  # type: ignore[arg-type]
+    for current in world.timers:
+        if (
+            current.kind == kind
+            and current.func == func
+            and _same_argument(current, arg, pos, lev)
+        ):
+            return False
+    timer = Timer(
+        when=world.turn + when,
+        tid=world.timer_id,
+        kind=kind,
+        func=func,
+        arg=arg,
+        pos=pos,
+        lev=world.lev if lev is None else lev,
+    )
+    world.timer_id += 1
+    insert_timer(world, timer)
+    if kind == TimerKind.OBJECT:
+        _item(world, arg).timed += 1  # type: ignore[arg-type]
+    return True
+
+
+def stop_timer(
+    world: World,
+    func: TimerFunc,
+    arg: Optional[str] = None,
+    pos: Optional[Pos] = None,
+    lev: Optional[int] = None,
+) -> int:
+    """C: stop_timer (2298-2318): remaining time, or 0 when absent."""
+    timer = remove_timer(world, func, arg, pos, lev)
+    if timer is None:
+        return 0
+    if timer.kind == TimerKind.OBJECT:
+        _item(world, timer.arg).timed -= 1  # type: ignore[arg-type]
+    return timer.when - world.turn
+
+
+def peek_timer(
+    world: World,
+    func: TimerFunc,
+    arg: Optional[str] = None,
+    pos: Optional[Pos] = None,
+    lev: Optional[int] = None,
+) -> int:
+    """C: peek_timer (2323-2333): absolute expiry, or 0 when absent."""
+    func = _func(func)
+    for timer in world.timers:
+        if timer.func == func and _same_argument(timer, arg, pos, lev):
+            return timer.when
+    return 0
+
+
+def run_timers(world: World, rng=None) -> List[Event]:
+    """C: run_timers (2221-2241); draws nothing in this queue-only phase."""
+    events: List[Event] = []
+    while world.timers and world.timers[0].when <= world.turn:
+        timer = world.timers.pop(0)
+        if timer.kind == TimerKind.OBJECT:
+            _item(world, timer.arg).timed -= 1  # type: ignore[arg-type]
+        events.append(
+            TimerEvent(
+                tid=timer.tid,
+                when=timer.when,
+                kind=timer.kind,
+                func=timer.func,
+                arg=timer.arg,
+                pos=timer.pos,
+                lev=timer.lev,
+            )
+        )
+    return events
+
+
+def obj_move_timers(world: World, src: Item, dest: Item) -> None:
+    """C: obj_move_timers (2338-2353)."""
+    if src is dest:
+        raise ValueError("obj_move_timers: source and destination are the same")
+    moving = [
+        timer
+        for timer in world.timers
+        if timer.kind == TimerKind.OBJECT and timer.arg == src.id
+    ]
+    if len(moving) != src.timed:
+        raise RuntimeError("obj_move_timers: object timed count mismatch")
+    for timer in moving:
+        timer.arg = dest.id
+        dest.timed += 1
+    src.timed = 0
+
+
+def obj_split_timers(world: World, src: Item, dest: Item) -> None:
+    """C: obj_split_timers (2358-2370), duplicating each object timer."""
+    for timer in list(world.timers):
+        if timer.kind == TimerKind.OBJECT and timer.arg == src.id:
+            start_timer(
+                world,
+                timer.when - world.turn,
+                TimerKind.OBJECT,
+                timer.func,
+                arg=dest.id,
+                lev=timer.lev,
+            )
+
+
+def obj_stop_timers(world: World, obj: Item) -> None:
+    """C: obj_stop_timers (2376-2398).  Cleanup callbacks remain phase C."""
+    world.timers = [
+        timer
+        for timer in world.timers
+        if not (timer.kind == TimerKind.OBJECT and timer.arg == obj.id)
+    ]
+    obj.timed = 0
+
+
+def obj_has_timer(world: World, obj: Item, timer_type: TimerFunc) -> bool:
+    """C: obj_has_timer (2403-2409)."""
+    return peek_timer(world, timer_type, arg=obj.id) != 0
+
+
+def spot_stop_timers(
+    world: World, x: int, y: int, func: TimerFunc, lev: Optional[int] = None
+) -> None:
+    """C: spot_stop_timers (2415-2438), scoped to the requested level."""
+    func = _func(func)
+    pos = (x, y)
+    lev = world.lev if lev is None else lev
+    world.timers = [
+        timer
+        for timer in world.timers
+        if not (
+            timer.kind == TimerKind.LEVEL
+            and timer.func == func
+            and timer.pos == pos
+            and timer.lev == lev
+        )
+    ]
+
+
+def spot_time_expires(
+    world: World, x: int, y: int, func: TimerFunc, lev: Optional[int] = None
+) -> int:
+    """C: spot_time_expires (2444-2456), scoped to the requested level."""
+    lev = world.lev if lev is None else lev
+    return peek_timer(world, func, pos=(x, y), lev=lev)
+
+
+def spot_time_left(
+    world: World, x: int, y: int, func: TimerFunc, lev: Optional[int] = None
+) -> int:
+    """C: spot_time_left (2458-2463), scoped to the requested level."""
+    expires = spot_time_expires(world, x, y, func, lev)
+    return expires - world.turn if expires > 0 else 0

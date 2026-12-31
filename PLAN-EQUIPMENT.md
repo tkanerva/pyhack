@@ -1,12 +1,11 @@
 # PLAN-EQUIPMENT.md — gap-matrix row 10 (Equipment & wearables), made DEEP
 
-Status: **PHASES A/B LANDED; phase C is next in this plan.**  Written after Wave 288
-against
-the tree measured that wave (suite **5368 passed / 64 skipped**;
-ledger **1708 rows / 436 tokens**, pinned in
-`tests/test_skip_markers.py::test_the_ledger_size_is_pinned`).  Format
-follows PLAN-STATE / PLAN-APPLY: phases, each its own wave, every C
-span from `nethack_index/symbols/*.json`.
+Status: **PHASES A/B LANDED; phase C remains the next equipment wave.**
+PLAN-STATE phase 0 has also landed the independent timer queue, but it does not
+change the equipment work order.  The current tree has ledger **2015 rows /
+468 tokens** and eleven new focused timer pins.  Format follows PLAN-STATE /
+PLAN-APPLY: phases, each its own wave, every C span from
+`nethack_index/symbols/*.json`.
 
 The companion plan for row 9 is **PLAN-ITEMS.md** (mkobj / o_init /
 objects / potion / spell / zap / read / write / engrave).  The two

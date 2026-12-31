@@ -64,15 +64,15 @@ Design (PLAN-MKOBJ.md decisions 1-8):
 
 STUBs / simplifications (documented, not bugs):
 
-  - **no timers** (corpse rot, egg hatching, oil burning, ice melting):
-    `Item.age` is written where C writes it and read nowhere; the C
-    start_*_timeout() calls are named in the comments.
+  - **the queue exists, but callback scheduling is deferred**: PLAN-STATE
+    phase 0 lands `core/timeout.py`; corpse rot, egg hatching, oil burning,
+    ice melting and the start_*_timeout() calls remain named skips.
   - **no artifacts**: `artif` is accepted and ignored, `oartifact`
     stays 0.
-  - **`splitobj` takes a clean stack**: C's `splitbill` / `omid` /
-    `obj_split_timers` / `obj_split_light_source` follow-ups are all
-    systems that do not exist here; what is left is the quantity, the
-    weight, the id and the (parent, child) record `unsplitobj` reads.
+  - **`splitobj` takes a clean stack**: C's `splitbill` / `omid` and
+    `obj_split_light_source` follow-ups remain deferred.  `obj_split_timers`
+    is landed: the child starts untimed and duplicates the parent's object
+    timers (`mkobj.c 470, 498-499`).
   - **`mksobj_init` is a subset per class**: the exotic per-otyp
     switches (tins, candy bars, kelp fronds, the invocation tools) fall
     through to the class default, which is C's own `default: break`.
@@ -99,11 +99,11 @@ STUBs / simplifications (documented, not bugs):
     fixup_oil 2039-2063, corpse_revive_type 2143-2155,
     obj_attach_mid 2161-2169, get_mtraits 2215-2237,
     obj_timer_checks 2454-2518):
-    SKIP: mkobj.c 1388-1432 -- needs timers -- start_corpse_timeout (the corpse-rot timer; no timeout.c)
-    SKIP: mkobj.c 1472-1491 -- needs timers -- start_glob_timeout (the shrinking-glob timer; no timeout.c)
-    SKIP: mkobj.c 1499-1682 -- needs timers -- shrink_glob (the glob shrinkage timer body; no timeout.c)
-    SKIP: mkobj.c 1685-1716 -- needs timers -- shrinking_glob_gone (the glob's expiry; no timeout.c)
-    SKIP: mkobj.c 2454-2518 -- needs timers -- obj_timer_checks (the per-turn timer sweep; no timeout.c)
+    SKIP: mkobj.c 1388-1432 -- needs timers -- start_corpse_timeout (the corpse-rot timer; its callback scheduling remains deferred)
+    SKIP: mkobj.c 1472-1491 -- needs timers -- start_glob_timeout (the shrinking-glob timer; its callback scheduling remains deferred)
+    SKIP: mkobj.c 1499-1682 -- needs timers -- shrink_glob (the glob shrinkage timer body; the callback remains deferred)
+    SKIP: mkobj.c 1685-1716 -- needs timers -- shrinking_glob_gone (the glob's expiry; the callback remains deferred)
+    SKIP: mkobj.c 2454-2518 -- needs timers -- obj_timer_checks (the per-turn timer sweep; its ice/age adjustment remains deferred)
   - migration (C: mksobj_migr_to_species 252-265, extract_nobj
     2610-2629, add_to_migration 2712-2732):
     SKIP: mkobj.c 252-265 -- needs obj-migrating -- mksobj_migr_to_species (the migrating-object maker; no migrating monsters)
@@ -567,7 +567,7 @@ def mksobj_init(world: World, rng, item: Item, artif: bool) -> None:
             item.known = True
             item.dknown = True
             item.corpsenm = PM_GRAY_OOZE + otyp - int(O.GLOB_OF_GRAY_OOZE)
-            # SKIP: mkobj.c 968 -- needs timers -- start_glob_timeout (no timeout.c)
+            # SKIP: mkobj.c 968 -- needs timers -- start_glob_timeout (callback scheduling remains deferred)
         elif otyp not in (
             int(O.CORPSE),
             int(O.MEAT_RING),
@@ -805,9 +805,9 @@ def set_corpsenm(world: World, item: Item, mndx: int) -> None:
     """Record the monster type of a corpse / statue (C:
     mkobj.c#set_corpsenm).
 
-    STUB: the C body also starts (or stops) the revive / rot timers;
-    pyhack has no timeout.c, so the field is written and the weight
-    updated -- which is all the level generator needs.
+    The queue exists in core.timeout, but the C body also starts (or stops)
+    the revive / rot timers; that scheduling remains a named skip.  The field
+    is written and the weight updated -- which is all the level generator needs.
     """
     item.corpsenm = mndx
     item.owt = weight(world, item)
@@ -927,8 +927,10 @@ def delete_contents(world: World, container: Item) -> None:
     """Empty a container, deleting what was inside (C:
     mkobj.c#delete_contents -- the "the container was destroyed" path,
     so the contents go with it)."""
+    from .invent import delobj  # local import: invent imports mkobj helpers
+
     for child_id in list(container.contents):
-        world.items.pop(child_id, None)
+        delobj(world, child_id)
     container.contents = []
 
 
@@ -993,6 +995,8 @@ def splitobj(world: World, item: Item, num: int) -> Item:
         invlet="",
         pos=None,
         carrier=None,
+        timed=0,  # C mkobj.c 470: the child is not timed yet
+        lamplit=False,  # C mkobj.c 471: light is not inherited either
         pickup_prev=False,  # C mkobj.c 478
         quan=num,
     )
@@ -1000,6 +1004,11 @@ def splitobj(world: World, item: Item, num: int) -> Item:
     item.quan -= num
     item.owt = weight(world, item)
     child.owt = weight(world, child)
+    if item.timed:
+        # C mkobj.c 498-499: duplicate the parent's object timers.
+        from .timeout import obj_split_timers
+
+        obj_split_timers(world, item, child)
     world.split_parent = item.id
     world.split_child = child.id
     return child

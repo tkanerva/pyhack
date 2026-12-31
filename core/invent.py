@@ -20,7 +20,7 @@ is PLAN-INVENT.md §1):
   place_object, composed), ``useup`` / ``useupall``, ``delobj``
   (C delobj / delobj_core, the contents go with it),
   ``consume_obj_charge`` (the ``spe`` decrement),
-  ``carry_obj_effects`` (the C call site; a no-op hook -- no timers);
+  ``carry_obj_effects`` (the C call site; the figurine timer hook is deferred);
 - the letter group: ``assigninvlet`` (the a..z A..Z '$' '#'
   allocation, the C gl.lastinvnr walk on ``World.lastinvnr``),
   ``invletter_value``, ``reorder_invent``, ``obj_to_let``,
@@ -112,9 +112,7 @@ C source, CHANGES.md Wave 98):
     SKIP: hack.c 4331-4336 — needs wounded-legs — weight_cap's wounded-leg reduction (set_wounded_legs, PLAN-KICK.md)
     SKIP: hack.c 4297-4343 — needs menu — weight_cap's boots-of-levitation sequencing save/restore (ga.afternmv == Boots_on)
     SKIP: invent.c 4450-4466 — needs globby — mergable's LOST_EXPLODING / how_lost / globby arms
-    SKIP: invent.c 4470 — needs burning — mergable's lamplit term (no lit items in the port)
     SKIP: invent.c 4474 — needs rotting — mergable's orotten term (no rotten food)
-    SKIP: invent.c 4495 — needs timers — mergable's hatching-egg (timed) refusal
     SKIP: invent.c 4505-4516 — needs shop-billing — mergable's burning-oil / same_price / omonst / omid arms
     SKIP: invent.c 784-801 — needs shop-billing — merge_choice's shop-floor no_charge juggling (inhishop)
     SKIP: invent.c 2969-2979 — needs shop-billing — xprname's cost column (the Iu/Ix unpaid listings)
@@ -549,6 +547,11 @@ def delobj(world: World, item_id: str, force: bool = False) -> Optional[Item]:
     for child_id in list(item.contents):
         delobj(world, child_id, force)
     item.contents = []
+    if item.timed:
+        # C mkobj.c 2780-2782: dealloc_obj stops attached timers before free.
+        from .timeout import obj_stop_timers
+
+        obj_stop_timers(world, item)
     world.items.pop(item_id, None)
     return item
 
@@ -567,9 +570,9 @@ def consume_obj_charge(
 def carry_obj_effects(item: Item) -> None:
     """C: carry_obj_effects (src/invent.c 1186-1196): the side effects
     of CARRYING the item -- in C, the cursed-figurine transform
-    timeout.  pyhack has no timers (no timeout.c), so this is the
-    named hook that does nothing; the call site stays where C calls
-    it (addinv)."""
+    timeout.  The queue exists in core.timeout, but attaching the figurine
+    transform timer remains a named skip; this hook does nothing and the call
+    site stays where C calls it (addinv)."""
 
 
 # ------------------------------------------------------------
@@ -614,7 +617,7 @@ def mergable(otmp: Item, obj: Item) -> bool:
     The dropped halves are C's ``how_lost`` / ``bypass`` / globby /
     ``lamplit`` / ``orotten`` / ``bknown`` / ``rknown`` / ``omonst`` /
     ``omid`` / ``oname`` / ``omailcmd`` comparisons: pyhack has no
-    thrown-from state, no globs, no burning items, no rotten food, no
+    thrown-from state, no globs, no rotten food, no
     belief bookkeeping and no user-named objects (``Item.name`` is the
     *type* name and is compared instead, which is the same test for
     everything mksobj builds).  C's ``Blind || Hallucination`` guards
@@ -625,9 +628,7 @@ def mergable(otmp: Item, obj: Item) -> bool:
     of that guard's disjuncts, so it cannot fire in the sighted branch
     either -- the sighted answer needs no role test.
 
-    SKIP: invent.c 4470 — needs burning — the lamplit term (4470; no lit items in the port)
     SKIP: invent.c 4474 — needs rotting — the orotten term (the FOOD arm; no rotten food)
-    SKIP: invent.c 4495 — needs timers — the hatching-egg (timed) refusal
     SKIP: invent.c 4505-4516 — needs shop-billing — the burning-oil / same_price / omonst / omid arms
     """
     # C: `obj == otmp || obj->otyp != otmp->otyp || nomerge ||
@@ -648,6 +649,7 @@ def mergable(otmp: Item, obj: Item) -> bool:
         or obj.no_charge != otmp.no_charge
         or obj.broken != otmp.broken
         or obj.otrapped != otmp.otrapped
+        or obj.lamplit != otmp.lamplit
     ):
         return False
 
@@ -671,8 +673,9 @@ def mergable(otmp: Item, obj: Item) -> bool:
         if obj.corpsenm != otmp.corpsenm:
             return False
 
-    # C: revivable corpses never merge (an egg's `timed` half needs the
-    # timer system, which does not exist)
+    # C invent.c 4494-4498: hatching eggs and revivable corpses never merge.
+    if obj.otyp == int(ObjType.EGG) and (obj.timed or otmp.timed):
+        return False
     if obj.otyp == int(ObjType.CORPSE) and otmp.corpsenm >= LOW_PM:
         ptr = MONS[otmp.corpsenm] if otmp.corpsenm < NUMMONS else None
         if ptr is not None and is_reviver(ptr):
@@ -785,6 +788,12 @@ def merged(world: World, otmp: Item, obj: Item) -> bool:
     if obj.pickup_prev and survivor is not None and survivor.is_hero:
         otmp.pickup_prev = True
 
+    if obj.timed:
+        # C invent.c 850-854: stop obj's timers before obfree; this is not
+        # a transfer to otmp (the light-source merge is a separate phase).
+        from .timeout import obj_stop_timers
+
+        obj_stop_timers(world, obj)
     delobj(world, obj.id)  # C: obj_extract_self(obj) + obfree(obj, otmp)
     return True
 

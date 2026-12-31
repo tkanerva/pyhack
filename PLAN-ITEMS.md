@@ -1,14 +1,13 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PHASE H3b-3a LANDED:** `core/objnam.py` now ports the
-input helpers and all three postparse stages, plus top-level `readobjnam`
-(objnam.c 4943-5434).  The dispatcher follows C's `retry`, `srch`, `typfnd`,
-`any`, and `wiztrap` labels, including postparse3's armor retry (`6 -> retry`).
-The creation half handles explicit/random classes, polearm/hammer selection,
-pudding globs, counts, enchantment/BUC/erosion, recharge, poison, containers,
-and final weights.  `World.obj_tables.bases` supplies live class ranges.  The
-wave adds `Item.globby`, `World.wizkit_wishing`, and pudding-glob initialization
-in `core/mkobj.py`; `weight()` preserves glob aggregate weight.
+**CURRENT WAVE -- PLAN-STATE PHASE 0 LANDED; H3b-3a REMAINS LANDED.**
+`core/objnam.py` ports the input helpers, all three postparse stages, and
+top-level `readobjnam` (objnam.c 4943-5434), including the `retry`, `srch`,
+`typfnd`, `any`, and `wiztrap` labels and the portable creation/fine-tuning
+arms.  The new state wave adds `core/timeout.py`, `World.timers` / `timer_id`,
+and `Item.timed`; `splitobj` now duplicates object timers as C does.  The queue
+is infrastructure only: corpse/glob/burn/hatch callbacks remain deferred.
+The current ledger is **2011 rows / 468 tokens**.
 
 The previous uncommitted H3b-2c round was completed and audited in this round.
 The full suite is **6028 passed / 64 skipped**; the ledger is **2012 rows /
@@ -21,9 +20,12 @@ eaten food, and the ordinary wizard glob-weight prompt (the core accepts an
 optional override answer).  `makewish` (zap.c 6327-6436), `item_what`, and the
 WAN_WISHING call site remain deferred.
 
-**NEXT:** port `makewish` after auditing its input/front-end contract and its
-inventory, conduct, livelog, corpse, and hold-another-object tails.  Keep the
-remaining `readobjnam` dependency arms as named skips until their systems land.
+**NEXT:** PLAN-STATE phase A is the next prerequisite wave: land `nh_timeout`
+and its dialogue/property loop, then apply the queue's `TimerEvent` callbacks in
+phase C.  After that, port `makewish` (zap.c 6327-6436) using the landed
+`readobjnam`; keep front-end input, inventory, conduct/livelog, artifacts,
+corpse, terrain, and `hold_another_object` tails as named skips until their
+systems land.
 
 
 H3a remains landed: `core/wish.py` ports the pure `wishcmdassist` /

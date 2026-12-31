@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, List, Optional
 
-from .types import DamageType, TrapType, ZapEffect
+from .types import DamageType, TimerFunc, TimerKind, TrapType, ZapEffect, Pos
 
 
 class Event:
@@ -410,3 +410,20 @@ class LevelChangeEvent(Event):
 class GameOverEvent(Event):
     victory: bool
     reason: str
+
+
+@dataclass(frozen=True)
+class TimerEvent(Event):
+    """A timer expired (timeout.c 2221-2241).
+
+    The queue phase returns this as data; the callback bodies belong to
+    PLAN-STATE phases A/C and are deliberately not applied here.
+    """
+
+    tid: int
+    when: int
+    kind: TimerKind
+    func: TimerFunc
+    arg: Optional[str] = None
+    pos: Optional[Pos] = None
+    lev: int = 1

@@ -1,3 +1,24 @@
+# PLAN-STATE phase 0: ordered timer queue
+
+`core/timeout.py` ports the timer queue and bookkeeping: absolute deadlines,
+LIFO tie ordering, duplicate refusal, object `timed` maintenance, object
+move/split/stop helpers, spot queries, and monotonic timer IDs.  `World` owns
+the queue and id counter; `Item` owns `timed`.  `step` runs due timers after the
+turn increments, matching C's `svm.moves++` / `nh_timeout()` boundary.  `splitobj`
+duplicates object timers as in C (`mkobj.c 498-499`) and clears `timed` and
+`lamplit` on the child.  `merged` stops incoming timers; `delobj` and container
+deletion stop attached timers before freeing items.  The C `mergable` checks for
+`lamplit` and timed eggs are also landed.
+
+Eleven focused timer pins in `tests/test_timeout.py` cover start/stop/peek,
+duplicate refusal, LIFO expiry, due-only and draw-free behavior, object accounting,
+level-scoped spot queries, splitting, merging, deletion, and the step hook.  The
+actual callback effects and `nh_timeout` remain named skips for phases A/C, and
+save/restore remains phase D.  The ledger is **2011 rows / 468 tokens** (three new
+named rows and four closed `mergable` rows; no new tokens).  Verification: mypy, flake8 and black clean; full suite
+**6041 passed / 64 skipped**.  A LIFO tie mutation killed its pin and was restored
+with read-back.  `HANDOFF.md` carries the next wave.
+
 # PLAN-ITEMS H3b-3a: top-level readobjnam and item creation
 
 This round completed the previously uncommitted top-level `readobjnam` work.

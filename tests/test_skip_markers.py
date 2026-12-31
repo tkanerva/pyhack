@@ -1517,7 +1517,14 @@ def test_the_ledger_size_is_pinned():
     # eating, and the mkobj glob timer).  Four tokens are new:
     # monster-gender, monster-state, terrain-wishes, wish-prompt.
     # 2003 - 1 + 10 = 2012 rows; 464 + 4 = 468 tokens.
-    assert len(skips) == 2012 and len(tokens) == 468 and bad == [], facts
+    # PLAN-STATE phase 0 (core/timeout.py): the ordered queue, object timer
+    # bookkeeping, spot queries and the step hook land.  Three narrow rows
+    # open for the unported nh_timeout body, object callbacks, and save/restore;
+    # all three tokens already exist: 2012 + 3 = 2015 rows, 468 tokens.
+    # The same wave also landed the C mergable lamplit / timed-egg checks at
+    # invent.c 4470 and 4494-4498, closing their four duplicated ledger rows:
+    # 2015 - 4 = 2011 rows; tokens remain 468.
+    assert len(skips) == 2011 and len(tokens) == 468 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

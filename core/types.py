@@ -31,6 +31,48 @@ if TYPE_CHECKING:  # annotation only -- no runtime import cycle
 Pos = Tuple[int, int]
 
 
+class TimerKind(IntEnum):
+    """C: enum timer_type (include/timeout.h 12-18)."""
+
+    NONE = 0
+    LEVEL = 1
+    GLOBAL = 2
+    OBJECT = 3
+    MONSTER = 4
+
+
+class TimerFunc(IntEnum):
+    """C: enum timeout_types (include/timeout.h 37-49), in C order."""
+
+    ROT_ORGANIC = 0
+    ROT_CORPSE = 1
+    REVIVE_MON = 2
+    ZOMBIFY_MON = 3
+    BURN_OBJECT = 4
+    HATCH_EGG = 5
+    FIG_TRANSFORM = 6
+    SHRINK_GLOB = 7
+    MELT_ICE_AWAY = 8
+
+
+@dataclass
+class Timer:
+    """One timer element; ``when`` is the absolute world turn (C timeout).
+
+    Object and monster arguments are entity ids, not C pointers.  A level
+    timer carries ``pos`` and ``lev``; the other kinds carry ``arg``.  C's
+    needs_fixup pointer patching has no Python counterpart.
+    """
+
+    when: int
+    tid: int
+    kind: TimerKind
+    func: TimerFunc
+    arg: Optional[str] = None
+    pos: Optional[Pos] = None
+    lev: int = 1
+
+
 # ============================================================
 # Enums (single home for all of them -- previously duplicated across
 # contracts.py, trap.py and zap.py)
@@ -1387,11 +1429,11 @@ class Item:
     broken: bool = False
     # C: obj->lamplit -- the item is currently burning (apply.c
     # use_lamp / use_candle / light_cocktail toggle it; the burn
-    # timer itself is the timeout.c machinery, a named skip -- the
-    # port keeps the on/off state, not the countdown).
+    # timer callbacks remain a named skip; the port keeps the on/off state,
+    # not the countdown).
     lamplit: bool = False
-    # C: obj->age (a corpse's / egg's / lamp's clock; written where C
-    # writes it, read nowhere yet -- there is no timeout.c) and
+    # C: obj->age (a corpse's / egg's / lamp's clock; written where C writes it;
+    # callback reads remain deferred) and
     # obj->recharged (the wand / ring recharge counter)
     age: int = 0
     recharged: int = 0
@@ -1432,6 +1474,9 @@ class Item:
     # C: obj->globby (obj.h 141): pudding globs are always one item whose
     # aggregate weight, not their quantity, represents the amount of food.
     globby: bool = False
+    # C: obj->timed -- the number of object timers attached to this item.
+    # core.timeout maintains it; a freshly split child starts untimed.
+    timed: int = 0
 
 
 # ============================================================
@@ -2894,6 +2939,10 @@ class World:
     # front-end paints the status line every frame, but the flag preserves
     # the C state write for readers and for the later display port.
     botl_refresh: bool = False
+    # C: gt.timer_base, ordered by absolute timeout; equal deadlines are LIFO.
+    timers: List[Timer] = field(default_factory=list)
+    # C: svt.timer_id (decl.c initializes it to 1); ids are never reused.
+    timer_id: int = 1
 
     def new_id(self, prefix: str = "obj") -> str:
         """Allocate a fresh unique id (C: next_ident())."""

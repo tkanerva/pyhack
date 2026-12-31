@@ -17,8 +17,7 @@ that they still leave every object in exactly one place.
 
 A dozen of C's equality tests have no `Item` field to run on, so no
 test below can cover them: `nomerge` and `how_lost` (both in the very
-first `if` of mergable, invent.c 4439-4441 and 4450-4454), `lamplit`,
-`bknown` / `rknown` (the `Blind || Hallucination` halves of 4477-4487
+first `if` of mergable, invent.c 4439-4441 and 4450-4454), `bknown` / `rknown` (the `Blind || Hallucination` halves of 4477-4487
 and 4547), `orotten`, the oextra extras (`oname` as its own field,
 `omailcmd`, `omonst`, `omid`), the `o_id % 2` parity of a stamped mail
 scroll (4534-4541) and `same_price` (4510).  Two more are C-only
@@ -153,6 +152,7 @@ def test_coins_always_merge():
         ("no_charge", True),
         ("broken", True),
         ("otrapped", True),
+        ("lamplit", True),
         ("dknown", True),
         ("oeroded", 1),
         ("oeroded2", 1),
@@ -178,6 +178,14 @@ def test_mergable_refuses_one_differing_field(field, value):
     assert not mergable(
         _item(int(O.DAGGER), "a"), _item(int(O.DAGGER), "b", **{field: value})
     )
+
+
+def test_mergable_refuses_hatching_eggs_with_timers():
+    """C invent.c 4494-4498: either timed egg prevents a merge."""
+    first = _item(int(O.EGG), "a", timed=1)
+    second = _item(int(O.EGG), "b")
+    assert not mergable(first, second)
+    assert not mergable(second, first)
 
 
 def test_mergable_compares_erodeproof_only_when_erosion_matters():

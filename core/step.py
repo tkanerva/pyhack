@@ -105,6 +105,7 @@ from .rules import (
 )
 from .spells import cast_spell
 from .traps import check_traps
+from .timeout import run_timers
 from .types import (
     DamageType,
     Monster,
@@ -596,6 +597,9 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     settrack(world)
 
     world.turn += 1
+    # C: svm.moves++ (allmain.c 245), then nh_timeout() (274), which ends
+    # in run_timers() (timeout.c 947).  The port's existing upkeep stays put.
+    events += run_timers(world, rng)
     return _finish(world, events)
 
 
