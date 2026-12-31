@@ -3,14 +3,15 @@ phase C).
 
 This module is the port of the naming slice the inventory needs
 (PLAN-INVENT.md decision 9): objnam.c's other functions (the
-hallucination names, xcalled's full form, the fruit machinery, oname,
-the shop's paydoname, readobjnam's postparse2/3 and top-level parser, the
-whole simple-name family) stay unported -- the full list is at the bottom.
-H3b-1 lands readobjnam_init / preparse / parse_charges (objnam.c
-3966-4271).  H3b-2a lands the object-name resolution primitives below:
-wishymatch (3271-3367), rnd_otyp_by_namedesc (3488-3563), and the C
-o_ranges / spellings tables (3369-3463).  H3b-2b lands postparse1
-(4273-4697), including the monster-remainder and tin-variety dependencies.
+hallucination names, xcalled's full form, the complete fruit machinery, oname,
+the shop's paydoname, readobjnam's top-level parser, and the whole simple-name
+family) stay unported -- the full list is at the bottom.  H3b-1 lands
+readobjnam_init / preparse / parse_charges (objnam.c 3966-4271).  H3b-2a lands
+the object-name resolution primitives below: wishymatch (3271-3367),
+rnd_otyp_by_namedesc (3488-3563), and the C o_ranges / spellings tables
+(3369-3463).  H3b-2b lands postparse1 (4273-4697); H3b-2c lands postparse2/3
+(4699-4933), including raw allocation identities across NUL writes and the glob
+buffer switch.  The top-level readobjnam (4943-5434) remains the next wave.
 
 The two entry points callers want:
 
@@ -74,6 +75,9 @@ from .monst_defs import FEMALE, MALE, MGender, NEUTRAL, NON_PM
 from .monst_data import PM_NAMES
 from .objects import (
     DEF_OC_SYMS,
+    FIRST_GLASS_GEM,
+    LAST_GLASS_GEM,
+    LAST_REAL_GEM,
     def_char_to_objclass,
     GOLD_SYM,
     MAXOCLASSES,
@@ -1001,29 +1005,43 @@ class _PrefixRng(Protocol):
     def rnd(self, x: int) -> int: ...
 
 
+def _c_string(raw: str, offset: int) -> str:
+    """The visible C string at an offset in a raw allocation."""
+    end = raw.find("\0", offset)
+    if end < 0:
+        end = len(raw)
+    return raw[offset:end]
+
+
+@dataclass(frozen=True)
+class _TextRef:
+    """A C pointer as (buffer identity, byte offset)."""
+
+    buffer: str
+    offset: int
+
+
 @dataclass
 class ReadObjNameData:
-    """C's ``struct _readobjnam_data`` (objnam.c 13-33), with Python strings.
+    """C's ``struct _readobjnam_data`` with raw allocations and pointers.
 
-    ``_text`` is C's mutable ``bp`` allocation and ``bp_idx`` its current
-    pointer offset.  Keeping both is necessary: ``strsubst`` in preparse
-    edits the allocation while ``bp`` still points into it.  ``remaining``
-    exposes the current suffix; ``original`` is the input snapshot.
-    ``ftype`` replaces C's ``svc.context.current_fruit`` read and lives
-    on ``World`` (include/context.h 150).  The C pointer fields that only
-    matter to later postparse stages are represented as optional strings
-    rather than sentinel pointers.
+    ``_text`` is the current input or glob allocation, including bytes after
+    a NUL.  ``_orig_text`` is the input allocation after the glob switch.
+    ``remaining`` and the name properties expose C strings, not whole raw
+    buffers.  This distinction is required for ``named`` / ``called`` tails,
+    ``p`` writes, and postparse3's pointer-identity comparisons.
     """
 
     original: str
     otmp: Optional[Item] = None
     bp_idx: int = 0
     oclass: int = 0
-    un: Optional[str] = None
-    dn: Optional[str] = None
-    actualn: Optional[str] = None
-    name: Optional[str] = None
+    un_ref: Optional[_TextRef] = None
+    dn_ref: Optional[_TextRef] = None
+    actualn_ref: Optional[_TextRef] = None
+    name_ref: Optional[_TextRef] = None
     p_idx: Optional[int] = None
+    p_buffer: str = "input"
     cnt: int = 0
     spe: int = 0
     spesgn: int = 0
@@ -1065,34 +1083,139 @@ class ReadObjNameData:
     zombify: bool = False
     globbuf: str = ""
     fruitbuf: str = ""
-    # C switches d->bp to globbuf here; retaining that fact is necessary for
-    # postparse3's origbp != actualn fallback.  It is not a text offset.
     bp_is_globbuf: bool = False
     _text: str = field(init=False, repr=False)
     _orig_text: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self._text = self.original
-        self._orig_text = self.original
+        self._text = self.original + "\0"
+        self._orig_text = self.original + "\0"
+
+    def _raw(self, buffer: str) -> str:
+        if buffer == "glob":
+            return self._text if self.bp_is_globbuf else self.globbuf + "\0"
+        return self._orig_text if self.bp_is_globbuf else self._text
+
+    def _store(self, buffer: str, raw: str) -> None:
+        if buffer == "glob":
+            if self.bp_is_globbuf:
+                self._text = raw
+            self.globbuf = _c_string(raw, 0)
+        elif self.bp_is_globbuf:
+            self._orig_text = raw
+        else:
+            self._text = raw
+
+    def _text_at(self, ref: Optional[_TextRef]) -> Optional[str]:
+        if ref is None:
+            return None
+        return _c_string(self._raw(ref.buffer), ref.offset)
+
+    @property
+    def actualn(self) -> Optional[str]:
+        return self._text_at(self.actualn_ref)
+
+    @actualn.setter
+    def actualn(self, value: Optional[str]) -> None:
+        self.actualn_ref = None if value is None else self.bp_ref
+
+    @property
+    def dn(self) -> Optional[str]:
+        return self._text_at(self.dn_ref)
+
+    @dn.setter
+    def dn(self, value: Optional[str]) -> None:
+        self.dn_ref = None if value is None else self.bp_ref
+
+    @property
+    def un(self) -> Optional[str]:
+        return self._text_at(self.un_ref)
+
+    @un.setter
+    def un(self, value: Optional[str]) -> None:
+        self.un_ref = None if value is None else self.bp_ref
+
+    @property
+    def name(self) -> Optional[str]:
+        return self._text_at(self.name_ref)
+
+    @name.setter
+    def name(self, value: Optional[str]) -> None:
+        self.name_ref = None if value is None else self.bp_ref
+
+    @property
+    def bp_ref(self) -> _TextRef:
+        return _TextRef("glob" if self.bp_is_globbuf else "input", self.bp_idx)
+
+    @property
+    def origbp_ref(self) -> _TextRef:
+        return _TextRef("input", 0)
+
+    @property
+    def p_ref(self) -> Optional[_TextRef]:
+        if self.p_idx is None:
+            return None
+        return _TextRef(self.p_buffer, self.p_idx)
 
     @property
     def origbp_text(self) -> str:
-        """The visible string at C's origbp, including later mutations."""
-        return self._orig_text if self.bp_is_globbuf else self._text
+        return self._text_at(self.origbp_ref) or ""
 
     @property
     def remaining(self) -> str:
-        """C's ``d->bp`` suffix (not a copy of the whole input)."""
-        bound = len(self._text)
-        start = self.bp_idx
-        return self._text[start:bound]
+        return self._text_at(self.bp_ref) or ""
+
+    def write_at(self, ref: Optional[_TextRef], value: str) -> None:
+        """Write at a C pointer, preserving bytes after the written NUL."""
+        assert ref is not None
+        raw = self._raw(ref.buffer)
+        at = ref.offset
+        if at >= len(raw):
+            raw += "\0" * (at - len(raw) + 1)
+        next_at = at + 1
+        self._store(ref.buffer, raw[:at] + value + raw[next_at:])
+
+    @staticmethod
+    def _write_string(raw: str, at: int, value: str) -> str:
+        """C strcpy semantics: write value plus NUL, retain later bytes."""
+        end = at + len(value)
+        if end >= len(raw):
+            raw += "\0" * (end - len(raw) + 1)
+        next_end = end + 1
+        return raw[:at] + value + "\0" + raw[next_end:]
+
+    def replace_bp(self, new: str) -> None:
+        """C ``Strcpy(d->bp, new)`` with retained bytes after the new NUL."""
+        buffer = "glob" if self.bp_is_globbuf else "input"
+        raw = self._raw(buffer)
+        self._store(buffer, self._write_string(raw, self.bp_idx, new))
+
+    def append_bp(self, suffix: str) -> None:
+        """C ``Strcat(d->bp, suffix)`` at the current bp's eos."""
+        buffer = "glob" if self.bp_is_globbuf else "input"
+        raw = self._raw(buffer)
+        eos = raw.find("\0", self.bp_idx)
+        if eos < 0:
+            eos = len(raw)
+        self._store(buffer, self._write_string(raw, eos, suffix))
 
     def replace_from_bp(self, old: str, new: str = "") -> None:
         """C ``strsubst(d->bp, old, new)``: first case-sensitive occurrence."""
-        at = self._text.find(old, self.bp_idx)
-        if at >= 0:
-            end = at + len(old)
-            self._text = self._text[:at] + new + self._text[end:]
+        buffer = "glob" if self.bp_is_globbuf else "input"
+        raw = self._raw(buffer)
+        current = _c_string(raw, self.bp_idx)
+        at = current.find(old)
+        if at < 0:
+            return
+        absolute = self.bp_idx + at
+        old_end = absolute + len(old)
+        eos = raw.find("\0", old_end)
+        if eos < 0:
+            eos = len(raw)
+        tail = raw[old_end:eos]
+        after_at = eos + 1
+        after = raw[after_at:] if eos < len(raw) else ""
+        self._store(buffer, raw[:absolute] + new + tail + "\0" + after)
 
 
 def readobjnam_init(text: str, world: World) -> ReadObjNameData:
@@ -1397,50 +1520,57 @@ def readobjnam_preparse(d: ReadObjNameData, world: World, rng: _PrefixRng) -> bo
 
 
 def readobjnam_parse_charges(d: ReadObjNameData) -> None:
-    """C: readobjnam_parse_charges (objnam.c 4211-4271).
-
-    A valid final parenthesized charge suffix is removed from ``bp`` and
-    any text after it is appended.  Malformed parentheses instead discard
-    the suffix.  ``spe`` is normalized to C's positive ``SPE_LIM`` range and
-    ``rechrg`` to 0..7.
-    """
+    """C: readobjnam_parse_charges (objnam.c 4211-4271), raw buffers."""
     bp = d.remaining
-    p = bp.rfind("(") if len(bp) > 1 else -1
-    if p >= 0:
-        d.p_idx = d.bp_idx + p
-        cut = d.bp_idx + p
-        if cut > d.bp_idx and d._text[cut - 1] == " ":
-            cut -= 1
-        # idx only chooses where the terminating NUL is written; C still
-        # increments the original '(' pointer to the character after it.
-        charge_start = d.bp_idx + p + 1
-        charge = d._text[charge_start:]
-        prefix_end = cut
-        d._text = d._text[:prefix_end]
-        d.p_idx = charge_start
-        keep_trailing = True
-        if _starts_at(charge, "lit)"):
-            d.islit = 1
-            charge_at = 4  # C: d->p += 4 - 1, then ++d->p before tail copy
-        else:
-            d.spe = _c_atoi(charge, 0)
-            charge_at = _digit_end(charge, 0)
-            if charge_at < len(charge) and charge[charge_at] == ":":
-                d.rechrg = d.spe
-                charge_at += 1
-                d.spe = _c_atoi(charge, charge_at)
-                charge_at = _digit_end(charge, charge_at)
-            if charge_at >= len(charge) or charge[charge_at] != ")":
-                d.spe = d.rechrg = 0
-                keep_trailing = False
+    if len(bp) > 1:
+        found = bp.rfind("(")
+        if found >= 0:
+            raw = d._raw("input")
+            p = d.bp_idx + found
+            idx = -1 if p > d.bp_idx and raw[p - 1] == " " else 0
+            d.p_idx = p + idx
+            d.write_at(d.p_ref, "\0")
+            raw = d._raw("input")
+            p += 1
+            d.spe = _c_atoi(raw, p)
+            d.rechrg = 0
+            keep_trailing = True
+            charge_end = p + 4
+            if raw[p:charge_end].lower() == "lit)":
+                d.islit = 1
+                p += 3
             else:
-                d.spesgn = 1
-                charge_at += 1  # C advances p past ')' before copying tail
-        if keep_trailing:
-            d._text += charge[charge_at:]
-            d.p_idx = len(d._text)
-        else:
-            d.p_idx = charge_start + charge_at
+                while p < len(raw) and "0" <= raw[p] <= "9":
+                    p += 1
+                if p < len(raw) and raw[p] == ":":
+                    p += 1
+                    d.rechrg = d.spe
+                    d.spe = _c_atoi(raw, p)
+                    while p < len(raw) and "0" <= raw[p] <= "9":
+                        p += 1
+                if p >= len(raw) or raw[p] != ")":
+                    d.spe = d.rechrg = 0
+                    keep_trailing = False
+                else:
+                    d.spesgn = 1
+            if keep_trailing:
+                pp = raw.find("\0", d.bp_idx)
+                if pp < 0:
+                    pp = len(raw)
+                while True:
+                    p += 1
+                    if p >= len(raw):
+                        raw += "\0"
+                    value = raw[p]
+                    if pp >= len(raw):
+                        raw += "\0"
+                    next_pp = pp + 1
+                    raw = raw[:pp] + value + raw[next_pp:]
+                    pp += 1
+                    if value == "\0":
+                        break
+                d._text = raw
+            d.p_idx = p
     if d.spe < 0:
         d.spesgn = -1
         d.spe = abs(d.spe)
@@ -1449,8 +1579,6 @@ def readobjnam_parse_charges(d: ReadObjNameData) -> None:
     if d.rechrg < 0 or d.rechrg > 7:
         d.rechrg = 7
 
-    # SKIP: objnam.c 4699-4933 -- needs objname -- readobjnam_postparse2/3
-    # (the fruit / terrain / remaining object recognition ladder; H3b-2c)
     # SKIP: objnam.c 4943-5434 -- needs objname -- readobjnam itself (the
     # top-level parse, random fallback, creation and special-object tails)
 
@@ -1493,19 +1621,25 @@ def _ends_ci(text: str, suffix: str) -> bool:
 
 
 def _replace_bp(d: ReadObjNameData, new: str) -> None:
-    """Replace C's current bp suffix, retaining its prefix allocation."""
-    d._text = d._text[: d.bp_idx] + new
+    """C ``Strcpy(d->bp, new)`` with retained bytes after the old eos."""
+    d.replace_bp(new)
 
 
 def _replace_at(d: ReadObjNameData, at: int, new: str) -> None:
-    """Write at an absolute offset in C's mutable bp allocation."""
-    n_at = at + 1
-    d._text = d._text[:at] + new + d._text[n_at:]
+    """Write one character at an absolute offset in C's allocation."""
+    buffer = "glob" if d.bp_is_globbuf else "input"
+    d.write_at(_TextRef(buffer, at), new)
 
 
 def _remove_at(d: ReadObjNameData, at: int) -> None:
-    n_at = at + 1
-    d._text = d._text[:at] + d._text[n_at:]
+    """C's copy loop removing one character, retaining later NUL semantics."""
+    buffer = "glob" if d.bp_is_globbuf else "input"
+    raw = d._raw(buffer)
+    end = raw.find("\0", at)
+    if end < 0:
+        end = len(raw)
+    next_at = at + 1
+    d._store(buffer, raw[:at] + raw[next_at:end] + raw[end:])
 
 
 def _mk_gold(world: World, rng: _PrefixRng, d: ReadObjNameData) -> None:
@@ -1537,15 +1671,15 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
     if at is not None:
         d.p_idx = d.bp_idx + at
         n_name = at + 7
-        d.name = bp[n_name:]
-        d._text = d._text[: d.p_idx]
+        d.name_ref = _TextRef("input", d.bp_idx + n_name)
+        d.write_at(d.p_ref, "\0")
         bp = d.remaining
     at = _find_ci(bp, " called ")
     if at is not None:
         d.p_idx = d.bp_idx + at
         n_called = at + 8
-        d.un = bp[n_called:]
-        d._text = d._text[: d.p_idx]
+        d.un_ref = _TextRef("input", d.bp_idx + n_called)
+        d.write_at(d.p_ref, "\0")
         bp = d.remaining
         for name, oclass, _lo, _hi in O_RANGES:
             if _strcmpi(bp, name):
@@ -1555,22 +1689,22 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
     if at is not None:
         d.p_idx = d.bp_idx + at
         n_label = at + 9
-        d.dn = bp[n_label:]
-        d._text = d._text[: d.p_idx]
+        d.dn_ref = _TextRef("input", d.bp_idx + n_label)
+        d.write_at(d.p_ref, "\0")
         bp = d.remaining
     else:
         at = _find_ci(bp, " labelled ")
         if at is not None:
             d.p_idx = d.bp_idx + at
             n_labelled = at + 10
-            d.dn = bp[n_labelled:]
-            d._text = d._text[: d.p_idx]
+            d.dn_ref = _TextRef("input", d.bp_idx + n_labelled)
+            d.write_at(d.p_ref, "\0")
             bp = d.remaining
 
     at = _find_ci(bp, " of spinach")
     if at is not None:
         d.p_idx = d.bp_idx + at
-        d._text = d._text[: d.p_idx]
+        d.write_at(d.p_ref, "\0")
         d.contents = TIN_SPINACH
         bp = d.remaining
 
@@ -1636,15 +1770,17 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
             d.cnt = 2
         row = MONS[d.mntmp]
         assert row is not None
-        d.globbuf = "glob of " + (row.pmnames[NEUTRAL] or "")
         d._orig_text = d._text
-        d._text = d.globbuf
+        d.globbuf = "glob of " + (row.pmnames[NEUTRAL] or "")
+        d._text = d.globbuf + "\0"
         d.bp_idx = 0
         d.bp_is_globbuf = True
         d.mntmp = NON_PM
         d.oclass = int(ObjClass.FOOD)
         d.actualn = d.globbuf
+        d.actualn_ref = _TextRef("glob", 0)
         d.dn = None
+        d.dn_ref = None
         return 1
 
     # Corpse/tin recognition, with C's item-name exclusions (4403-4431).
@@ -1673,7 +1809,7 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
             n_of = of_at + 4
             d.mntmp, d.mgend = name_to_mon(bp[n_of:], d.mgend)
             if d.mntmp >= LOW_PM:
-                d._text = d._text[: d.p_idx]
+                d.write_at(d.p_ref, "\0")
                 bp = d.remaining
 
     # Monster prefix without "of" (4432-4467).
@@ -1739,7 +1875,9 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
         u_at = d.bp_idx + armour_at + 4
         _remove_at(d, u_at)
         bp = d.remaining
-        d.p_idx = len(d._text)
+        raw = d._raw("input")
+        eos = raw.find("\0", d.bp_idx)
+        d.p_idx = eos if eos >= 0 else len(raw)
 
     # Dragon scales (4514-4520), using C's contiguous dragon ids.
     if _strcmpi(bp, "scales") and PM_GRAY_DRAGON <= d.mntmp <= PM_YELLOW_DRAGON:
@@ -1828,8 +1966,10 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
                     bp = d.remaining
                     if _strncmpi(bp, " of ", 4):
                         d.actualn = bp[4:]
+                        d.actualn_ref = _TextRef("input", d.bp_idx + 4)
                 else:
                     d.actualn = bp
+                    d.actualn_ref = d.bp_ref
                 return 1
             n_end = end - j
             if end >= j and _strcmpi(bp[n_end:], word):
@@ -1837,11 +1977,10 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
                 if oclass != int(ObjClass.AMULET):
                     cut = end - j
                     d.p_idx = d.bp_idx + cut
-                    d._text = d._text[: d.bp_idx + cut]
+                    d.write_at(d.p_ref, "\0")
                     if cut > 0 and d._text[d.bp_idx + cut - 1] == " ":
-                        # C writes d->p[-1] = 0 but does NOT decrement d->p;
-                        # p can therefore be one past the new eos.
-                        d._text = d._text[: d.bp_idx + cut - 1]
+                        # C writes d->p[-1] = 0 but does NOT decrement d->p.
+                        d.write_at(_TextRef("input", d.bp_idx + cut - 1), "\0")
                     bp = d.remaining
                 else:
                     if _strncmpi(bp, "versus poison ", 14):
@@ -1856,6 +1995,8 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
                         d.typ = otyp
                         return 2
                 d.actualn = d.dn = bp
+                d.actualn_ref = d.bp_ref
+                d.dn_ref = d.bp_ref
                 return 1
 
     # Wizard-only armed trap objects (4656-4694).
@@ -2105,8 +2246,7 @@ def rnd_otyp_by_namedesc(
     validobjs: list[int] = []
     maxprob = 0
     for i in range(lo, hi + 1):
-        row = OBJECTS[i]
-        zn = row.name
+        zn = state.names[i]
         if not zn:
             continue
         matched = wishymatch(name, zn, True)
@@ -2153,6 +2293,233 @@ def rnd_otyp_by_namedesc(
     return int(O.STRANGE_OBJECT)
 
 
+# ------------------------------------------------------------
+# readobjnam postparse2 / postparse3 (C: objnam.c 4699-4933)
+# ------------------------------------------------------------
+
+
+JAPANESE_ITEMS = (
+    (int(O.SHORT_SWORD), "wakizashi"),
+    (int(O.BROADSWORD), "ninja-to"),
+    (int(O.FLAIL), "nunchaku"),
+    (int(O.GLAIVE), "naginata"),
+    (int(O.LOCK_PICK), "osaku"),
+    (int(O.WOODEN_HARP), "koto"),
+    (int(O.MAGIC_HARP), "magic koto"),
+    (int(O.KNIFE), "shito"),
+    (int(O.PLATE_MAIL), "tanko"),
+    (int(O.HELMET), "kabuto"),
+    (int(O.LEATHER_GLOVES), "yugake"),
+    (int(O.FOOD_RATION), "gunyoki"),
+    (int(O.POT_BOOZE), "sake"),
+)
+
+
+def _bind_name(d: ReadObjNameData, field: str, text: str, ref: _TextRef) -> None:
+    """Set a C string pointer and its allocation identity together."""
+    setattr(d, field, text)
+    setattr(d, field + "_ref", ref)
+
+
+def _refs_equal(a: Optional[_TextRef], b: Optional[_TextRef]) -> bool:
+    """C pointer equality, including NULL == NULL."""
+    if a is None or b is None:
+        return a is b
+    return a.buffer == b.buffer and a.offset == b.offset
+
+
+def readobjnam_postparse2(d: ReadObjNameData, world: World, rng) -> int:
+    """C: readobjnam_postparse2 (objnam.c 4699-4758)."""
+    bp = d.remaining
+    for name, _oclass, lo, hi in O_RANGES:
+        if _strcmpi(bp, name):
+            from .mkobj import rnd_class
+
+            d.typ = rnd_class(world, rng, lo, hi)
+            return 2
+
+    p = d.p_ref
+    stone = (
+        p is not None
+        and p.offset >= d.bp_idx + 6
+        and _strcmpi(_c_string(d._raw(p.buffer), p.offset - 6), " stone")
+    )
+    gem = (
+        p is not None
+        and p.offset >= d.bp_idx + 4
+        and _strcmpi(_c_string(d._raw(p.buffer), p.offset - 4), " gem")
+    )
+    if stone or gem:
+        assert p is not None
+        suffix = " gem" if gem else " stone"
+        cut = p.offset - len(suffix)
+        d.write_at(_TextRef(p.buffer, cut), "\0")
+        d.oclass = int(ObjClass.GEM)
+        _bind_name(d, "actualn", d.remaining, d.bp_ref)
+        _bind_name(d, "dn", d.remaining, d.bp_ref)
+        return 1
+
+    if _strcmpi(bp, "looking glass"):
+        pass  # avoid the false "* glass" hit
+    elif (
+        p is not None
+        and p.offset >= d.bp_idx + 6
+        and _strcmpi(_c_string(d._raw(p.buffer), p.offset - 6), " glass")
+    ) or _strcmpi(bp, "glass"):
+        s = bp
+        if d.broken or _find_ci(s, "broken") is not None:
+            d.otmp = None
+            return 3
+        if _strncmpi(s, "worthless ", 10):
+            s = s[10:]
+        if _strncmpi(s, "piece of ", 9):
+            s = s[9:]
+        if _strncmpi(s, "colored ", 8):
+            s = s[8:]
+        elif _strncmpi(s, "coloured ", 9):
+            s = s[9:]
+        if _strcmpi(s, "glass"):
+            d.typ = FIRST_GLASS_GEM + rng.rn2(LAST_GLASS_GEM - FIRST_GLASS_GEM + 1)
+            if int(OBJECTS[d.typ].oclass) == int(ObjClass.GEM):
+                return 2
+            d.typ = 0  # C's punt if the object table was changed
+        else:
+            _replace_bp(d, "worthless piece of " + s)
+            bp = d.remaining
+
+    _bind_name(d, "actualn", d.remaining, d.bp_ref)
+    if d.dn is None:
+        _bind_name(d, "dn", d.remaining, d.bp_ref)
+    return 0
+
+
+def _fruit_prefix(text: str) -> tuple[str, int, int, int, int, int]:
+    """C's fruitbuf qualifier walk (objnam.c 4848-4873)."""
+    fp = text
+    cntf = 0
+    blessedf = 0
+    iscursedf = 0
+    uncursedf = 0
+    halfeatenf = 0
+    while fp:
+        if _starts_at(fp, "an "):
+            cntf = 1
+            length = 3
+        elif _starts_at(fp, "a "):
+            cntf = 1
+            length = 2
+        elif not cntf and "0" <= fp[0] <= "9":
+            cntf = _c_atoi(fp, 0)
+            digit_end = _skip_spaces(fp, _digit_end(fp, 0))
+            fp = fp[digit_end:]
+            continue
+        elif _starts_at(fp, "blessed "):
+            blessedf = 1
+            length = 8
+        elif _starts_at(fp, "cursed "):
+            iscursedf = 1
+            length = 7
+        elif _starts_at(fp, "uncursed "):
+            uncursedf = 1
+            length = 9
+        elif _starts_at(fp, "partly eaten "):
+            halfeatenf = 1
+            length = 13
+        elif _starts_at(fp, "partially eaten "):
+            halfeatenf = 1
+            length = 16
+        else:
+            break
+        fp = fp[length:]
+    return fp, cntf, blessedf, iscursedf, uncursedf, halfeatenf
+
+
+def readobjnam_postparse3(d: ReadObjNameData, world: World, rng) -> int:
+    """C: readobjnam_postparse3 (objnam.c 4760-4933)."""
+    if d.oclass == 0 and d.actualn is not None:
+        first = world.obj_tables.bases[int(ObjClass.GEM)]
+        for i in range(first, LAST_REAL_GEM + 1):
+            zn = world.obj_tables.names[i]
+            if zn is not None and _strcmpi(d.actualn, zn):
+                d.typ = i
+                return 2
+        if _strcmpi(d.actualn, "tin"):
+            d.typ = int(O.TIN)
+            return 2
+
+    strange = int(O.STRANGE_OBJECT)
+    typ = rnd_otyp_by_namedesc(world, d.actualn, d.oclass, 1, rng)
+    if typ != strange:
+        d.typ = typ
+        return 2
+    if not _refs_equal(d.dn_ref, d.actualn_ref):
+        typ = rnd_otyp_by_namedesc(world, d.dn, d.oclass, 1, rng)
+        if typ != strange:
+            d.typ = typ
+            return 2
+    typ = rnd_otyp_by_namedesc(world, d.un, d.oclass, 1, rng)
+    if typ != strange:
+        d.typ = typ
+        return 2
+    if not _refs_equal(d.origbp_ref, d.actualn_ref):
+        typ = rnd_otyp_by_namedesc(world, d.origbp_text, d.oclass, 1, rng)
+        if typ != strange:
+            d.typ = typ
+            return 2
+    d.typ = 0
+
+    if d.actualn is not None:
+        for otyp, name in JAPANESE_ITEMS:
+            if _strcmpi(d.actualn, name):
+                d.typ = otyp
+                return 2
+
+    bp = d.remaining
+    if d.oclass == int(ObjClass.ARMOR) and _find_ci(bp, "mail") is None:
+        d.append_bp(" mail")
+        return 6
+
+    if _strcmpi(bp, "spinach"):
+        d.contents = TIN_SPINACH
+        d.typ = int(O.TIN)
+        return 2
+
+    fp, cntf, blessedf, iscursedf, uncursedf, halfeatenf = _fruit_prefix(d.fruitbuf)
+    for fruit in world.fruits:
+        ftyp = 0
+        if fp == fruit.fname:
+            ftyp = 1
+        elif fp == makesingular(fruit.fname):
+            ftyp = 2
+        elif fp == makeplural(fruit.fname):
+            ftyp = 3
+        if ftyp:
+            d.typ = int(O.SLIME_MOLD)
+            d.blessed = blessedf
+            d.iscursed = iscursedf
+            d.uncursed = uncursedf
+            d.halfeaten = halfeatenf
+            if ftyp == 2 and not cntf:
+                cntf = 1
+            elif ftyp == 3 and not cntf:
+                cntf = 2
+            d.cnt = cntf
+            d.ftype = fruit.fid
+            return 2
+
+    # SKIP: objnam.c 4906-4915 -- needs artifacts -- artifact_name lookup by actual name
+    # SKIP: options.c 8208-8324 -- needs objname -- fruitadd custom fruit allocation (the default fruit list is live)
+
+    if d.oclass and not d.typ:
+        for spelling, otyp in ALT_SPELLINGS:
+            if int(OBJECTS[otyp].oclass) == d.oclass and wishymatch(
+                d.remaining, spelling, True
+            ):
+                d.typ = otyp
+                return 2
+    return 0
+
+
 __all__ = [
     "An",
     "The",
@@ -2178,6 +2545,9 @@ __all__ = [
     "readobjnam_preparse",
     "readobjnam_parse_charges",
     "readobjnam_postparse1",
+    "readobjnam_postparse2",
+    "readobjnam_postparse3",
+    "JAPANESE_ITEMS",
     "wishymatch",
     "rnd_otyp_by_namedesc",
     "O_RANGES",

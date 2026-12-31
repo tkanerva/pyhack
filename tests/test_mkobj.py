@@ -304,6 +304,46 @@ def test_rnd_class_stays_inside_the_range():
         assert lo <= otyp <= lo + 4
 
 
+def test_rnd_class_matches_c_zero_weight_and_singleton_rules():
+    class DrawRng:
+        def __init__(self, *values):
+            self.values = list(values)
+            self.bounds = []
+
+        def rn2(self, x):
+            self.bounds.append(("rn2", x))
+            return self.values.pop(0)
+
+        def rnd(self, x):
+            self.bounds.append(("rnd", x))
+            return self.values.pop(0)
+
+    w = _world()
+    lo = BASES[int(ObjClass.GEM)]
+    for i in range(lo, lo + 5):
+        w.obj_tables.prob[i] = 0
+    rng = DrawRng(3)
+    assert rnd_class(w, rng, lo, lo + 4) == lo + 3
+    assert rng.bounds == [("rn2", 5)]
+
+    rng = DrawRng(99)
+    assert rnd_class(w, rng, lo, lo) == lo
+    assert rng.bounds == []
+    assert rnd_class(w, rng, lo + 1, lo) == int(O.STRANGE_OBJECT)
+    assert rng.bounds == []
+
+    w.obj_tables.prob[lo] = 2
+    w.obj_tables.prob[lo + 1] = 3
+    zero_start = lo + 2
+    w.obj_tables.prob[zero_start:] = [0] * (len(w.obj_tables.prob) - zero_start)
+    rng = DrawRng(2)
+    assert rnd_class(w, rng, lo, lo + 1) == lo
+    assert rng.bounds == [("rnd", 5)]
+    rng = DrawRng(3)
+    assert rnd_class(w, rng, lo, lo + 1) == lo + 1
+    assert rng.bounds == [("rnd", 5)]
+
+
 # ------------------------------------------------------------
 # placement
 # ------------------------------------------------------------

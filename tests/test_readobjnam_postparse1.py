@@ -96,6 +96,20 @@ def test_glob_canonicalizes_and_preserves_c_random_bound():
     assert d.globbuf == "glob of green slime"  # rn2(3)=2, gray+2=green slime
 
 
+def test_glob_switch_keeps_origbp_on_the_input_allocation():
+    d, result, _ = _parse("glob of gray ooze")
+    assert result == 1
+    assert d.bp_is_globbuf
+    assert d.bp_ref.buffer == "glob"
+    assert d.actualn_ref.buffer == "glob"
+    assert d.dn_ref is None
+    assert d.origbp_ref.buffer == "input"
+    assert not objnam._refs_equal(d.origbp_ref, d.actualn_ref)
+    assert d.origbp_text == "glob of gray ooze"
+    assert d.remaining == d.actualn == d.globbuf == "glob of gray ooze"
+    assert d._orig_text == "glob of gray ooze\0"
+
+
 def test_tin_variety_and_spinach_are_parsed_before_type_return():
     assert tin_variety_txt("rotten orc") == (7, 0)
     assert tin_variety_txt("soup made from orc") == (15, 2)

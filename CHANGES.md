@@ -1,3 +1,28 @@
+# PLAN-ITEMS H3b-2c: readobjnam postparse2/3 (objnam.c 4699-4933)
+
+This session finished the previously uncommitted H3b-2c round.  `core/objnam.py`
+now ports postparse2 and postparse3 with raw C allocation identities for `bp`,
+`origbp`, `p`, `actualn`, `dn`, `un`, and `name`, including NUL writes and the
+glob-buffer switch.  `World.fruits` and live `World.obj_tables.names` provide
+C's fruit list and `obj_descr` names.
+
+The C audit corrected postparse3 to use live object names rather than static
+`OBJECTS` names.  It also corrected `mkobj.rnd_class` to the actual C function
+in objnam.c 5436-5453: singleton/inverted ranges, zero-weight `rn1`, weighted
+`rnd`, and STRANGE_OBJECT fallback.  Raw charge-copy bytes and glob allocation
+identity now have direct regression pins.
+
+Nine focused postparse2/3 pins plus raw-buffer, glob, live-name, and rnd_class
+pins are green.  The ledger is 2003 rows / 464 tokens (one broad postparse row
+closed; artifact and fruitadd dependency rows opened).  Mypy and flake8 are
+clean and the full suite is **6013 passed / 64 skipped**.
+
+**Still deferred** -- top-level `readobjnam` (4943-5434), `makewish`, `item_what`,
+terrain wishes, artifacts, timers, and the WAN_WISHING call site.
+
+**Next** -- port top-level `readobjnam`, including its stage dispatcher and item
+creation/fine-tuning.
+
 # H3b-2b audit follow-up: C single-character inflection correction
 
 The final source audit initially changed `makesingular("s")` to return "s".

@@ -1,21 +1,21 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PHASE H3b-2b LANDED:** `core/objnam.py` now ports
+**CURRENT WAVE -- PHASE H3b-2c LANDED:** `core/objnam.py` now ports
 `ReadObjNameData`, `readobjnam_init` (3966-3995), `readobjnam_preparse`
 (3999-4209), `readobjnam_parse_charges` (4211-4271), the object-name
 resolution primitives `wishymatch` (3271-3367), `rnd_otyp_by_namedesc`
-(3488-3563), the C `o_ranges` / `spellings` tables (3369-3463), and
-`readobjnam_postparse1` (4273-4697).  The parser state keeps C's mutable
-text and pointer offsets, including the glob-buffer switch; `World.current_fruit`
-supplies `ftype`, and `World.obj_tables` supplies live object-name state.
-The postparse wave adds 16 focused pins and preserves C's stage return codes,
-monster-remainder behavior, tin variety parsing, special object names, gold
-creation, and wizard-trap branches.  The full suite is 6001 passed / 64 skipped;
-the ledger remains 2002 rows / 464 tokens (the old postparse row was narrowed).
+(3488-3563), the C `o_ranges` / `spellings` tables (3369-3463), and all
+three postparse stages (4273-4697, 4699-4758, 4760-4933).  The parser state
+keeps raw C allocations and pointer identities across NUL writes and the glob
+buffer switch.  `World.current_fruit`, `World.fruits`, and live
+`World.obj_tables.names` supply the fruit and `obj_descr` state.  The wave adds
+focused pins and preserves C's stage return codes, monster/tin/gem/special-name
+recognition, armor retry, fruit canonicalization, gold creation, and wizard-trap
+branches.  `mkobj.rnd_class` was also grounded to objnam.c 5436-5453.
+The full suite is 6013 passed / 64 skipped; the ledger is 2003 rows / 464 tokens.
 
-H3b-2c is next: `readobjnam_postparse2` (4699-4758), `readobjnam_postparse3`
-(4760-4933), and top-level `readobjnam` (4943-5434).  Do not substitute a
-reduced name parser and call it complete.  `makewish` (zap.c 6327-6436),
+Top-level `readobjnam` (4943-5434) is next: port its stage dispatcher and item
+creation/fine-tuning, not a reduced name parser.  `makewish` (zap.c 6327-6436),
 `item_what`, terrain wishes, artifacts, timers, and the WAN_WISHING call site
 remain deferred.
 

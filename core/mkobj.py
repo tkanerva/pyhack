@@ -1114,18 +1114,18 @@ def rnd_class(world: World, rng, o_low: int, o_high: int) -> int:
     level -- that is the whole reason ObjTables.prob exists
     (PLAN-MKOBJ.md decision C.2).
     """
+    if o_high <= o_low:
+        return o_low if o_high == o_low else int(O.STRANGE_OBJECT)
     prob = world.obj_tables.prob
     total = sum(prob[i] for i in range(o_low, o_high + 1))
     if not total:
-        return rng.rnd(o_high - o_low + 1) + o_low - 1
+        return rng.rn2(o_high - o_low + 1) + o_low
     x = rng.rnd(total)
-    i = o_low
-    while i <= o_high:
+    for i in range(o_low, o_high + 1):
         x -= prob[i]
         if x <= 0:
             return i
-        i += 1
-    return o_high
+    return int(O.STRANGE_OBJECT)
 
 
 def mkobj(

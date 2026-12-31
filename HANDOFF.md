@@ -13,37 +13,33 @@ still bind.
 
 ## 2. Status
 
-**H3b-2b LANDED -- postparse1; H3b-2c is next.**  `core/objnam.py` now also
-ports `readobjnam_postparse1` (objnam.c 4273-4697), in addition to H3b-1's
-init/preparse/charges and H3b-2a's `wishymatch`, `rnd_otyp_by_namedesc`, and
-the C `o_ranges` / `spellings` tables.  The new dependencies are
-`name_to_mon_details` in `core/mondata.py` (C's `name_to_monplus` remainder
-offset, while the existing two-value `name_to_monplus` API remains unchanged)
-and `tin_variety_txt` / `TINTXTS` in `core/eat.py`.  Sixteen focused pins in
-`tests/test_readobjnam_postparse1.py` cover named/called/labeled tails, real and
-fake amulets, pair/set counts, glob canonicalization and C's exact random bound,
-tin varieties, monster remainders, alternate spellings, special food/paperback
-names, gold creation and status refresh, class words, and wizard traps.  The
-full suite is **6001 passed / 64 skipped**; the ledger remains **2002 rows /
-464 tokens** because the broad postparse row was narrowed to postparse2/3.
+**H3b-2c LANDED -- postparse2/3; top-level readobjnam is next.**  The
+previous session left core/objnam.py, core/types.py, core/o_init.py,
+tests/test_skip_markers.py, and tests/test_readobjnam_postparse23.py dirty
+without updating HANDOFF.md.  This session finished and audited that round.
+`core/objnam.py` now ports `readobjnam_postparse2` (objnam.c 4699-4758)
+and `readobjnam_postparse3` (4760-4933), with raw input/glob allocations and
+pointer identities for `bp`, `origbp`, `p`, `actualn`, `dn`, `un`, and `name`.
+`World.fruits` and live `World.obj_tables.names` supply C's fruit list and
+`obj_descr` names.  The audit also corrected `mkobj.rnd_class` to C's actual
+objnam.c 5436-5453 semantics: singleton/inverted ranges, zero-weight `rn1`,
+weighted `rnd`, and the STRANGE_OBJECT fallback.
 
-**AUDIT FOLLOW-UP LANDED:** the C inflection edge case `makesingular("s")`
-was checked against objnam.c 3109-3162 and restored to C's actual behavior:
-the final `s` is dropped because `p == bp + 1` satisfies the guard.  The
-handoff's postparse1 scope remains landed; no reduced-parser claim is made.
+Nine focused postparse2/3 pins cover ranges, glass, stone/gem truncation,
+Japanese and special names, armor retry, fruit order/counts/flags, pointer
+identity, live object names, and alternate spellings.  Additional pins cover
+raw charge-copy bytes and the glob allocation switch.  The ledger is **2003
+rows / 464 tokens**; mypy and flake8 are clean; the full suite is **6013
+passed / 64 skipped**.
 
-**THE IMMEDIATE TASK (next session): PLAN-ITEMS H3b-2c, postparse2/3.**
-Port `readobjnam_postparse2` (objnam.c 4699-4758), `readobjnam_postparse3`
-(4760-4933), and then top-level `readobjnam` (4943-5434).  Reuse the landed
-postparse1 state and `World.obj_tables`; first make C's allocation identities
-explicit for `bp`, `origbp`, `p`, `actualn`, and `dn` (including the globbuf
-switch and NUL writes), then port postparse2/3.  The current string/offset
-model pins postparse1 behavior but does not claim that later pointer semantics
-are complete.
-Only after the top-level parser can create and tune items, port `makewish`
-(zap.c 6327-6436), with named skips for terrain wishes, artifacts, timers,
-`hold_another_object`, and livelog where those systems are absent.  `item_what`
-(5735-5777) and the WAN_WISHING call site remain deferred.
+**THE IMMEDIATE TASK (next session): top-level `readobjnam` (objnam.c
+4943-5434).**  Port its stage dispatcher (`retry`, `srch`, `typfnd`, `any`,
+`wiztrap`), `makewish` inputs only as needed, and top-level object creation and
+fine-tuning.  Reuse the landed postparse stages; do not call a reduced name
+parser complete.  Terrain wishes, artifacts, timers/light, `item_what`, and the
+WAN_WISHING call site remain named skips until those systems land.  `makewish`
+(zap.c 6327-6436) follows only after the top-level parser can create and tune
+items.
 
 Other queues: PLAN-STATE is still proposed; its phase 0 timer queue is the
 first state wave.  PLAN-EQUIPMENT phase B is done (B1 `32e9515`, B2

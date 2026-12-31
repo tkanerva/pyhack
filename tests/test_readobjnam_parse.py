@@ -215,6 +215,17 @@ def test_charge_suffix_is_removed_with_trailing_text_preserved():
     assert d.islit == 1
 
 
+def test_charge_copy_preserves_raw_nul_and_pointer_offsets():
+    d = objnam.readobjnam_init("wand of healing (3:5) labeled README", make_world())
+    objnam.readobjnam_parse_charges(d)
+    assert d.remaining == "wand of healing labeled README"
+    # C's do/while increments p once more after copying the source NUL.
+    assert d.p_idx == len("wand of healing (3:5) labeled README")
+    assert d._text == "wand of healing labeled README\0EADME\0"
+    assert d._text.count("\0") == 2
+    assert d._text[d.p_idx] == "\0"
+
+
 def test_malformed_charge_suffix_discards_tail_and_zeroes_values():
     d = objnam.readobjnam_init("wand (3:5oops) labeled README", make_world())
     objnam.readobjnam_parse_charges(d)

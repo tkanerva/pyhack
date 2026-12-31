@@ -72,6 +72,10 @@ class ObjTables:
         self.name_known: Set[int] = set()
         self.encountered: Set[int] = set()
         self.uname: Dict[int, str] = {}
+        # C: obj_descr[].oc_name.  initoptions_finish renames SLIME_MOLD to
+        # "fruit" so wishing for a real food does not bypass named fruits.
+        self.names: List[Optional[str]] = [o.name for o in OBJECTS]
+        self.names[int(O.SLIME_MOLD)] = "fruit"
         # discovery order, flat like C's svd.disco[]: within each class
         # range, non-None entries are the otyps in the order discovered
         self.disco: List[Optional[int]] = [None] * NUM_OBJECTS

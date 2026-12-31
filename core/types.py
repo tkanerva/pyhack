@@ -2532,6 +2532,14 @@ class TopTenEntry:
 
 
 @dataclass
+class Fruit:
+    """C's struct fruit: a case-sensitive name and its persistent id."""
+
+    fname: str
+    fid: int
+
+
+@dataclass
 class World:
     map: Map
     # C: the livelog (livelog.c's livelog_printf) -- the port records
@@ -2697,6 +2705,9 @@ class World:
     # readobjnam_data.ftype.  options.c initializes "slime mold" and gives
     # it fid 1; custom fruit allocation remains a named parser dependency.
     current_fruit: int = 1
+    # C: gf.ffruit.  options.c initializes the default "slime mold" fruit with
+    # fid 1; custom fruitadd allocation remains a named parser dependency.
+    fruits: List[Fruit] = field(default_factory=lambda: [Fruit("slime mold", 1)])
     # which level generator new_world()/worldgen.generate_level use
     # ("demo" = the pinned 40x20 cave every earlier session was built
     # on, "mklev" = the ported rooms+corridors+doors generator of
