@@ -189,8 +189,10 @@ Tasks:
      `weapon.greatest_erosion`);
    - `ac_bonus(world, mon) -> int` (Σ `arm_bonus` over the 7 slots + `spe`
      of worn `RIN_PROTECTION` rings + 2 for worn `AMULET_OF_GUARDING`);
-   - `uac(world, mon, ublessed=0, uspellprot=0) -> int` (C `find_ac`
-     computation; `AC_MAX = 99` clamp);
+   - `uac(world, mon, ublessed=0, uspellprot=None) -> int` (C `find_ac`
+     computation; `AC_MAX = 99` clamp).  `uspellprot=None` reads the
+     hero's `You.uspellprot` (do_wear.c 2502); an explicit value
+     OVERRIDES that read rather than adding to it;
    - `ac_value(ac, rng) -> int` (C `AC_VALUE`; no draw when `ac >= 0`).
    - STUBs (raise `NotImplementedError`): `Boots_on/off`, `Cloak_on/off`,
      `Helmet_on/off`, `Shield_on/off`, `Shirt_on/off`, `Gloves_on/off`,

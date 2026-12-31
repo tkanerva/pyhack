@@ -601,7 +601,7 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
     # in run_timers() (timeout.c 947).  A2a lands the spell-protection arm;
     # A2b-1 reconciled the shared property state; A2b-2 will add the property
     # countdown and supported expiry arms.  Existing tick sites are unchanged.
-    events += nh_timeout(world)
+    events += nh_timeout(world, rng)
     return _finish(world, events)
 
 

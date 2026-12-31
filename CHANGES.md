@@ -1,3 +1,74 @@
+# Review-fix round 2: the objnam/timeout/worn issues from the same review
+
+The review's numbered list, items 1-5 (item 6 -- the stale exercise()
+skips -- landed in the previous commit `ae11a54`).  Every one is a
+"works by convention, not by construction" hazard: no behaviour change
+today, but each would blow up the moment someone trusts the obvious
+reading.
+
+1. **`ReadObjNameData`'s name fields had write-only property setters.**
+   `actualn` / `dn` / `un` / `name` are C pointers into the raw
+   allocation, so the port exposes them as read-only properties over the
+   `*_ref` fields.  The setters they also had **threw the assigned
+   string away and rebound the field to the current `bp`** -- right only
+   where an explicit `*_ref` write followed, so one missed pairing was a
+   silently wrong parse.  Now: the four are read-only, a new
+   `bind_name(field, ref)` is the one writer (it validates the field
+   name), and `_bind_name` (whose `text` argument was ignored) is gone.
+   Call sites and the two `test_readobjnam_postparse23` pins that used
+   the old form were re-grounded.
+
+2. **`p_buffer` was a misnomer.**  The field defaulted to `"input"` and
+   nothing ever set it to `"glob"`; it worked only because `_raw`
+   transparently switches to `_orig_text` after the glob switch.  So
+   `"input"` actually meant "the original input allocation", and
+   `p_ref` looked like it could point into the glob buffer when C's
+   `d->p` never does (the glob branch sets it from the input and
+   returns at 4402, before C's `d->p = eos(d->bp)` at 4522).  The field
+   is deleted; the two allocations are named `_INPUT` / `_GLOB`, and
+   `p_ref` documents why it is never the glob one.
+
+3. **`uac`'s `uspellprot` argument double-counted.**  `find_ac`
+   subtracts `u.uspellprot` and nothing else (do_wear.c 2502), but the
+   port defaulted the the argument to 0 and then *added*
+   `You.uspellprot` to it -- so a caller passing a positive count for a
+   hero with layers of their own counted them twice.  The pin for the
+   natural-AC recovery had to pass a negative to cancel it.  The
+   argument is now an OVERRIDE defaulting to None (None = read the
+   hero's `You.uspellprot`); `cast_protection` needs no change (it asks
+   for `uac(world, caster)` and adds `uspellprot` back itself, which is
+   C's own arithmetic, spell.c 1107).  `PLAN-ARMOR.md`'s signature line
+   follows.
+
+4. **`nh_timeout(world)` had lost the turn's `rng`.**  C's unported
+   heads draw (fall_asleep's `rn1(10, 25 - 12*bcsign)`, timeout.c
+   950-974; the property loop's expiry arms) and they land INSIDE this
+   function, so the signature must carry the rng now or `step`'s call
+   site has to move twice.  `nh_timeout(world, rng)` is required
+   (`run_timers(world, rng)` already accepted one and now gets it
+   threaded through); `step` passes `rng`; `run_timers`' docstring says
+   why its optional argument exists.
+
+5. **`readobjnam`'s dispatch ladder was copied three times.**  C's
+   three `switch (readobjnam_postparseN(&d))` blocks (4980-5001) share
+   cases 1-5 and differ only in the fall-through of an unlisted code, so
+   the ladder is now one `_stage_after(stage, result)` plus a
+   `_POSTPARSE` table.  The refactor also makes C's `case 1: goto srch`
+   back-edge explicit: for postparse3 that is a self-loop C never takes
+   (it has no `return 1`), so a non-terminating retry now raises with
+   the reason instead of spinning.
+
+Tests: three new pins in `test_readobjnam_top.py` (the read-only name
+fields + the pointer view following a NUL write; `p_ref`'s allocation;
+the whole stage-ladder table), one in `test_timeout.py` (`nh_timeout`
+requires the rng), and `test_worn.py`'s `uac` pin re-grounded onto the
+override semantics (including the positive-value case).  One mutation
+check: the additive `uac` form re-introduced (killed the new
+`uspellprot=0` pin, restored and read back).
+
+Ledger unchanged (2016 rows / 468 tokens); mypy / flake8 / Black clean;
+suite **6077 passed / 64 skipped**.
+
 # Review-fix round 1: the potion.c / detect.c exercise() call sites
 
 Reviewing the last ten commits found a class of STALE SKIP: eleven

@@ -263,3 +263,72 @@ def test_top_level_label_flow_retry_and_glob_sizes():
     item, _, rng = _wish("Candelabrum of Invocation", rng=FullRng(0, 20))
     assert item is not None and item.otyp == int(ObjType.WAX_CANDLE)
     assert ("rnd", 25) in rng.bounds
+
+
+# ------------------------------------------------------------
+# the readobjnam state's own invariants (the review-fix round 1)
+# ------------------------------------------------------------
+
+
+def test_name_fields_are_pointer_views_and_refuse_a_string_assignment():
+    """C's ``actualn`` / ``dn`` / ``un`` / ``name`` are ``char *``
+    pointers into the input allocation, not string copies: postparse3's
+    ``d->dn != d->actualn`` / ``d->origbp != d->actualn`` comparisons
+    (4785-4792) are POINTER comparisons.  The port reads the text back
+    through the ref; assigning a string is refused instead of silently
+    rebinding the field to the current bp (the old setter did that)."""
+    import pytest
+
+    w = make_world()
+    d = objnam.readobjnam_init("healing potion", w)
+    with pytest.raises(AttributeError):
+        d.actualn = "anything"
+    with pytest.raises(AttributeError):
+        d.name = "anything"
+
+    d.bind_name("actualn", d.bp_ref)
+    assert d.actualn == "healing potion"
+    # the view follows the buffer: a later NUL write shortens it, exactly
+    # as C's pointer read would
+    d.write_at(d.bp_ref, "\0")
+    assert d.actualn == ""
+
+    with pytest.raises(ValueError):
+        d.bind_name("oclass", d.bp_ref)
+
+
+def test_p_ref_is_always_in_the_input_allocation():
+    """C sets d->p from the INPUT string and never from the glob buffer:
+    the glob branch (4377-4402) stores the pointer and returns before
+    C's ``d->p = eos(d->bp)`` (4522) can run on the switched bp."""
+    w = make_world()
+    d = objnam.readobjnam_init("glob of gray ooze", w)
+    d.bp_is_globbuf = True  # as postparse1's glob branch leaves it
+    d.p_idx = 3
+    ref = d.p_ref
+    assert ref is not None
+    assert ref.buffer == objnam._INPUT
+    assert objnam._INPUT == "input" and objnam._GLOB == "glob"
+
+
+def test_stage_ladder_matches_c_switch_blocks():
+    """C's three ``switch (readobjnam_postparseN(&d))`` blocks
+    (4980-5001) share cases 1-5 and differ only in the fall-through of
+    an unlisted code."""
+    # shared cases
+    for stage in ("post1", "retry", "srch"):
+        assert objnam._stage_after(stage, 1) == "srch"
+        assert objnam._stage_after(stage, 2) == "typfnd"
+        assert objnam._stage_after(stage, 4) == "any"
+        assert objnam._stage_after(stage, 5) == "wiztrap"
+        assert objnam._stage_after(stage, 3) is None  # return d.otmp
+    # postparse3's own case 6 is the one back-edge
+    assert objnam._stage_after("srch", 6) == "retry"
+    # an unlisted code hits C's ``default: case 0: break`` -- the label
+    # directly below that switch
+    assert objnam._stage_after("post1", 0) == "retry"
+    assert objnam._stage_after("retry", 0) == "srch"
+    assert objnam._stage_after("srch", 0) == "wiztrap"
+    # ... and an unlisted 6 is unlisted for the two earlier switches
+    assert objnam._stage_after("post1", 6) == "retry"
+    assert objnam._stage_after("retry", 6) == "srch"

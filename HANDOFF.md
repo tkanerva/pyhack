@@ -13,6 +13,21 @@ still bind.
 
 ## 2. Status
 
+**REVIEW-FIX ROUND 2 -- items 1-5 of the same review.**  (Item 6, the
+stale `exercise()` skips, is the round-1 commit `ae11a54`.)  Five
+"works by convention" hazards are gone: `ReadObjNameData`'s name fields
+are read-only properties with one `bind_name(field, ref)` writer (the old
+setters threw the string away); `p_buffer` (a constant `"input"` nothing
+set) is deleted in favour of the named `_INPUT` / `_GLOB` allocations;
+`uac`'s `uspellprot` argument is an OVERRIDE (None = read the hero's
+`You.uspellprot`) instead of an addition, so no double count; `nh_timeout`
+takes the turn's `rng` again (required -- C's unported heads draw);
+and `readobjnam`'s three-times-copied switch ladder is one
+`_stage_after(stage, result)` helper with the `case 1` self-loop now an
+explicit error.  Four new pins plus one re-grounded `uac` pin; one
+mutation check killed.  Ledger unchanged (2016 rows / 468 tokens);
+suite **6077 passed / 64 skipped**; mypy / flake8 / Black clean.
+
 **REVIEW-FIX ROUND 1 (OPEN) -- the exercise() call sites.**  A review of
 the last ten commits (`1e60140` .. `d829cc7`) found eleven `exercise()`
 call sites whose docstrings still claimed "no attribute-exercise system"

@@ -439,23 +439,36 @@ def ac_bonus(world: World, mon: Monster) -> int:
     return total
 
 
-def uac(world: World, mon: Monster, ublessed: int = 0, uspellprot: int = 0) -> int:
+def uac(
+    world: World, mon: Monster, ublessed: int = 0, uspellprot: Optional[int] = None
+) -> int:
     """The effective armor class (C: find_ac, src/do_wear.c): the base
     ``mon.ac`` minus the gear bonus of ``ac_bonus``(), minus
     ``ublessed`` (intrinsic Protection) and ``uspellprot`` (SPE_
     PROTECTION), clamped to +/-AC_MAX.
 
     Computed on every call and never cached (PLAN-ARMOR.md decision
-    2): gear changes and the next query agree by construction.  The hero's
-    spell-protection layers are read from ``You.uspellprot`` automatically;
-    the explicit ``uspellprot`` argument remains available for the pure
-    calculation and for the natural-AC recovery in cast_protection.
+    2): gear changes and the next query agree by construction.
+
+    ``uspellprot`` is an OVERRIDE, not an addition: C's ``find_ac``
+    subtracts ``u.uspellprot`` (do_wear.c 2502) and nothing else, so the
+    default (None) reads the hero's ``You.uspellprot`` and a caller that
+    passes a value REPLACES that read.  (The old signature defaulted the
+    argument to 0 and then ADDED ``You.uspellprot`` to it, so a caller
+    that passed a positive count for a hero who had layers of their own
+    counted them twice -- and the pin for the natural-AC recovery had to
+    pass a negative to cancel it.)  ``cast_protection`` needs no explicit
+    value: it asks for ``uac(world, caster)`` and adds ``uspellprot``
+    back itself, which is C's own arithmetic (spell.c 1107).
+
     ``ublessed`` remains 0 until the priest port lands (decision 7).
     """
-    if mon.is_hero and mon.you is not None:
-        from .types import you
+    if uspellprot is None:
+        uspellprot = 0
+        if mon.is_hero and mon.you is not None:
+            from .types import you
 
-        uspellprot += you(mon).uspellprot
+            uspellprot = you(mon).uspellprot
     ac = mon.ac - ac_bonus(world, mon) - ublessed - uspellprot
     if abs(ac) > AC_MAX:
         ac = AC_MAX if ac > 0 else -AC_MAX

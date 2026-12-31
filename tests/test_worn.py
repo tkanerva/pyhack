@@ -349,12 +349,17 @@ def test_uac_full_set_and_clamp():
     for mask, otyp in full:
         _add(w, hero, _item(otyp, owornmask=mask))
     assert uac(w, hero) == 0  # 10 - 10
-    # the ublessed / uspellprot arguments (zero until the priest /
-    # spell ports land)
+    # the ublessed / uspellprot arguments (ublessed stays 0 until the
+    # priest port lands).  uspellprot is an OVERRIDE (C's find_ac
+    # subtracts u.uspellprot and nothing else): passing a value replaces
+    # the hero's own You.uspellprot read instead of adding to it.
     assert uac(w, hero, ublessed=2, uspellprot=1) == -3
     you(hero).uspellprot = 2
     assert uac(w, hero) == -2
-    assert uac(w, hero, uspellprot=-you(hero).uspellprot) == 0
+    # an explicit 0 IS the natural AC -- and the hero's 2 layers are
+    # replaced, not stacked on top of a positive argument
+    assert uac(w, hero, uspellprot=0) == 0
+    assert uac(w, hero, uspellprot=5) == -5
     # clamp to +/-AC_MAX (the clamp step, unit-tested)
     w2 = make_world(hero=make_hero(ac=200))
     assert uac(w2, w2.hero) == AC_MAX

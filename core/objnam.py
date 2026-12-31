@@ -54,7 +54,7 @@ capitalized-monster list; ``the``'s stand-in is documented there).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Optional, Protocol
+from typing import TYPE_CHECKING, Callable, Dict, Optional, Protocol
 
 from .hacklib import fuzzymatch, mungspaces
 from .attrib import luck
@@ -1017,12 +1017,31 @@ def _c_string(raw: str, offset: int) -> str:
     return raw[offset:end]
 
 
+# The two raw allocations a ``_TextRef`` can name.  C's ``d->bp`` is a
+# pointer that MOVES between them at the globbuf switch (objnam.c 4398);
+# every other pointer field stays in the input allocation, because C
+# sets them before the switch and the switch's own branch returns 1
+# first (4402): ``d->p`` (4377), ``d->name`` / ``d->un`` / ``d->dn``
+# (4287-4311), ``d->actualn`` (4401, 4753) and ``d->origbp``.
+_INPUT = "input"
+_GLOB = "glob"
+
+
 @dataclass(frozen=True)
 class _TextRef:
-    """A C pointer as (buffer identity, byte offset)."""
+    """A C pointer as (allocation, byte offset).
+
+    ``allocation`` is ``_INPUT`` or ``_GLOB``; ``_raw`` maps it to the
+    live buffer (``_INPUT`` is ``_orig_text`` once the glob switch has
+    happened, ``_text`` before it)."""
 
     buffer: str
     offset: int
+
+
+# The C name-pointer fields ``bind_name`` accepts (they share C's
+# ``char *`` type and all point into the input allocation).
+_NAME_FIELDS = frozenset({"actualn", "dn", "un", "name"})
 
 
 @dataclass
@@ -1045,7 +1064,6 @@ class ReadObjNameData:
     actualn_ref: Optional[_TextRef] = None
     name_ref: Optional[_TextRef] = None
     p_idx: Optional[int] = None
-    p_buffer: str = "input"
     cnt: int = 0
     spe: int = 0
     spesgn: int = 0
@@ -1096,12 +1114,12 @@ class ReadObjNameData:
         self._orig_text = self.original + "\0"
 
     def _raw(self, buffer: str) -> str:
-        if buffer == "glob":
+        if buffer == _GLOB:
             return self._text if self.bp_is_globbuf else self.globbuf + "\0"
         return self._orig_text if self.bp_is_globbuf else self._text
 
     def _store(self, buffer: str, raw: str) -> None:
-        if buffer == "glob":
+        if buffer == _GLOB:
             if self.bp_is_globbuf:
                 self._text = raw
             self.globbuf = _c_string(raw, 0)
@@ -1115,51 +1133,65 @@ class ReadObjNameData:
             return None
         return _c_string(self._raw(ref.buffer), ref.offset)
 
+    def bind_name(self, field: str, ref: Optional[_TextRef]) -> None:
+        """Bind one of C's name pointers (``actualn`` / ``dn`` / ``un`` /
+        ``name``) to an allocation identity, or to None for C's NULL.
+
+        The TEXT is never stored: the property reads it back out of the
+        raw allocation through the ref, so a later write into that buffer
+        is visible exactly as C's pointer read would see it -- which is
+        what postparse3's ``d->dn != d->actualn`` / ``d->origbp !=
+        d->actualn`` pointer comparisons (4785-4792) are about.
+
+        These properties are therefore READ-ONLY.  The old write-only
+        setters threw the assigned string away and silently rebound the
+        field to the current ``bp``; that was right only where an explicit
+        ``*_ref`` write followed, so a missed pairing was a silently wrong
+        parse.  ``d.actualn = "x"`` now raises instead.
+        """
+        if field not in _NAME_FIELDS:
+            raise ValueError(f"not a readobjnam name field: {field!r}")
+        setattr(self, field + "_ref", ref)
+
     @property
     def actualn(self) -> Optional[str]:
         return self._text_at(self.actualn_ref)
-
-    @actualn.setter
-    def actualn(self, value: Optional[str]) -> None:
-        self.actualn_ref = None if value is None else self.bp_ref
 
     @property
     def dn(self) -> Optional[str]:
         return self._text_at(self.dn_ref)
 
-    @dn.setter
-    def dn(self, value: Optional[str]) -> None:
-        self.dn_ref = None if value is None else self.bp_ref
-
     @property
     def un(self) -> Optional[str]:
         return self._text_at(self.un_ref)
-
-    @un.setter
-    def un(self, value: Optional[str]) -> None:
-        self.un_ref = None if value is None else self.bp_ref
 
     @property
     def name(self) -> Optional[str]:
         return self._text_at(self.name_ref)
 
-    @name.setter
-    def name(self, value: Optional[str]) -> None:
-        self.name_ref = None if value is None else self.bp_ref
-
     @property
     def bp_ref(self) -> _TextRef:
-        return _TextRef("glob" if self.bp_is_globbuf else "input", self.bp_idx)
+        return _TextRef(_GLOB if self.bp_is_globbuf else _INPUT, self.bp_idx)
 
     @property
     def origbp_ref(self) -> _TextRef:
-        return _TextRef("input", 0)
+        return _TextRef(_INPUT, 0)
 
     @property
     def p_ref(self) -> Optional[_TextRef]:
+        """C's ``d->p``: a pointer into the INPUT allocation.
+
+        It is never a pointer into the glob buffer: the glob branch sets
+        ``d->p`` from the input (or NULL) and returns before C's
+        ``d->p = eos(d->bp)`` at 4522 runs (4398 / 4402), and the
+        postparse2 reads that follow only see the input allocation.  The
+        old ``p_buffer`` field claimed to record which allocation ``p``
+        was in, but was a constant ``"input"`` that nothing ever set --
+        the switch is ``_raw``'s job (``_INPUT`` is ``_orig_text`` after
+        the glob switch)."""
         if self.p_idx is None:
             return None
-        return _TextRef(self.p_buffer, self.p_idx)
+        return _TextRef(_INPUT, self.p_idx)
 
     @property
     def origbp_text(self) -> str:
@@ -1190,13 +1222,13 @@ class ReadObjNameData:
 
     def replace_bp(self, new: str) -> None:
         """C ``Strcpy(d->bp, new)`` with retained bytes after the new NUL."""
-        buffer = "glob" if self.bp_is_globbuf else "input"
+        buffer = _GLOB if self.bp_is_globbuf else _INPUT
         raw = self._raw(buffer)
         self._store(buffer, self._write_string(raw, self.bp_idx, new))
 
     def append_bp(self, suffix: str) -> None:
         """C ``Strcat(d->bp, suffix)`` at the current bp's eos."""
-        buffer = "glob" if self.bp_is_globbuf else "input"
+        buffer = _GLOB if self.bp_is_globbuf else _INPUT
         raw = self._raw(buffer)
         eos = raw.find("\0", self.bp_idx)
         if eos < 0:
@@ -1205,7 +1237,7 @@ class ReadObjNameData:
 
     def replace_from_bp(self, old: str, new: str = "") -> None:
         """C ``strsubst(d->bp, old, new)``: first case-sensitive occurrence."""
-        buffer = "glob" if self.bp_is_globbuf else "input"
+        buffer = _GLOB if self.bp_is_globbuf else _INPUT
         raw = self._raw(buffer)
         current = _c_string(raw, self.bp_idx)
         at = current.find(old)
@@ -1529,12 +1561,12 @@ def readobjnam_parse_charges(d: ReadObjNameData) -> None:
     if len(bp) > 1:
         found = bp.rfind("(")
         if found >= 0:
-            raw = d._raw("input")
+            raw = d._raw(_INPUT)
             p = d.bp_idx + found
             idx = -1 if p > d.bp_idx and raw[p - 1] == " " else 0
             d.p_idx = p + idx
             d.write_at(d.p_ref, "\0")
-            raw = d._raw("input")
+            raw = d._raw(_INPUT)
             p += 1
             d.spe = _c_atoi(raw, p)
             d.rechrg = 0
@@ -1631,13 +1663,13 @@ def _replace_bp(d: ReadObjNameData, new: str) -> None:
 
 def _replace_at(d: ReadObjNameData, at: int, new: str) -> None:
     """Write one character at an absolute offset in C's allocation."""
-    buffer = "glob" if d.bp_is_globbuf else "input"
+    buffer = _GLOB if d.bp_is_globbuf else _INPUT
     d.write_at(_TextRef(buffer, at), new)
 
 
 def _remove_at(d: ReadObjNameData, at: int) -> None:
     """C's copy loop removing one character, retaining later NUL semantics."""
-    buffer = "glob" if d.bp_is_globbuf else "input"
+    buffer = _GLOB if d.bp_is_globbuf else _INPUT
     raw = d._raw(buffer)
     end = raw.find("\0", at)
     if end < 0:
@@ -1675,14 +1707,14 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
     if at is not None:
         d.p_idx = d.bp_idx + at
         n_name = at + 7
-        d.name_ref = _TextRef("input", d.bp_idx + n_name)
+        d.name_ref = _TextRef(_INPUT, d.bp_idx + n_name)
         d.write_at(d.p_ref, "\0")
         bp = d.remaining
     at = _find_ci(bp, " called ")
     if at is not None:
         d.p_idx = d.bp_idx + at
         n_called = at + 8
-        d.un_ref = _TextRef("input", d.bp_idx + n_called)
+        d.un_ref = _TextRef(_INPUT, d.bp_idx + n_called)
         d.write_at(d.p_ref, "\0")
         bp = d.remaining
         for name, oclass, _lo, _hi in O_RANGES:
@@ -1693,7 +1725,7 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
     if at is not None:
         d.p_idx = d.bp_idx + at
         n_label = at + 9
-        d.dn_ref = _TextRef("input", d.bp_idx + n_label)
+        d.dn_ref = _TextRef(_INPUT, d.bp_idx + n_label)
         d.write_at(d.p_ref, "\0")
         bp = d.remaining
     else:
@@ -1701,7 +1733,7 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
         if at is not None:
             d.p_idx = d.bp_idx + at
             n_labelled = at + 10
-            d.dn_ref = _TextRef("input", d.bp_idx + n_labelled)
+            d.dn_ref = _TextRef(_INPUT, d.bp_idx + n_labelled)
             d.write_at(d.p_ref, "\0")
             bp = d.remaining
 
@@ -1781,10 +1813,8 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
         d.bp_is_globbuf = True
         d.mntmp = NON_PM
         d.oclass = int(ObjClass.FOOD)
-        d.actualn = d.globbuf
-        d.actualn_ref = _TextRef("glob", 0)
-        d.dn = None
-        d.dn_ref = None
+        d.bind_name("actualn", _TextRef(_GLOB, 0))
+        d.bind_name("dn", None)
         return 1
 
     # Corpse/tin recognition, with C's item-name exclusions (4403-4431).
@@ -1879,7 +1909,7 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
         u_at = d.bp_idx + armour_at + 4
         _remove_at(d, u_at)
         bp = d.remaining
-        raw = d._raw("input")
+        raw = d._raw(_INPUT)
         eos = raw.find("\0", d.bp_idx)
         d.p_idx = eos if eos >= 0 else len(raw)
 
@@ -1969,11 +1999,9 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
                     d.bp_idx += j
                     bp = d.remaining
                     if _strncmpi(bp, " of ", 4):
-                        d.actualn = bp[4:]
-                        d.actualn_ref = _TextRef("input", d.bp_idx + 4)
+                        d.bind_name("actualn", _TextRef(_INPUT, d.bp_idx + 4))
                 else:
-                    d.actualn = bp
-                    d.actualn_ref = d.bp_ref
+                    d.bind_name("actualn", d.bp_ref)
                 return 1
             n_end = end - j
             if end >= j and _strcmpi(bp[n_end:], word):
@@ -1984,7 +2012,7 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
                     d.write_at(d.p_ref, "\0")
                     if cut > 0 and d._text[d.bp_idx + cut - 1] == " ":
                         # C writes d->p[-1] = 0 but does NOT decrement d->p.
-                        d.write_at(_TextRef("input", d.bp_idx + cut - 1), "\0")
+                        d.write_at(_TextRef(_INPUT, d.bp_idx + cut - 1), "\0")
                     bp = d.remaining
                 else:
                     if _strncmpi(bp, "versus poison ", 14):
@@ -1998,9 +2026,8 @@ def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
                     if otyp != int(O.STRANGE_OBJECT):
                         d.typ = otyp
                         return 2
-                d.actualn = d.dn = bp
-                d.actualn_ref = d.bp_ref
-                d.dn_ref = d.bp_ref
+                d.bind_name("actualn", d.bp_ref)
+                d.bind_name("dn", d.bp_ref)
                 return 1
 
     # Wizard-only armed trap objects (4656-4694).
@@ -2319,12 +2346,6 @@ JAPANESE_ITEMS = (
 )
 
 
-def _bind_name(d: ReadObjNameData, field: str, text: str, ref: _TextRef) -> None:
-    """Set a C string pointer and its allocation identity together."""
-    setattr(d, field, text)
-    setattr(d, field + "_ref", ref)
-
-
 def _refs_equal(a: Optional[_TextRef], b: Optional[_TextRef]) -> bool:
     """C pointer equality, including NULL == NULL."""
     if a is None or b is None:
@@ -2359,8 +2380,8 @@ def readobjnam_postparse2(d: ReadObjNameData, world: World, rng) -> int:
         cut = p.offset - len(suffix)
         d.write_at(_TextRef(p.buffer, cut), "\0")
         d.oclass = int(ObjClass.GEM)
-        _bind_name(d, "actualn", d.remaining, d.bp_ref)
-        _bind_name(d, "dn", d.remaining, d.bp_ref)
+        d.bind_name("actualn", d.bp_ref)
+        d.bind_name("dn", d.bp_ref)
         return 1
 
     if _strcmpi(bp, "looking glass"):
@@ -2391,9 +2412,9 @@ def readobjnam_postparse2(d: ReadObjNameData, world: World, rng) -> int:
             _replace_bp(d, "worthless piece of " + s)
             bp = d.remaining
 
-    _bind_name(d, "actualn", d.remaining, d.bp_ref)
+    d.bind_name("actualn", d.bp_ref)
     if d.dn is None:
-        _bind_name(d, "dn", d.remaining, d.bp_ref)
+        d.bind_name("dn", d.bp_ref)
     return 0
 
 
@@ -2807,6 +2828,35 @@ def _create_wished_object(
     return item
 
 
+# C's switch ladder (objnam.c 4970-5001).  The three postparse switches
+# share cases 1-5; they differ only in what an unlisted code falls
+# through to (postparse1 -> retry, postparse2 -> srch, postparse3 ->
+# wiztrap) and in postparse3's ``case 6``, the one back-edge.
+_POSTPARSE_NEXT = {1: "srch", 2: "typfnd", 4: "any", 5: "wiztrap"}
+_POSTPARSE_FALLTHROUGH = {"post1": "retry", "retry": "srch", "srch": "wiztrap"}
+_POSTPARSE_DONE = 3  # C: ``case 3: return d.otmp``
+_POSTPARSE: Dict[str, Callable[..., int]] = {
+    "post1": readobjnam_postparse1,
+    "retry": readobjnam_postparse2,
+    "srch": readobjnam_postparse3,
+}
+
+
+def _stage_after(stage: str, result: int) -> Optional[str]:
+    """Where C's ``switch (readobjnam_postparseN(&d))`` sends control.
+
+    ``stage`` names the switch that just ran; the answer is the next
+    label, or None for C's ``case 3: return d.otmp``.  A code the switch
+    does not list hits C's ``default: case 0: break;`` -- the label
+    directly below it.
+    """
+    if result == _POSTPARSE_DONE:
+        return None
+    if result == 6 and stage == "srch":
+        return "retry"
+    return _POSTPARSE_NEXT.get(result, _POSTPARSE_FALLTHROUGH[stage])
+
+
 def readobjnam(
     text: Optional[str],
     world: World,
@@ -2838,59 +2888,27 @@ def readobjnam(
             readobjnam_parse_charges(d)
             stage = "post1"
 
-    # C's labels are a control-flow chain, not a loop over stage names.
-    # postparse1 falls through to retry; postparse2 falls through to srch;
-    # postparse3's result 6 returns to postparse2 (retry).
+    # C's labels are a control-flow chain, not a loop over stage names:
+    # the three ``switch (readobjnam_postparseN(&d))`` blocks (4970-5001)
+    # share their case table and differ only in the fall-through of an
+    # unmatched code, so the ladder lives in ``_stage_after`` rather than
+    # in three copies of the same six-arm if-chain.
     while True:
-        if stage == "post1":
-            result = readobjnam_postparse1(d, world, rng)
-            if result == 3:
+        if stage in _POSTPARSE:
+            result = _POSTPARSE[stage](d, world, rng)
+            nxt = _stage_after(stage, result)
+            if nxt is None:
                 return d.otmp
-            if result == 4:
-                stage = "any"
-            elif result == 5:
-                stage = "wiztrap"
-            elif result == 1:
-                stage = "srch"
-            elif result == 2:
-                stage = "typfnd"
-            else:  # C case 0 / default: fall through to retry
-                stage = "retry"
-            continue
-
-        if stage == "retry":
-            result = readobjnam_postparse2(d, world, rng)
-            if result == 3:
-                return d.otmp
-            if result == 4:
-                stage = "any"
-            elif result == 5:
-                stage = "wiztrap"
-            elif result == 1:
-                stage = "srch"
-            elif result == 2:
-                stage = "typfnd"
-            else:  # C case 0 / default: fall through to srch
-                stage = "srch"
-            continue
-
-        if stage == "srch":
-            result = readobjnam_postparse3(d, world, rng)
-            if result == 3:
-                return d.otmp
-            if result == 4:
-                stage = "any"
-            elif result == 5:
-                stage = "wiztrap"
-            elif result == 6:
-                stage = "retry"
-            elif result == 1:
-                # C's case 1 returns to srch for another pointer/name lookup.
-                stage = "srch"
-            elif result == 2:
-                stage = "typfnd"
-            else:  # C case 0 / default: fall through to wiztrap
-                stage = "wiztrap"
+            if nxt == stage:
+                # C's ``case 1: goto srch`` from postparse3's own switch is a
+                # back-edge to the switch that just ran.  C never takes it
+                # (postparse3 has no ``return 1``), so the same stage twice
+                # would be an endless loop rather than a retry.
+                raise AssertionError(
+                    f"readobjnam_postparse3 returned 1 to {stage!r}: that is "
+                    "C's self-loop and can never terminate"
+                )
+            stage = nxt
             continue
 
         if stage == "wiztrap":

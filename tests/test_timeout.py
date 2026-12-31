@@ -200,13 +200,13 @@ def test_spell_protection_timeout_restores_duration_and_drops_layers():
     you(hero).usptime = 1
     you(hero).uspellprot = 1
     you(hero).uspmtime = 2
-    events = nh_timeout(world)
+    events = nh_timeout(world, SeqRng())
     assert you(hero).usptime == 2
     assert you(hero).uspellprot == 0
     assert [event.text for event in events if hasattr(event, "text")] == [
         "The golden haze around you disappears."
     ]
-    assert nh_timeout(world) == []
+    assert nh_timeout(world, SeqRng()) == []
     assert you(hero).usptime == 1
 
 
@@ -226,7 +226,7 @@ def test_step_runs_spell_protection_at_the_existing_turn_boundary():
         getattr(event, "text", "") == "The golden haze around you disappears."
         for event in events
     )
-    assert nh_timeout(world) == []
+    assert nh_timeout(world, SeqRng()) == []
     assert you(hero).usptime == 1
 
 
@@ -257,3 +257,17 @@ def test_region_dialogue_uses_c_index_and_ignores_timed_breathing():
     assert [event.text for event in region_dialogue(world)] == [
         "You seem to have some trouble breathing."
     ]
+
+
+def test_nh_timeout_requires_the_turns_rng():
+    """nh_timeout takes the turn's rng even though the landed A2a slice
+    draws nothing: C's unported heads do (fall_asleep's rn1, the property
+    expiry arms) and they land inside this function, so the step call
+    site must not move when they do."""
+    import pytest
+    from core.timeout import nh_timeout
+
+    world = _world()
+    with pytest.raises(TypeError):
+        nh_timeout(world)
+    assert nh_timeout(world, SeqRng()) == []

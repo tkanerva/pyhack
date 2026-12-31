@@ -165,7 +165,12 @@ def peek_timer(
 
 
 def run_timers(world: World, rng=None) -> List[Event]:
-    """C: run_timers (2221-2241); draws nothing in this queue-only phase."""
+    """C: run_timers (2221-2241); draws nothing in this queue-only phase.
+
+    ``rng`` is accepted (and unused) because C's timer callbacks do draw
+    -- rot_organic's rn2, the egg / glob timers -- and nh_timeout already
+    threads the turn's rng down through here.  The argument is optional
+    only so the queue's own pins can call it without a stand-in."""
     events: List[Event] = []
     while world.timers and world.timers[0].when <= world.turn:
         timer = world.timers.pop(0)
@@ -294,7 +299,7 @@ def _spell_protection_timeout(world: World) -> List[Event]:
     return [MessageEvent(text)]
 
 
-def nh_timeout(world: World) -> List[Event]:
+def nh_timeout(world: World, rng) -> List[Event]:
     """C: the landed A2a slice of nh_timeout (timeout.c 587-948).
 
     The spell-protection countdown is landed; region_dialogue remains an
@@ -306,9 +311,15 @@ def nh_timeout(world: World) -> List[Event]:
     The actor,
     polymorph and region ticks remain at their current step sites; their order
     is a separate A2b audit.  run_timers remains last.
-    """
+
+    ``rng`` is REQUIRED although the landed slice draws nothing (the
+    countdown is pure arithmetic): C's unported heads do -- fall_asleep's
+    rn1(10, 25 - 12*bcsign) (timeout.c 950-974) and the property loop's
+    expiry arms -- and they land inside this function.  Threading the
+    turn's rng now is what keeps ``step``'s call site stable across A2b-2
+    and A2b-3."""
     events = _spell_protection_timeout(world)
-    events += run_timers(world)
+    events += run_timers(world, rng)
     return events
 
 

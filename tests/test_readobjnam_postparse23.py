@@ -202,14 +202,14 @@ def test_postparse3_real_gem_names_come_from_live_obj_descr():
     w.obj_tables.names[otyp] = "custom gem"
 
     d = objnam.readobjnam_init("luckstone", w)
-    d.actualn = d.dn = "luckstone"
-    d.actualn_ref = d.dn_ref = d.bp_ref
+    d.bind_name("actualn", d.bp_ref)
+    d.bind_name("dn", d.bp_ref)
     assert objnam.readobjnam_postparse3(d, w, ProbeRng()) == 0
     assert d.typ == 0
 
     d = objnam.readobjnam_init("custom gem", w)
-    d.actualn = d.dn = "custom gem"
-    d.actualn_ref = d.dn_ref = d.bp_ref
+    d.bind_name("actualn", d.bp_ref)
+    d.bind_name("dn", d.bp_ref)
     assert objnam.readobjnam_postparse3(d, w, ProbeRng()) == 2
     assert d.typ == otyp
 
@@ -220,14 +220,18 @@ def test_postparse3_alternate_spelling_requires_matching_class():
     result = objnam.readobjnam_postparse3(d, w, rng)
     assert result == 6  # mail retry precedes the alternate-spelling tail
 
-    # postparse1 already lands pickax; pin the class guard through a direct state.
+    # postparse1 already lands pickax; pin the class guard through a direct
+    # state.  actualn/dn are bound at bp (C's class-word branch does the same,
+    # 4753) -- they are NOT a stored copy: binding a string is refused.
     d = objnam.readobjnam_init("pickax", w)
     d.oclass = int(ObjClass.TOOL)
-    d.actualn = d.dn = "no such object"
-    d.actualn_ref = d.bp_ref
-    d.dn_ref = d.bp_ref
-    # The alternate-spelling tail reads bp, while actualn/dn deliberately do
-    # not match a real object name.
+    d.bind_name("actualn", d.bp_ref)
+    d.bind_name("dn", d.bp_ref)
+    # The namedesc ladder cannot match "pickax" at all, so the answer has to
+    # come from the alternate-spelling tail the class guard gates.
+    assert objnam.rnd_otyp_by_namedesc(w, "pickax", d.oclass, 1, rng) == int(
+        ObjType.STRANGE_OBJECT
+    )
     result = objnam.readobjnam_postparse3(d, w, rng)
     assert result == 2
     assert d.typ == int(ObjType.PICK_AXE)
