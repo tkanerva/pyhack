@@ -1,3 +1,32 @@
+# PLAN-ITEMS H3b-3a: top-level readobjnam and item creation
+
+This round completed the previously uncommitted top-level `readobjnam` work.
+`core/objnam.py` now implements C's `retry` / `srch` / `typfnd` / `any` /
+`wiztrap` dispatcher (objnam.c 4943-5434), including the postparse3 armor
+retry, random-class fallback, polearm/hammer selection, and portable item
+creation/fine-tuning.  `rnd_otyp_by_wpnskill` reads live `World.obj_tables.bases`.
+
+`core/mkobj.py` and `core/types.py` add pudding-glob identity and aggregate
+weight handling.  The C audit corrected two draft issues: `large` versus
+`very large` glob sizing, and C's glob-limit condition (`!wizard ||
+wizkit_wishing || y_n(...) != 'y'`).  An optional `glob_weight_override`
+answer models the ordinary wizard prompt without adding front-end I/O.
+
+Fifteen focused pins in `tests/test_readobjnam_top.py` cover dispatch,
+creation, counts, glob sizes/limits, armor retry, substitutions, special
+state, and live weapon-skill ranges.  A real size swap killed a pin and was
+restored with read-back.  The ledger moved from 2003 rows / 464 tokens to
+**2012 rows / 468 tokens** by closing the broad top-level row and opening
+ten narrow dependency rows.
+
+Still deferred: terrain wishes, artifacts, timers/light, personal naming,
+corpse/statue/figurine gender and monster-state tuning, tin variety, partly
+eaten food, and the interactive wizard glob prompt.  `makewish`, `item_what`,
+and the WAN_WISHING call site remain next/deferred as applicable.
+
+Verification: mypy and flake8 clean; black clean; full suite **6028 passed /
+64 skipped**; ledger pins green.
+
 # PLAN-ITEMS H3b-2c: readobjnam postparse2/3 (objnam.c 4699-4933)
 
 This session finished the previously uncommitted H3b-2c round.  `core/objnam.py`

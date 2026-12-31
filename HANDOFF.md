@@ -13,33 +13,35 @@ still bind.
 
 ## 2. Status
 
-**H3b-2c LANDED -- postparse2/3; top-level readobjnam is next.**  The
-previous session left core/objnam.py, core/types.py, core/o_init.py,
-tests/test_skip_markers.py, and tests/test_readobjnam_postparse23.py dirty
-without updating HANDOFF.md.  This session finished and audited that round.
-`core/objnam.py` now ports `readobjnam_postparse2` (objnam.c 4699-4758)
-and `readobjnam_postparse3` (4760-4933), with raw input/glob allocations and
-pointer identities for `bp`, `origbp`, `p`, `actualn`, `dn`, `un`, and `name`.
-`World.fruits` and live `World.obj_tables.names` supply C's fruit list and
-`obj_descr` names.  The audit also corrected `mkobj.rnd_class` to C's actual
-objnam.c 5436-5453 semantics: singleton/inverted ranges, zero-weight `rn1`,
-weighted `rnd`, and the STRANGE_OBJECT fallback.
+**H3b-3a LANDED -- top-level readobjnam and portable creation.**  This
+session finished the interrupted round: the tree initially contained modified
+`core/mkobj.py`, `core/objnam.py`, `core/types.py`, the ledger files, and a new
+`tests/test_readobjnam_top.py`, with scratch probes.  The finished round ports
+`readobjnam` (objnam.c 4943-5434), its stage dispatcher, random-class and
+weapon-skill fallback, and the portable creation/fine-tuning arms.  It also
+lands `Item.globby`, `World.wizkit_wishing`, and pudding-glob initialization.
 
-Nine focused postparse2/3 pins cover ranges, glass, stone/gem truncation,
-Japanese and special names, armor retry, fruit order/counts/flags, pointer
-identity, live object names, and alternate spellings.  Additional pins cover
-raw charge-copy bytes and the glob allocation switch.  The ledger is **2003
-rows / 464 tokens**; mypy and flake8 are clean; the full suite is **6013
-passed / 64 skipped**.
+The audit fixed C-fidelity issues in the draft: the dispatcher now follows
+C's label flow (including `6 -> retry`), `very large` uses `gsize == 4`, and
+the glob cap follows `!wizard || wizkit_wishing || y_n(...) != 'y'`.  The
+optional `glob_weight_override` argument is the prompt answer; no interactive
+prompt is hidden in the core.  `rnd_otyp_by_wpnskill` uses live
+`World.obj_tables.bases`.
 
-**THE IMMEDIATE TASK (next session): top-level `readobjnam` (objnam.c
-4943-5434).**  Port its stage dispatcher (`retry`, `srch`, `typfnd`, `any`,
-`wiztrap`), `makewish` inputs only as needed, and top-level object creation and
-fine-tuning.  Reuse the landed postparse stages; do not call a reduced name
-parser complete.  Terrain wishes, artifacts, timers/light, `item_what`, and the
-WAN_WISHING call site remain named skips until those systems land.  `makewish`
-(zap.c 6327-6436) follows only after the top-level parser can create and tune
-items.
+Fifteen focused top-level pins pass.  The ledger is **2012 rows / 468
+tokens**; mypy, flake8, black, and both ledger checks are clean; the full
+suite is **6028 passed / 64 skipped**.  Scratch probes were moved to `.trash`.
+
+**IMMEDIATE NEXT TASK:** audit and port `makewish` (zap.c 6327-6436) using the
+now-landed `readobjnam`.  Start with its input/retry contract and the existing
+`core/wish.py` helpers.  Keep the tails that need missing systems as named
+skips: front-end `getlin`/menu input, inventory and `hold_another_object`,
+livelog/conduct/artifact bookkeeping, corpse safety, terrain wishes, and the
+WAN_WISHING call site.  Do not claim those tails complete.  If choosing a
+prerequisite wave instead, PLAN-STATE phase 0 is the timer queue and closes
+the glob timer dependency; PLAN-EQUIPMENT phase C is the independent don/doff
+occupation/callback wave.
+
 
 Other queues: PLAN-STATE is still proposed; its phase 0 timer queue is the
 first state wave.  PLAN-EQUIPMENT phase B is done (B1 `32e9515`, B2

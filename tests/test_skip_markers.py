@@ -1510,7 +1510,14 @@ def test_the_ledger_size_is_pinned():
     # PLAN-ITEMS H3b-2c (objnam.c 4699-4933): postparse2/3 landed.  The broad
     # postparse row closed and two dependency rows opened (artifacts and
     # fruitadd); 2002 - 1 + 2 = 2003 rows, 464 tokens unchanged.
-    assert len(skips) == 2003 and len(tokens) == 464 and bad == [], facts
+    # PLAN-ITEMS H3b-3a (top-level readobjnam dispatch + creation and the
+    # portable fine-tuning half): the broad readobjnam row becomes a LANDED
+    # line, ten narrow dependency rows open (terrain-wishes, wish-prompt,
+    # light, monster-gender, monster-state, tin-variety, objname, artifacts,
+    # eating, and the mkobj glob timer).  Four tokens are new:
+    # monster-gender, monster-state, terrain-wishes, wish-prompt.
+    # 2003 - 1 + 10 = 2012 rows; 464 + 4 = 468 tokens.
+    assert len(skips) == 2012 and len(tokens) == 468 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

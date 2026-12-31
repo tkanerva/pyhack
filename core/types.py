@@ -1429,6 +1429,9 @@ class Item:
     # CLEARED (then restored on failure) by the explicit revival of
     # unturn_dead / revive -- H2c).  The port writes it only there.
     norevive: bool = False
+    # C: obj->globby (obj.h 141): pudding globs are always one item whose
+    # aggregate weight, not their quantity, represents the amount of food.
+    globby: bool = False
 
 
 # ============================================================
@@ -2848,6 +2851,11 @@ class World:
     # `random` answer, read.c 3209-3211) read a real World field
     # instead of a constant.  No front-end sets it.
     wizard: bool = False
+    # C: program_state.wizkit_wishing marks startup wishes.  It disables
+    # wizard terrain wishes, but C still applies the glob weight cap to
+    # Wizkit wishes (objnam.c 5097-5100); it is not a blanket wish abuse
+    # bypass.  No front-end sets it yet.
+    wizkit_wishing: bool = False
     # C: gm.multi_reason (decl.h 596) -- WHY the hero is immobile
     # ("paralyzed by a monster", "dragging an iron ball", ...).  C's
     # botl.h 173-175 reads it for the status line's parlyz / asleep

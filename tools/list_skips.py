@@ -412,7 +412,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     mon-death mon-explodes-typed mon-moving mon-nam mon-state mon-stun
     mondata-big-little
     mon-worn mon-worn-gear monflee monster-blind monster-items monster-ranged
-    monster-sight monster-spawn monster-targets move-context move-counter
+    monster-gender monster-sight monster-spawn monster-state monster-targets move-context move-counter
     mpickobj mseenres msg-pacing
     name-command namegen
     muse mute new-epri-allocation newgame newsym noise noteleport
@@ -443,7 +443,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     towel-state
     item-sanity pudding-merge sortloot spell-menu
     dig-actual dig-grave dig-occ fountain liquid-flow mdig-tunnel tin-occupation zap-dig buried whip grapple sit
-    tight-squeeze timers tin-variety tool-state tools+leashes towns
+    terrain-wishes tight-squeeze timers tin-variety tool-state tools+leashes towns
     camera
     acid bhitm healmon pestilence saddle-glow sleep
     bless-removal
@@ -455,7 +455,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     uball udaminc ugolemeffects uhitinc uinwater unaware
     underwater unicorns unported-queries unwield-states urooms-tracking uskin
     utrap-type vault-teleport visited-levels vaults verbosity version vision vtense wake windowport
-    wake-nearby watchmen water water-damage waterlevel weapon-check weapon-group
+    wake-nearby watchmen water water-damage waterlevel weapon-check weapon-group wish-prompt
     weapon-skill web weffects welded-weapon weldmsg wizard
     wizard-debug worm-crysk worm-tail worms worn-curse worn-gear
     worn-learn worn-slots wounded-legs zap-explode zombie zombies

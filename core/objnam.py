@@ -4,14 +4,16 @@ phase C).
 This module is the port of the naming slice the inventory needs
 (PLAN-INVENT.md decision 9): objnam.c's other functions (the
 hallucination names, xcalled's full form, the complete fruit machinery, oname,
-the shop's paydoname, readobjnam's top-level parser, and the whole simple-name
-family) stay unported -- the full list is at the bottom.  H3b-1 lands
+the shop's paydoname, and the whole simple-name family) stay unported -- the
+full list is at the bottom.  H3b-1 lands
 readobjnam_init / preparse / parse_charges (objnam.c 3966-4271).  H3b-2a lands
 the object-name resolution primitives below: wishymatch (3271-3367),
 rnd_otyp_by_namedesc (3488-3563), and the C o_ranges / spellings tables
 (3369-3463).  H3b-2b lands postparse1 (4273-4697); H3b-2c lands postparse2/3
 (4699-4933), including raw allocation identities across NUL writes and the glob
-buffer switch.  The top-level readobjnam (4943-5434) remains the next wave.
+buffer switch.  H3b-3a lands the top-level readobjnam dispatcher and the
+portable creation/fine-tuning arms (4943-5434); its remaining dependency arms
+are named at their own sites.
 
 The two entry points callers want:
 
@@ -55,6 +57,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Optional, Protocol
 
 from .hacklib import fuzzymatch, mungspaces
+from .attrib import luck
 from .hacklib_inflection import an, makesingular, makeplural, s_suffix
 from .eat import tin_variety_txt
 from .mondata import name_to_mon, name_to_mon_details, type_is_pname
@@ -63,6 +66,7 @@ from .monst import (
     MONS,
     NUMMONS,
     PM_ALIGNED_CLERIC,
+    S_PUDDING,
     PM_GRAY_DRAGON,
     PM_GRAY_OOZE,
     PM_HIGH_CLERIC,
@@ -1579,8 +1583,8 @@ def readobjnam_parse_charges(d: ReadObjNameData) -> None:
     if d.rechrg < 0 or d.rechrg > 7:
         d.rechrg = 7
 
-    # SKIP: objnam.c 4943-5434 -- needs objname -- readobjnam itself (the
-    # top-level parse, random fallback, creation and special-object tails)
+    # LANDED: objnam.c 4943-5434 -- readobjnam itself is below; the narrow
+    # remaining dependencies are named at their own arms.
 
 
 # ------------------------------------------------------------
@@ -2520,6 +2524,412 @@ def readobjnam_postparse3(d: ReadObjNameData, world: World, rng) -> int:
     return 0
 
 
+# ------------------------------------------------------------
+# readobjnam top-level (C: objnam.c 4943-5434)
+# ------------------------------------------------------------
+
+WT_IRON_BALL_INCR = 160
+WRPSYM = tuple(oclass for _word, oclass in _WRPS)
+
+
+def _hero_luck(world: World) -> int:
+    hero = world.hero_or_none
+    return 0 if hero is None else luck(hero)
+
+
+def _is_candle(item: Item) -> bool:
+    return item.otyp in (int(O.TALLOW_CANDLE), int(O.WAX_CANDLE))
+
+
+def _is_box(item: Item) -> bool:
+    return item.otyp in (int(O.LARGE_BOX), int(O.CHEST))
+
+
+def rnd_otyp_by_wpnskill(world: World, rng, skill: int) -> int:
+    """C: rnd_otyp_by_wpnskill (objnam.c 3465-3486), using live svb.bases."""
+    candidates = [
+        i
+        for i in range(world.obj_tables.bases[int(ObjClass.WEAPON)], NUM_OBJECTS)
+        if int(OBJECTS[i].oclass) == int(ObjClass.WEAPON)
+        and OBJECTS[i].subtyp == int(skill)
+    ]
+    if not candidates:
+        return int(O.STRANGE_OBJECT)
+    return candidates[rng.rn2(len(candidates))]
+
+
+def _wizterrainwish(d: ReadObjNameData, world: World) -> Optional[Item]:
+    # SKIP: objnam.c 3587-3950 -- needs terrain-wishes -- wizterrainwish (trap/furniture topology creation)
+    return None
+
+
+def _create_wished_object(
+    world: World,
+    rng,
+    d: ReadObjNameData,
+    glob_weight_override: Optional[bool] = None,
+) -> Optional[Item]:
+    """The typfnd/any creation and fine-tuning half of readobjnam.
+
+    ``glob_weight_override`` is the answer to C's wizard-only y_n prompt:
+    True means override the weight limit, False/None means do not.  Non-wizard
+    and Wizkit wishes do not use this prompt (C objnam.c 5097-5100).
+    """
+    from .mkobj import curse, delete_contents, mkobj, mksobj, rnd_class, weight
+    from .weapon import is_ammo, is_missile, is_poisonable, is_weptool, permapoisoned
+    from .worn import (
+        erosion_matters,
+        is_crackable,
+        is_corrodeable,
+        is_damageable,
+        is_flammable,
+        is_rottable,
+        is_rustprone,
+    )
+
+    if d.typ and not world.wizard:
+        if d.typ == int(O.AMULET_OF_YENDOR):
+            d.typ = int(O.FAKE_AMULET_OF_YENDOR)
+        elif d.typ == int(O.CANDELABRUM_OF_INVOCATION):
+            d.typ = rnd_class(world, rng, int(O.TALLOW_CANDLE), int(O.WAX_CANDLE))
+        elif d.typ == int(O.BELL_OF_OPENING):
+            d.typ = int(O.BELL)
+        elif d.typ == int(O.SPE_BOOK_OF_THE_DEAD):
+            d.typ = int(O.SPE_BLANK_PAPER)
+        elif d.typ == int(O.MAGIC_LAMP):
+            d.typ = int(O.OIL_LAMP)
+        elif OBJECTS[d.typ].nowish:
+            return None
+
+    # C 5061-5067: a requested pudding corpse becomes its corresponding glob.
+    pudding = (
+        MONS[d.mntmp]
+        if d.typ == int(O.CORPSE) and LOW_PM <= d.mntmp < NUMMONS
+        else None
+    )
+    if pudding is not None and pudding.mlet == S_PUDDING:
+        d.typ = int(O.GLOB_OF_GRAY_OOZE) + d.mntmp - PM_GRAY_OOZE
+        d.mntmp = NON_PM
+
+    item = (
+        mksobj(world, rng, d.typ, True, False)
+        if d.typ
+        else mkobj(world, rng, d.oclass, False, True)
+    )
+    # Keep C's explicit init argument clear: mksobj(typ, TRUE, FALSE) for
+    # a specific type, and mkobj(oclass, FALSE) (whose mksobj call initializes)
+    # for a random class.  The Python mkobj's init argument is C's internal
+    # mksobj initializer flag, not a wish-level switch.
+    d.otmp = item
+    d.typ = item.otyp
+    d.oclass = item.oclass
+
+    if item.globby:
+        item.quan = 1
+        item.owt = weight(world, item)
+        if d.gsize > 1:
+            item.owt += (5 + (d.gsize - 2) * 10) * item.owt
+        if d.cnt > 1:
+            allowed = min(rng.rn2(5) + 2, 6 - d.gsize)
+            override = bool(glob_weight_override) if world.wizard else False
+            if d.cnt > allowed and (
+                not world.wizard or world.wizkit_wishing or not override
+            ):
+                d.cnt = allowed
+            # SKIP: objnam.c 5097-5100 -- needs wish-prompt -- the ordinary
+            # wizard y_n question; callers can supply glob_weight_override.
+            item.owt *= d.cnt
+        d.cnt = 0
+    elif (
+        d.cnt > 0
+        and OBJECTS[d.typ].merge
+        and (
+            world.wizard
+            or d.cnt < rng.rnd(6)
+            or (d.cnt <= 7 and _is_candle(item))
+            or (
+                d.cnt <= 20
+                and (
+                    d.typ in (int(O.ROCK), int(O.FLINT))
+                    or is_missile(item)
+                    or (d.oclass == int(ObjClass.WEAPON) and is_ammo(item))
+                )
+            )
+        )
+    ):
+        item.quan = d.cnt
+
+    if d.islit and d.typ in (
+        int(O.OIL_LAMP),
+        int(O.MAGIC_LAMP),
+        int(O.BRASS_LANTERN),
+        int(O.TALLOW_CANDLE),
+        int(O.WAX_CANDLE),
+        int(O.POT_OIL),
+    ):
+        # SKIP: objnam.c 5120-5126 -- needs light -- place_object/begin_burn/obj_extract_self for a lit wish
+        pass
+
+    if d.spesgn == 0:
+        d.spe = item.spe
+    elif not world.wizard:
+        if (
+            d.oclass in (int(ObjClass.ARMOR), int(ObjClass.WEAPON))
+            or is_weptool(item)
+            or (d.oclass == int(ObjClass.RING) and OBJECTS[d.typ].charged)
+        ):
+            if d.spe > rng.rnd(5) and d.spe > item.spe:
+                d.spe = 0
+            if d.spe > 2 and _hero_luck(world) < 0:
+                d.spesgn = -1
+        else:
+            if d.oclass == int(ObjClass.WAND) or d.typ == int(O.CRYSTAL_BALL):
+                if d.spe > 1 and d.spesgn == -1:
+                    d.spe = 1
+            elif d.spe > 0 and d.spesgn == -1:
+                d.spe = 0
+            if d.spe > item.spe:
+                d.spe = item.spe
+
+    if d.spesgn == -1:
+        d.spe = -d.spe
+
+    if d.typ == int(O.TIN):
+        item.spe = 0
+        if d.contents == TIN_EMPTY:
+            item.corpsenm = NON_PM
+        elif d.contents == TIN_SPINACH:
+            item.corpsenm = NON_PM
+            item.spe = 1
+    elif d.typ == int(O.TOWEL):
+        if d.wetness:
+            item.spe = d.wetness
+    elif d.typ == int(O.SLIME_MOLD):
+        item.spe = d.ftype
+    elif d.typ in (
+        int(O.SKELETON_KEY),
+        int(O.CHEST),
+        int(O.LARGE_BOX),
+        int(O.HEAVY_IRON_BALL),
+        int(O.IRON_CHAIN),
+    ):
+        pass
+    elif d.typ in (int(O.STATUE), int(O.FIGURINE), int(O.CORPSE)):
+        # SKIP: objnam.c 5181-5201 -- needs monster-gender -- corpse/statue/figurine gender and historic spe
+        pass
+    elif d.typ == int(O.SCR_MAIL):
+        item.spe = 1
+    elif d.typ in (int(O.ACID_VENOM), int(O.BLINDING_VENOM)):
+        item.spe = 1
+    elif d.typ == int(O.WAN_WISHING) and not world.wizard:
+        item.spe = -1 if rng.rn2(10) else 0
+    else:
+        item.spe = d.spe
+
+    # SKIP: objnam.c 5225-5287 -- needs monster-state -- corpsenm/dragon-mail/tin/egg/figurine/statue tuning
+
+    if d.iscursed:
+        curse(item)
+    elif d.uncursed:
+        item.blessed = False
+        item.cursed = _hero_luck(world) < 0 and not world.wizard
+    elif d.blessed:
+        item.blessed = _hero_luck(world) >= 0 or world.wizard
+        item.cursed = _hero_luck(world) < 0 and not world.wizard
+    elif d.spesgn < 0:
+        curse(item)
+
+    if erosion_matters(item):
+        item.oeroded = item.oeroded2 = 0
+        if d.eroded and (
+            is_flammable(item) or is_rustprone(item) or is_crackable(item)
+        ):
+            item.oeroded = d.eroded
+        if d.eroded2 and (is_corrodeable(item) or is_rottable(item)):
+            item.oeroded2 = d.eroded2
+        if d.erodeproof and (is_damageable(item) or item.otyp == int(O.CRYSKNIFE)):
+            item.oerodeproof = _hero_luck(world) >= 0 or world.wizard
+
+    if d.oclass == int(ObjClass.WAND):
+        if item.otyp == int(O.WAN_WISHING) and not world.wizard:
+            d.rechrg = 1
+        item.recharged = d.rechrg
+
+    if d.ispoisoned:
+        if is_poisonable(item):
+            item.opoisoned = _hero_luck(world) >= 0
+        elif d.oclass == int(ObjClass.FOOD):
+            item.age = 1
+
+    if d.trapped and (_is_box(item) or d.typ == int(O.TIN)):
+        item.otrapped = d.trapped == 1
+
+    if d.contents == TIN_EMPTY:
+        if item.otyp in (int(O.BAG_OF_TRICKS), int(O.HORN_OF_PLENTY)):
+            if item.spe > 0:
+                item.spe = 0
+        elif item.contents:
+            delete_contents(world, item)
+            item.owt = weight(world, item)
+
+    if _is_box(item):
+        if d.locked:
+            item.olocked, item.obroken = True, False
+        elif d.unlocked:
+            item.olocked, item.obroken = False, False
+        elif d.broken:
+            item.olocked, item.obroken = False, True
+        if item.obroken:
+            item.otrapped = False
+
+    if d.isgreased:
+        item.greased = True
+    if d.isdiluted and item.oclass == int(ObjClass.POTION):
+        item.odiluted = item.otyp != int(O.POT_WATER)
+
+    if item.otyp == int(O.TIN) and d.tvariety >= 0 and (rng.rn2(4) or world.wizard):
+        # SKIP: eat.c 1465-1491 -- needs tin-variety -- set_tin_variety (healthy/random variety selection)
+        pass
+
+    if d.name is not None:
+        # SKIP: objnam.c 5380-5400 -- needs objname -- artifact_name/novel lookup/oname personal naming
+        pass
+
+    if permapoisoned(item):
+        item.opoisoned = True
+
+    # SKIP: objnam.c 5405-5415 -- needs artifacts -- quest artifact wish disappearance
+    # SKIP: objnam.c 5417-5428 -- needs eating -- partly eaten food nutrition and consume_oeaten
+
+    item.owt = weight(world, item)
+    if d.very and item.otyp == int(O.HEAVY_IRON_BALL):
+        item.owt += WT_IRON_BALL_INCR
+    return item
+
+
+def readobjnam(
+    text: Optional[str],
+    world: World,
+    rng,
+    no_wish: Optional[Item] = None,
+    glob_weight_override: Optional[bool] = None,
+) -> Optional[Item]:
+    """C: readobjnam (objnam.c 4943-5434), with explicit label dispatch.
+
+    ``text=None`` is C's NULL request: choose a random object class.  The
+    ``no_wish`` object is returned for nothing/nil/none.  A failed match or a
+    refused non-wishable object returns None.  The returned item is free,
+    not placed or added to inventory.
+    """
+    if text is None:
+        d = ReadObjNameData(original="", ftype=world.current_fruit)
+        stage = "any"
+    else:
+        text = mungspaces(text)
+        if _strcmpi(text, "nothing") or _strcmpi(text, "nil") or _strcmpi(text, "none"):
+            return no_wish
+        d = readobjnam_init(text, world)
+        d.fruitbuf = text
+        if readobjnam_preparse(d, world, rng):
+            stage = "any"
+        else:
+            if not d.cnt:
+                d.cnt = 1
+            readobjnam_parse_charges(d)
+            stage = "post1"
+
+    # C's labels are a control-flow chain, not a loop over stage names.
+    # postparse1 falls through to retry; postparse2 falls through to srch;
+    # postparse3's result 6 returns to postparse2 (retry).
+    while True:
+        if stage == "post1":
+            result = readobjnam_postparse1(d, world, rng)
+            if result == 3:
+                return d.otmp
+            if result == 4:
+                stage = "any"
+            elif result == 5:
+                stage = "wiztrap"
+            elif result == 1:
+                stage = "srch"
+            elif result == 2:
+                stage = "typfnd"
+            else:  # C case 0 / default: fall through to retry
+                stage = "retry"
+            continue
+
+        if stage == "retry":
+            result = readobjnam_postparse2(d, world, rng)
+            if result == 3:
+                return d.otmp
+            if result == 4:
+                stage = "any"
+            elif result == 5:
+                stage = "wiztrap"
+            elif result == 1:
+                stage = "srch"
+            elif result == 2:
+                stage = "typfnd"
+            else:  # C case 0 / default: fall through to srch
+                stage = "srch"
+            continue
+
+        if stage == "srch":
+            result = readobjnam_postparse3(d, world, rng)
+            if result == 3:
+                return d.otmp
+            if result == 4:
+                stage = "any"
+            elif result == 5:
+                stage = "wiztrap"
+            elif result == 6:
+                stage = "retry"
+            elif result == 1:
+                # C's case 1 returns to srch for another pointer/name lookup.
+                stage = "srch"
+            elif result == 2:
+                stage = "typfnd"
+            else:  # C case 0 / default: fall through to wiztrap
+                stage = "wiztrap"
+            continue
+
+        if stage == "wiztrap":
+            if world.wizard and not world.wizkit_wishing and not d.oclass:
+                terrain = _wizterrainwish(d, world)
+                if terrain is not None:
+                    return terrain
+            if not d.oclass and not d.typ:
+                from .objects import Skill
+
+                if _strncmpi(d.remaining, "polearm", 7):
+                    d.typ = rnd_otyp_by_wpnskill(world, rng, int(Skill.P_POLEARMS))
+                    stage = "typfnd"
+                    continue
+                if _strncmpi(d.remaining, "hammer", 6):
+                    d.typ = rnd_otyp_by_wpnskill(world, rng, int(Skill.P_HAMMER))
+                    stage = "typfnd"
+                    continue
+            if not d.oclass:
+                return None
+            stage = "any"
+            continue
+
+        if stage == "any":
+            if not d.oclass:
+                d.oclass = WRPSYM[rng.rn2(len(WRPSYM))]
+            stage = "typfnd"
+            continue
+
+        if stage == "typfnd":
+            if d.typ:
+                d.oclass = int(OBJECTS[d.typ].oclass)
+            return _create_wished_object(
+                world, rng, d, glob_weight_override=glob_weight_override
+            )
+
+        raise AssertionError(f"unknown readobjnam stage: {stage}")
+
+
 __all__ = [
     "An",
     "The",
@@ -2547,6 +2957,8 @@ __all__ = [
     "readobjnam_postparse1",
     "readobjnam_postparse2",
     "readobjnam_postparse3",
+    "readobjnam",
+    "rnd_otyp_by_wpnskill",
     "JAPANESE_ITEMS",
     "wishymatch",
     "rnd_otyp_by_namedesc",

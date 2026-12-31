@@ -1,23 +1,30 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PHASE H3b-2c LANDED:** `core/objnam.py` now ports
-`ReadObjNameData`, `readobjnam_init` (3966-3995), `readobjnam_preparse`
-(3999-4209), `readobjnam_parse_charges` (4211-4271), the object-name
-resolution primitives `wishymatch` (3271-3367), `rnd_otyp_by_namedesc`
-(3488-3563), the C `o_ranges` / `spellings` tables (3369-3463), and all
-three postparse stages (4273-4697, 4699-4758, 4760-4933).  The parser state
-keeps raw C allocations and pointer identities across NUL writes and the glob
-buffer switch.  `World.current_fruit`, `World.fruits`, and live
-`World.obj_tables.names` supply the fruit and `obj_descr` state.  The wave adds
-focused pins and preserves C's stage return codes, monster/tin/gem/special-name
-recognition, armor retry, fruit canonicalization, gold creation, and wizard-trap
-branches.  `mkobj.rnd_class` was also grounded to objnam.c 5436-5453.
-The full suite is 6013 passed / 64 skipped; the ledger is 2003 rows / 464 tokens.
+**CURRENT WAVE -- PHASE H3b-3a LANDED:** `core/objnam.py` now ports the
+input helpers and all three postparse stages, plus top-level `readobjnam`
+(objnam.c 4943-5434).  The dispatcher follows C's `retry`, `srch`, `typfnd`,
+`any`, and `wiztrap` labels, including postparse3's armor retry (`6 -> retry`).
+The creation half handles explicit/random classes, polearm/hammer selection,
+pudding globs, counts, enchantment/BUC/erosion, recharge, poison, containers,
+and final weights.  `World.obj_tables.bases` supplies live class ranges.  The
+wave adds `Item.globby`, `World.wizkit_wishing`, and pudding-glob initialization
+in `core/mkobj.py`; `weight()` preserves glob aggregate weight.
 
-Top-level `readobjnam` (4943-5434) is next: port its stage dispatcher and item
-creation/fine-tuning, not a reduced name parser.  `makewish` (zap.c 6327-6436),
-`item_what`, terrain wishes, artifacts, timers, and the WAN_WISHING call site
-remain deferred.
+The previous uncommitted H3b-2c round was completed and audited in this round.
+The full suite is **6028 passed / 64 skipped**; the ledger is **2012 rows /
+468 tokens**.  Fifteen focused top-level pins cover dispatch, creation, glob
+sizes/limits, retry, substitutions, and live weapon-skill ranges.
+
+**Still deferred:** terrain wishes, artifacts, timers/light, personal naming,
+corpse/statue/figurine gender and monster-state tuning, tin variety, partly
+eaten food, and the ordinary wizard glob-weight prompt (the core accepts an
+optional override answer).  `makewish` (zap.c 6327-6436), `item_what`, and the
+WAN_WISHING call site remain deferred.
+
+**NEXT:** port `makewish` after auditing its input/front-end contract and its
+inventory, conduct, livelog, corpse, and hold-another-object tails.  Keep the
+remaining `readobjnam` dependency arms as named skips until their systems land.
+
 
 H3a remains landed: `core/wish.py` ports the pure `wishcmdassist` /
 history helpers (zap.c 6178-6323), with 7 pins and per-World history state.

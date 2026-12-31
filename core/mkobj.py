@@ -147,6 +147,7 @@ from .monst import (
     MONS,
     NON_PM,
     NUMMONS,
+    PM_GRAY_OOZE,
     PM_HUMAN,
     PM_NAMES,
     SPECIAL_PM,
@@ -358,6 +359,8 @@ def weight(world: World, item: Item) -> int:
     wt = OBJECTS[item.otyp].weight
     if item.quan < 1:
         return 0  # C: impossible(), and 0
+    if item.globby:
+        return item.owt
 
     if is_container(item) or item.otyp == int(O.STATUE):
         if item.otyp == int(O.STATUE) and is_ismnum(item.corpsenm):
@@ -550,7 +553,22 @@ def mksobj_init(world: World, rng, item: Item, artif: bool) -> None:
         # C also has the TIN / SLIME_MOLD / KELP_FROND / CANDY_BAR
         # cases; those rows are not reachable from the generation
         # tables yet, so they stay at the class default
-        if otyp not in (
+        if otyp in (
+            int(O.GLOB_OF_GRAY_OOZE),
+            int(O.GLOB_OF_BROWN_PUDDING),
+            int(O.GLOB_OF_GREEN_SLIME),
+            int(O.GLOB_OF_BLACK_PUDDING),
+        ):
+            # C mkobj.c 955-968: a pudding glob is one weighted item, not a
+            # stack.  Its subject id is the monster corresponding to its otyp.
+            item.globby = True
+            item.quan = 1
+            item.owt = OBJECTS[otyp].weight
+            item.known = True
+            item.dknown = True
+            item.corpsenm = PM_GRAY_OOZE + otyp - int(O.GLOB_OF_GRAY_OOZE)
+            # SKIP: mkobj.c 968 -- needs timers -- start_glob_timeout (no timeout.c)
+        elif otyp not in (
             int(O.CORPSE),
             int(O.MEAT_RING),
             int(O.KELP_FROND),
