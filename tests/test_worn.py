@@ -352,6 +352,9 @@ def test_uac_full_set_and_clamp():
     # the ublessed / uspellprot arguments (zero until the priest /
     # spell ports land)
     assert uac(w, hero, ublessed=2, uspellprot=1) == -3
+    you(hero).uspellprot = 2
+    assert uac(w, hero) == -2
+    assert uac(w, hero, uspellprot=-you(hero).uspellprot) == 0
     # clamp to +/-AC_MAX (the clamp step, unit-tested)
     w2 = make_world(hero=make_hero(ac=200))
     assert uac(w2, w2.hero) == AC_MAX

@@ -1,16 +1,20 @@
 """Timeout queue and the supported per-turn dialogue arms (timeout.c).
 
 Phase 0 ports the ordered queue and its bookkeeping.  Phase A1 adds the
-C-named sleep and region dialogue helpers.  The queue returns ``TimerEvent``
+C-named sleep and region dialogue helpers.  Phase A2a adds the spell-protection
+countdown; the generic property loop is deferred until the legacy potion
+fields and You.prop_timers are reconciled.  The queue returns ``TimerEvent``
 records and draws no randomness; object callback effects remain phase C.  The
-full ``nh_timeout`` property countdown and its fatal expiry arms are not landed
-yet, so the existing actor, polymorph, region and end-of-turn queue call sites
-are not reordered.
+existing actor, polymorph, region and end-of-turn queue ordering is unchanged.
 
 C arguments are pointers.  The port uses item/monster ids and ``(lev, pos)``
 for level timers, preserving identity without object graphs in ``World``.
 
-SKIP: timeout.c 587-948 -- needs timers -- the remaining nh_timeout property countdown and expiry arms (phase A)
+SKIP: timeout.c 587-640 -- needs timers -- unported nh_timeout heads and dialogue call sites (A2b)
+SKIP: timeout.c 649-651 -- needs timers -- creamed counter expiry (A2b)
+SKIP: timeout.c 658-661 -- needs display -- spell-protection haze color rendering (the message text is landed)
+SKIP: timeout.c 663-673 -- needs timers -- gallop/flying setup for the deferred property loop (A2b)
+SKIP: timeout.c 686-946 -- needs timers -- remaining property expiry arms (A2b; stoned/polymorph/spell protection landed)
 SKIP: timeout.c 950-974 -- needs sleep-duration -- fall_asleep and its C wakeup bookkeeping
 SKIP: timeout.c 980-1892 -- needs timers -- object timer callbacks (phase C)
 SKIP: timeout.c 1846-1892 -- needs air-levels -- do_storms lightning and thunder
@@ -23,7 +27,7 @@ from typing import List, Optional
 
 from .events import Event, MessageEvent, TimerEvent
 from .objects import Prop
-from .types import Item, Pos, Timer, TimerFunc, TimerKind, World
+from .types import Item, Pos, Timer, TimerFunc, TimerKind, World, you
 
 
 def _kind(value) -> TimerKind:
@@ -259,6 +263,51 @@ def spot_time_left(
     """C: spot_time_left (2458-2463), scoped to the requested level."""
     expires = spot_time_expires(world, x, y, func, lev)
     return expires - world.turn if expires > 0 else 0
+
+
+def _spell_protection_timeout(world: World) -> List[Event]:
+    """C: nh_timeout's u.usptime countdown (timeout.c 652-662).
+
+    Each expiry decrements the protection layers and restores the prior
+    duration.  AC is computed by ``worn.uac``, which now includes hero
+    ``uspellprot`` exactly as C's find_ac does.  The color-coded rendering
+    is represented by the same message text; no RNG is drawn.
+    """
+    hero = world.hero
+    if you(hero).usptime <= 0:
+        return []
+    you(hero).usptime -= 1
+    if you(hero).usptime > 0:
+        return []
+    if you(hero).uspellprot <= 0:
+        return []
+    you(hero).usptime = you(hero).uspmtime
+    you(hero).uspellprot -= 1
+    if hero.blind:
+        return []
+    text = (
+        "The golden haze around you becomes less dense."
+        if you(hero).uspellprot
+        else "The golden haze around you disappears."
+    )
+    return [MessageEvent(text)]
+
+
+def nh_timeout(world: World) -> List[Event]:
+    """C: the landed A2a slice of nh_timeout (timeout.c 587-948).
+
+    The spell-protection countdown is landed; region_dialogue remains an
+    independent A1 helper until the C call order is reconciled.  The generic
+    property loop is deliberately deferred: the port
+    has legacy potion fields (hinvis / hfast / ...) alongside You.prop_timers,
+    and has_property does not yet read all of them.  Counting only prop_timers
+    could expire a property whose other source is still live.  The actor,
+    polymorph and region ticks remain at their current step sites; their order
+    is a separate A2b audit.  run_timers remains last.
+    """
+    events = _spell_protection_timeout(world)
+    events += run_timers(world)
+    return events
 
 
 def sleep_dialogue(world: World) -> List[Event]:

@@ -13,25 +13,33 @@ still bind.
 
 ## 2. Status
 
-**PLAN-STATE PHASE 0 + PHASE A1 HELPERS LANDED.**  `core/timeout.py` now has
-`sleep_dialogue` and `region_dialogue`; `core/region.py` adds `region_danger`
-over the gas-cloud subset.  These are independent helper ports.  The full
-`nh_timeout` property countdown and its call-site integration remain phase A2;
-no partial `nh_timeout` wrapper was wired, and `step` still runs `run_timers` at
-the existing end-of-turn boundary.  The remaining property/fatal expiry arms,
-`fall_asleep`, and `do_storms` are named skips.  The ledger is **2012 rows /
-468 tokens**.  Thirteen focused pins are in `tests/test_timeout.py`; mypy,
-flake8, black and the full suite are green (**6043 passed / 64 skipped**).
-A sleep-dialogue boundary mutation killed its pin and was restored with read-back.
-Object callback bodies (phase C) and save/restore (phase D) remain separate queues.
+**PLAN-STATE PHASE 0 + A1 + A2a SPELL-PROTECTION SLICE LANDED.**  `core/timeout.py`
+now has `nh_timeout(world)` at `step`'s existing post-turn boundary.  It
+decrements spell-protection `usptime`, then runs `run_timers`.  The A1
+`region_dialogue` helper remains independent until the C call order is
+reconciled.  `core/worn.py`'s `uac` includes hero `uspellprot`, matching C
+`find_ac`.  The generic property loop is deliberately deferred: legacy potion
+fields and `You.prop_timers` are not yet unified.  The actor/polymorph/region
+ticks stay at their current sites.  The ledger is **2016 rows / 468 tokens**.
+Fifteen focused pins are in `tests/test_timeout.py`; mypy, flake8, Black and
+the full suite are green (**6045 passed / 64 skipped**).  The hero-`uspellprot`
+AC mutation was killed and restored with read-back.  Object callbacks (phase C)
+and save/restore (phase D) remain separate queues.
 
-**IMMEDIATE NEXT TASK:** PLAN-STATE phase A2 -- integrate the remaining `nh_timeout`
-property loop (timeout.c 587-948), preserving the existing tick order and RNG
-stream.  Start by auditing `rules.tick_actor`, `polymorph.tick_polymorph`, and
-`region.run_regions` against C's `nh_timeout` / `run_regions` call order.  Land only
-branches whose state exists; keep the rest as named `timers` rows.  `fall_asleep`
-(timeout.c 950-974) and `do_storms` (1846-1892) are separate named rows.  After A2,
-phase C applies the queue's object callbacks; phase D is save/restore.
+**IMMEDIATE NEXT TASK: PLAN-STATE phase A2b-1 -- unify timeout state before
+expanding the countdown.**  Audit the writers/readers of `You.hinvis`,
+`hsee_invisible`, `hfast`, `hlevitation` and `hdetect_monsters` in
+`core/potions.py` / `core/worn.py` against `You.prop_timers` in `core/props.py`
+and `core/zap.py`.  Choose one canonical representation or an explicit adapter,
+preserve C's `set_itimeout` / `incr_itimeout` semantics without double counting,
+and add regression pins for both potion and equipment/zap expiry.  Do not wire
+an all-property countdown until this is done.
+
+Then A2b-2 ports the remaining `nh_timeout` heads and supported expiry arms;
+A2b-3 audits `step.py`'s `run_regions` / `tick_polymorph` / `tick_actor` sites
+against `allmain.c` 266-306 and `timeout.c` 587-948, preserving RNG order.
+`fall_asleep` (950-974) and `do_storms` (1846-1892) stay separate named rows.
+After A2b, phase C applies object callbacks and phase D is save/restore.
 
 The other concrete queues are: `makewish` (zap.c 6327-6436) using landed
 `readobjnam`, with front-end input, inventory, conduct/livelog, artifacts,

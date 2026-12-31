@@ -1,14 +1,15 @@
 # PLAN-STATE.md — the state-over-time family (timeout.c + light.c + bones.c) and the save game
 
-Status: **PHASE 0 LANDED; phase A1 helpers landed; phase A2 is next.**  The queue and
-its bookkeeping are in `core/timeout.py`, with `World.timers`, `World.timer_id`,
-and `Item.timed`; `step` still runs due timers after advancing `world.turn`.
-Phase A1 adds the sleep/region dialogue helpers and `region_danger`; the full
-C property/expiry loop and its call-site integration remain phase A2.
-Written after the H3b-3a tree (suite 6028 passed / 64 skipped; ledger 2012
-rows / 468 tokens); phase 0 opened three named rows and closed four `mergable`
-rows, so the current ledger is
-**2012 rows / 468 tokens**.  Format follows PLAN-APPLY / PLAN-KICK / PLAN-THROW:
+Status: **PHASE 0 and A1 LANDED; phase A2a is the spell-protection slice.**
+The queue and its bookkeeping are in `core/timeout.py`, with `World.timers`,
+`World.timer_id`, and `Item.timed`.  `nh_timeout` now runs at the existing
+post-turn boundary and counts down spell protection, then runs `run_timers`.
+A1 adds the sleep/region dialogue helpers and `region_danger`.  The generic
+property/expiry loop and the full tick/region call-order reconciliation remain
+phase A2b, starting with reconciliation of the legacy potion fields and
+`You.prop_timers`.
+The ledger is **2016 rows / 468 tokens**.  Format follows PLAN-APPLY /
+PLAN-KICK / PLAN-THROW:
 phases, each phase its own wave, C spans verified against the symbol index before
 any code is written.
 
@@ -158,37 +159,51 @@ incoming item's timers (`invent.c 850-854`), and `delobj` stops attached timers
 before deletion (`mkobj.c 2780-2782`).  The spot helpers accept an optional level
 so parked-level timers retain identity.
 
-The callback bodies are NOT landed: `TimerEvent` records expiry, while the
-`nh_timeout` dialogue/property loop and rot/revive/burn/hatch/glob/melt effects
-remain named skips for phases A/C.  Save/restore remains phase D.
+The callback bodies are NOT landed: `TimerEvent` records expiry, while
+rot/revive/burn/hatch/glob/melt effects remain named skips for phase C.  A2a
+lands only the bounded `nh_timeout` subset described below; the remaining
+dialogue/property arms stay named skips.  Save/restore remains phase D.
 
 ### Phase A — `nh_timeout` and the dialogue tables (M)
 
-**Phase A1 — landed helper slice (this wave).**  `core/region.py` ports
+**Phase A2a — spell-protection slice, landed.**  `core/timeout.py` adds
+`nh_timeout` and the `usptime` countdown (652-662).  `core/worn.py`'s `uac`
+includes hero `uspellprot`, as C's `find_ac` does (do_wear.c 2502).  The generic
+property loop is deliberately not wired: legacy potion fields and `You.prop_timers`
+are not yet unified, and `has_property` does not read all of those fields.  The
+existing actor, polymorph and region ticks remain at their current sites;
+reconciling their order with C's `nh_timeout` / `run_regions` sequence is a
+separate A2b wave.  Two focused pins cover spell-protection layers and the `step`
+boundary; the AC pin covers `uspellprot` in `uac`.
+
+**Phase A1 — landed helper slice (previous wave).**  `core/region.py` ports
 `region_danger` (region.c 1341-1362) over the gas-cloud subset, including the
 nonliving / breathless / poison-resistance safeguards.  `core/timeout.py` adds
-`sleep_dialogue` (267-274) and `region_dialogue` (548-569).  No partial
-`nh_timeout` wrapper is wired: the existing `step` call remains `run_timers`,
-and the full property countdown / fatal expiry loop plus its call-site
-integration is phase A2.  `fall_asleep` and `do_storms` stay named skips.
-`core/timeout.py`'s second half: C's `nh_timeout` (587-948) becomes
-the entry point the port's `step` calls once per turn, and the
-dialogues land as the C-named functions/data:
+`sleep_dialogue` (267-274) and `region_dialogue` (548-569).  A1 deliberately
+did not wire a partial wrapper; A2a subsequently added the bounded wrapper
+above.  `fall_asleep` and `do_storms` stay named skips.
 
-- `nh_timeout(world, rng)` = `run_timers` + the port's existing
-  per-turn ticks (`rules.tick_actor`, `polymorph.tick_polymorph`,
-  `region.run_regions`) in C's order.  `rules.tick_actor` keeps its
-  name and its pins (several suites call it directly); the move is
-  the CALL SITE, not the behaviour — zero draw-stream shift is the
-  gate.
+- A2a's `nh_timeout(world)` runs the spell-protection countdown, then
+  `run_timers`.  `region_dialogue` remains an independent A1 helper until the
+  C call order is reconciled.  The generic property loop remains deferred.
+  The existing per-turn ticks (`rules.tick_actor`, `polymorph.tick_polymorph`,
+  `region.run_regions`) stay in `step`; their C call-order reconciliation is
+  A2b-3, not something A2a claims to have completed.
 - The dialogues the port's state can reach: `stoned_dialogue`
   (136-185 — today inlined in `rules._tick_stoned`), `sleep_dialogue`
   (267-274), `region_dialogue` (553-569), `done_timeout` (574-585).
   The rest (vomiting / choke / sickness / levitation / slime / phaze)
   have no port state yet and stay named `timers` rows.
+- A2b: the remaining `nh_timeout` heads (luck, other dialogues and counters),
+  the unported property expiry arms, and the legacy potion fields
+  (`hinvis`, `hsee_invisible`, `hfast`, `hlevitation`, `hdetect_monsters`).
+  Those fields and `You.prop_timers` must be reconciled before a generic
+  all-property countdown is wired; otherwise one source can be counted twice
+  or another can remain invisible to `has_property`.
 - `fall_asleep` (950-974), `do_storms` (1846-1892).
-- `done_timeout`'s five expiry arms: only the stoned arm is live
-  (today inside `_tick_stoned`).
+- `done_timeout`'s five expiry arms: stoned is already live in `rules`;
+  slimed/sickness/strangulation and the other unsupported arms remain named
+  skips in `core/timeout.py`.
 
 ### Phase B — `core/light.py` (M)
 

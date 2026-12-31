@@ -1,3 +1,26 @@
+# PLAN-STATE phase A2a: spell-protection countdown and AC integration
+
+`core/timeout.py` now has a bounded `nh_timeout` entry point wired at the existing
+end-of-turn boundary.  It decrements spell-protection `usptime`, then runs the
+timer queue.  The A1 `region_dialogue` helper remains independent until the C
+call order is reconciled.  The generic property loop is deferred until the legacy
+potion fields and `You.prop_timers` are reconciled.  The existing actor, polymorph
+and region tick sites are unchanged so this wave does not reorder their RNG streams.
+
+`core/worn.py`'s `uac` now includes hero `uspellprot`, matching C `find_ac`
+(do_wear.c 2502); the existing `cast_protection` natural-AC formula remains
+unchanged.  Two focused timeout pins cover spell-protection layer/timer restoration
+and the step boundary; an AC pin covers `uspellprot` in `uac`.
+
+The ledger moved from **2012 rows / 468 tokens** to **2016 rows / 468 tokens**
+by replacing the broad `timeout.c 587-948` row with five precise deferred rows;
+the A1 fall_asleep / object-callback / storm / save rows remain in place.
+Verification: mypy, flake8 and Black clean; full suite **6045 passed / 64 skipped**;
+ledger tests green.  The hero `uspellprot` mutation in `uac` was killed and restored
+with read-back.  Phase A2b must reconcile the legacy potion timeout fields with
+`prop_timers`, complete the remaining heads/expiry arms, and separately audit
+the actor/polymorph/region tick order.  `HANDOFF.md` carries those steps.
+
 # PLAN-STATE phase A1: supported timeout dialogues and danger query
 
 This wave lands independent timeout dialogue helpers, not a partial `nh_timeout`

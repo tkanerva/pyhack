@@ -1531,7 +1531,12 @@ def test_the_ledger_size_is_pinned():
     # nh_timeout wrapper is wired.  The region-dialogue row closes and two new
     # rows open, so 2011 -> 2012 rows; tokens remain 468 (sleep-duration and
     # air-levels were already known).
-    assert len(skips) == 2012 and len(tokens) == 468 and bad == [], facts
+    # PLAN-STATE phase A2a (spell-protection slice): the broad 587-948
+    # marker closes and five precise deferred rows open (heads, creamed,
+    # haze display, gallop/flying setup, and remaining property expiry arms).
+    # The A1 fall_asleep / object-callback / storm / save rows remain:
+    # 2012 - 1 + 5 = 2016 rows.  Tokens remain 468; every need is known.
+    assert len(skips) == 2016 and len(tokens) == 468 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

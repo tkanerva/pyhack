@@ -22,7 +22,7 @@ from core.timeout import (
 )
 from core.step import step
 from core.objects import Prop
-from core.types import Item, ObjectType, TimerFunc, TimerKind
+from core.types import Item, ObjectType, TimerFunc, TimerKind, you
 from conftest import SeqRng, make_world
 from core.props import set_timeout
 
@@ -190,6 +190,44 @@ def test_delete_contents_stops_child_timers():
     assert world.timers == []
     assert "child" not in world.items
     assert box.contents == []
+
+
+def test_spell_protection_timeout_restores_duration_and_drops_layers():
+    from core.timeout import nh_timeout
+
+    world = _world()
+    hero = world.hero
+    you(hero).usptime = 1
+    you(hero).uspellprot = 1
+    you(hero).uspmtime = 2
+    events = nh_timeout(world)
+    assert you(hero).usptime == 2
+    assert you(hero).uspellprot == 0
+    assert [event.text for event in events if hasattr(event, "text")] == [
+        "The golden haze around you disappears."
+    ]
+    assert nh_timeout(world) == []
+    assert you(hero).usptime == 1
+
+
+def test_step_runs_spell_protection_at_the_existing_turn_boundary():
+    from core.timeout import nh_timeout
+
+    world = _world()
+    hero = world.hero
+    you(hero).usptime = 1
+    you(hero).uspellprot = 1
+    you(hero).uspmtime = 2
+    events = step(world, WaitCommand(), SeqRng())
+    assert world.turn == 1
+    assert you(hero).usptime == 2
+    assert you(hero).uspellprot == 0
+    assert any(
+        getattr(event, "text", "") == "The golden haze around you disappears."
+        for event in events
+    )
+    assert nh_timeout(world) == []
+    assert you(hero).usptime == 1
 
 
 def test_sleep_dialogue_only_yawns_at_four_turns():

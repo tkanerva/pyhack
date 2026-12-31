@@ -105,7 +105,7 @@ from .rules import (
 )
 from .spells import cast_spell
 from .traps import check_traps
-from .timeout import run_timers
+from .timeout import nh_timeout
 from .types import (
     DamageType,
     Monster,
@@ -598,9 +598,10 @@ def step(world: World, cmd: Command, rng) -> List[Event]:
 
     world.turn += 1
     # C: svm.moves++ (allmain.c 245), then nh_timeout() (274), which ends
-    # in run_timers() (timeout.c 947).  The port's existing upkeep stays put;
-    # the full nh_timeout property/dialogue loop is phase A2.
-    events += run_timers(world, rng)
+    # in run_timers() (timeout.c 947).  A2a lands the spell-protection arm;
+    # the generic property loop waits for the timeout-state reconciliation.
+    # The existing actor/polymorph/region ticks stay at their current sites.
+    events += nh_timeout(world)
     return _finish(world, events)
 
 

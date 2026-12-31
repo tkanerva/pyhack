@@ -446,10 +446,16 @@ def uac(world: World, mon: Monster, ublessed: int = 0, uspellprot: int = 0) -> i
     PROTECTION), clamped to +/-AC_MAX.
 
     Computed on every call and never cached (PLAN-ARMOR.md decision
-    2): gear changes and the next query agree by construction.
-    ``ublessed`` / ``uspellprot`` are 0 until the priest / spell
-    ports land (decision 7).
+    2): gear changes and the next query agree by construction.  The hero's
+    spell-protection layers are read from ``You.uspellprot`` automatically;
+    the explicit ``uspellprot`` argument remains available for the pure
+    calculation and for the natural-AC recovery in cast_protection.
+    ``ublessed`` remains 0 until the priest port lands (decision 7).
     """
+    if mon.is_hero and mon.you is not None:
+        from .types import you
+
+        uspellprot += you(mon).uspellprot
     ac = mon.ac - ac_bonus(world, mon) - ublessed - uspellprot
     if abs(ac) > AC_MAX:
         ac = AC_MAX if ac > 0 else -AC_MAX
