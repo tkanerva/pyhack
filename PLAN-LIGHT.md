@@ -1,0 +1,215 @@
+# PLAN-LIGHT.md — the light sources (`src/light.c`)
+
+**Status: NOT STARTED (phase 0).**  Written against the tree at commit
+`391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
+skipped).  Spans verified against `nethack_index/symbols/light.json`
+(29 fn / 985 lines).  This is the standalone detail for `PLAN-STATE.md`
+§3 phase B; the timer side (`begin_burn` / `end_burn` / `burn_object`)
+is that plan's phase C and is referenced here, not repeated.
+
+## 1. Why — the ledger truth
+
+`light.c` has **no home**: the symbol index maps the file to
+`core/vision.py` with state `none`.  The port's visibility is a
+placeholder and says so (`vision.py` 30-32, 76-77, 992-995):
+
+    TEMP_LIT = 0x4  # location is temporarily lit (STUB: unused until light.c)
+    # STUB: no light sources yet (light.c) -- everything the hero could
+    # see is treated as lit, so IN_SIGHT gets every COULD_SEE cell.
+
+So **IN_SIGHT == COULD_SEE** for a sighted hero: a dark corridor is as
+visible as a lit room, and nothing anywhere in the port lights anything.
+
+| token | rows | where |
+|---|---|---|
+| `light` | 4 | `apply.py` 3 (the candelabrum attach, `use_lamp`'s flicker, `light_cocktail`'s split), `objnam.py` 1 (a lit wish) |
+| `lamp-state` | 10 | `scrolls.py` 4 (`stripspe` x2, `litroom` x2), `potions.py` 3 (`peffect_oil`, `burn_away_slime`, the oil fixup), `minion.py` 2 (the angel's transient light), `des.py` 1 (`begin_burn`'s `lit=` flag) |
+| `burning` | 2 | `mhitu.py` 1 (`gulpmu`'s `snuff_lit`), `potions.py` 1 (`fire_damage`'s burning oil) |
+| `lit-object` | 2 | `mhitm.py` 1, `uhitm.py` 1 |
+
+18 rows, four tokens.
+
+## 2. What already exists
+
+| piece | where | note |
+|---|---|---|
+| the lit flag | `Tile.lit` (`types.py` 943) | written by `mklev` (347, 1447), `mkroom` (838), `mkmap` (283, 303, 505), `des` (1871, 2108), `scrolls.litroom` (1835) — **the room-lighting half is landed** |
+| the remembered-light flag | `Tile.waslit`, `display.newsym` (394-395) | C's `lev->waslit = (lev->lit != 0)` |
+| the bit | `vision.TEMP_LIT` (`vision.py` 77) | defined, unused |
+| the item flag | `Item.lamplit` (`types.py` 1434), `Item.age` (1438), `Item.timed` (1479) | the state exists; nothing maintains a list |
+| the timer queue | `core/timeout.py` (`start_timer` / `run_timers` / `Timer`) | `begin_burn`'s caller side (PLAN-STATE phase 0 landed) |
+| the lamp's on/off head | `apply.use_lamp` (the `lamplit` toggle), `apply.use_candle`, `apply.light_cocktail` | the on/off heads are live; the state tails are the `light` rows |
+
+**Missing:** `World.light_sources` (C's `light_base`, `decl.h` 542), the
+29 functions, and the vision switch-over.
+
+## 3. The phases
+
+| Phase | Module | C (fn) | Effort | Depends on |
+|---|---|---|---|---|
+| 0 | the ledger truth | — | S | — |
+| A | `core/light.py` — the list | light.c 61-165, 718-722 | M | — |
+| B | `core/light.py` — `do_light_sources` + the vision switch-over | light.c 168-250 | L | A |
+| C | `core/light.py` — the object side | light.c 705-715, 728-838, 842-877 | M | A |
+| D | `core/light.py` — the transient light | light.c 256-417 | M | A |
+| E | the burning lifecycle wiring | light.c + timeout.c 1711-1822 | M | C, PLAN-STATE C |
+| F | the artifact light | light.c 880-931 | S | PLAN-ARTIFACTS |
+| G | the save half | light.c 420-493 | S | PLAN-SAVE-RESTORE |
+| H | the wizard / sanity half | light.c 500-702, 934-975 | S | — |
+| I | the closure sweep | — | M | all |
+
+### Phase 0 — the ledger truth (S, comments only)
+
+`core/light.py` is new: its docstring carries `light.c`'s 29 functions
+as `SKIP:` rows (the `core/artifact.py` precedent).  `vision.py`'s two
+STUB comments become pointers to the module.  No new tokens: `light`,
+`lamp-state`, `burning` and `lit-object` are the standing vocabulary.
+
+### Phase A — the list (M)
+
+- **`World.light_sources: List[LightSource]`** — C's `light_base`
+  (`decl.h` 542, `hack.h` 614-621): one entry per light:
+  `x`, `y`, `range`, `type` (`LightType`: `CANDLE` / `LANTERN` /
+  `LAMP` / `MAGIC` / `TEMP` / `ARTIFACT` ...), the source's id
+  (`Item.id` or a monster id), the `lev`.
+- `new_light_source` 61-65 / `new_light_core` 68-94 /
+  `del_light_source` 98-138 / `delete_ls` 141-165 /
+  `any_light_source` 718-722.
+- The level-change rule: a source is per-level (C's `light_base` is
+  `svl.level` state) — the port keys it by `lev` or swaps the list with
+  the level (the `World.levels` parking rule, PLAN-STAIRS decision 3).
+- Pins: add / remove by type+id; the duplicate rule; `any_light_source`;
+  the list survives a level change and back.
+
+### Phase B — `do_light_sources` and the vision switch-over (L)
+
+**The behavioural wave.**  C's `vision_recalc` ends its could-see pass
+and then calls `do_light_sources(next_array)` (`vision.c` 703) to OR in
+the `TEMP_LIT` bits; the IN_SIGHT decision is then
+`COULD_SEE && (levl->lit || (next_row[col] & TEMP_LIT))`
+(`vision.c` 755-756).
+
+- `do_light_sources` 168-250: the sweep over `light_sources`, the
+  per-type radius, the `TEMP_LIT` write into the vision array.
+- `vision.vision_recalc`'s STUB loop (992-1003) is **replaced**: IN_SIGHT
+  only where `Tile.lit` or `TEMP_LIT`, exactly C's condition, including
+  the door/wall neighbour rule (vision.c 760-784).
+- **Risk, and the mitigation**: this removes IN_SIGHT from every dark
+  square, so existing pits whose fixtures rely on "everything visible"
+  will fail.  They are re-grounded, not papered over (the house rule):
+  the fixtures that need sight set `Tile.lit` (or add a light source);
+  the demo cave's map is lit by `mklev`/`des` already, so its pinned
+  behaviour should hold — measure first with a scratch probe
+  (`tests/test_zz_scratch_light.py`, deleted after).
+- Pins: a dark corridor is not IN_SIGHT; a lit room is; a lit lamp on
+  the floor lights a radius (the ring boundary at `range` and
+  `range+1`); `waslit` memory in a dark corridor still draws as lit.
+
+### Phase C — the object side (M)
+
+- `obj_sheds_light` 762-767, `obj_is_burning` 770-775,
+  `snuff_light_source` 728-759, `candle_light_range` 842-877,
+  `obj_move_light_source` 705-715, `obj_split_light_source` 778-803,
+  `obj_merge_light_sources` 807-822, `obj_adjust_light_radius` 825-838.
+- These are the ones the object code calls: `obj_split_light_source` on
+  `splitobj`, `obj_merge_light_sources` on `merged`,
+  `obj_move_light_source` on a pickup/drop.
+- Pins: a lit lamp followed by its light source; a split stack keeps
+  one source; a merge collapses two; `candle_light_range`'s ladder
+  (the 7-candle cap).
+
+### Phase D — the transient light (M)
+
+- `show_transient_light` 256-324, `transient_light_cleanup` 329-357,
+  `discard_flashes` 360-370, `find_mid` 375-395, `whereis_mon`
+  397-417.
+- The port's transient light is a one-turn `TEMP_LIT` (C's `flash` list).
+- Pins: an angel's arrival lights its square (the `minion.py` 2 rows);
+  the light is gone the next turn; two flashes do not accumulate.
+
+### Phase E — the burning lifecycle wiring (M)
+
+The `begin_burn` / `end_burn` / `burn_object` callbacks themselves are
+PLAN-STATE §3 phase C (timeout.c 1711-1822).  This phase is the **call
+sites and the state** they close:
+
+- `des.py` 3140 (`begin_burn`'s `lit=` flag on a special level),
+- `apply.py` 75-77 (the candelabrum attach, `use_lamp`'s cursed
+  flicker, `light_cocktail`'s split),
+- `scrolls.py` 260 / 363 (`stripspe`'s oil-lamp / lantern age reset),
+  425 / 1760 (`litroom`'s carried-lamp dousing walk),
+- `potions.py` 298 (`peffect_oil`'s `burn_away_slime`), 1191,
+  1861 (the oil fixup),
+- `mhitu.py` 126 (`gulpmu`'s `snuff_lit`), `potions.py` 1991 (the
+  burning-oil `fire_damage`),
+- `objnam.py` 2691 (a lit wish: `place_object` + `begin_burn`),
+- `mhitm.py` / `uhitm.py`'s `lit-object` pair.
+
+### Phase F — the artifact light (S)
+
+`arti_light_radius` 880-911, `arti_light_description` 915-931 — the
+two light.c artifacts rows wait on PLAN-ARTIFACTS phase A (the table).
+
+### Phase G — the save half (S)
+
+`save_light_sources` 420-471 / `restore_light_sources` 478-493: no
+code (the pickle carries the list — PLAN-SAVE-RESTORE.md); the rows
+close there.
+
+### Phase H — the wizard / sanity half (S)
+
+`light_stats` 500-511, `relink_light_sources` 516-563 (a no-op in
+Python), `maybe_write_ls` 570-603, `light_sources_sanity_check`
+605-630, `write_ls` 633-702, `wiz_light_sources` 934-975 — named rows
+until the wizard plan (PLAN-SKELETON Wave 7) lands.
+
+### Phase I — the closure sweep (M)
+
+`python tools/list_skips.py --need light` (and `lamp-state`, `burning`,
+`lit-object`) is the work list.  A token whose last row closes moves to
+`LANDED_SYSTEMS` in the same commit.
+
+## 4. Design decisions that bind
+
+1. **A light source is a separate list entry** (x, y, range, type, id) —
+   `Item.lamplit` is the item's flag, not the light.
+2. **`begin_burn` creates the source, `end_burn` / `snuff_light_source`
+   removes it** — never an ad-hoc list edit from a caller.
+3. **The vision order is the gate**: `do_light_sources` runs before the
+   IN_SIGHT loop (C `vision.c` 703), and the IN_SIGHT test is C's
+   `COULD_SEE && (lit || TEMP_LIT)`.
+4. **Room lighting is `Tile.lit`** (already the writer of record); the
+   light list is only the *dynamic* half.
+5. **`World.light_sources` is level state** like `World.traps` /
+   `World.items` — no module globals.
+6. **The candle cap is 7** (`candle_light_range`), C's own.
+
+## 5. Testing — the spec for `tests/test_light.py`
+
+- **A. the list** — add / del / `any_light_source`; the per-level
+  lifetime.
+- **B. the vision** — dark corridor not IN_SIGHT; lit room IN_SIGHT;
+  a lit lamp's radius; the door/wall neighbour rule; `waslit` memory.
+- **C. the objects** — `obj_sheds_light`'s truth table;
+  `obj_split` / `obj_merge` / `obj_move` keep one source;
+  `candle_light_range`'s ladder.
+- **D. the transient** — the angel's flash, gone next turn.
+- **E. the burning** — a lit oil lamp's source exists and the timer
+  removes it; `snuff_lit` at the swallow; `stripspe`'s oil reset.
+- **F. the artifact** — `arti_light_radius` from the table.
+- **G. determinism** — a light-free turn draws nothing new.
+
+## 6. Gates (per wave, unchanged)
+
+mypy -> flake8 -> black -> whole-suite pytest -> `test_skip_markers.py`
+alone -> mutation check every new pin -> ledger recount -> CHANGES.md
+entry, HANDOFF §2, this file's status header -> commit.
+
+## 7. Out of scope
+
+- `begin_burn` / `end_burn` / `burn_object` themselves (PLAN-STATE §3
+  phase C) — this plan wires their callers.
+- Night vision / xray / the rogue level / underwater vision — the
+  other half of `vision.py`'s own STUB list, a different plan.
+- The wizard's light commands (`wiz_light_sources`).
+- The magic-lamp's wish (PLAN-ITEMS' `makewish`).
