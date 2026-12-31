@@ -1,21 +1,23 @@
 # PLAN-ITEMS.md — gap-matrix row 9 (Items & objects), made DEEP
 
-**CURRENT WAVE -- PHASE H3b-2a LANDED:** `core/objnam.py` now ports
+**CURRENT WAVE -- PHASE H3b-2b LANDED:** `core/objnam.py` now ports
 `ReadObjNameData`, `readobjnam_init` (3966-3995), `readobjnam_preparse`
-(3999-4209), `readobjnam_parse_charges` (4211-4271), plus the object-name
+(3999-4209), `readobjnam_parse_charges` (4211-4271), the object-name
 resolution primitives `wishymatch` (3271-3367), `rnd_otyp_by_namedesc`
-(3488-3563), and the C `o_ranges` / `spellings` tables (3369-3463).  The
-parser state keeps C's mutable text and pointer offsets; `World.current_fruit`
-supplies `ftype`, and `World.obj_tables` supplies live object-name state.  Nine
-new resolver pins cover matching, inversion, special cases, live descriptions,
-player names, probabilities, and weighted draws.  The full suite is 5985 passed
-/ 64 skipped; the ledger remains 2002 rows / 464 tokens.
+(3488-3563), the C `o_ranges` / `spellings` tables (3369-3463), and
+`readobjnam_postparse1` (4273-4697).  The parser state keeps C's mutable
+text and pointer offsets, including the glob-buffer switch; `World.current_fruit`
+supplies `ftype`, and `World.obj_tables` supplies live object-name state.
+The postparse wave adds 16 focused pins and preserves C's stage return codes,
+monster-remainder behavior, tin variety parsing, special object names, gold
+creation, and wizard-trap branches.  The full suite is 6001 passed / 64 skipped;
+the ledger remains 2002 rows / 464 tokens (the old postparse row was narrowed).
 
-H3b-2b is next: `readobjnam_postparse1` (4273-4697), then `postparse2`
-(4699-4758), `postparse3` (4760-4933), and top-level `readobjnam`
-(4943-5434).  Do not substitute a reduced name parser and call it complete.
-`makewish` (zap.c 6327-6436), `item_what`, terrain wishes, artifacts,
-timers, and the WAN_WISHING call site remain deferred.
+H3b-2c is next: `readobjnam_postparse2` (4699-4758), `readobjnam_postparse3`
+(4760-4933), and top-level `readobjnam` (4943-5434).  Do not substitute a
+reduced name parser and call it complete.  `makewish` (zap.c 6327-6436),
+`item_what`, terrain wishes, artifacts, timers, and the WAN_WISHING call site
+remain deferred.
 
 H3a remains landed: `core/wish.py` ports the pure `wishcmdassist` /
 history helpers (zap.c 6178-6323), with 7 pins and per-World history state.
@@ -62,7 +64,7 @@ key in both front-ends; 20 new pins in
 `tests/test_engrave_command.py`; the `engrave` token's last 3 rows
 closed and the token retired, 2 standing rows opened (the altar-wrath
 and grave-disturb arms); 1809 -> 1808 rows / 449 -> 448 tokens).
-**PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 15 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D, H-J remain (H last; E's genocide-prompt + wizard family
+**PHASE I LANDED** (the discoveries listing -- `core/o_init.py`'s `discoveries_lines` + the sort / relic machinery, 16 new pins, the `disco-list` token retired, one `sortloot` row open; 1828 -> 1823 rows).  **PHASE G LANDED** (the magic marker's write ladder -- `core/write.py`'s `dowrite` (write.c 73-385) + `cost` / `write_ok` / `write_prompt` / `new_book_description`, the MAGIC_MARKER apply arm (apply.c 4362-4364) + the console / web ladders, 22 new pins; the `write-command` token retired, three named skips opened -- `shop-billing` / `plname` / `hold-another-object`; 22 pins; 1823 -> 1821 rows / 449 tokens).  Phases D, H-J remain (H last; E's genocide-prompt + wizard family
 still open -- see the Phase E section below).  **PHASE E (core)
 LANDED**: the `doread` / `seffects` split (read.c 330-648 +
 2194-2292; `read_scroll` is `doread`'s alias), the text tables

@@ -2871,6 +2871,10 @@ class World:
     # hilite state, area-filter selection and cursor square) -- GetposState,
     # the role_state / u_init pattern.  Read and written by core.getpos.
     getpos_state: GetposState = field(default_factory=GetposState)
+    # C: disp.botl (decl.h) -- the status-line redraw request.  The port's
+    # front-end paints the status line every frame, but the flag preserves
+    # the C state write for readers and for the later display port.
+    botl_refresh: bool = False
 
     def new_id(self, prefix: str = "obj") -> str:
         """Allocate a fresh unique id (C: next_ident())."""

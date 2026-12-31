@@ -44,7 +44,7 @@ The porting reductions (each documented at its site):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generator, List
+from typing import TYPE_CHECKING, Generator, List, Tuple
 
 from .events import EdogEvent, Event, MessageEvent, MonsterStoneEvent, StatusEvent
 from .mondata import flesh_petrifies, is_minion, is_rider, mindless, noncorporeal
@@ -52,6 +52,43 @@ from .types import DamageType, Monster, World, you
 
 if TYPE_CHECKING:
     from .adarms import HitmonData
+
+
+# C tintxts[] (eat.c 137-159).  Only txt is needed by tin_variety_txt;
+# nut / fodder / greasy remain data of the eating system.
+TINTXTS = (
+    "rotten",  # ROTTEN_TIN = 0
+    "homemade",
+    "soup made from",
+    "french fried",
+    "pickled",
+    "boiled",
+    "smoked",
+    "dried",
+    "deep fried",
+    "szechuan",
+    "broiled",
+    "stir fried",
+    "sauteed",
+    "candied",
+    "pureed",
+    "",  # sentinel; TTSZ - 1 is excluded by C's loop
+)
+
+
+def tin_variety_txt(text: str) -> Tuple[int, int]:
+    """C: tin_variety_txt (eat.c 1409-1426).
+
+    Returns ``(consumed_length, tin_variety)``.  A variety match requires a
+    following space and consumes its trailing space; no match returns
+    ``(0, -1)``.  Spinach is handled by the caller using objnam's
+    TIN_SPINACH (2); RANDOM_TIN (-2) is a separate caller state.
+    """
+    for k, txt in enumerate(TINTXTS[:-1]):
+        n = len(txt)
+        if len(text) > n and text[:n].lower() == txt.lower() and text[n] == " ":
+            return n + 1, k
+    return 0, -1
 
 
 def _rnd(rng, n: int) -> int:

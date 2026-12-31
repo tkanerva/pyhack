@@ -4,12 +4,13 @@ phase C).
 This module is the port of the naming slice the inventory needs
 (PLAN-INVENT.md decision 9): objnam.c's other functions (the
 hallucination names, xcalled's full form, the fruit machinery, oname,
-the shop's paydoname, readobjnam's postparse / top-level parser, the whole
-simple-name family) stay unported -- the full list is at the bottom.
+the shop's paydoname, readobjnam's postparse2/3 and top-level parser, the
+whole simple-name family) stay unported -- the full list is at the bottom.
 H3b-1 lands readobjnam_init / preparse / parse_charges (objnam.c
 3966-4271).  H3b-2a lands the object-name resolution primitives below:
 wishymatch (3271-3367), rnd_otyp_by_namedesc (3488-3563), and the C
-o_ranges / spellings tables (3369-3463).
+o_ranges / spellings tables (3369-3463).  H3b-2b lands postparse1
+(4273-4697), including the monster-remainder and tin-variety dependencies.
 
 The two entry points callers want:
 
@@ -54,13 +55,17 @@ from typing import TYPE_CHECKING, Optional, Protocol
 
 from .hacklib import fuzzymatch, mungspaces
 from .hacklib_inflection import an, makesingular, makeplural, s_suffix
-from .mondata import type_is_pname
+from .eat import tin_variety_txt
+from .mondata import name_to_mon, name_to_mon_details, type_is_pname
 from .monst import (
     LOW_PM,
     MONS,
     NUMMONS,
     PM_ALIGNED_CLERIC,
+    PM_GRAY_DRAGON,
+    PM_GRAY_OOZE,
     PM_HIGH_CLERIC,
+    PM_YELLOW_DRAGON,
     PM_LONG_WORM_TAIL,
     PM_WIZARD_OF_YENDOR,
     monname,
@@ -69,6 +74,8 @@ from .monst_defs import FEMALE, MALE, MGender, NEUTRAL, NON_PM
 from .monst_data import PM_NAMES
 from .objects import (
     DEF_OC_SYMS,
+    def_char_to_objclass,
+    GOLD_SYM,
     MAXOCLASSES,
     NUM_OBJECTS,
     OBJECTS,
@@ -1058,10 +1065,20 @@ class ReadObjNameData:
     zombify: bool = False
     globbuf: str = ""
     fruitbuf: str = ""
+    # C switches d->bp to globbuf here; retaining that fact is necessary for
+    # postparse3's origbp != actualn fallback.  It is not a text offset.
+    bp_is_globbuf: bool = False
     _text: str = field(init=False, repr=False)
+    _orig_text: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         self._text = self.original
+        self._orig_text = self.original
+
+    @property
+    def origbp_text(self) -> str:
+        """The visible string at C's origbp, including later mutations."""
+        return self._orig_text if self.bp_is_globbuf else self._text
 
     @property
     def remaining(self) -> str:
@@ -1432,10 +1449,433 @@ def readobjnam_parse_charges(d: ReadObjNameData) -> None:
     if d.rechrg < 0 or d.rechrg > 7:
         d.rechrg = 7
 
-    # SKIP: objnam.c 4273-4933 -- needs objname -- readobjnam_postparse1/2/3
-    # (the object / monster / fruit / terrain recognition ladder; H3b-2)
+    # SKIP: objnam.c 4699-4933 -- needs objname -- readobjnam_postparse2/3
+    # (the fruit / terrain / remaining object recognition ladder; H3b-2c)
     # SKIP: objnam.c 4943-5434 -- needs objname -- readobjnam itself (the
     # top-level parse, random fallback, creation and special-object tails)
+
+
+# ------------------------------------------------------------
+# readobjnam postparse1 (C: objnam.c 4273-4697)
+# ------------------------------------------------------------
+
+_WRPS = (
+    ("wand", int(ObjClass.WAND)),
+    ("ring", int(ObjClass.RING)),
+    ("potion", int(ObjClass.POTION)),
+    ("scroll", int(ObjClass.SCROLL)),
+    ("gem", int(ObjClass.GEM)),
+    ("amulet", int(ObjClass.AMULET)),
+    ("spellbook", int(ObjClass.SPBOOK)),
+    ("spell book", int(ObjClass.SPBOOK)),
+    ("weapon", int(ObjClass.WEAPON)),
+    ("armor", int(ObjClass.ARMOR)),
+    ("tool", int(ObjClass.TOOL)),
+    ("food", int(ObjClass.FOOD)),
+    ("comestible", int(ObjClass.FOOD)),
+)
+
+
+def _strcmpi(a: str, b: str) -> bool:
+    """C strcmpi(a, b) == 0 (case-insensitive whole-string equality)."""
+    return a.lower() == b.lower()
+
+
+def _strncmpi(a: str, b: str, n: int) -> bool:
+    """C !strncmpi(a, b, n): compare at most n characters."""
+    return a[:n].lower() == b[:n].lower()
+
+
+def _ends_ci(text: str, suffix: str) -> bool:
+    """C BSTRCMPI(base, end-suffix, suffix): the suffix must be in bounds."""
+    n_suffix = len(suffix)
+    return len(text) >= n_suffix and _strcmpi(text[-n_suffix:], suffix)
+
+
+def _replace_bp(d: ReadObjNameData, new: str) -> None:
+    """Replace C's current bp suffix, retaining its prefix allocation."""
+    d._text = d._text[: d.bp_idx] + new
+
+
+def _replace_at(d: ReadObjNameData, at: int, new: str) -> None:
+    """Write at an absolute offset in C's mutable bp allocation."""
+    n_at = at + 1
+    d._text = d._text[:at] + new + d._text[n_at:]
+
+
+def _remove_at(d: ReadObjNameData, at: int) -> None:
+    n_at = at + 1
+    d._text = d._text[:at] + d._text[n_at:]
+
+
+def _mk_gold(world: World, rng: _PrefixRng, d: ReadObjNameData) -> None:
+    """C's gold branch (objnam.c 4567-4579), including its two writes."""
+    from .mkobj import mksobj, weight
+
+    if d.cnt > 5000 and not world.wizard:
+        d.cnt = 5000
+    elif d.cnt < 1:
+        d.cnt = 1
+    item = mksobj(world, rng, int(O.GOLD_PIECE), False, False)
+    item.quan = d.cnt
+    item.owt = weight(world, item)
+    d.otmp = item
+    world.botl_refresh = True
+
+
+def readobjnam_postparse1(d: ReadObjNameData, world: World, rng) -> int:
+    """C: readobjnam_postparse1 (objnam.c 4273-4697).
+
+    Return C's stage result: 0 continue to postparse2, 1 go to srch,
+    2 go to typfnd, 3 return d.otmp, 4 go to any, 5 go to wiztrap.
+    The routine recognizes names and special object types; it does not
+    perform the later postparse2/3 or the general item fine-tuning.
+    """
+    # named / called / labeled / labelled (4287-4311)
+    bp = d.remaining
+    at = _find_ci(bp, " named ")
+    if at is not None:
+        d.p_idx = d.bp_idx + at
+        n_name = at + 7
+        d.name = bp[n_name:]
+        d._text = d._text[: d.p_idx]
+        bp = d.remaining
+    at = _find_ci(bp, " called ")
+    if at is not None:
+        d.p_idx = d.bp_idx + at
+        n_called = at + 8
+        d.un = bp[n_called:]
+        d._text = d._text[: d.p_idx]
+        bp = d.remaining
+        for name, oclass, _lo, _hi in O_RANGES:
+            if _strcmpi(bp, name):
+                d.oclass = oclass
+                return 1
+    at = _find_ci(bp, " labeled ")
+    if at is not None:
+        d.p_idx = d.bp_idx + at
+        n_label = at + 9
+        d.dn = bp[n_label:]
+        d._text = d._text[: d.p_idx]
+        bp = d.remaining
+    else:
+        at = _find_ci(bp, " labelled ")
+        if at is not None:
+            d.p_idx = d.bp_idx + at
+            n_labelled = at + 10
+            d.dn = bp[n_labelled:]
+            d._text = d._text[: d.p_idx]
+            bp = d.remaining
+
+    at = _find_ci(bp, " of spinach")
+    if at is not None:
+        d.p_idx = d.bp_idx + at
+        d._text = d._text[: d.p_idx]
+        d.contents = TIN_SPINACH
+        bp = d.remaining
+
+    # The real/fake Amulet special case (4316-4343).  OBJ_DESCR is the
+    # description of the real amulet, which is also the fake one's descr.
+    amulet_descr = OBJECTS[int(O.AMULET_OF_YENDOR)].descr
+    at = _find_ci(bp, amulet_descr or "")
+    if at is not None and (at == 0 or bp[at - 1] == " "):
+        s = bp
+        for prefix, n in (("cheap ", 6), ("plastic ", 8), ("imitation ", 10)):
+            if _strncmpi(s, prefix, n):
+                d.fake = 1
+                s = s[n:]
+        d.real = 0 if d.fake else 1
+        d.typ = int(O.FAKE_AMULET_OF_YENDOR if d.fake else O.AMULET_OF_YENDOR)
+        return 2
+
+    # pair / pairs / set / sets (4345-4369)
+    if _strncmpi(bp, "pair of ", 8):
+        d.bp_idx += 8
+        d.cnt *= 2
+    elif _strncmpi(bp, "pairs of ", 9):
+        d.bp_idx += 9
+        if d.cnt > 1:
+            d.cnt *= 2
+    elif _strncmpi(bp, "set of ", 7):
+        d.bp_idx += 7
+    elif _strncmpi(bp, "sets of ", 8):
+        d.bp_idx += 8
+    bp = d.remaining
+
+    # Glob intercept (4371-4402).  Keep C's exact rn1(x,y) bound: rn2(x)+y,
+    # where x is PM_BLACK_PUDDING-PM_GRAY_OOZE (not x+1).
+    d.p_idx = None
+    basic_glob = (
+        _strcmpi(bp, "glob")
+        or _ends_ci(bp, " glob")
+        or _strcmpi(bp, "globs")
+        or _ends_ci(bp, " globs")
+    )
+    glob_at = None if basic_glob else _find_ci(bp, "glob of ")
+    if glob_at is None and not basic_glob:
+        glob_at = _find_ci(bp, "globs of ")
+    if basic_glob or glob_at is not None:
+        # C sets p to NULL before the condition; a basic match short-circuits
+        # before either glob-of search, whereas a glob-of match sets p.
+        if basic_glob:
+            d.p_idx = None
+            monster_text = bp
+        else:
+            assert glob_at is not None
+            d.p_idx = d.bp_idx + glob_at
+            of = _find_ci(bp[glob_at:], " of ")
+            assert of is not None
+            n_glob = glob_at + of + 4
+            monster_text = bp[n_glob:]
+        d.mntmp, _gender = name_to_mon(monster_text)
+        if d.mntmp == NON_PM:
+            d.mntmp = (
+                rng.rn2(PM_NAMES.index("black pudding") - PM_GRAY_OOZE) + PM_GRAY_OOZE
+            )
+        if d.cnt < 2 and _find_ci(bp, "globs") is not None:
+            d.cnt = 2
+        row = MONS[d.mntmp]
+        assert row is not None
+        d.globbuf = "glob of " + (row.pmnames[NEUTRAL] or "")
+        d._orig_text = d._text
+        d._text = d.globbuf
+        d.bp_idx = 0
+        d.bp_is_globbuf = True
+        d.mntmp = NON_PM
+        d.oclass = int(ObjClass.FOOD)
+        d.actualn = d.globbuf
+        d.dn = None
+        return 1
+
+    # Corpse/tin recognition, with C's item-name exclusions (4403-4431).
+    if all(
+        _find_ci(bp, word) is None
+        for word in ("wand ", "spellbook ", "gauntlets ", "gloves ", "finger ")
+    ):
+        tin_at = _find_ci(bp, "tin of ")
+        if tin_at is not None:
+            d.p_idx = d.bp_idx + tin_at
+            n_tin = tin_at + 7
+            monster_text = bp[n_tin:]
+            if _strcmpi(monster_text, "spinach"):
+                d.contents = TIN_SPINACH
+                d.mntmp = NON_PM
+            else:
+                d.tmp, d.tinv = tin_variety_txt(monster_text)
+                d.tvariety = d.tinv
+                n_tmp = d.tmp
+                d.mntmp, d.mgend = name_to_mon(monster_text[n_tmp:], d.mgend)
+            d.typ = int(O.TIN)
+            return 2
+        of_at = _find_ci(bp, " of ")
+        if of_at is not None:
+            d.p_idx = d.bp_idx + of_at
+            n_of = of_at + 4
+            d.mntmp, d.mgend = name_to_mon(bp[n_of:], d.mgend)
+            if d.mntmp >= LOW_PM:
+                d._text = d._text[: d.p_idx]
+                bp = d.remaining
+
+    # Monster prefix without "of" (4432-4467).
+    excluded = (
+        "samurai sword",
+        "wizard lock",
+        "death wand",
+        "master key",
+        "ninja-to",
+        "magenta",
+    )
+    if all(not _strncmpi(bp, prefix, len(prefix)) for prefix in excluded):
+        if d.mntmp < LOW_PM and len(bp) > 2:
+            mntmp, d.mgend, rest = name_to_mon_details(bp, d.mgend)
+            d.mntmp = mntmp
+            if d.mntmp >= LOW_PM and rest is not None:
+                rest_at = d.bp_idx + rest
+                # C's remainder is relative to the original bp allocation.
+                d.bp_idx = rest_at
+                bp = d.remaining
+                n_possessive = rest_at - 1
+                if bp.startswith(" "):
+                    d.bp_idx += 1
+                elif _strncmpi(bp, "s ", 2) or (
+                    rest_at > 0 and _strncmpi(d._text[n_possessive:], "s' ", 3)
+                ):
+                    d.bp_idx += 2
+                elif _strncmpi(bp, "es ", 3) or _strncmpi(bp, "'s ", 3):
+                    d.bp_idx += 3
+                elif (
+                    not d.remaining
+                    and not d.actualn
+                    and not d.dn
+                    and not d.un
+                    and not d.oclass
+                ):
+                    # C restores obp and clears mntmp when there is no referent.
+                    d.bp_idx -= rest
+                    d.mntmp = NON_PM
+                bp = d.remaining
+
+    # Singularization (4469-4489), with the two explicit C exceptions.
+    bp = d.remaining
+    if bp and not _strcmpi(bp, "tricks") and not _strcmpi(bp, "clothes"):
+        singular = makesingular(bp)
+        if singular != bp:
+            if d.cnt == 1:
+                d.cnt = 2
+            _replace_bp(d, singular)
+            bp = d.remaining
+
+    # Alternate spellings and armour spelling (4491-4512).
+    for spelling, otyp in ALT_SPELLINGS:
+        if wishymatch(bp, spelling, True):
+            d.typ = otyp
+            return 2
+    if _strncmpi(bp, "grey spell", 10):
+        _replace_at(d, d.bp_idx + 2, "a")
+        bp = d.remaining
+    armour_at = _find_ci(bp, "armour")
+    if armour_at is not None:
+        # C skips past "armo" and copies the remainder beyond "u".
+        u_at = d.bp_idx + armour_at + 4
+        _remove_at(d, u_at)
+        bp = d.remaining
+        d.p_idx = len(d._text)
+
+    # Dragon scales (4514-4520), using C's contiguous dragon ids.
+    if _strcmpi(bp, "scales") and PM_GRAY_DRAGON <= d.mntmp <= PM_YELLOW_DRAGON:
+        d.typ = int(O.GRAY_DRAGON_SCALES) + d.mntmp - PM_GRAY_DRAGON
+        d.mntmp = NON_PM
+        return 2
+
+    # C: d->p = eos(d->bp) at 4522.  Later stages use this pointer.
+    d.p_idx = d.bp_idx + len(bp)
+
+    # Holy/unholy water (4522-4535).
+    if _ends_ci(bp, "holy water"):
+        un_at = len(bp) - 12
+        if un_at >= 0 and _strncmpi(bp[un_at:], "un", 2):
+            d.iscursed, d.blessed, d.uncursed = 1, 0, 0
+        else:
+            d.blessed, d.iscursed, d.uncursed = 1, 0, 0
+        d.typ = int(O.POT_WATER)
+        return 2
+
+    # Paperback / paperback book (4536-4547).
+    if _strncmpi(bp, "paperback", 9):
+        tail = bp[9:]
+        if not tail or _strncmpi(tail, " book", 5):
+            d.typ = int(O.SPE_NOVEL)
+            return 2
+        d.otmp = None
+        return 3
+
+    if d.unlabeled and _ends_ci(bp, "scroll"):
+        d.typ = int(O.SCR_BLANK_PAPER)
+        return 2
+    if d.unlabeled and _ends_ci(bp, "spellbook"):
+        d.typ = int(O.SPE_BLANK_PAPER)
+        return 2
+    if _ends_ci(bp, "orange") and d.mntmp == NON_PM:
+        d.typ = int(O.ORANGE)
+        return 2
+
+    # Gold / money (4561-4580).
+    if (
+        _ends_ci(bp, "gold piece")
+        or _ends_ci(bp, "zorkmid")
+        or _strcmpi(bp, "gold")
+        or _strcmpi(bp, "money")
+        or _strcmpi(bp, "coin")
+        or (bp and bp[0] == GOLD_SYM)
+    ):
+        _mk_gold(world, rng, d)
+        return 3
+
+    # Single-character object class code (4582-4587).
+    if len(bp) == 1:
+        oclass = def_char_to_objclass(bp[0])
+        if (
+            oclass < MAXOCLASSES
+            and oclass > int(ObjClass.ILLOBJ)
+            and (oclass != int(ObjClass.VENOM) or world.wizard)
+        ):
+            d.oclass = oclass
+            return 4
+
+    # Object-class words (4589-4654), in C's wrp/wrpsym order.
+    if all(
+        not _strncmpi(bp, prefix, len(prefix))
+        for prefix in (
+            "enchant ",
+            "destroy ",
+            "detect food",
+            "food detection",
+            "ring mail",
+            "studded leather armor",
+            "leather armor",
+            "tooled horn",
+            "food ration",
+            "meat ring",
+        )
+    ):
+        end = len(bp)
+        for word, oclass in _WRPS:
+            j = len(word)
+            if _strncmpi(bp, word, j):
+                d.oclass = oclass
+                if oclass != int(ObjClass.AMULET):
+                    d.bp_idx += j
+                    bp = d.remaining
+                    if _strncmpi(bp, " of ", 4):
+                        d.actualn = bp[4:]
+                else:
+                    d.actualn = bp
+                return 1
+            n_end = end - j
+            if end >= j and _strcmpi(bp[n_end:], word):
+                d.oclass = oclass
+                if oclass != int(ObjClass.AMULET):
+                    cut = end - j
+                    d.p_idx = d.bp_idx + cut
+                    d._text = d._text[: d.bp_idx + cut]
+                    if cut > 0 and d._text[d.bp_idx + cut - 1] == " ":
+                        # C writes d->p[-1] = 0 but does NOT decrement d->p;
+                        # p can therefore be one past the new eos.
+                        d._text = d._text[: d.bp_idx + cut - 1]
+                    bp = d.remaining
+                else:
+                    if _strncmpi(bp, "versus poison ", 14):
+                        d.typ = int(O.AMULET_VERSUS_POISON)
+                        return 2
+                    length = end - j
+                    if length > 0 and bp[length - 1] == " ":
+                        length -= 1
+                    amulet_name = bp[: min(length, 255)]
+                    otyp = rnd_otyp_by_namedesc(world, amulet_name, oclass, 0, rng)
+                    if otyp != int(O.STRANGE_OBJECT):
+                        d.typ = otyp
+                        return 2
+                d.actualn = d.dn = bp
+                return 1
+
+    # Wizard-only armed trap objects (4656-4694).
+    if world.wizard and (_strncmpi(bp, "bear", 4) or _strncmpi(bp, "land", 4)):
+        beartrap = bp[0].lower() == "b"
+        zp = 4
+        if zp < len(bp) and bp[zp] == " ":
+            zp += 1
+        word = "trap" if beartrap else "mine"
+        if _strncmpi(bp[zp:], word, 4):
+            zp += 4
+            tail = bp[zp:]
+            if d.trapped == 2 or _strcmpi(tail, " object"):
+                d.typ = int(O.BEARTRAP if beartrap else O.LAND_MINE)
+                return 2
+            if d.trapped == 1 or tail:
+                # C's trapname(..., TRUE) uses defsyms' explanation.
+                _replace_bp(d, "bear trap" if beartrap else "land mine")
+                return 5
+    return 0
 
 
 # ------------------------------------------------------------
@@ -1737,6 +2177,7 @@ __all__ = [
     "readobjnam_init",
     "readobjnam_preparse",
     "readobjnam_parse_charges",
+    "readobjnam_postparse1",
     "wishymatch",
     "rnd_otyp_by_namedesc",
     "O_RANGES",

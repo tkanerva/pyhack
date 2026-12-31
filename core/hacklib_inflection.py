@@ -570,8 +570,9 @@ def makesingular(s: str) -> str:
     if done is not None:
         return done + excess
 
-    # remove -s or -es (boxes) or -ies (rubies)
-    if low.endswith("s"):
+    # C requires p >= bp + 1 before dropping a suffix.  A one-character
+    # input such as "s" therefore reaches the bottom unchanged.
+    if len(head) > 1 and low.endswith("s"):
         if low.endswith("es"):
             if low.endswith("ies"):
                 if (

@@ -1,3 +1,37 @@
+# PLAN-ITEMS phase H wave H3b-2b: readobjnam postparse1 (objnam.c 4273-4697)
+
+**What landed** -- `core/objnam.py` gains `readobjnam_postparse1`, with the
+C stage return codes and the complete recognition ladder: named/called/labeled
+tails, real/fake Amulet of Yendor, pair/set count handling, pudding glob
+canonicalization, corpse/tin recognition, monster remainders, singularization,
+alternate spellings, dragon scales, holy water, paperbacks, blank scrolls and
+spellbooks, orange food, gold, single-character object classes, class words,
+and wizard-only trap objects.  The required dependencies are
+`name_to_mon_details` (the C `name_to_monplus` remainder offset, without
+changing existing `name_to_monplus` callers) and `tin_variety_txt` / `TINTXTS`
+in `core/eat.py`.
+
+**C fidelity details** -- the glob fallback preserves C's exact `rn1(x,y)`
+bound `rn2(PM_BLACK_PUDDING-PM_GRAY_OOZE)+PM_GRAY_OOZE`, not an inclusive
+range.  The glob branch records the C `bp = globbuf` switch explicitly with
+`ReadObjNameData.bp_is_globbuf`, which is needed by postparse3's `origbp`
+fallback.  Gold creates a real `GOLD_PIECE`, honors the non-wizard 5000 cap,
+recomputes weight, and sets `World.botl_refresh` for C's `disp.botl` write.
+The existing `name_to_monplus` two-value API is unchanged.
+
+**Tests and verification** -- 16 new pins in `tests/test_readobjnam_postparse1.py`.
+Mypy and flake8 clean; Black clean; focused parser/resolver tests pass; full
+suite **6001 passed / 64 skipped**.  Mutation check: changing the `pair of`
+count doubling to tripling killed the pair-count pin (9 instead of 6); the
+correct `d.cnt *= 2` rule was restored and read back in the same script.
+
+**Still deferred** -- postparse2/3 (4699-4933), top-level `readobjnam`
+(4943-5434), `makewish`, `item_what`, terrain wishes, artifacts, timers, and
+the WAN_WISHING call site.  The old broad postparse skip row was narrowed to
+4699-4933; the ledger remains **2002 rows / 464 tokens**.
+
+**Next** -- H3b-2c: port postparse2, postparse3, and top-level `readobjnam`.
+
 # PLAN-ITEMS phase H wave H3b-2a: object-name resolution (objnam.c 3271-3563)
 
 **What landed** -- `core/objnam.py` gains `wishymatch` (3271-3367),
@@ -916,7 +950,7 @@ A1 is the hero-side write half; A2 (the monster masks + the
   no ysimple_name).  The port carries no wizard gate, roleplay
   blind/deaf, ucreamed or FAST special cases (no state for them).
 
-Verification: **13 new pins** (`tests/test_props.py`: the writers,
+Verification: **16 new pins** (`tests/test_props.py`: the writers,
 the clamp, the tick expiry, the three `w_blocks` cases, the source
 ladder).  One mutation check -- `w_blocks`'s mummy-wrapping gate
 flipped W_ARMC -> W_ARMH -- killed `test_w_blocks_mummy_wrapping_blocks_invis`,
@@ -2240,7 +2274,7 @@ BLINDNESS / HFast) stay named skips (`prop-system` / `invisibility`
 **Ledger** -- 1716 -> 1718 rows / 435 -> 434 tokens (3 close, 6
 open; the `potionbreathe` token RETIRES).
 **Suite**: 5331 passed, 64 skipped (was 5318); mypy / flake8 clean.
-13 new pins in `tests/test_potionbreathe284_pins.py`; THREE
+16 new pins in `tests/test_potionbreathe284_pins.py`; THREE
 mutations CAUGHT (the healing +1, the sickness floor 1 --
 strengthened with a low-hp fixture, the `nomul` sign).  One
 Wave-283 pin re-grounded: the hero crash-line test now budgets
@@ -7082,7 +7116,7 @@ flag.
   measured the transposed answer).  RE-GROUNDED: C's own comment shape
   (a wall with a wall north and a ROOM south) gives bits == 0 -> the
   HWALL is left alone; the new pin uses the shape that DOES extend.
-- **`tests/test_fixup_special.py`** (15 new pins): the three topology
+- **`tests/test_fixup_special.py`** (16 new pins): the three topology
   predicates + the "no topology" control; the stronghold graveyard and
   the Mine Town `has_town` (+ the minend "no TOWN flag" control); the
   baalz arm's delegation and its non-delegation; the MEASURED baalz

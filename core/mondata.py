@@ -2660,26 +2660,27 @@ def title_to_mon(s: str) -> Tuple[int, int]:
     return NON_PM, 0
 
 
-def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
-    """C: mondata.c#name_to_monplus (892-1085) -- the monster type a
-    user-supplied string names, plus the gender the name hints at.
+def name_to_mon_details(
+    in_str: str, gender_name_var: int = NEUTRAL
+) -> Tuple[int, int, Optional[int]]:
+    """C: name_to_monplus (mondata.c 892-1085), including remainder_p.
 
-    C's int answer and its *gender_name_var pointer come back as the
-    tuple ``(mntmp, gender)``; NON_PM is C's "no such monster".  The
-    order is C's: strip a leading article, singularize a plural, try
-    the alternate-spelling table, then the longest pmnames[] prefix
-    (the trailing "s" / "'s" / "es" rules included), then
-    title_to_mon (botl.c 367-399 -- the roles[] rank-title fallback,
-    ported in Wave 178; C's FIXME 1073: the gender is NOT
-    propagated).
-
+    Returns ``(mntmp, gender, remainder_offset)``.  ``remainder_offset`` is
+    C's ``remainder_p - in_str``: None when C leaves the pointer NULL, and
+    otherwise the offset in the ORIGINAL input (not the article-stripped or
+    plural-rewritten local string).  The public two-value helper below keeps
+    all existing callers unchanged.
     """
     s = in_str
+    article = 0
     if s.startswith("a "):
+        article = 2
         s = s[2:]
     elif s.startswith("an "):
+        article = 3
         s = s[3:]
     elif s.startswith("the "):
+        article = 4
         s = s[4:]
     s = _singular_plural(s)
     slen = len(s)
@@ -2688,7 +2689,8 @@ def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, i
     for aname, pm_val, gend in _ALT_NAMES:
         n = len(aname)
         if low.startswith(aname) and (slen == n or s[n] in " '"):
-            return pm_val, gend
+            # C sets remainder_p before returning, even on an exact match.
+            return pm_val, gend, article + n
 
     mntmp = NON_PM
     matchlen = 0
@@ -2725,18 +2727,39 @@ def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, i
             break
 
     if mntmp == NON_PM:
-        # C: 1074-1075 -- the rank-title fallback (the FIXME 1073: the
-        # gender does NOT propagate; the port's title_to_mon answers
-        # (mnum, len) -- the length is C's *title_length, used by the
-        # remainder_p callers this port does not carry).
-        mntmp, _tlen = title_to_mon(s)
+        # C: 1074-1075 -- the rank-title fallback.  Its length, unlike the
+        # old port's discarded value, is C's *title_length and therefore the
+        # remainder offset needed by postparse1.
+        mntmp, matchlen = title_to_mon(s)
 
+    remainder = article + matchlen if matchlen else None
     if matchgend != -1:
         # C: 1081 -- a neuter name match must not override a gender the
-        # caller already named (the -1 sentinel is C's "unspecified")
+        # caller already named (the -1 sentinel is C's "unspecified").
         if gender_name_var == -1 or matchgend != NEUTRAL:
             gender_name_var = matchgend
-    return mntmp, gender_name_var
+    return mntmp, gender_name_var, remainder
+
+
+def name_to_monplus(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
+    """C: mondata.c#name_to_monplus (892-1085) -- the monster type a
+    user-supplied string names, plus the gender the name hints at.
+
+    C's int answer and its *gender_name_var pointer come back as the
+    tuple ``(mntmp, gender)``; NON_PM is C's "no such monster".  The
+    order is C's: strip a leading article, singularize a plural, try
+    the alternate-spelling table, then the longest pmnames[] prefix
+    (the trailing "s" / "'s" / "es" rules included), then
+    title_to_mon (botl.c 367-399 -- the roles[] rank-title fallback,
+    ported in Wave 178; C's FIXME 1073: the gender is NOT
+    propagated).
+
+    C also has a remainder_p out-parameter.  Callers that need it use
+    ``name_to_mon_details``; this API deliberately retains the established
+    two-value result so existing des / level-generation callers do not move.
+    """
+    mntmp, gender, _remainder = name_to_mon_details(in_str, gender_name_var)
+    return mntmp, gender
 
 
 def name_to_mon(in_str: str, gender_name_var: int = NEUTRAL) -> Tuple[int, int]:
@@ -2833,6 +2856,7 @@ __all__ = [
     "name_to_monclass",
     "def_char_to_monclass",
     "name_to_monplus",
+    "name_to_mon_details",
     "title_to_mon",
     "MonVitals",
     "MonState",
