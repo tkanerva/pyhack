@@ -53,6 +53,7 @@ whole-map walk -- the scroll of magic mapping's ladder).
 """
 
 from conftest import (
+    SeqRng,
     make_hero,
     make_map,
     make_monster,
@@ -415,9 +416,14 @@ def test_show_map_spot_confused_skips_one_in_seven():
 
 def test_do_mapping_walks_the_whole_map():
     """C 1421-1444: the double loop (x 1..COLNO-1 / y 0..ROWNO-1) --
-    every square but the left wall column becomes fully seen."""
+    every square but the left wall column becomes fully seen.
+
+    The walk itself is draw-free (cnf is FALSE); the one draw is C
+    1443's exercise(A_WIS, TRUE) tail (rn2(19), core.attrib).  SeqRng(0)
+    answers it 0 -- below the hero's Wis, so the AEXE accumulation does
+    not move."""
     w = make_walled_world([(3, 0)])
-    do_mapping(w, SeqRng7(0))
+    do_mapping(w, SeqRng(0))
     m = w.map
     for y in range(m.height):
         for x in range(m.width):

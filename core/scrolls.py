@@ -3793,7 +3793,7 @@ def _seffect_magic_mapping(
         mon.confused = 1
     from .detect import do_mapping
 
-    do_mapping(world, rng, cnf=cval)
+    events += do_mapping(world, rng, cnf=cval)
     if cval:
         mon.confused = 0  # C 2151: HConfusion = 0 -- restore
         events.append(MessageEvent("Unfortunately, you can't grasp the details."))

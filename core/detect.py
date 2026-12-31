@@ -63,8 +63,12 @@ STUBs (announced here, never silently skipped):
     state lands).
   - ``sensemon()`` (telepathy / warning / the warn-of-mon props):
     ``mfind0``'s "You find %s." arm fires for every spotted monster.
-  - ``exercise(A_WIS, TRUE)`` on every find -- the port has no
-    attribute-exercise system (PLAN-EXPERIENCE.md).
+  - ``exercise(A_WIS, TRUE)`` on every find (detect.c 2001, mfind0) --
+    the CALL SITE is still unwired.  ``core.attrib.exercise`` itself
+    landed in Wave 205 (so the old "no attribute-exercise system"
+    reason is obsolete); do_mapping's exercise (1443) IS wired, and the
+    rest of detect.c's 469 / 587 / 1940 / 2047 / 2057 / 2083 sites are
+    the same unlanded batch.
   - ``nomul(0)`` -- the port has no multi-turn action counter to zero.
   - ``cmd_safety_prevention()`` in dosearch (C's ``safe_wait`` option,
     "You already found a monster." when a monster is next to you and
@@ -185,15 +189,15 @@ The potion of seeing (Wave 123 -- the first caller of that core):
                                       DETECTION / SPE_DETECT_TREASURE
                                       quaff arm (peffects 1371-1375) --
                                       the port lives in core.potions'
-                                      quaff, which calls object_detect
-                                      verbatim; C's exercise(A_WIS,
-                                      TRUE) tail is the module's
-                                      standing skip (the port has no
-                                      attribute-exercise system,
-                                      PLAN-EXPERIENCE.md), so C's
+                                      peffect_object_detection (and the
+                                      reduced quaff ladder's SEEING arm),
+                                      both of which call object_detect
+                                      verbatim and then carry C's
+                                      exercise(A_WIS, TRUE): C's
                                       return-1 "nothing detected" arm
-                                      changes nothing the port can
-                                      observe either.
+                                      leaves before the exercise, so the
+                                      exercise rides the detected arm
+                                      only.
 
 Simplifications (documented, not bugs):
 
@@ -288,6 +292,11 @@ def find_trap(world: World, trap: Trap) -> List[Event]:
     display layer's job here (the next ``docrt()`` paints a seen trap --
     ``display.map_location`` reads ``Trap.seen``), so only the state
     change and C's line come out of the core.
+
+    Unwired (not a ledger row -- the wave that lands it opens one):
+    C 1940's ``exercise(A_WIS, TRUE)``.  ``core.attrib.exercise``
+    exists; this call site is in the same unlanded detect.c batch as
+    469 / 587 / 2001 (the HANDOFF work order names the spans).
     """
     trap.seen = True
     return [
@@ -469,7 +478,8 @@ def mfind0(
         found_something = True
     # C: newsym(x, y) -- the port repaints through docrt()
     if found_something:
-        # C: exercise(A_WIS, TRUE) -- named skip (no attribute exercise)
+        # C 2001: exercise(A_WIS, TRUE) -- named skip (the CALL SITE is
+        # unwired; core.attrib.exercise landed in Wave 205)
         if not _mon_visible(world, mon):
             # C: map_invisible(x, y) -- named skip (no 'I' glyphs)
             return [MessageEvent("You feel an unseen monster!")], 1
@@ -838,7 +848,7 @@ def show_map_spot(world: World, pos: Pos, rng, cnf: bool = False) -> None:
             tile.glyph = oldglyph
 
 
-def do_mapping(world: World, rng, cnf: bool = False) -> None:
+def do_mapping(world: World, rng, cnf: bool = False) -> List[Event]:
     """C: do_mapping (detect.c 1421-1444) -- the map overlay: every
     square of the level goes through show_map_spot (C's double loop,
     x 1..COLNO-1 outer / y 0..ROWNO-1 inner -- (0, y) is the port's
@@ -850,13 +860,19 @@ def do_mapping(world: World, rng, cnf: bool = False) -> None:
     C's display tail -- unconstrain_map / browse_map / map_redisplay /
     reconstrain_map (1427-1442) -- is the named skip: the port has no
     underwater / buried / swallowed hero state and no map window (the
-    renderer reads the memory; the display module's docstring), and
-    C's exercise(A_WIS, TRUE) (1443) is the module's standing skip (no
-    attribute-exercise system, PLAN-EXPERIENCE.md)."""
+    renderer reads the memory; the display module's docstring).  C
+    1443's exercise(A_WIS, TRUE) is LIVE: it is the last statement of
+    the function, after the display tail."""
     m = world.map
     for y in range(m.height):
         for x in range(1, m.width):
             show_map_spot(world, (x, y), rng, cnf)
+    # C 1443: exercise(A_WIS, TRUE) -- the mapping's attribute exercise
+    # (C's display tail above it is the named skip; the exercise is
+    # after it, so it runs either way).
+    from .attrib import A_WIS, exercise
+
+    return exercise(world, A_WIS, True, rng)
 
 
 def strange_feeling(
@@ -1376,10 +1392,12 @@ def gold_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
     ladder reads the hero's own gold-golem form (``mdata.pmidx``),
     then the pack, then the steed's financial situation.
 
-    The rng is deliberately NOT drawn: C's only draw is the fake
-    gold pile's ``rnd(10)`` (442) inside the outgoldmap display walk
-    that the port skips -- the sweep itself is draw-free, so a SeqRng
-    caller sees no dice."""
+    The rng is deliberately NOT drawn today -- but C's ``gold_detect``
+    has TWO draws the port is missing, not one: the fake gold pile's
+    ``rnd(10)`` (442) inside the skipped outgoldmap walk AND
+    ``exercise(A_WIS, TRUE)`` at 469 (which rn2(19)s).  The 469 call
+    site is unwired (see the module STUB list); until it lands, a
+    SeqRng caller of this sweep sees no dice where C would see one."""
     coin = int(ObjClass.COIN)
     hero = world.hero
     # C: gk.known = stale = clear_stale_map(COIN_CLASS, blessed ? GOLD
@@ -1598,7 +1616,8 @@ def food_detect(world: World, mon: Monster, sobj: Item) -> "tuple[List[Event], i
             events.append(MessageEvent(f"Your nose tingles and you smell {what}."))
     else:
         events.append(MessageEvent(f"You sense {what}."))
-    # C: exercise(A_WIS, TRUE) -- named skip (no attribute exercise)
+    # C 587: exercise(A_WIS, TRUE) -- named skip (the CALL SITE is
+    # unwired; core.attrib.exercise landed in Wave 205)
     return events, 0
 
 

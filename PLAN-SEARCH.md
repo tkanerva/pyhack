@@ -124,7 +124,7 @@ every earlier wave still hold.
 | ~~`mfind0()`~~ | **LANDED** (Wave 43 / PLAN-KICK phase C): `Monster.mundetected` + `step.restrap` are the state, `detect.mfind0` the scan.  The mimic (`M_AP_TYPE`) and invisible-glyph arms stay named skips (no state). |
 | `u.uswallow` | nothing swallows the hero yet (`mhitu`'s swallow needs the `u.ustuck` / `u.uswldtim` machinery). |
 | `feel_location()` / `unmap_invisible()` | see D4. |
-| `exercise(A_WIS, TRUE)` | the port has no attribute-exercise system (PLAN-EXPERIENCE.md). |
+| `exercise(A_WIS, TRUE)` | the CALL SITE is unwired (core.attrib.exercise landed in Wave 205; the old "no attribute-exercise system" reason is obsolete). |
 | `nomul(0)` | no multi-turn action counter to zero (that is `core.occupation`'s). |
 | `cmd_safety_prevention()` | C's `safe_wait` option; pyhack has no options.  The half that matters -- don't act while asleep or fainted -- is `step()`'s own gate. |
 | `STATUE_TRAP` (`activate_statue_trap`) | nothing generates a statue trap; the type is not in `TrapType`. |

@@ -13,6 +13,45 @@ still bind.
 
 ## 2. Status
 
+**REVIEW-FIX ROUND 1 (OPEN) -- the exercise() call sites.**  A review of
+the last ten commits (`1e60140` .. `d829cc7`) found eleven `exercise()`
+call sites whose docstrings still claimed "no attribute-exercise system"
+-- a reason obsolete since Wave 205 landed `core.attrib.exercise`.  Twelve
+sites are now wired (the ten potion `peffect_*` arms + `rules.make_sick` +
+`detect.do_mapping`, plus the reduced `quaff()` ladder's SEEING / HEALING
+twins), the stale prose is reworded, `tests/test_exercise_sites.py` adds
+20 pins, and five SeqRng pins were re-grounded for the new `rn2(19)` /
+`rn2(2)` draws.  Ledger unchanged (**2016 rows / 468 tokens**); suite
+**6073 passed / 64 skipped**; mypy / flake8 / Black clean; two mutation
+checks killed and restored.  **The round is NOT closed** -- the batch
+below is the next slice of the same class.
+
+**NEXT BATCH (grounded, same class): the remaining exercise() call
+sites.**  `core.attrib.exercise` is already there for every one of them,
+so the work is the wiring + the draw-stream re-grounding (each site adds
+an `rn2(19)` gain or an `rn2(2)` abuse to a pinned path):
+
+- `detect.gold_detect` -- detect.c 469.  Its docstring says the sweep is
+  draw-free; that stops being true here (the missing draw IS this one).
+- `detect.food_detect` -- detect.c 587 (the prose skip at the tail).
+- `detect.find_trap` -- detect.c 1940.  A SILENT drop today: the
+  docstring says C exercises wisdom, the code does not.
+- `detect.mfind0` -- detect.c 2001 (the prose skip inside the find).
+- `detect.dosearch0` -- detect.c 2047 / 2057 / 2083 (the hidden-door,
+  hidden-passage and statue-trap arms).
+- `lock.py` -- the unwired lock.c 130 / 133 / 224 / 238 / 248 / 917 /
+  1045 calls (the pick_lock pair 94 / 157 IS wired).
+- `polymorph.py` -- the polyself sites (C 758 / 810 / 1172).
+- `potion.c` 707-713 (`peffect_hallucination`): the skip row says
+  "needs enlightenment", but the blessed/uncursed roll and its
+  `exercise(A_WIS, TRUE)` do NOT need it -- only the `enlightenment()`
+  call does.  Splitting that row is the honest fix.
+
+Do NOT re-introduce a prose-only skip: the whole class stayed invisible
+because the reason lived in a docstring instead of a ledger row.  A site
+whose machinery exists gets wired, or gets a `SKIP:` row with a reason
+that is actually true.
+
 **PLAN-STATE PHASE 0 + A1 + A2a + A2b-1 LANDED.**  `core/timeout.py` has
 `nh_timeout(world)` at `step`'s existing post-turn boundary; it decrements spell
 protection and then runs `run_timers`.  A2b-1 removed the five independent
@@ -426,6 +465,15 @@ the wish family):**
 8. **Unfinished-session detection:** if the tree is dirty at
    session start, finish the missing things, note it in HANDOFF,
    and commit before starting new work.
+9. **A prose skip is a silent skip.**  The ledger counts `SKIP:` rows
+   only, so a docstring that says "X is the standing skip" is invisible
+   to `test_skip_markers.py` -- and its REASON can go stale without
+   anything noticing (the review-fix round 1 finding: eleven
+   `exercise()` sites still said "no attribute-exercise system" six
+   days after `core.attrib.exercise` landed, and the token was already
+   RETIRED).  Wire the site, or give it a `SKIP:` row whose reason is
+   true TODAY.  When you retire a token, grep the sentence it was
+   retired for -- the rows move, the prose does not.
 
 ## 4. Tooling notes
 See TOOLING.md (the field guide) -- read it before the first

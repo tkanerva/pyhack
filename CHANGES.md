@@ -1,3 +1,60 @@
+# Review-fix round 1: the potion.c / detect.c exercise() call sites
+
+Reviewing the last ten commits found a class of STALE SKIP: eleven
+`exercise()` call sites (ten in potion.c's `peffect_*` arms, one in
+detect.c) whose docstrings still read "the exercise tail is the standing
+skip (no attribute-exercise system, PLAN-EXPERIENCE)".  That reason has
+been obsolete since Wave 205 (2026-12-21) landed `core.attrib.exercise`
+and Waves 206/207 retired the `exercise` token (`tools/list_skips.py`
+carries it in LANDED_SYSTEMS); `exercise` is live and ~15 other potion
+sites already call it.  The cost was not just a missing attribute
+accumulation: each call also spends C's `rn2(19)` (a gain) or `rn2(2)`
+(an abuse), so a quaff's RNG stream diverged.
+
+Wired (each site's C span):
+
+- `potions.peffect_healing` 1124: `exercise(A_CON, TRUE)`
+- `potions.peffect_extra_healing` 1135-1136: `A_CON` + `A_STR`
+- `potions.peffect_full_healing` 1156-1157: `A_STR` + `A_CON`
+- `potions.peffect_sickness` 1004: `A_CON`, FALSE (the non-Healer arm)
+- `potions.peffect_gain_energy` 1256: `A_WIS`, TRUE
+- `potions.peffect_booze` 786: `A_WIS`, FALSE
+- `potions.peffect_paralysis` 896: `A_DEX`, FALSE
+- `potions.peffect_monster_detection` 950: `A_WIS`, TRUE (the detected
+  arm only -- C returns 1 before the exercise)
+- `potions.peffect_object_detection` 959: `A_WIS`, TRUE (same gate)
+- `potions.quaff`'s SEEING arm 959 and HEALING arm 1124: the reduced
+  (pre-phase-A) ladder's twins of the two arms above, so the two
+  dispatchers cannot answer differently
+- `rules.make_sick` 179-180: `A_CON`, FALSE while `Sick` (C's gate is
+  inside `if (Sick)`, so the cure arm -- healup's and the holy water's
+  -- still draws nothing, which is why its new `rng` is optional)
+- `detect.do_mapping` 1443: `A_WIS`, TRUE (now returns its events)
+
+The remaining detect.c sites (469 gold_detect, 587 food_detect, 1940
+find_trap, 2001 mfind0, 2047/2057/2083 dosearch0) and the unwired
+lock.c / polymorph.py sites keep their own prose: their reason was
+REWORDED ("the CALL SITE is unwired; core.attrib.exercise exists"),
+because the old text claimed a system was missing when it was not.
+HANDOFF §2's next-batch queue lists the spans.
+
+Tests: NEW `tests/test_exercise_sites.py` (20 pins: the gain and abuse
+directions via a maximum-roll rng, the "detected"-arm gates as NEGATIVE
+draw-budget pins, the two-exercise arms' two `rn2(19)` draws, the
+`if (Sick)` cure gate, and the do_mapping tail).  Re-grounded for the
+new draw: `test_object_detect.py::test_do_mapping_walks_the_whole_map`
+(SeqRng7 -> SeqRng) and the four `test_scroll.py` magic-mapping pins
+(`SeqRng()` -> `SeqRng(0)`, C 1443's roll).  Two mutation checks: the
+dropped `peffect_healing` tail (killed the aexe pin and the last-draw
+pin) and the exercise hoisted above the detector's early return (killed
+the negative pin); both restored and read back.
+
+Ledger unchanged (2016 rows / 468 tokens): these sites were never rows,
+only prose -- which is exactly how they stayed invisible.  mypy, flake8
+and Black clean; the full suite is **6073 passed / 64 skipped**.
+
+**OPEN -- this round is not finished.**  HANDOFF §2 carries the rest.
+
 # PLAN-STATE phase A2b-1: canonical property timeout state
 
 `You.prop_timers` is now the single timed-intrinsic representation for potion,

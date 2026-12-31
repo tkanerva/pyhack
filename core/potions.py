@@ -191,6 +191,13 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
         amount = 8 + _dice(rng, 4 + 2 * b, 4)
         nxtra = 0 if item.cursed else 1
         events += heal(world, monster_id, amount, nxtra=nxtra)
+        # C 1124: exercise(A_CON, TRUE) -- the same tail peffect_healing
+        # carries (this reduced ladder is the pre-phase-A dispatcher, so
+        # the two entry points agree).
+        if actor.is_hero:
+            from .attrib import A_CON, exercise
+
+            events += exercise(world, A_CON, True, rng)
     elif ptype == PotionType.CONFUSION:
         events += apply_confusion(world, monster_id, 20)
     elif ptype == PotionType.SLEEPING_SICKNESS:
@@ -233,18 +240,20 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
         # the strange_feeling line, gated `if (detector)`, 688-690 --
         # are LIVE), so the port passes the flask itself and prints
         # C's class-0 ladder verbatim ("objects" / the Hallucination
-        # "something").  C's exercise(A_WIS, TRUE) tail is the
-        # module's standing skip (no attribute-exercise system,
-        # PLAN-EXPERIENCE.md); C's return-1 arm now carries
-        # strange_feeling's line + the detector's useup for a
-        # detector-carrying caller (the empty-flask quaff gate above
-        # keeps a fully-drained one out, so the flask is spent exactly
-        # once either way).
+        # "something"); C's return-1 arm carries strange_feeling's line
+        # + the detector's useup for a detector-carrying caller (the
+        # empty-flask quaff gate above keeps a fully-drained one out,
+        # so the flask is spent exactly once either way).  C 959's
+        # exercise(A_WIS, TRUE) rides the detected arm only.
         if actor.is_hero:
+            from .attrib import A_WIS, exercise
+
             # C: object_detect(otmp, 0) -- the flask is the detector
             # (a BLESSED one observes everything it sweeps, detect.c
             # 609-611).
             events, _detected = object_detect(world, actor, item)
+            if not _detected:
+                events += exercise(world, A_WIS, True, rng)
         else:
             # C's quaff is generic over the drinker, but its pline
             # lines are u.*-shaped ("You detect ..."): the port's
@@ -310,7 +319,9 @@ def _healup_hero(
 def peffect_healing(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     """C: peffect_healing (potion.c 1118-1125): You_feel("better.") +
     healup(8 + d(4 + 2*bcsign, 4), !cursed ? 1 : 0, !!blessed, !cursed)
-    + exercise(A_CON, TRUE) (the exercise tail is the standing skip)."""
+    + exercise(A_CON, TRUE)."""
+    from .attrib import A_CON, exercise
+
     events: List[Event] = [
         MessageEvent(
             "You feel better." if actor.is_hero else f"{actor.name} feels better."
@@ -325,14 +336,21 @@ def peffect_healing(world: World, actor: Monster, item: Item, rng) -> List[Event
         curesick=bool(item.blessed),
         cureblind=not item.cursed,
     )
+    # C 1124: exercise(A_CON, TRUE) -- the exercise is the hero's (the
+    # port's exercise() reads world.hero, so a non-hero drinker skips it).
+    if actor.is_hero:
+        events += exercise(world, A_CON, True, rng)
     return events
 
 
 def peffect_extra_healing(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     """C: peffect_extra_healing (potion.c 1127-1141): You_feel("much
     better.") + healup(16 + d(4 + 2*bcsign, 8), blessed ? 5 : !cursed
-    ? 2 : 0, !cursed, TRUE) + make_hallucinated(0L, TRUE, 0L) + the
-    blessed heal_legs arm (named skip: no Wounded_legs state)."""
+    ? 2 : 0, !cursed, TRUE) + make_hallucinated(0L, TRUE, 0L) +
+    exercise(A_CON, TRUE) + exercise(A_STR, TRUE) + the blessed
+    heal_legs arm (named skip: no Wounded_legs state)."""
+    from .attrib import A_CON, A_STR, exercise
+
     events: List[Event] = [
         MessageEvent(
             "You feel much better."
@@ -349,6 +367,10 @@ def peffect_extra_healing(world: World, actor: Monster, item: Item, rng) -> List
     from .rules import apply_hallucination
 
     events += apply_hallucination(world, actor.id, 0)
+    # C 1135-1136: exercise(A_CON, TRUE) + exercise(A_STR, TRUE)
+    if actor.is_hero:
+        events += exercise(world, A_CON, True, rng)
+        events += exercise(world, A_STR, True, rng)
     # SKIP: potion.c 1139-1140 — needs wounded-legs — the blessed heal_legs(0) arm (no Wounded_legs state)
     return events
 
@@ -357,7 +379,10 @@ def peffect_full_healing(world: World, actor: Monster, item: Item, rng) -> List[
     """C: peffect_full_healing (potion.c 1143-1162): You_feel("completely
     healed.") + healup(400, 4 + 4*bcsign, !cursed, TRUE) + the blessed
     level restore (ulevelmax -= 1 + pluslvl) + make_hallucinated(0L,
-    TRUE, 0L) + the heal_legs arms (named skip: no Wounded_legs)."""
+    TRUE, 0L) + exercise(A_STR, TRUE) + exercise(A_CON, TRUE) + the
+    heal_legs arms (named skip: no Wounded_legs)."""
+    from .attrib import A_CON, A_STR, exercise
+
     events: List[Event] = [
         MessageEvent(
             "You feel completely healed."
@@ -378,6 +403,10 @@ def peffect_full_healing(world: World, actor: Monster, item: Item, rng) -> List[
     from .rules import apply_hallucination
 
     events += apply_hallucination(world, actor.id, 0)
+    # C 1156-1157: exercise(A_STR, TRUE) + exercise(A_CON, TRUE)
+    if actor.is_hero:
+        events += exercise(world, A_STR, True, rng)
+        events += exercise(world, A_CON, True, rng)
     # SKIP: potion.c 1160-1161 — needs wounded-legs — the heal_legs(0) arms (no Wounded_legs state)
     return events
 
@@ -442,6 +471,7 @@ def peffect_sickness(world: World, actor: Monster, item: Item, rng) -> List[Even
     tastes like poison." + the blessed / poisoned / healer ladder +
     the contamination damage + the Hallucination shock-back-to-senses
     tail."""
+    from .attrib import A_CON, exercise
     from .objects_defs import Prop
     from .props import has_property
     from .role import PM_HEALER, role_if
@@ -499,6 +529,10 @@ def peffect_sickness(world: World, actor: Monster, item: Item, rng) -> List[Even
                 "contaminated potion",
                 rng=rng,
             )
+            # C 1004: exercise(A_CON, FALSE) -- the contamination abuse
+            # (the non-Healer arm only, exactly C's placement).
+            if actor.is_hero:
+                events += exercise(world, A_CON, False, rng)
     # C: the Hallucination shock-back-to-senses tail
     if actor.hallucinating:
         events.append(
@@ -552,6 +586,7 @@ def peffect_gain_energy(world: World, actor: Monster, item: Item, rng) -> List[E
     / uncursed "Magical energies" line + the uenmax / uen arithmetic
     (d(blessed?3:!cursed?2:1, 6), the cursed negated; uenmax += num,
     uen += 3*num, both clamped)."""
+    from .attrib import A_WIS, exercise
     from .types import you
 
     events: List[Event] = []
@@ -585,6 +620,9 @@ def peffect_gain_energy(world: World, actor: Monster, item: Item, rng) -> List[E
         you(actor).uen = you(actor).uenmax
     elif you(actor).uen <= 0:
         you(actor).uen = 0
+    # C 1256: exercise(A_WIS, TRUE)
+    if actor.is_hero:
+        events += exercise(world, A_WIS, True, rng)
     return events
 
 
@@ -731,6 +769,7 @@ def peffect_paralysis(world: World, actor: Monster, item: Item, rng) -> List[Eve
     """C: peffect_paralysis (potion.c 880-898): the Free_action "stiffen
     momentarily" arm + the nomul(-(rn1(10, 25 - 12*bcsign))) freeze with
     C's "frozen by a potion" reason."""
+    from .attrib import A_DEX, exercise
     from .hack import nomul
     from .objects_defs import Prop
     from .props import has_property
@@ -756,6 +795,9 @@ def peffect_paralysis(world: World, actor: Monster, item: Item, rng) -> List[Eve
     events += nomul(world, -_rn1(rng, 10, 25 - 12 * b))
     world.multi_reason = "frozen by a potion"
     world.nomovemsg = "You can move again."
+    # C 896: exercise(A_DEX, FALSE)
+    if actor.is_hero:
+        events += exercise(world, A_DEX, False, rng)
     return events
 
 
@@ -766,6 +808,7 @@ def peffect_booze(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     newuhs(FALSE) + the cursed pass-out nomul(-rnd(15)).  The port's
     Item has no odiluted flag, so the healup(1) always rides (C's
     !odiluted gate is vacuously true for the demo's booze)."""
+    from .attrib import A_WIS, exercise
     from .hack import nomul
     from .hunger import lesshungry
     from .rules import apply_confusion, healup
@@ -789,6 +832,9 @@ def peffect_booze(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     # C: u.uhunger += 10 * (2 + bcsign); newuhs(FALSE)
     if hero is not None:
         events += lesshungry(world, actor.id, 10 * (2 + _bcsign(item)), rng)
+    # C 786: exercise(A_WIS, FALSE) -- the booze's wisdom abuse
+    if actor.is_hero:
+        events += exercise(world, A_WIS, False, rng)
     if item.cursed:
         events.append(
             MessageEvent(
@@ -1341,7 +1387,13 @@ def peffect_object_detection(world: World, actor: Monster, item: Item, rng):
         # pline ladder is u.*-shaped; a non-hero drinker is the
         # standing gated no-op (the quaff test pins it).
         return 0, []
+    from .attrib import A_WIS, exercise
+
     events, detected = object_detect(world, actor, item)
+    # C 959: exercise(A_WIS, TRUE) -- C's return-1 arm (nothing
+    # detected) leaves before the exercise.
+    if not detected:
+        events += exercise(world, A_WIS, True, rng)
     return detected, events
 
 
@@ -1349,6 +1401,7 @@ def peffect_monster_detection(world: World, actor: Monster, item: Item, rng):
     """C: peffect_monster_detection (potion.c 913-952): the blessed
     HDetect_monsters timeout write + the monster_detect core.  Returns
     C's int (1 = nothing detected)."""
+    from .attrib import A_WIS, exercise
     from .detect import monster_detect
     from .objects_defs import Prop
     from .props import add_timeout, timeout_left
@@ -1366,6 +1419,10 @@ def peffect_monster_detection(world: World, actor: Monster, item: Item, rng):
     # see_monsters walk is skipped and the detector core runs.
     if monster_detect(world, actor, item)[1]:
         return 1, events
+    # C 950: exercise(A_WIS, TRUE) -- C's "nothing detected" arm returns
+    # before the exercise, so it is the detected arm only.
+    if actor.is_hero:
+        events += exercise(world, A_WIS, True, rng)
     return 0, events
 
 

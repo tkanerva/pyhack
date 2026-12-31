@@ -91,8 +91,10 @@ STUBs / named skips (each with its C span; none is silent):
     `chest_trap` of the box success (trap.c's box-trap machinery, the
     door's b_trapped sibling), the shop billing (add_damage /
     stolen_value -- the shop goods keep their bill, the same named
-    skip as the kick wave's), the `exercise()` calls (no attribute
-    exercise -- PLAN-EXPERIENCE), and the newsym / recalc_block_point of the
+    skip as the kick wave's), the unwired `exercise()` calls (C 130 /
+    133 / 224 / 238 / 248 / 917 / 1045 -- `core.attrib.exercise` landed
+    in Wave 205; the pick_lock pair 94 / 157 IS wired below), and the
+    newsym / recalc_block_point of the
     locked / unlocked transitions (a locked door blocks exactly as a
     closed one did -- only the trapped door's destruction changes the
     vision, and that keeps its unblock_point).

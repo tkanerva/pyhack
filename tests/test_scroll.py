@@ -4327,7 +4327,9 @@ def test_magic_mapping_maps_the_level():
     # an unexplored wall square: never seen, memory still blank
     w.map.tiles[0][3] = Tile(typ=TerrainType.STONE)
     scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
-    ev = read(w, scr, SeqRng())
+    # SeqRng(0): the walk is draw-free, so the one draw is C 1443's
+    # exercise(A_WIS, TRUE) tail inside do_mapping (rn2(19)).
+    ev = read(w, scr, SeqRng(0))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "A map coalesces in your mind!",
@@ -4351,7 +4353,8 @@ def test_magic_mapping_blessed_finds_secret_doors():
     w = make_world()
     w.map.tiles[5][4] = Tile(typ=TerrainType.SDOOR, horizontal=True)
     scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING, blessed=True))
-    ev = read(w, scr, SeqRng())
+    # SeqRng(0): do_mapping's C 1443 exercise(A_WIS, TRUE) is the draw.
+    ev = read(w, scr, SeqRng(0))
     assert texts(ev) == [
         "As you read the scroll, it disappears.",
         "A map coalesces in your mind!",
@@ -4478,7 +4481,8 @@ def test_magic_mapping_maps_seen_traps_and_engravings():
     w.traps[trap.id] = trap
     w.map.tiles[3][6].engr = Engraving(text="ElfStone")
     scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
-    read(w, scr, SeqRng())
+    # SeqRng(0): do_mapping's C 1443 exercise(A_WIS, TRUE) is the draw.
+    read(w, scr, SeqRng(0))
     # the seen trap's glyph is in the memory
     assert w.map.tiles[3][3].glyph == trap_to_glyph(trap)
     # the engraving square keeps its background (the engraving IS the
@@ -4505,6 +4509,7 @@ def test_magic_mapping_keeps_a_shown_object():
 
     w.map.tiles[2][3].glyph = obj_to_glyph(it)
     scr = add_scroll(w, make_scroll(ScrollType.MAGIC_MAPPING))
-    read(w, scr, SeqRng())
+    # SeqRng(0): do_mapping's C 1443 exercise(A_WIS, TRUE) is the draw.
+    read(w, scr, SeqRng(0))
     # the object glyph survived the mapping
     assert w.map.tiles[2][3].glyph == obj_to_glyph(it)

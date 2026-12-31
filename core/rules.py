@@ -649,6 +649,7 @@ def make_sick(
     xtime: int,
     talk: bool = True,
     sick_type: int = 0,
+    rng=None,
 ) -> List[Event]:
     """C: make_sick (potion.c 136-192) -- the sickness timeout writer.
 
@@ -657,8 +658,10 @@ def make_sick(
     either halves the counter (partly cured) or zeroes it (fully
     cured).  The delayed-killer bookkeeping (find_delayed_killer /
     delayed_killer / dealloc_killer) is the port's named skip (no
-    delayed-killer machinery); the exercise(A_CON, FALSE) tail is the
-    standing skip (no attribute-exercise system, PLAN-EXPERIENCE).
+    delayed-killer machinery).  C 179-180's ``if (Sick)
+    exercise(A_CON, FALSE)`` rides the STILL-SICK arm only: a cure
+    leaves Sick at 0 and draws nothing, which is why ``rng`` stays
+    optional for the cure callers (healup / the holy water arm).
     ``sick_type`` is C's u.usick_type bit mask (SICK_FOO / SICK_VOM /
     SICK_ALL); the port keeps it as a plain int on the Monster."""
     t = world.actors[target_id]
@@ -698,6 +701,14 @@ def make_sick(
                     else f"{t.name} feels cured."
                 )
             )
+    if t.sick:
+        # C 179-180: ``if (Sick) exercise(A_CON, FALSE);`` -- C runs the
+        # exercise only while the hero is still sick, so the cure arm
+        # above spends no draw.
+        from .attrib import A_CON, exercise
+
+        assert rng is not None, "make_sick's still-sick arm needs an rng"
+        events += exercise(world, A_CON, False, rng)
     return events
 
 

@@ -41,7 +41,8 @@ named here, none is silent -- PLAN-POLYMORPH.md §5):
 - the light source (emits_light / new_light_source) -- C 720-730;
 - the conduct / livelog -- C 750-754;
 - the attribute exercise (exercise A_CON/A_WIS/A_STR) -- C 758, 810,
-  1172 (no exercise system);
+  1172 (the CALL SITES are unwired: core.attrib.exercise landed in
+  Wave 205, so the old "no exercise system" reason is obsolete);
 - the race-table strength exceptions -- C 1076-1119 (decision 8);
 - retouch_equipment / selftouch (the cockatrice corpse contact) --
   C 1021-1027;
