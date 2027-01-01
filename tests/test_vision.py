@@ -11,12 +11,13 @@ tests/test_step.py.
 
 Two PORT MODELS this file pins, neither of which is a C rule:
 
-  * no light sources.  C keeps two separate bits per square
-    (IN_SIGHT / COULD_SEE, vision.h 28-29) and vision_recalc() only sets
-    IN_SIGHT where the square is COULD_SEE *and* lit, or inside the
-    xray/night-vision circle (vision.c 670-698, 755-756), so
-    can_see() == could_see() is the port's stand-in -- see
-    test_can_see_matches_could_see_without_lighting.
+  * the IN_SIGHT decision is C's lit/TEMP_LIT rule (vision.c 703,
+    755-784), landed in PLAN-LIGHT phase B2: C keeps two separate bits
+    per square (IN_SIGHT / COULD_SEE, vision.h 28-29) and
+    vision_recalc() only sets IN_SIGHT where the square is COULD_SEE
+    *and* lit or TEMP_LIT (plus the door/wall neighbour rule at
+    760-784) -- see test_can_see_matches_could_see_on_a_fully_lit_map.
+    The xray/night-vision circle (vision.c 670-698) is still unported.
   * the map is a plain `width` x `height` rectangle of real tiles,
     where C's grid has an unusable column 0 (vision_reset() starts its
     row scan at x = 1 because "location (0,y) is always stone",
@@ -202,21 +203,24 @@ def test_algorithm_c_wall_with_gap():
     assert got == expected
 
 
-def test_can_see_matches_could_see_without_lighting():
-    """PORT MODEL: with no light system yet, everything the hero could
-    see is treated as lit, so can_see() == could_see().
+def test_can_see_matches_could_see_on_a_fully_lit_map():
+    """A fully lit map: can_see() == could_see() exactly.
 
     C: the two are different bits (vision.h 28-29) and vision_recalc()
     sets IN_SIGHT only for (a) squares inside the night/xray-vision
     circles (u.nv_range starts at 1, u_init.c 1019; vision.c 670-698)
     and (b) COULD_SEE squares that are `lit` or carry light.c's
     TEMP_LIT bit (755-756, 786-787), plus the one-sided wall/door hack
-    at 760-784.  Both queries return the raw bit (IN_SIGHT /
-    COULD_SEE), so compare as booleans."""
-    w = make_world(
-        map=make_map(width=5, height=5, walls=((2, 0), (2, 1), (2, 3), (2, 4))),
-        hero=make_hero(pos=(0, 2)),
-    )
+    at 760-784.  The PLAN-LIGHT phase B2 switch-over landed (b): with
+    every tile lit, every COULD_SEE cell is IN_SIGHT too (the wall
+    tiles here are STONE, so the 760-784 neighbour rule does not
+    bite).  Both queries return the raw bit (IN_SIGHT / COULD_SEE),
+    so compare as booleans."""
+    m = make_map(width=5, height=5, walls=((2, 0), (2, 1), (2, 3), (2, 4)))
+    for row in m.tiles:
+        for tile in row:
+            tile.lit = True
+    w = make_world(map=m, hero=make_hero(pos=(0, 2)))
     vision_recalc(w)
     for y in range(5):
         for x in range(5):
@@ -361,7 +365,11 @@ def test_a_blind_hero_could_still_see_but_sees_nothing():
     show_mem arm (display.c 953, 1094-1096), and levl[].glyph is "what
     the hero thinks is there" (rm.h 160).  The port's display layer
     reads can_see() instead (tests/test_display.py)."""
-    w = make_world(monsters=[make_monster(pos=(8, 4))])
+    m = make_map()
+    for row in m.tiles:
+        for tile in row:
+            tile.lit = True
+    w = make_world(map=m, monsters=[make_monster(pos=(8, 4))])
     vision_recalc(w)
     assert can_see(w, (7, 4))
     assert m_can_see_u(w, w.actors["goblin_0"])

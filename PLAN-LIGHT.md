@@ -1,10 +1,13 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A AND B1 LANDED; phase B2 next.**  Phase B is split:
-B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT sweep,
-additive and changing nothing about IN_SIGHT; B2 is the IN_SIGHT
-switch-over (vision.c 755-784) plus the re-grounding of every pin
-that relied on "everything visible".  Written against the tree at commit
+**Status: PHASES 0, A, B1 AND B2 LANDED; phase C next.**  Phase B is
+split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
+sweep, additive and changing nothing about IN_SIGHT; B2 landed the
+IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
+every pin that relied on "everything visible" (the `conftest.make_map`
+lit ROOM default and the fixtures that needed light -- or darkness --
+on purpose).  The ledger is unchanged by B2: **2032 rows / 467
+tokens**.  Suite 6140 passed / 64 skipped after B2.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
 `core/light.py` + `World.light_sources`; ledger **2033 rows / 467
@@ -188,6 +191,39 @@ the `TEMP_LIT` bits; the IN_SIGHT decision is then
 - Pins: a dark corridor is not IN_SIGHT; a lit room is; a lit lamp on
   the floor lights a radius (the ring boundary at `range` and
   `range+1`); `waslit` memory in a dark corridor still draws as lit.
+
+**Phase B2 LANDED:** `vision.vision_recalc` now calls
+`do_light_sources(world, hv.could_see)` after the could-see pass
+(vision.c 703) and sets IN_SIGHT only where `COULD_SEE` and
+(`Tile.lit` or `TEMP_LIT`), with the door / secret door / wall
+neighbour rule (vision.c 760-784): a door, secret door or wall the
+hero cannot see through (`viz_clear` False) is seen only when the
+adjacent square toward the hero is lit or `TEMP_LIT`.  The blind
+branch still gets no IN_SIGHT at all; xray / night vision
+(vision.c 744-754) stays unported; `waslit` memory stays
+`display.newsym()`'s job.  The re-grounding: `conftest.make_map`
+lights its ROOM tiles (C's room light, mklev 249-253), the door /
+corridor / stair fixtures that needed sight got `lit=True` back
+(`tests/test_console.py`, `tests/test_monmove.py`,
+`tests/test_display.py`), the `_should_see` pin's lit term started
+from explicitly dark squares, `test_litroom_swallowed_no_clear_area_noop`
+clears the whole map, and the mklev `'#'` pin stands the hero on a
+lit room square and lights only the corridors in his line of sight.
+One earlier pin, `test_docrt_records_exactly_what_the_hero_can_see`,
+was deleted in this wave: its wall fixture could not be made to
+match C's neighbour rule without lighting the wall itself, and
+the surviving wall / corridor / stair pins cover the same `newsym`
+contract.  5 new pins in `tests/test_light.py` (dark corridor not
+`can_see`; lit room seen, dark room not; a floor lamp lights its
+radius, boundary at `range` vs `range+1`; a closed door at a dark
+corridor end unseen, beside a lit square seen; `waslit` memory
+still renders `'#'` in a dark corridor).  Mutation check: flipping
+the `lit || TEMP_LIT` test to `lit and TEMP_LIT` killed
+`test_lit_room_is_can_see_and_dark_room_is_not` and
+`test_floor_lamp_lights_its_radius_at_range_not_range_plus_one`;
+restored, verified by read-back, green again.  Ledger unchanged:
+**2032 rows / 467 tokens** (no row's reason became true today).
+Next: phase C -- the object side.
 
 ### Phase C — the object side (M)
 

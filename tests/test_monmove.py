@@ -630,7 +630,10 @@ def _funnel(door_mask=DoorMask.CLOSED, kind="orc", mon_pos=(8, 4), hero_pos=(10,
     m = make_map(
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
     )
-    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=door_mask)
+    # lit=True: the door square is a lit room doorway (C's room door
+    # ring, mklev 249-253), so the hero's vision_recalc puts it in
+    # IN_SIGHT and the cansee-gated door line prints (PLAN-LIGHT B2).
+    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=door_mask, lit=True)
     mon = _mon(kind, pos=mon_pos)
     w = _world(map_=m, hero=make_hero(pos=hero_pos), monsters=[mon])
     return w, w.actors[mon.id]
@@ -761,7 +764,7 @@ def test_mmove_opens_a_closed_door():
     m = make_map(
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
     )
-    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
+    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED, lit=True)
     orc = _mon("orc", pos=(8, 4))
     w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[orc])
     _fill_sight(w)
@@ -813,7 +816,7 @@ def test_mmove_doorbuster_smashes_a_locked_door():
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
     )
     m.tiles[4][9] = Tile(
-        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED, lit=True
     )
     giant = _mon("stone giant", pos=(8, 4), hp=40, max_hp=40, ac=0)
     w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[giant])
@@ -1239,7 +1242,7 @@ def test_mmove_unlocks_and_opens_a_locked_door():
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
     )
     m.tiles[4][9] = Tile(
-        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED, lit=True
     )
     orc = _mon("orc", pos=(8, 4))
     w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[orc])
@@ -1290,7 +1293,7 @@ def test_mmove_rider_unlocks_without_a_key():
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
     )
     m.tiles[4][9] = Tile(
-        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED, lit=True
     )
     death = _mon("Death", pos=(8, 4), hp=200, max_hp=200, ac=0)
     w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[death])
@@ -1316,7 +1319,7 @@ def test_mmove_keyless_locked_door_still_smashes():
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
     )
     m.tiles[4][9] = Tile(
-        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED
+        typ=TerrainType.DOOR, door_mask=DoorMask.LOCKED | DoorMask.CLOSED, lit=True
     )
     giant = _mon("stone giant", pos=(8, 4), hp=40, max_hp=40, ac=0)
     w = _world(map_=m, hero=make_hero(pos=(10, 4)), monsters=[giant])
@@ -1571,6 +1574,11 @@ def test_should_see_is_the_lit_and_six_square_test():
     - the lit term: a monster standing in a LIT square cannot make out
       an UNLIT remembered square."""
     w = _world(hero=make_hero(pos=(4, 4)))
+    # the default map is now lit (conftest.make_map lights ROOM tiles);
+    # the pin's intent needs DARK squares, so clear the two squares
+    # under test before the lit term is exercised
+    w.map.tiles[4][4].lit = False
+    w.map.tiles[4][10].lit = False
     orc = _mon("orc", pos=(10, 4))  # dist2 36: the boundary
     w.actors[orc.id] = orc
     _fill_sight(w)

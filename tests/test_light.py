@@ -5,11 +5,13 @@ Pins for the five landed list functions -- new_light_source /
 new_light_core (light.c 61-65 / 68-94), del_light_source /
 delete_ls (98-138 / 141-165) and any_light_source (718-722) --
 over World.light_sources (C's light_base, decl.h 542), and for
-do_light_sources (light.c 168-250), the TEMP_LIT sweep (phase B1).
-The pins read C, not the plan: `type` is enum ls_sources
-(vision.h 15-20), what the light is attached to, not the kind of
-lamp.  Phase B1 changes nothing about IN_SIGHT -- that switch-over
-is phase B2.
+do_light_sources (light.c 168-250), the TEMP_LIT sweep (phase B1),
+and for the IN_SIGHT switch-over (phase B2): vision_recalc now
+calls do_light_sources and sets IN_SIGHT only where COULD_SEE and
+(Tile.lit or TEMP_LIT), with the door / wall neighbour rule
+(vision.c 755-784).  The pins read C, not the plan: `type` is
+enum ls_sources (vision.h 15-20), what the light is attached to,
+not the kind of lamp.
 """
 
 from __future__ import annotations
@@ -30,8 +32,18 @@ from core.light import (
     new_light_core,
     new_light_source,
 )
-from core.types import Item, ObjectType
-from core.vision import COULD_SEE, IN_SIGHT, TEMP_LIT, MAX_RADIUS, view_from
+from core import display
+from core.types import DoorMask, Item, ObjectType, TerrainType, Tile
+from core.vision import (
+    COULD_SEE,
+    IN_SIGHT,
+    TEMP_LIT,
+    MAX_RADIUS,
+    can_see,
+    could_see,
+    view_from,
+    vision_recalc,
+)
 from conftest import make_hero, make_map, make_monster, make_world
 
 
@@ -540,3 +552,101 @@ def test_do_light_sources_clamps_to_the_map_bounds():
     if rows[0][3] & TEMP_LIT:
         facts.append("square at range+1 unexpectedly TEMP_LIT")
     assert not facts, str(facts)
+
+
+# ============================================================
+# Phase B2: the IN_SIGHT switch-over (vision.c 755-784)
+# ============================================================
+#
+# vision_recalc now calls do_light_sources and sets IN_SIGHT only
+# where COULD_SEE and (Tile.lit or TEMP_LIT); a door / secret door /
+# wall the hero cannot see through (viz_clear False) is seen only
+# when the adjacent square toward the hero is lit or TEMP_LIT.
+
+
+def _darken(world):
+    """Clear `lit` on every tile: the dark-map fixture.  conftest's
+    make_map lights ROOM tiles, so a dark map is made by clearing."""
+    for row in world.map.tiles:
+        for tile in row:
+            tile.lit = False
+
+
+def test_dark_corridor_is_not_can_see():
+    """Pin (B2): a dark CORR square the hero could see is not IN_SIGHT
+    -- COULD_SEE without lit / TEMP_LIT gives no can_see."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.map.tiles[4][8] = Tile(typ=TerrainType.CORR, lit=False)
+    vision_recalc(world)
+    assert could_see(world, (8, 4))
+    assert not can_see(world, (8, 4))
+    assert world.map.tile_at((8, 4)).waslit is False
+
+
+def test_lit_room_is_can_see_and_dark_room_is_not():
+    """Pin (B2): a lit ROOM square is IN_SIGHT; the same square with
+    `lit` cleared is not -- Tile.lit is the room-lighting half."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    vision_recalc(world)
+    assert can_see(world, (8, 4))
+    world.map.tiles[4][8].lit = False
+    vision_recalc(world)
+    assert could_see(world, (8, 4))
+    assert not can_see(world, (8, 4))
+
+
+def test_floor_lamp_lights_its_radius_at_range_not_range_plus_one():
+    """Pin (B2): a lamp lying on the floor lights its radius through
+    TEMP_LIT -- squares at `range` are IN_SIGHT, squares at
+    `range + 1` are not, on a dark map with no lit tiles at all."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    _darken(world)
+    world.items["lamp_0"] = _lamp(pos=(6, 2))
+    new_light_source(world, 6, 2, 3, LS_OBJECT, "lamp_0")
+    vision_recalc(world)
+    assert can_see(world, (6, 2))  # the lamp square itself
+    assert can_see(world, (9, 2))  # range, east
+    assert can_see(world, (6, 5))  # range, south (circle offset 0)
+    assert can_see(world, (3, 2))  # range, west
+    assert not can_see(world, (10, 2))  # range + 1, east
+    assert not can_see(world, (6, 6))  # range + 1, south
+    assert not can_see(world, (2, 2))  # range + 1, west
+    assert could_see(world, (10, 2))  # the light, not the line of sight
+
+
+def test_closed_door_at_dark_corridor_end_unseen_beside_lit_square_seen():
+    """Pin (B2): the door / wall neighbour rule (vision.c 760-784).
+    A closed door at the end of a dark corridor is not IN_SIGHT even
+    though the hero could see it; the same door, with the square
+    toward the hero lit, is seen."""
+    open_sq = ((8, 4), (9, 4), (10, 4))
+    m = make_map(
+        walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
+    )
+    m.tiles[4][9] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
+    world = make_world(map=m, hero=make_hero(pos=(10, 4)))
+    _darken(world)
+    vision_recalc(world)
+    assert could_see(world, (9, 4))
+    assert not can_see(world, (9, 4))  # dark neighbour toward the hero
+    assert not could_see(world, (8, 4))  # the door blocks the line
+    world.map.tiles[4][10].lit = True  # the square beside the door
+    vision_recalc(world)
+    assert can_see(world, (9, 4))
+
+
+def test_waslit_memory_renders_as_remembered_in_a_dark_corridor():
+    """Pin (B2): waslit memory (newsym sets it from `lit` when the
+    square is seen) survives the light going out -- a corridor seen
+    lit keeps its '#' memory when the hero can no longer see it."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.map.tiles[4][7] = Tile(typ=TerrainType.CORR, lit=True)
+    display.docrt(world)
+    tile = world.map.tile_at((7, 4))
+    assert tile.waslit is True
+    assert display.glyph_to_char(tile.glyph) == "#"
+    tile.lit = False
+    display.docrt(world)
+    assert not can_see(world, (7, 4))
+    assert tile.waslit is True  # the memory is not rewritten in the dark
+    assert display.glyph_to_char(tile.glyph) == "#"

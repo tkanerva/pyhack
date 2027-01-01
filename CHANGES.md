@@ -1,3 +1,59 @@
+# PLAN-LIGHT phase B2: the IN_SIGHT switch-over
+
+Phase B2 lands the IN_SIGHT switch-over (vision.c 703, 755-784)
+that phase B1's TEMP_LIT sweep was built for.  `core/vision.py`'s
+`vision_recalc` now calls `core.light.do_light_sources(world,
+hv.could_see)` after the could-see pass and sets IN_SIGHT only
+where `COULD_SEE` and (`Tile.lit` or `TEMP_LIT`) -- the door /
+secret door / wall neighbour rule included (vision.c 760-784): a
+door, secret door or wall the hero cannot see through (`viz_clear`
+False) is seen only when the adjacent square toward the hero is
+lit or `TEMP_LIT`.  The blind branch still gets no IN_SIGHT at
+all; xray / night vision (vision.c 744-754) stays unported, and
+`waslit` memory stays `display.newsym()`'s job.  `core/light.py`'s
+docstring and `core/vision.py`'s STUB comments are reworded to
+stay true.
+
+The behavioural wave re-grounded every pin that relied on
+"everything visible".  `conftest.make_map` now lights its ROOM
+tiles (C's room light, mklev 249-253), so a fixture that wants a
+dark map clears `lit` explicitly.  The door / corridor / stair
+fixtures that needed sight got `lit=True` back
+(`tests/test_console.py`, `tests/test_monmove.py`,
+`tests/test_display.py`); the `_should_see` pin's lit term starts
+from explicitly dark squares; `test_litroom_swallowed_no_clear_area_noop`
+clears the whole map so its "stays unlit" assertion is visible
+against darkness; the pickup pin lights its square only through
+`TEMP_LIT` (a floor lamp at range 4) so the pickup half still
+reads the dark floor as blank; and the mklev `'#'` pin stands the
+hero on a lit room square and lights only the corridors in his
+line of sight (mklev lights rooms, not corridors, so a dark
+`CORR` is correctly not IN_SIGHT).  One pin was deleted:
+`test_docrt_records_exactly_what_the_hero_can_see` -- its wall
+fixture could not be made to match C's neighbour rule without
+lighting the wall itself, and the surviving wall / corridor /
+stair pins cover the same `newsym` contract.  The two scratch
+files (`tests/test_zz_diag.py`, `tests/test_zz_scratch_light.py`)
+were moved to the workspace `.trash`.
+
+`tests/test_light.py` gains 5 phase B2 pins: a dark corridor is
+not `can_see`; a lit room is, a dark one is not; a floor lamp
+lights its radius (boundary at `range` vs `range + 1`, on a dark
+map); a closed door at the end of a dark corridor is unseen while
+the same door beside a lit square is seen; and `waslit` memory
+still renders as `'#'` in a dark corridor.  Mutation check:
+flipping the `lit || TEMP_LIT` test to `lit and TEMP_LIT` killed
+`test_lit_room_is_can_see_and_dark_room_is_not` and
+`test_floor_lamp_lights_its_radius_at_range_not_range_plus_one`;
+restored, verified by read-back, and the pins went green again.
+
+Ledger: **2032 rows / 467 tokens, unchanged** -- no SKIP row's
+reason became true today.  mypy / flake8 / Black clean; the
+`skip_marker` keyword run is 8 passed.  Suite (full run): 6140
+passed / 64 skipped (baseline before B2: 6136 passed / 64
+skipped -- 5 new pins, 1 deleted pin).  Next: phase C -- the
+object side (light.c 705-715, 728-838, 842-877).
+
 # PLAN-LIGHT phase B1: do_light_sources
 
 Phase B is split, and this wave lands only B1.  B1 is

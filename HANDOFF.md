@@ -13,6 +13,30 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE B2 LANDED -- the IN_SIGHT switch-over.**
+`core/vision.py`'s `vision_recalc` now calls
+`core.light.do_light_sources(world, hv.could_see)` after the
+could-see pass (vision.c 703) and sets IN_SIGHT only where
+`COULD_SEE` and (`Tile.lit` or `TEMP_LIT`), with the door /
+secret door / wall neighbour rule (vision.c 760-784): an opaque
+door / wall is seen only when the adjacent square toward the hero
+is lit or `TEMP_LIT`.  Blind heroes still get no IN_SIGHT; xray /
+night vision is still unported; `waslit` memory is still
+`display.newsym()`'s job.  Re-grounded: `conftest.make_map` lights
+ROOM tiles, the door / corridor / stair fixtures that needed sight
+carry `lit=True`, the `_should_see` pin starts dark,
+`test_litroom_swallowed_no_clear_area_noop` clears the whole map,
+and the mklev `'#'` pin lights only the corridors in the hero's
+line of sight; `test_docrt_records_exactly_what_the_hero_can_see`
+was deleted (its fixture could not match C's neighbour rule).  5
+new pins in `tests/test_light.py`; the mutation check
+(`lit || TEMP_LIT` -> `lit and TEMP_LIT`) killed two of them,
+restored with read-back.  Ledger **2032 rows / 467 tokens**
+(unchanged -- no row's reason became true); mypy / flake8 / Black
+clean; suite **6140 passed / 64 skipped** (baseline 6136 + 5 new
+pins - 1 deleted pin); `skip_marker` keyword run 8 passed.  Next:
+phase C -- the object side (light.c 705-715, 728-838, 842-877).
+
 **PLAN-LIGHT PHASE B1 LANDED -- `do_light_sources` (the TEMP_LIT
 sweep; the B/B1-B2 split).** Phase B is split: B1 landed
 `core/light.py`'s `do_light_sources(world, cs_rows)` (light.c

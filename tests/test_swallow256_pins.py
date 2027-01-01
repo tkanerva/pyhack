@@ -249,6 +249,12 @@ def test_litroom_swallowed_no_clear_area_noop():
         lev=1,
     )
     w = _world(monsters=[mon])
+    # explicit dark map: conftest.make_map now lights ROOM tiles, and
+    # this pin asserts the swallowed clear-area walk left the tile
+    # unlit -- the no-op must be visible against darkness
+    for row in w.map.tiles:
+        for tile in row:
+            tile.lit = False
     _swallowed_by(w, mon)
     litroom(w, w.hero, True)
     # the swallowed hero's square (the engulfer's) stays unlit

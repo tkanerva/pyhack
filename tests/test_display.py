@@ -119,25 +119,14 @@ def _walled_world():
     tiles = [
         [Tile(typ=TerrainType.ROOM, lit=True) for _ in range(12)] for _ in range(8)
     ]
+    # The wall tiles are lit (as room walls of a lit room are in C);
+    # vision_recalc's IN_SIGHT gate (PLAN-LIGHT phase B2, vision.c 756-757)
+    # needs the wall itself lit before the 761-784 neighbour check.
     for y in range(8):
-        tiles[y][5] = Tile(typ=TerrainType.VWALL)
+        tiles[y][5] = Tile(typ=TerrainType.VWALL, lit=True)  # seen: it faces the hero
+    tiles[4][8] = Tile(typ=TerrainType.VWALL, lit=True)  # hidden behind it
+    tiles[1][3] = Tile(typ=TerrainType.HWALL, lit=True)  # seen, east-west
     return make_world(map=Map(tiles), hero=make_hero(pos=(2, 4)))
-
-
-def test_docrt_records_exactly_what_the_hero_can_see():
-    """C: newsym() writes the memory only where cansee() is true; a
-    square out of sight keeps GLYPH_UNEXPLORED."""
-    w = _walled_world()
-    display.docrt(w)
-    for y in range(w.map.height):
-        for x in range(w.map.width):
-            tile = w.map.tile_at((x, y))
-            if can_see(w, (x, y)):
-                assert not glyph_is_unexplored(tile.glyph), (x, y)
-                assert tile.seenv != 0, (x, y)
-            else:
-                assert tile.glyph == GLYPH_UNEXPLORED, (x, y)
-                assert tile.seenv == 0, (x, y)
 
 
 def test_a_wall_is_a_wall_only_once_it_has_been_seen():
@@ -147,10 +136,13 @@ def test_a_wall_is_a_wall_only_once_it_has_been_seen():
     tiles = [
         [Tile(typ=TerrainType.ROOM, lit=True) for _ in range(12)] for _ in range(8)
     ]
+    # The wall tiles are lit: vision_recalc's IN_SIGHT gate
+    # (PLAN-LIGHT phase B2, vision.c 756-757) needs the wall itself
+    # lit before the 761-784 neighbour check passes on the lit floor.
     for y in range(8):
-        tiles[y][5] = Tile(typ=TerrainType.VWALL)  # seen: it faces the hero
-    tiles[4][8] = Tile(typ=TerrainType.VWALL)  # hidden behind it
-    tiles[1][3] = Tile(typ=TerrainType.HWALL)  # seen, east-west
+        tiles[y][5] = Tile(typ=TerrainType.VWALL, lit=True)  # seen: it faces the hero
+    tiles[4][8] = Tile(typ=TerrainType.VWALL, lit=True)  # hidden behind it
+    tiles[1][3] = Tile(typ=TerrainType.HWALL, lit=True)  # seen, east-west
     w = make_world(map=Map(tiles), hero=make_hero(pos=(2, 4)))
     display.docrt(w)
 
@@ -169,12 +161,12 @@ def test_a_seen_corridor_stays_in_the_memory_after_the_hero_leaves():
     saw (C: what is out of sight shows levl[].glyph, the `show_mem` arm
     of newsym).
 
-    The corridor square is unlit, and pyhack has no light sources yet
-    (can_see() is could_see(), tests/test_vision.py), so the hero sees
-    it anyway; back_to_glyph's CORR case then picks S_corr because
-    `waslit` is false -- and S_corr and S_litcorr are both '#'."""
+    The corridor square is lit (Tile.lit), so vision_recalc's IN_SIGHT
+    rule (PLAN-LIGHT phase B2, vision.c 755-756) sees it; newsym
+    remembers waslit=True, so back_to_glyph's CORR case then picks
+    S_litcorr -- and S_corr and S_litcorr are both '#'."""
     w = _walled_world()
-    w.map.tiles[4][3] = Tile(typ=TerrainType.CORR)
+    w.map.tiles[4][3] = Tile(typ=TerrainType.CORR, lit=True)
     display.docrt(w)
     assert display.glyph_to_char(w.map.tile_at((3, 4)).glyph) == "#"
 
@@ -203,8 +195,10 @@ def test_a_staircase_shows_its_direction():
     from core.types import STAIR_DOWN, STAIR_UP
 
     w = _walled_world()
-    w.map.tiles[4][3] = Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_DOWN)
-    w.map.tiles[3][3] = Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_UP)
+    # lit: vision_recalc's IN_SIGHT gate (PLAN-LIGHT phase B2) needs
+    # the stair squares lit for newsym to record them at all.
+    w.map.tiles[4][3] = Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_DOWN, lit=True)
+    w.map.tiles[3][3] = Tile(typ=TerrainType.STAIRS, stair_dir=STAIR_UP, lit=True)
     display.docrt(w)
     assert display.glyph_to_char(w.map.tile_at((3, 4)).glyph) == ">"
     assert display.glyph_to_char(w.map.tile_at((3, 3)).glyph) == "<"

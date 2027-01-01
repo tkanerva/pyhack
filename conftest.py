@@ -29,8 +29,19 @@ MONSTER_STATS = {
 
 
 def make_map(width=12, height=8, walls=()):
-    """An all-floor (ROOM) grid with the given wall (STONE) tiles."""
-    tiles = [[Tile(typ=TerrainType.ROOM) for _ in range(width)] for _ in range(height)]
+    """An all-floor (ROOM) grid with the given wall (STONE) tiles.
+
+    The ROOM tiles are lit (lit=True): in C a room is lit -- mklev
+    lights the rooms it builds (do_room_or_subroom sets `lit`), so a
+    fixture that wants a DARK map must clear `lit` explicitly (or
+    use CORRIDOR tiles) rather than rely on the default.  This is
+    the PLAN-LIGHT phase B2 re-grounding: vision_recalc now sets
+    IN_SIGHT only where COULD_SEE and (lit or TEMP_LIT), so an
+    all-ROOM map whose tiles were unlit would see nothing."""
+    tiles = [
+        [Tile(typ=TerrainType.ROOM, lit=True) for _ in range(width)]
+        for _ in range(height)
+    ]
     for x, y in walls:
         tiles[y][x] = Tile(typ=TerrainType.STONE)
     return Map(tiles)

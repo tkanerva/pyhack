@@ -140,6 +140,26 @@ def test_render_floor_glyph_follows_pickup():
     """An item on the floor wears its class glyph; picked up (position
     cleared, a carrier set) it vanishes from the floor."""
     w = make_world()
+    # The square is DARK (Tile.lit False): it is only IN_SIGHT
+    # (PLAN-LIGHT phase B2) through TEMP_LIT -- a lamp lying on the
+    # hero's square lights it at range 4 (the circle offset for
+    # (3, 2), two rows and three columns away, is 3, not 2), and the
+    # docrt() redraw that records the item runs on every render.
+    # Both halves stay honest: the item shows while visible; after
+    # the pickup the square is seen again (still TEMP_LIT) and
+    # back_to_glyph answers the dark floor (S_stone) as blank.  (A
+    # permanent Tile.lit would turn the pickup half '.' -- the
+    # memory of the lit floor -- not ' '.)
+    from core.light import LS_OBJECT, new_light_core
+
+    w.items["lamp_0"] = Item(
+        id="lamp_0",
+        otype=ObjectType.TOOL,
+        name="oil lamp",
+        pos=w.hero.pos,
+    )
+    new_light_core(w, w.hero.pos[0], w.hero.pos[1], 4, LS_OBJECT, "lamp_0")
+    w.map.tiles[2][3].lit = False
     it = Item(
         id="s_0",
         otype=ObjectType.SCROLL,
@@ -273,11 +293,14 @@ def test_render_shows_open_and_closed_doors():
     one -- the leaf stands across the wall.  (The old renderer used
     "'" for an open door, which no defsym.h symbol has.)"""
     w = make_world()
-    w.map.tiles[3][3] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
+    # lit door squares: IN_SIGHT (PLAN-LIGHT phase B2) needs the door
+    # itself lit before newsym records it -- the neighbour rule only
+    # covers doors the hero cannot see through
+    w.map.tiles[3][3] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED, lit=True)
     w.map.tiles[3][4] = Tile(
-        typ=TerrainType.DOOR, door_mask=DoorMask.ISOPEN, horizontal=True
+        typ=TerrainType.DOOR, door_mask=DoorMask.ISOPEN, horizontal=True, lit=True
     )
-    w.map.tiles[3][5] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.ISOPEN)
+    w.map.tiles[3][5] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.ISOPEN, lit=True)
     rows = _map_rows(render(w, []), w.map.height)
     assert rows[3][3] == "+"
     assert rows[3][4] == "|"
@@ -299,11 +322,16 @@ def test_render_shows_a_secret_door_as_a_wall():
 
 def test_render_shows_corridors_as_hash_and_lit_floor_as_dot():
     """C's map glyphs: a seen corridor is '#', a lit room floor is '.',
-    an unlit one stays blank (no light sources yet -- see
-    core.display's STUB)."""
+    an unlit one stays blank (PLAN-LIGHT phase B2: an unlit square is
+    not IN_SIGHT, so newsym never records it)."""
     w = make_world()
-    w.map.tiles[3][3] = Tile(typ=TerrainType.CORR)
+    # lit corridor: IN_SIGHT (PLAN-LIGHT phase B2) needs the square lit
+    # before newsym records it, and waslit then remembers it as lit.
+    # (4, 4) is cleared explicitly: the default map is lit, so the
+    # "unlit floor" half needs darkness on purpose.
+    w.map.tiles[3][3] = Tile(typ=TerrainType.CORR, lit=True)
     w.map.tiles[3][4] = Tile(typ=TerrainType.ROOM, lit=True)
+    w.map.tiles[4][4].lit = False
     rows = _map_rows(render(w, []), w.map.height)
     assert rows[3][3] == "#"
     assert rows[3][4] == "."
@@ -335,6 +363,31 @@ def test_a_hash_on_the_screen_is_always_a_seen_corridor():
     looked at -- never bare stone (the old renderer's `typ == CORR or
     is_wall(pos)` test painted every square of rock as '#')."""
     w = new_world(Rng(b"console:mklev"), generator=MKLEV)
+    # The hero is in a dark corridor on this seed (mklev lights rooms,
+    # not corridors), so a dark CORR is not IN_SIGHT (PLAN-LIGHT phase
+    # B2).  Stand the hero on a lit room square and recalc so the
+    # corridor beside it IS in sight: the '#' assertions keep their
+    # force, they just need a lit viewpoint.
+    from core.vision import could_see, vision_recalc
+
+    lit_rooms = [
+        (x, y)
+        for y in range(w.map.height)
+        for x in range(w.map.width)
+        if w.map.tiles[y][x].typ == TerrainType.ROOM and w.map.tiles[y][x].lit
+    ]
+    assert lit_rooms, "the mklev level has no lit room square"
+    w.hero.pos = lit_rooms[0]
+    vision_recalc(w)
+    # Give the corridors in the hero's line of sight the light: a CORR
+    # is not lit by mklev, so IN_SIGHT (PLAN-LIGHT phase B2) would
+    # keep it blank; lighting just the could_see corridors makes the
+    # '#' assertions test the glyph, not the darkness.
+    for y in range(w.map.height):
+        for x in range(w.map.width):
+            if w.map.tiles[y][x].typ == TerrainType.CORR and could_see(w, (x, y)):
+                w.map.tiles[y][x].lit = True
+    vision_recalc(w)
     rows = _map_rows(render(w, []), w.map.height)
     hashes = [
         (x, y)

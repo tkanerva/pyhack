@@ -26,9 +26,9 @@ transient flash is `LS_OBJECT` with a null id).  C's `impossible()`
 arms have no port equivalent (see core/mondata.py / core/topten.py):
 the illegal-range guard returns `None` and adds nothing, and a
 not-found delete is a documented no-op.  The vision half is still
-phase B2: `vision_recalc()` does not call `do_light_sources`
-yet and still treats every `COULD_SEE` cell as lit (phase B1
-landed `do_light_sources` itself -- see the next paragraph).
+phase B2: `vision_recalc()` now calls `do_light_sources` and
+sets IN_SIGHT only where COULD_SEE and (lit or TEMP_LIT) -- the
+switch-over landed; see the next paragraphs.
 
 **Phase B1 LANDED:** `do_light_sources` (light.c 168-250) -- the
 TEMP_LIT sweep over `World.light_sources` into the vision rows.
@@ -43,17 +43,17 @@ holds at the hero square and where `clear_path` reaches
 elsewhere.  One port rule, stated in the function docstring:
 entries whose `lev != world.lev` are skipped, because the port's
 list is flat while C's `light_base` is per-level by construction.
-`vision_recalc` does not call it yet and `IN_SIGHT` is still
-every `COULD_SEE` cell -- the switch-over is phase B2.
+`vision_recalc` now calls it (phase B2) and sets IN_SIGHT from
+the lit / TEMP_LIT rule (vision.c 755-784).
 
 The room-lighting half is landed -- `Tile.lit` (types.py 943) and
 `Tile.waslit` (types.py 962) -- and the dynamic half's list now
 exists: `Item.lamplit` (types.py 1434) and `Item.timed`
-(types.py 1479) are backed by `World.light_sources`, but
-`do_light_sources` (phase B1) now turns the entries into
-`TEMP_LIT` bits, but `vision_recalc` does not call it yet -- the
-switch-over to `COULD_SEE && (lit || TEMP_LIT)` is phase B2.  The standing `light` token already carries 4
-rows (apply.py x3, objnam.py x1).
+(types.py 1479) are backed by `World.light_sources`;
+`do_light_sources` (phase B1) turns the entries into `TEMP_LIT`
+bits, and `vision_recalc` calls it and sets IN_SIGHT from
+`COULD_SEE && (lit || TEMP_LIT)` (phase B2).  The standing `light`
+token already carries 4 rows (apply.py x3, objnam.py x1).
 
 The save / restore pair (save_light_sources 420-471,
 restore_light_sources 478-493) gets NO SKIP row and is never

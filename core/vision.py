@@ -28,11 +28,12 @@ Ported faithfully:
 
 Stubbed (STUB comments; to be filled in later):
   - light sources (light.c): the light-source home is core/light.py
-    (PLAN-LIGHT); the list and do_light_sources landed (phase B1),
-    but vision_recalc does not call it yet, so every tile the hero
-    *could* see is still treated as lit, and IN_SIGHT == COULD_SEE
-    (for a sighted hero; a blind one gets no IN_SIGHT at all, as
-    in C).  The switch-over is PLAN-LIGHT phase B2;
+    (PLAN-LIGHT).  The list, do_light_sources (phase B1) and the
+    IN_SIGHT switch-over (phase B2) have landed: vision_recalc calls
+    do_light_sources and sets IN_SIGHT only where a COULD_SEE cell is
+    lit or TEMP_LIT (door / wall neighbour rule included; a blind
+    hero still gets no IN_SIGHT at all, as in C).  The xray / night
+    vision half of the IN_SIGHT decision is still unported;
   - xray / night vision / rogue level / underwater / pit vision;
   - the seenv "seen angle" bookkeeping: C sets it in this function's
     update loop (vision.c's `lev->seenv |= new_angle(...)` calls, which
@@ -72,12 +73,13 @@ from .types import (
     World,
     is_door,
     is_obstructed,
+    is_wall,
 )
 
 # C: vision.h
 COULD_SEE = 0x1  # location could be seen, if it were lit
 IN_SIGHT = 0x2  # location can be seen
-TEMP_LIT = 0x4  # location is temporarily lit (STUB: written by core.light.do_light_sources, but vision_recalc does not call it yet -- PLAN-LIGHT phase B2)
+TEMP_LIT = 0x4  # location is temporarily lit (written by core.light.do_light_sources; vision_recalc reads it for IN_SIGHT -- PLAN-LIGHT phase B2)
 
 # C: vision.h
 MAX_RADIUS = 15
@@ -979,6 +981,16 @@ def vision_recalc(world: World) -> None:
     can_see() -- and with it the display -- answers "nothing" (C:
     vision.c's `else if (Blind)` branch computes the could-see array
     and leaves every IN_SIGHT bit clear).
+
+    For a sighted hero the IN_SIGHT decision is C's (vision.c 703,
+    755-784): after the could-see pass, do_light_sources() ORs
+    TEMP_LIT into the array for the light-source list, and a cell
+    gets IN_SIGHT only when COULD_SEE and (Tile.lit or TEMP_LIT) --
+    with the door / secret door / wall neighbour rule: a door, secret
+    door or wall the hero cannot see through (viz_clear False) is
+    seen only when the adjacent square toward the hero is lit or
+    TEMP_LIT.  Xray / night vision (vision.c 744-754) is still
+    unported; waslit memory stays display.newsym()'s job.
     """
     _ensure(world)
     m = world.map
@@ -992,19 +1004,42 @@ def vision_recalc(world: World) -> None:
         # the hero remembers.
         world.vision = hv
         return
-    # STUB: the light list and do_light_sources exist (core/light.py,
-    # PLAN-LIGHT phase B1), but vision_recalc does not call it yet,
-    # so everything the hero could see is still treated as lit, and
-    # IN_SIGHT gets every COULD_SEE cell.  C sets IN_SIGHT from room
-    # lighting, xray and night vision instead (vision.c 755-784);
-    # that switch-over is PLAN-LIGHT phase B2.
+    # PLAN-LIGHT phase B2: the IN_SIGHT switch-over (vision.c 703,
+    # 755-784).  First the TEMP_LIT sweep over the light-source list
+    # (do_light_sources, vision.c 703), then IN_SIGHT only where the
+    # hero could see AND the square is lit -- Tile.lit (room lighting)
+    # or TEMP_LIT -- except for doors / secret doors / walls the hero
+    # cannot see through (viz_clear False), where C checks the adjacent
+    # square toward the hero instead (vision.c 761-784): the door or
+    # wall is seen only if THAT square is lit or TEMP_LIT.  The
+    # waslit memory stays display.newsym()'s job; xray / night vision
+    # (vision.c 744-754) is still unported, so no IN_SIGHT comes from
+    # it here.  viz_clear is read at this moment, not lazily.
+    from .light import do_light_sources
+
+    do_light_sources(world, hv.could_see)
     for row in range(m.height):
         lo, hi = hv.row_min[row], hv.row_max[row]
         if hi < lo:
             continue
         rowp = hv.could_see[row]
         for col in range(max(0, lo), min(m.width - 1, hi) + 1):
-            if rowp[col] & COULD_SEE:
+            if not rowp[col] & COULD_SEE:
+                continue
+            tile = m.tiles[row][col]
+            if (
+                is_door(tile.typ) or tile.typ == TerrainType.SDOOR or is_wall(tile.typ)
+            ) and not m.viz_clear[row][col]:
+                # C checks the neighbour BEFORE the lit test (the
+                # lit/TEMP_LIT term below) -- the door/wall is seen
+                # only if THAT square is lit or TEMP_LIT, whatever
+                # this tile's own lit state.
+                dx = (hx > col) - (hx < col)
+                dy = (hy > row) - (hy < row)
+                nx, ny = col + dx, row + dy
+                if m.tiles[ny][nx].lit or hv.could_see[ny][nx] & TEMP_LIT:
+                    rowp[col] |= IN_SIGHT
+            elif tile.lit or rowp[col] & TEMP_LIT:
                 rowp[col] |= IN_SIGHT
     world.vision = hv
 
