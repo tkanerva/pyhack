@@ -13,6 +13,26 @@ still bind.
 
 ## 2. Status
 
+**PLAN-SAVE-RESTORE PHASE E LANDED -- the regression suite
+(pins only, `tests/test_save.py` now 12 pins).** Three new pins
+close the plan: the same-next-events headline (save a stepped
+world, `core.step.step` both halves with the same `WaitCommand`,
+events / turn / hero position / actors equal and the rngs still
+agreeing on a following draw -- proof the rng rode along and a
+load never re-seeds), the round trip over the timed-intrinsic
+and track state (property timers set via `core.props.set_timeout`
+pinned non-vacuously on `you(hero).prop_timers`; correction --
+the plan said `ultrack`, which does not exist: the hero track is
+`World.utrack` / `utpnt` and the per-monster track is
+`Monster.mtrack`), and both rng kinds (`random.Random(42)` and
+`core.rnd.Rng` both continuing their streams). Docstrings
+cleaned up to describe the finished file. Mutation check:
+`restore_game` handing back a freshly seeded rng killed the
+same-next-events and both-rng-kinds pins; restored with read-back
+verification. Ledger unchanged (2011 rows / 467 tokens); suite
+**6104 passed / 64 skipped**; mypy / flake8 / Black clean. The
+plan is complete -- phases 0, A, B, C, D and E landed.
+
 **PLAN-SAVE-RESTORE PHASE D LANDED -- the ledger sweep (the six
 `save-format` rows).**  The pickle in `core/save.py`
 (`SaveGame` / `save_game` / `restore_game`) IS the serialiser, so

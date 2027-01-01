@@ -1,22 +1,29 @@
-"""PLAN-SAVE-RESTORE phase A and phase B: the save record, the API
-and the save-safety guard.
+"""PLAN-SAVE-RESTORE phases A, B and E: the save record, the API,
+the save-safety guard and the regression suite.
 
-The pins here are the phase A contract of ``core/save.py``: the
-round trip on a stepped world, the restored rng continuing the
-stream, the version refusal, the dropped prompt callables and the
-``SaveRefused`` type.  Phase B adds the occupation refusal (pinned
-as a refusal, and the same save succeeding once the occupation
-ends), the loud ``SaveRefused`` for other unpicklable state, and
-the no-live-generator tripwire over a restored world.
+The pins here are the contract of ``core/save.py``: the round trip
+on a stepped world, the restored rng continuing the stream, the
+version refusal, the dropped prompt callables and the
+``SaveRefused`` type (phase A); the occupation refusal, pinned as
+a refusal with the same save succeeding once the occupation ends,
+the loud ``SaveRefused`` for other unpicklable state, and the
+no-live-generator tripwire over a restored world (phase B); and
+the phase E regression pins -- the same-next-events headline (both
+halves ``step()`` on the same command and agree), the round trip
+over the timed-intrinsic and track state, and both rng kinds
+(``core.rnd.Rng`` and the demo ``random.Random``).
 """
 
 import pickle
+import random
 import types
 
 import pytest
 
 from core.commands import MoveCommand, WaitCommand
 from core.occupation import start_occupation
+from core.objects import Prop
+from core.props import set_timeout
 from core.rnd import Rng
 from core.save import SAVE_VERSION, SaveGame, SaveRefused, restore_game, save_game
 from core.step import step
@@ -28,6 +35,7 @@ from core.types import (
     ObjectType,
     TimerFunc,
     TimerKind,
+    you,
 )
 from core.vision import vision_recalc
 from conftest import make_hero, make_map, make_monster, make_world
@@ -187,7 +195,9 @@ def test_prompt_callables_are_dropped():
 def test_save_refused_is_a_message_carrying_exception():
     """Pin: ``SaveRefused`` is an ``Exception`` carrying its message.
 
-    Phase B raises it; this wave contracts only the type.
+    Phase B raises it -- the occupation refusal and the loud
+    refusal of other unpicklable state -- and this pin contracts
+    the type and the message it carries.
     """
     exc = SaveRefused("You cannot save the game while you are eating.")
     assert isinstance(exc, Exception)
@@ -318,4 +328,92 @@ def test_no_live_generator_anywhere_in_a_restored_world():
     world, rng = _stepped_world()
     restored, _restored_rng = restore_game(save_game(world, rng))
     facts = _find_generators(restored)
+    assert not facts, str(facts)
+
+
+def test_same_next_events_after_restore():
+    """Pin: a restored world and rng produce the same next events.
+
+    The headline phase E pin: save a stepped world, restore it,
+    then step both halves with the same command (a WaitCommand)
+    and the event lists must be equal, the two worlds must agree
+    afterwards (turn, hero position, actors) and the two rngs
+    must still agree on a following draw -- proof the rng rode
+    along and a load never re-seeds.
+    """
+    world, rng = _stepped_world()
+    restored, restored_rng = restore_game(save_game(world, rng))
+    original_events = step(world, WaitCommand(), rng)
+    restored_events = step(restored, WaitCommand(), restored_rng)
+    facts = []
+    if original_events != restored_events:
+        facts.append("events differ")
+    if restored.turn != world.turn:
+        facts.append("turn differs")
+    if restored.hero.pos != world.hero.pos:
+        facts.append("hero position differs")
+    if restored.actors != world.actors:
+        facts.append("actors differ")
+    if restored_rng.rn2(1000) != rng.rn2(1000):
+        facts.append("rng draw differs")
+    assert not facts, str(facts)
+
+
+def test_round_trip_covers_prop_timers_and_track():
+    """Pin: the round trip covers timed intrinsics and track state.
+
+    The stepped world is given property timers through
+    core.props.set_timeout and track state (world.utrack / utpnt
+    and Monster.mtrack) before the save, so the equality checks
+    are non-vacuous -- an empty dict or list would compare equal
+    trivially.  The plan phase E text named ultrack, which does
+    not exist in this tree: the hero track is World.utrack (with
+    World.utpnt) and the per-monster track is Monster.mtrack.
+    """
+    world, rng = _stepped_world()
+    set_timeout(world, world.hero, Prop.INVIS, 17)
+    set_timeout(world, world.hero, Prop.FAST, 42)
+    set_timeout(world, world.hero, Prop.SEE_INVIS, 9)
+    assert you(world.hero).prop_timers == {
+        Prop.INVIS: 17,
+        Prop.FAST: 42,
+        Prop.SEE_INVIS: 9,
+    }
+    goblin = world.actors["goblin_0"]
+    goblin.mtrack = [(8, 4), (7, 4)]
+    assert goblin.mtrack
+    assert world.utrack
+    restored, _restored_rng = restore_game(save_game(world, rng))
+    assert you(restored.hero).prop_timers == you(world.hero).prop_timers
+    assert restored.utrack == world.utrack
+    assert restored.utpnt == world.utpnt
+    for actor_id, actor in world.actors.items():
+        assert restored.actors[actor_id].mtrack == actor.mtrack
+
+
+def test_both_rng_kinds_round_trip():
+    """Pin: both rng kinds round trip and continue their streams.
+
+    The game stream (core.rnd.Rng) and the demo stream
+    (random.Random(42)) both ride the save record.  The demo rng
+    is advanced before the save, so the restored stream must
+    continue from the post-save position, not restart at 42.
+    """
+    world, _rng = _stepped_world()
+    demo = random.Random(42)
+    demo.random()
+    demo.randint(1, 100)
+    restored, restored_demo = restore_game(save_game(world, demo))
+    assert isinstance(restored_demo, random.Random)
+    assert restored.turn == world.turn
+    original_draws = [demo.random() for _ in range(3)]
+    restored_draws = [restored_demo.random() for _ in range(3)]
+    game_world, game_rng = _stepped_world()
+    _restored_game, restored_rng = restore_game(save_game(game_world, game_rng))
+    assert isinstance(restored_rng, Rng)
+    facts = []
+    if restored_draws != original_draws:
+        facts.append("demo stream diverges")
+    if restored_rng.rn2(1000) != game_rng.rn2(1000):
+        facts.append("game stream diverges")
     assert not facts, str(facts)

@@ -1,6 +1,6 @@
 # PLAN-SAVE-RESTORE.md — the save game (`src/save.c` + `src/restore.c`, Python-native)
 
-**Status: PHASES 0, A, B, C AND D LANDED; phase E next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Phase C landed on top of that: the front-ends -- `main.py`'s
+**Status: PHASES 0, A, B, C, D AND E LANDED; plan complete.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Phase C landed on top of that: the front-ends -- `main.py`'s
   `--save` / `--load` flags (a quit-time save that writes nothing for a
   finished game and prints the refusal for a live occupation; a load
   that bypasses `make_rng` / `new_world` and turns a bad file into a
@@ -13,7 +13,13 @@ deletion (a closure sentence in each owning module's docstring),
 `ledger_to_dnum` / `ledger_to_dlev` re-tokenised to `visited-levels`
 instead of deleted, and the `save-format` token retired into
 `LANDED_SYSTEMS`.  The ledger is 2011 rows / 467 tokens and the
-suite is 6101 passed / 64 skipped.  Written against the tree at commit
+suite is 6101 passed / 64 skipped.  Phase E landed on top of
+that: the regression suite (pins only, ``tests/test_save.py`` --
+the same-next-events headline, the timed-intrinsic / track round
+trip and both rng kinds; the ``ultrack`` correction recorded
+below) and the plan is complete.  The ledger is unchanged (2011
+rows / 467 tokens) and the suite is 6104 passed / 64 skipped.
+Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  This is the standalone detail for `PLAN-STATE.md` §3 phase D;
 the file's divergence policy (below) is that plan's and is kept here
@@ -335,7 +341,11 @@ regression suite next.
 
 - **the round trip** — `restore_game(save_game(w, rng))` equals the
   original on turn, the actors, the items, `levels`, `dungeons`,
-  `timers`, `ultrack`, `prop_timers`;
+  `timers`, `World.utrack` / `World.utpnt` and `Monster.mtrack`,
+  `prop_timers` (the plan's original `ultrack` text was wrong --
+  no such field exists in this tree: the hero track is
+  `World.utrack` with `World.utpnt`, and the per-monster track
+  is `Monster.mtrack`; corrected when phase E landed);
 - **the SAME-NEXT-EVENTS pin** — both halves `step()` once and agree
   (the headline: the rng continues);
 - **the rng continues** — a `SeqRng`-free real `Rng`: the restored
@@ -352,6 +362,30 @@ regression suite next.
   generator on a `World` field and assert the refusal names it and no
   blob is produced;
 - **both rng kinds** (the demo `random.Random` and the generated `Rng`).
+
+**Phase E LANDED:** pins only, in `tests/test_save.py` (12 pins,
+9 existing + 3 new; no production code changed).  The
+same-next-events headline steps both halves with the same
+`WaitCommand` and pins equal events, turn, hero position, actors
+and a following draw; the timed-intrinsic / track pin sets
+property timers via `core.props.set_timeout` and pins
+`you(restored.hero).prop_timers == you(world.hero).prop_timers`
+non-vacuously, plus `World.utrack` / `World.utpnt` and
+`Monster.mtrack` for every actor (the `ultrack` correction
+above); and both rng kinds pin -- `random.Random(42)` restored
+as a `random.Random` continuing the stream, and `core.rnd.Rng`
+continuing its own.  The module docstring and the
+`SaveRefused` pin's docstring are cleaned up to describe the
+finished file.  Mutation check: `restore_game` returning a
+freshly seeded rng instead of `record.rng` killed the
+same-next-events pin (`['events differ', 'rng draw differs']`)
+and the both-rng-kinds pin (`['demo stream diverges', 'game
+stream diverges']`); the original line was restored and
+verified by read-back.  Ledger unchanged (2011 rows / 467
+tokens -- the `save-format` token left `KNOWN_NEED_TOKENS` in
+phase D); suite 6104 passed / 64 skipped; mypy / flake8 /
+Black clean.  Phases 0, A, B, C, D and E are all landed -- the
+plan is complete.
 
 ## 4. Design decisions that bind
 

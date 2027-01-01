@@ -1,3 +1,58 @@
+# PLAN-SAVE-RESTORE phase E: the regression suite
+
+Phase E lands -- the regression suite, pins only in
+``tests/test_save.py`` (12 pins now, 9 existing + 3 new); no
+production code changes, and ``core/save.py`` is untouched.  The
+new pins:
+
+- **the same-next-events headline** -- ``_stepped_world()`` is
+  saved and restored, then ``core.step.step`` runs on BOTH halves
+  with the same ``WaitCommand`` and the event lists must be equal,
+  the two worlds must agree afterwards (turn, hero position,
+  actors) and the two rngs must still agree on a following draw.
+  Facts are collected and asserted last with
+  ``assert not facts, str(facts)``.  This is the proof the rng
+  rode along and a load never re-seeds.
+- **the round trip covers the timed-intrinsic and track state** --
+  the stepped world is given property timers through
+  ``core.props.set_timeout`` (``Prop.INVIS`` 17, ``Prop.FAST`` 42,
+  ``Prop.SEE_INVIS`` 9) before the save, so
+  ``you(restored.hero).prop_timers == you(world.hero).prop_timers``
+  is non-vacuous (the original is asserted equal to the exact
+  three-entry dict first).  Correction: the plan's phase-E text
+  named ``ultrack``, which does not exist in this tree -- the
+  hero's track is ``World.utrack`` (with ``World.utpnt``, both
+  asserted) and the per-monster track is ``Monster.mtrack``
+  (pinned for every actor, with the goblin's asserted non-empty).
+  The plan's Phase E paragraph is corrected.
+- **both rng kinds** -- the demo stream ``random.Random(42)``
+  (advanced before the save) and the game stream ``core.rnd.Rng``
+  both round trip: the restored demo object is a
+  ``random.Random`` and continues the original's stream (three
+  draws compared), and the restored ``Rng`` continues its stream
+  (one ``rn2`` compared).
+
+Docstring cleanup: the module docstring now describes the
+finished file (phases A, B and E) instead of saying the occupation
+refusal is phase B's and unpinned here, and
+``test_save_refused_is_a_message_carrying_exception`` no longer
+says phase B raises it while this wave contracts only the type --
+it is true today.
+
+Mutation check: ``core/save.py``'s ``restore_game`` was mutated
+to hand back a freshly seeded ``type(record.rng)(b"mutated-seed")``
+instead of ``record.rng`` -- the same-next-events pin failed
+(``['events differ', 'rng draw differs']``) and the both-rng-kinds
+pin failed (``['demo stream diverges', 'game stream diverges']``),
+as did the phase-A rng-continuation pin.  The original line was
+restored and verified by read-back in the same script; the file
+is green again.
+
+Ledger unchanged: 2011 rows / 467 tokens (no ``SKIP:`` row moved;
+the ``save-format`` token left ``KNOWN_NEED_TOKENS`` in phase D).
+mypy / flake8 / Black clean; suite **6104 passed / 64 skipped**
+(baseline 6101 + 3 new pins).
+
 # PLAN-SAVE-RESTORE phase D: the ledger sweep
 
 The ledger sweep lands -- the six ``save-format`` rows close, by
