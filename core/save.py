@@ -3,10 +3,11 @@
 PLAN-SAVE-RESTORE phase 0 (the ledger truth, comments only): this
 module is the home for the save subsystem.  The record and the API
 land in phase A -- ``SAVE_VERSION``, ``SaveGame``, ``save_game``,
-``restore_game`` and ``SaveRefused`` -- and the occupation refusal
-in phase B.  Until then there is no executable code here; this
-docstring is the one place that says what the save subsystem is
-and why the ledger rows that name it close the way they do.
+``restore_game`` and ``SaveRefused`` -- and phase B added the
+occupation refusal and the loud refusal of any other unpicklable
+state.  This docstring is the one place that says what the save
+subsystem is and why the ledger rows that name it close the way
+they do.
 
 What C's save is, and that it is not the target.  C's save is a
 binary field-by-field serialiser: ``save.c`` (26 functions / 1227
@@ -62,7 +63,7 @@ The core is I/O-free.  ``save_game`` returns bytes and
 The file, and the ``--save`` / ``--load`` flags and the web route,
 belong to the front-ends (phase C).
 
-What the next wave lands: ``SAVE_VERSION``, the ``EDITLEVEL``
+What the record carries: ``SAVE_VERSION``, the ``EDITLEVEL``
 analogue that refuses a mismatched blob loudly, and
 ``SaveGame(version, world, rng)`` -- the save carries the rng, so
 a load never re-seeds and the restored game draws exactly as the
@@ -73,15 +74,22 @@ Phase A landed: the record and the API below this docstring --
 mismatched blob with a ``ValueError`` naming both versions),
 ``SaveGame(version, world, rng)``, ``save_game`` returning bytes
 and ``restore_game`` taking bytes and returning ``(world, rng)``
-(no re-seeding), and ``SaveRefused``, defined but not yet raised.
+(no re-seeding), and ``SaveRefused``, defined (and raised by the phase B guard
+below).
 A pickle of a ``World`` carries the full object graph, but one
 prompt-scoped state is scrubbed on the way out: ``World.__getstate__``
 (``core/types.py``) saves a clean ``GetposState()`` in place of the
 live one, so the ``getvalid`` / ``hilitefunc`` closures a prompt
 installs are dropped, never relied on, and the caller's world is not
-mutated.  What is still to come: the occupation refusal in phase B
-(``save_game`` raising ``SaveRefused`` while ``world.occupation is
-not None``) and the front-end flags in phase C.
+mutated.  Phase B landed: the save-safety guard in ``save_game`` -- the
+occupation refusal (``SaveRefused`` while ``world.occupation is
+not None``, naming the task from ``Occupation.text``; a documented,
+player-announced divergence, since the front-end prints
+``str(exc)`` and writes no file) and a loud ``SaveRefused`` for any
+other unpicklable state, instead of a traceback.  The
+prompt-scoped callables are already dropped, not relied on, by
+``World.__getstate__`` (phase A), not phase B.  What is still to
+come: the front-end flags in phase C.
 """
 
 from __future__ import annotations
@@ -101,10 +109,13 @@ version, loudly, rather than loading a half-shaped world."""
 class SaveRefused(Exception):
     """A save the port will not make.
 
-    Phase B raises this from ``save_game`` while
-    ``world.occupation is not None``; until then nothing raises it.
-    The message is the player-facing one (the front-end prints
-    ``str(exc)`` and writes no file)."""
+    ``save_game`` raises this while ``world.occupation is not
+    None`` (the documented, player-announced divergence: C saves a
+    running occupation, the port refuses, naming the task from
+    ``Occupation.text``) and when any other state on the world
+    cannot be pickled -- a loud refusal naming the offending
+    state, not a traceback.  The message is the player-facing one
+    (the front-end prints ``str(exc)`` and writes no file)."""
 
 
 @dataclass
@@ -121,15 +132,45 @@ class SaveGame:
     rng: object
 
 
+def _offending_state(world: World, exc: Exception) -> str:
+    """Name the unpicklable state, for a ``cannot save:`` refusal.
+
+    Walk the top-level entries of ``world`` and try to pickle each
+    in turn: the first that raises names itself as
+    ``f"{name} ({type(value).__name__})"``.  If nothing at the top
+    level fails (the culprit is nested deeper), fall back to the
+    original exception's text.  The walk only reads the world; it
+    mutates nothing."""
+    for name, value in vars(world).items():
+        try:
+            pickle.dumps(value)
+        except (TypeError, AttributeError):
+            return f"{name} ({type(value).__name__})"
+    return str(exc)
+
+
 def save_game(world: World, rng: object) -> bytes:
     """Serialise ``world`` and ``rng`` into a save blob.
 
     Pure: returns bytes, writes nothing, reads no clock.  The
     ``World.__getstate__`` scrub drops the prompt-scoped
     ``getpos_state`` callables (see ``core/types.py``); the caller's
-    ``world`` is not mutated.  The occupation refusal is phase B --
-    this wave does not guard it."""
-    return pickle.dumps(SaveGame(version=SAVE_VERSION, world=world, rng=rng))
+    ``world`` is not mutated.  Refuses loudly, before any blob is
+    made: while ``world.occupation is not None`` the occupation
+    refusal (phase B, a documented, player-announced divergence)
+    raises ``SaveRefused`` naming the task, and any other
+    unpicklable state converts the pickle's ``TypeError`` /
+    ``AttributeError`` into ``SaveRefused`` naming the offending
+    state, never letting a plain traceback escape.
+    """
+    if world.occupation is not None:
+        raise SaveRefused(
+            f"You cannot save the game while you are {world.occupation.text}."
+        )
+    try:
+        return pickle.dumps(SaveGame(version=SAVE_VERSION, world=world, rng=rng))
+    except (TypeError, AttributeError) as exc:
+        raise SaveRefused(f"cannot save: {_offending_state(world, exc)}") from exc
 
 
 def restore_game(blob: bytes) -> tuple[World, object]:

@@ -1,3 +1,37 @@
+# PLAN-SAVE-RESTORE phase B: core/save.py, the save-safety guard
+
+The save-safety guard lands in ``core/save.py``'s ``save_game``, on
+top of phase A's record and API.  B1, the occupation refusal: while
+``world.occupation is not None`` the save raises ``SaveRefused``
+before any pickling -- no blob, no mutation -- with the exact
+message ``"You cannot save the game while you are
+<Occupation.text>."`` (e.g. ``"You cannot save the game while you
+are eating the food ration."``).  It is the documented,
+player-announced divergence from C (which saves a running
+occupation): the front-end prints ``str(exc)`` and writes no file.
+B3, the loud refusal: the pickle runs inside a ``try``, and a
+picklability failure (``TypeError`` / ``AttributeError``) becomes
+``SaveRefused("cannot save: <the offending state>")``, naming the
+first top-level world entry that fails to pickle as ``"<name>
+(<type>)"`` (falling back to the original exception's text when the
+culprit is nested deeper) -- never a plain traceback and never a
+silently under-saved world.  B2 needed no new code: the prompt-scoped
+``getvalid`` / ``hilitefunc`` callables are already dropped by
+``World.__getstate__`` (phase A); the docstrings that still called
+them phase B's work are corrected.  Four pins land in
+``tests/test_save.py``: the mid-occupation refusal (exact message,
+no blob, occupation untouched), the same save succeeding once the
+occupation ends, an unpicklable ``world.extras`` generator refused
+as ``SaveRefused`` (not ``TypeError``) naming ``extras
+(generator)``, and a tripwire walking a restored world for any live
+``types.GeneratorType``.  The mutation check flipped the guard
+``world.occupation is not None`` -> ``is None`` and killed the
+occupation-refusal pin, then restored it and re-verified by
+read-back.
+
+Ledger unchanged (2016 rows / 468 tokens); mypy / flake8 / Black
+clean; suite **6086 passed / 64 skipped**.
+
 # PLAN-SAVE-RESTORE phase A: core/save.py, the record and the API
 
 The save record and its API land, extending phase 0's ledger-truth

@@ -13,29 +13,33 @@ still bind.
 
 ## 2. Status
 
-**PLAN-SAVE-RESTORE PHASE A LANDED -- the record and the API.**
-`core/save.py` now carries the record and the API on top of phase
-0's ledger-truth docstring (kept intact, a phase-A note appended):
-`SAVE_VERSION = 1` (the EDITLEVEL analogue -- `restore_game` refuses
-a mismatched blob with a ValueError naming both versions, never
-loading a half-shaped record), `SaveGame(version, world, rng)` (the
-rng rides with the record, so a load never re-seeds), `save_game`
-returning bytes and `restore_game` taking bytes and returning
-`(world, rng)` -- pure, no filesystem, paths or clock -- and
-`SaveRefused`, defined and exported but not yet raised.  The
-prompt-scoped `getpos_state` callables are dropped, not relied on:
-`World.__getstate__` in `core/types.py` saves a clean `GetposState()`
-in place of the live one, leaving the caller's world untouched.
-`tests/test_save.py` adds five pins (round trip on a stepped world,
-the restored rng continuing the stream, the version mismatch, the
-dropped callables, the SaveRefused message type); the mutation check
-flipped the version comparison `!=` -> `==` and killed the version
-pin, then restored it.  No token retires and no new token is added;
-the six standing save-format rows stay for the phase D sweep.
-Ledger unchanged (2016 rows / 468 tokens); suite **6082 passed /
-64 skipped**; mypy / flake8 / Black clean.  Next: phase B -- the
-occupation refusal (`save_game` raises `SaveRefused` while
-`world.occupation is not None`).
+**PLAN-SAVE-RESTORE PHASE B LANDED -- the save-safety guard.**
+`core/save.py`'s `save_game` now guards the save: while
+`world.occupation is not None` it raises `SaveRefused` before any
+pickling (no blob, no mutation) with the exact message `"You
+cannot save the game while you are <Occupation.text>."` -- a
+documented, player-announced divergence (the front-end prints
+`str(exc)` and writes no file), since C saves a running
+occupation.  Any other unpicklable state is a loud refusal, not a
+traceback: the pickle runs inside a `try`, and a
+`TypeError` / `AttributeError` becomes `SaveRefused("cannot
+save: <the offending state>")`, naming the first top-level world
+entry that fails to pickle as `"<name> (<type>)"` (the original
+exception's text when the culprit is nested deeper).  The
+prompt-scoped `getpos_state` callables are already dropped by
+`World.__getstate__` (phase A), not phase B; the stale docstring
+phrasing is corrected.  `tests/test_save.py` adds four pins (the
+mid-occupation refusal, the same save succeeding once the
+occupation ends, an unpicklable `world.extras` generator refused as
+`SaveRefused` naming `extras (generator)`, and a tripwire walking a
+restored world for any live `types.GeneratorType`); the mutation
+check flipped `world.occupation is not None` -> `is None` and
+killed the occupation-refusal pin, then restored it (verified by
+read-back).  No token retires and no new token is added; the six
+standing save-format rows stay for the phase D sweep.  Ledger
+unchanged (2016 rows / 468 tokens); suite **6086 passed / 64
+skipped**; mypy / flake8 / Black clean.  Next: phase C -- the
+front-end `--save` / `--load` flags and the web save route.
 
 **REVIEW-FIX ROUND 1 (OPEN) -- the exercise() call sites.**  A review of
 the last ten commits (`1e60140` .. `d829cc7`) found eleven `exercise()`

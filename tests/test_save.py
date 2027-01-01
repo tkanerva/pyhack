@@ -1,17 +1,22 @@
-"""PLAN-SAVE-RESTORE phase A: the save record and the API.
+"""PLAN-SAVE-RESTORE phase A and phase B: the save record, the API
+and the save-safety guard.
 
 The pins here are the phase A contract of ``core/save.py``: the
 round trip on a stepped world, the restored rng continuing the
 stream, the version refusal, the dropped prompt callables and the
-``SaveRefused`` type.  The occupation refusal is phase B's and is
-not pinned here.
+``SaveRefused`` type.  Phase B adds the occupation refusal (pinned
+as a refusal, and the same save succeeding once the occupation
+ends), the loud ``SaveRefused`` for other unpicklable state, and
+the no-live-generator tripwire over a restored world.
 """
 
 import pickle
+import types
 
 import pytest
 
 from core.commands import MoveCommand, WaitCommand
+from core.occupation import start_occupation
 from core.rnd import Rng
 from core.save import SAVE_VERSION, SaveGame, SaveRefused, restore_game, save_game
 from core.step import step
@@ -187,3 +192,130 @@ def test_save_refused_is_a_message_carrying_exception():
     exc = SaveRefused("You cannot save the game while you are eating.")
     assert isinstance(exc, Exception)
     assert str(exc) == "You cannot save the game while you are eating."
+
+
+def _occupation_gen():
+    """A live occupation generator, primed like a command turn would.
+
+    One ``rng = yield`` round, returning completion events; the live
+    frame is exactly what a pickle cannot carry.
+    """
+
+    def _rounds():
+        yield []
+        return []
+
+    gen = _rounds()
+    next(gen)
+    return gen
+
+
+def _find_generators(root, seen=None):
+    """The paths in the object graph rooted at ``root`` holding a
+    live generator, or ``[]`` if there is none.
+
+    Recursive, with a ``seen`` id-set so shared and cyclic state is
+    visited once; modules, types and callables are skipped (their
+    ``__dict__`` is not state the save owns).  Paths are kept short
+    and facts collected, so a failure reports names, not reprs.
+    """
+    if seen is None:
+        seen = set()
+    if id(root) in seen:
+        return []
+    seen.add(id(root))
+    if isinstance(root, types.GeneratorType):
+        return ["<generator>"]
+    if isinstance(root, types.ModuleType) or isinstance(root, type):
+        return []
+    if callable(root):
+        return []
+    found = []
+    if isinstance(root, dict):
+        for key, value in root.items():
+            for hit in _find_generators(value, seen):
+                found.append(f"{key}.{hit}")
+    elif isinstance(root, (list, tuple, set, frozenset)):
+        for index, value in enumerate(root):
+            for hit in _find_generators(value, seen):
+                found.append(f"[{index}].{hit}")
+    elif hasattr(root, "__dict__"):
+        for name, value in vars(root).items():
+            for hit in _find_generators(value, seen):
+                found.append(f"{name}.{hit}")
+    return found
+
+
+def test_save_refuses_while_an_occupation_is_running():
+    """Pin: a mid-occupation save refuses, naming the task.
+
+    A real live-generator occupation (``start_occupation``, as the
+    eating system installs it) makes ``save_game`` raise
+    ``SaveRefused`` with the exact message, producing no blob and
+    leaving the world -- occupation included -- untouched.
+    """
+    world, rng = _stepped_world()
+    start_occupation(world, _occupation_gen(), "eating the food ration")
+    assert world.occupation is not None
+    before = world.occupation
+    with pytest.raises(SaveRefused) as excinfo:
+        save_game(world, rng)
+    assert str(excinfo.value) == (
+        "You cannot save the game while you are eating the food ration."
+    )
+    assert world.occupation is before
+    assert world.occupation.text == "eating the food ration"
+
+
+def test_save_succeeds_once_the_occupation_ends():
+    """Pin: the same save succeeds once the occupation has ended.
+
+    Clearing ``world.occupation`` (as ``run_occupation`` /
+    ``stop_occupation`` do on completion / interruption) restores the
+    plain round trip -- the refusal is about the live generator, not
+    about the world that ran the task.
+    """
+    world, rng = _stepped_world()
+    start_occupation(world, _occupation_gen(), "eating the food ration")
+    world.occupation = None
+    blob = save_game(world, rng)
+    assert isinstance(blob, bytes)
+    restored, restored_rng = restore_game(blob)
+    assert restored.turn == world.turn
+    assert restored.actors == world.actors
+    assert restored.occupation is None
+    assert isinstance(restored_rng, Rng)
+
+
+def test_unpicklable_state_is_a_save_refused_not_a_traceback():
+    """Pin: other unpicklable state is a loud ``SaveRefused``.
+
+    A live generator parked on the world as ``extras`` (no occupation
+    running) must not let the plain ``TypeError`` escape: the message
+    starts with ``"cannot save:"`` and names the offending field and
+    its type, and the world is left unmutated.
+    """
+    world, rng = _stepped_world()
+    assert world.occupation is None
+    world.extras = (i for i in range(3))
+    with pytest.raises(SaveRefused) as excinfo:
+        save_game(world, rng)
+    message = str(excinfo.value)
+    assert message.startswith("cannot save:")
+    assert "extras" in message
+    assert "generator" in message
+    assert isinstance(world.extras, types.GeneratorType)
+
+
+def test_no_live_generator_anywhere_in_a_restored_world():
+    """Pin: a restored world carries no live generator anywhere.
+
+    The tripwire over the whole restored object graph (recursive,
+    cycle-safe, modules / types / callables skipped): a future system
+    parking a generator on the world must surface here, not as a
+    silently under-saved game.
+    """
+    world, rng = _stepped_world()
+    restored, _restored_rng = restore_game(save_game(world, rng))
+    facts = _find_generators(restored)
+    assert not facts, str(facts)

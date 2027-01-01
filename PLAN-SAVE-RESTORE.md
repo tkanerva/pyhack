@@ -1,6 +1,6 @@
 # PLAN-SAVE-RESTORE.md — the save game (`src/save.c` + `src/restore.c`, Python-native)
 
-**Status: PHASES 0 AND A LANDED; phase B next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6082 passed / 64 skipped.  Written against the tree at commit
+**Status: PHASES 0, A AND B LANDED; phase C next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  This is the standalone detail for `PLAN-STATE.md` §3 phase D;
 the file's divergence policy (below) is that plan's and is kept here
@@ -190,6 +190,27 @@ lands):
 The walk is also a **test**, not only prose: pinch the restored graph
 for a `types.GeneratorType` anywhere in `World` and assert none (the
 tripwire that catches a future system parking one).
+
+**Phase B LANDED:** the save-safety guard in `core/save.py`'s `save_game`.
+B1, the occupation refusal: while `world.occupation is not None` the save
+raises `SaveRefused` before any pickling, with the exact message `"You
+cannot save the game while you are <Occupation.text>."` -- a documented,
+player-announced divergence (the front-end prints `str(exc)` and writes
+no file).  B3, the loud refusal: the pickle runs inside a `try`, and a
+`TypeError` / `AttributeError` becomes `SaveRefused("cannot save: <the
+offending state>")`, naming the first top-level world entry that fails
+to pickle as `"<name> (<type>)"` (the original exception's text when
+the culprit is nested deeper) -- never a plain traceback.  B2 needed no
+new code: the prompt-scoped `getpos_state` callables are already dropped
+by `World.__getstate__` (phase A).  `tests/test_save.py` pins the
+mid-occupation refusal, the same save succeeding once the occupation
+ends, an unpicklable `world.extras` generator refused as `SaveRefused`
+naming `extras (generator)`, and a tripwire walking a restored world
+for any live `types.GeneratorType`; the mutation check flipped
+`world.occupation is not None` -> `is None` and killed the occupation
+refusal pin, then restored it (verified by read-back).  The ledger is
+unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64
+skipped.  Phase C lands the front-end flags next.
 
 ### Phase C — the front-ends (M)
 
