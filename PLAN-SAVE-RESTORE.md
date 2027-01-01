@@ -191,7 +191,7 @@ The walk is also a **test**, not only prose: pinch the restored graph
 for a `types.GeneratorType` anywhere in `World` and assert none (the
 tripwire that catches a future system parking one).
 
-**Phase B LANDED:** the save-safety guard in `core/save.py`'s `save_game`.
+**Phase B LANDED** (commit `af62791`): the save-safety guard in `core/save.py`'s `save_game`.
 B1, the occupation refusal: while `world.occupation is not None` the save
 raises `SaveRefused` before any pickling, with the exact message `"You
 cannot save the game while you are <Occupation.text>."` -- a documented,
