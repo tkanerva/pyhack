@@ -1,5 +1,7 @@
-"""PLAN-LIGHT phases A, B, C and D: the light-source list, the TEMP_LIT
-sweep (core/light.py).
+"""PLAN-LIGHT phases A, B, C, D and E1: the light-source list, the
+TEMP_LIT sweep (core/light.py) and the burning lifecycle
+(core/timeout.py: begin_burn / end_burn / cleanup_burn /
+burn_object).
 
 Pins for the five landed list functions -- new_light_source /
 new_light_core (light.c 61-65 / 68-94), del_light_source /
@@ -11,7 +13,8 @@ calls do_light_sources and sets IN_SIGHT only where COULD_SEE and
 (Tile.lit or TEMP_LIT), with the door / wall neighbour rule
 (vision.c 755-784), and for the transient light (phase D):
 show_transient_light / transient_light_cleanup / discard_flashes
-(light.c 256-370) and find_mid / whereis_mon (375-417).
+(light.c 256-370), find_mid / whereis_mon (375-417) and, in
+phase E1, the burning lifecycle (timeout.c 1344-1844).
 The pins read C, not the plan: `type` is enum ls_sources
 (vision.h 15-20), what the light is attached to, not the kind
 of lamp.
@@ -53,6 +56,16 @@ from core.light import (
     snuff_light_source,
 )
 from core import display
+from core.events import MessageEvent
+from core.timeout import (
+    begin_burn,
+    burn_object,
+    cleanup_burn,
+    end_burn,
+    peek_timer,
+    run_timers,
+)
+from core.types import TimerFunc
 from core.objects import ObjType, W_ARM
 from core.types import DoorMask, Item, ObjectType, TerrainType, Tile
 from core.vision import (
@@ -1403,3 +1416,739 @@ def test_angel_arrival_lights_its_square_then_the_light_is_gone(monkeypatch):
     assert not any(mon.mtemplit for mon in world.actors.values())
     vision_recalc(world)
     assert not can_see(world, (6, 4))
+
+
+# ============================================================
+# Phase E1: the burning lifecycle (timeout.c 1344-1844)
+# ============================================================
+#
+# begin_burn / end_burn / cleanup_burn / burn_object under their
+# C names, in core/timeout.py.  The fuel ladder is C's: an oil
+# lamp / lantern buckets at 150 / 100 / 50 / 25 and a candle /
+# candelabrum at 75 / 15; a successful start_timer debits `age`
+# by `turns` (the fuel remaining once the burn finishes) and a
+# fresh light (already_lit False) creates the LS_OBJECT source.
+# burn_object fires on the current turn at the milestone ages;
+# a timer that fired while the hero was away settles in one
+# step (how_long = world.turn - timeout).  Messages are
+# MessageEvents in C's Yname2 / an(xname) / Shk_Your forms.
+
+
+_E1 = (13, 9)
+
+
+def _burn_world(hero_pos=(6, 4), blind=0, **hero_kw):
+    hero_kw.setdefault("blind", blind)
+    return make_world(make_map(*_E1), hero=make_hero(pos=hero_pos, **hero_kw))
+
+
+def _burn_obj(id, otyp, pos, age, **kw):
+    """An item, plus the world wiring a carried item needs: when
+    `carrier` is named, the item is registered in that actor's
+    inventory (the make_world convention), so _obj_where answers
+    OBJ_INVENT / OBJ_MINVENT instead of OBJ_FLOOR."""
+    return _obj(id, otyp=otyp, pos=pos, age=age, **kw)
+
+
+def _carry(world, item, mon_id):
+    item.carrier = mon_id
+    world.actors[mon_id].inventory.append(item)
+    return item
+
+
+def _messages(events):
+    return [e.text for e in events if isinstance(e, MessageEvent)]
+
+
+def _begin_burn_oil_lamp_buckets_at_150_100_50_25_and_zero():
+    """Pin (E1): begin_burn on an oil lamp arms the next fuel
+    milestone and debits `age` by the timer length (timeout.c
+    1734-1746): 200 -> 50 remaining, 151 -> 150, 150 -> 100,
+    100 -> 50, 51 -> 50, 26 -> 25, 25 -> 0 (no timer), and 0
+    answers before any of it."""
+    facts = []
+    for age, after, turns in (
+        (200, 150, 50),  # next milestone down is 150: timer 50, age 150
+        (151, 150, 1),
+        (150, 100, 50),
+        (101, 100, 1),
+        (100, 50, 50),
+        (51, 50, 1),
+        (26, 25, 1),
+        (25, 0, 25),  # below the ladder: turns = age, age debited to 0
+        (10, 0, 10),
+    ):
+        world = _burn_world()
+        lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), age)
+        world.items["lamp_0"] = lamp
+        begin_burn(world, lamp, False)
+        if lamp.age != after:
+            facts.append(f"age {age}: expected {after} remaining, got {lamp.age}")
+        if not lamp.lamplit:
+            facts.append(f"age {age}: lamp not lit")
+        if peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") != world.turn + turns:
+            facts.append(f"age {age}: timer not armed for {turns} turns")
+        if [ls.id for ls in world.light_sources] != ["lamp_0"]:
+            facts.append(f"age {age}: no LS_OBJECT source: {world.light_sources!r}")
+    world = _burn_world()
+    dead = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 0)
+    world.items["lamp_0"] = dead
+    begin_burn(world, dead, False)
+    if dead.lamplit or world.timers or world.light_sources:
+        facts.append("age 0: begin_burn did not answer early")
+    assert not facts, str(facts)
+
+
+def test_begin_burn_oil_lamp_buckets_at_150_100_50_25_and_zero():
+    _begin_burn_oil_lamp_buckets_at_150_100_50_25_and_zero()
+
+
+def _begin_burn_candle_buckets_and_radius():
+    """Pin (E1): a candle buckets at 75 / 15 and lights at
+    candle_light_range (timeout.c 1750-1760); a candelabrum
+    with 8 candles lights at radius 4."""
+    facts = []
+    for age, after, turns in (
+        (100, 75, 25),  # next milestone down is 75: timer 25, age 75
+        (76, 75, 1),
+        (75, 15, 60),
+        (16, 15, 1),
+        (15, 0, 15),  # below the ladder: turns = age, age debited to 0
+        (10, 0, 10),
+        (1, 0, 1),
+    ):
+        world = _burn_world()
+        candle = _burn_obj("candle_0", ObjType.TALLOW_CANDLE, (6, 4), age)
+        world.items["candle_0"] = candle
+        begin_burn(world, candle, False)
+        if candle.age != after:
+            facts.append(
+                f"candle age {age}: expected {after} remaining, got {candle.age}"
+            )
+        if (
+            peek_timer(world, TimerFunc.BURN_OBJECT, arg="candle_0")
+            != world.turn + turns
+        ):
+            facts.append(f"candle age {age}: timer not armed for {turns} turns")
+    world = _burn_world()
+    wax = _burn_obj("wax_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=4)
+    world.items["wax_0"] = wax
+    begin_burn(world, wax, False)
+    if [ls.range for ls in world.light_sources] != [3]:
+        facts.append(f"4 wax candles: expected radius 3, got {world.light_sources!r}")
+    world = _burn_world()
+    menorah = _burn_obj(
+        "menorah_0", ObjType.CANDELABRUM_OF_INVOCATION, (6, 4), 30, spe=8
+    )
+    world.items["menorah_0"] = menorah
+    begin_burn(world, menorah, False)
+    if [ls.range for ls in world.light_sources] != [4]:
+        facts.append(
+            f"8-candle candelabrum: expected radius 4, got {world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_begin_burn_candle_buckets_and_radius():
+    _begin_burn_candle_buckets_and_radius()
+
+
+def _begin_burn_potion_oil_diluted_and_radius_1():
+    """Pin (E1): a potion of oil burns `age` (diluted: 3/4
+    rounded up, timeout.c 1727-1732) at radius 1."""
+    facts = []
+    for age, diluted, turns in ((10, False, 10), (10, True, 8), (9, True, 7)):
+        world = _burn_world()
+        pot = _burn_obj("pot_0", ObjType.POT_OIL, (6, 4), age, odiluted=diluted)
+        world.items["pot_0"] = pot
+        begin_burn(world, pot, False)
+        if pot.age != age - turns:
+            facts.append(
+                f"age {age} diluted={diluted}: expected {age - turns} remaining, got {pot.age}"
+            )
+        if [ls.range for ls in world.light_sources] != [1]:
+            facts.append(
+                f"age {age} diluted={diluted}: expected radius 1, got {world.light_sources!r}"
+            )
+    assert not facts, str(facts)
+
+
+def test_begin_burn_potion_oil_diluted_and_radius_1():
+    _begin_burn_potion_oil_diluted_and_radius_1()
+
+
+def _begin_burn_magic_lamp_has_no_timer():
+    """Pin (E1): a magic lamp stays lit with no timer and no
+    age debit (timeout.c 1722-1725)."""
+    world = _burn_world()
+    lamp = _burn_obj("mlamp_0", ObjType.MAGIC_LAMP, (6, 4), 5)
+    world.items["mlamp_0"] = lamp
+    begin_burn(world, lamp, False)
+    facts = []
+    if not lamp.lamplit:
+        facts.append("magic lamp not lit")
+    if lamp.age != 5:
+        facts.append(f"magic lamp age debited: {lamp.age}")
+    if world.timers:
+        facts.append(f"magic lamp got a timer: {world.timers!r}")
+    if [ls.id for ls in world.light_sources] != ["mlamp_0"]:
+        facts.append(f"magic lamp got no source: {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_begin_burn_magic_lamp_has_no_timer():
+    _begin_burn_magic_lamp_has_no_timer()
+
+
+def _begin_burn_duplicate_timer_clears_lamplit():
+    """Pin (E1): a second begin_burn while the timer runs fails
+    start_timer and clears lamplit (timeout.c 1775-1783)."""
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 200)
+    world.items["lamp_0"] = lamp
+    begin_burn(world, lamp, False)
+    assert lamp.lamplit and lamp.age == 150
+    begin_burn(world, lamp, False)
+    assert not lamp.lamplit, "duplicate start_timer should clear lamplit"
+    assert len(world.timers) == 1, "only the first timer survives"
+
+
+def test_begin_burn_duplicate_timer_clears_lamplit():
+    _begin_burn_duplicate_timer_clears_lamplit()
+
+
+def _begin_burn_already_lit_creates_no_source():
+    """Pin (E1): already_lit=True re-arms the timer without a
+    second light source (timeout.c 1789-1796)."""
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 200)
+    world.items["lamp_0"] = lamp
+    begin_burn(world, lamp, False)  # age 200 -> 150, timer due in 50
+    # already_lit=True re-arms the timer without a second source
+    # (timeout.c 1789-1796).  Stop the first timer first -- the
+    # duplicate guard rejects a second start_timer while the old
+    # one is still queued.
+    from core.timeout import stop_timer
+
+    stop_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0")
+    begin_burn(world, lamp, True)  # age 150 -> 100, timer due in 50
+    facts = []
+    if len(world.light_sources) != 1:
+        facts.append(f"already_lit added a source: {world.light_sources!r}")
+    if lamp.age != 100:
+        facts.append(f"expected re-arm to age 100, got {lamp.age}")
+    if peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") != world.turn + 50:
+        facts.append("already_lit timer not armed for 50 turns")
+    if not lamp.lamplit:
+        facts.append("already_lit re-arm did not light the lamp")
+    assert not facts, str(facts)
+
+
+def test_begin_burn_already_lit_creates_no_source():
+    _begin_burn_already_lit_creates_no_source()
+
+
+def _end_burn_timer_attached_credits_unused_turns():
+    """Pin (E1): end_burn with a timer attached stops it and
+    credits the unused turns back into `age` (cleanup_burn,
+    timeout.c 1827-1844), then removes the source."""
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 200)
+    world.items["lamp_0"] = lamp
+    begin_burn(world, lamp, False)  # age 200 -> 50, timer due in 150
+    world.turn += 30
+    end_burn(world, lamp, True)
+    facts = []
+    if lamp.age != 50 + 120:
+        facts.append(
+            f"expected 170 age after crediting 120 unused turns, got {lamp.age}"
+        )
+    if lamp.lamplit or world.timers or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={lamp.lamplit} timers={world.timers!r} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_end_burn_timer_attached_credits_unused_turns():
+    _end_burn_timer_attached_credits_unused_turns()
+
+
+def _end_burn_unattached_and_not_lit_noops():
+    """Pin (E1): end_burn without a timer removes only the
+    source and clears lamplit; a not-lit item answers
+    nothing (timeout.c 1806-1808)."""
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 200)
+    _lit(world, lamp, range=3)
+    end_burn(world, lamp, False)
+    facts = []
+    if lamp.lamplit or world.light_sources:
+        facts.append(
+            f"unattached end_burn left state: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    if lamp.age != 200:
+        facts.append(f"unattached end_burn touched age: {lamp.age}")
+    end_burn(world, lamp, True)
+    if lamp.lamplit or world.light_sources or lamp.age != 200:
+        facts.append("end_burn on a not-lit item was not a no-op")
+    assert not facts, str(facts)
+
+
+def test_end_burn_unattached_and_not_lit_noops():
+    _end_burn_unattached_and_not_lit_noops()
+
+
+def _end_burn_magic_lamp_forces_unattached():
+    """Pin (E1): end_burn on a magic lamp takes the unattached
+    half even when called with timer_attached=True
+    (timeout.c 1811-1812)."""
+    world = _burn_world()
+    lamp = _burn_obj("mlamp_0", ObjType.MAGIC_LAMP, (6, 4), 5)
+    _lit(world, lamp, range=3)
+    end_burn(world, lamp, True)
+    assert not lamp.lamplit and not world.light_sources
+
+
+def test_end_burn_magic_lamp_forces_unattached():
+    _end_burn_magic_lamp_forces_unattached()
+
+
+def _cleanup_burn_credits_expire_minus_now():
+    """Pin (E1): cleanup_burn removes the source, credits
+    expire_time - world.turn back into `age` and clears
+    lamplit (timeout.c 1827-1844)."""
+    world = _burn_world()
+    world.turn = 10
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 50)
+    _lit(world, lamp, range=3)
+    cleanup_burn(world, lamp, expire_time=70)
+    facts = []
+    if lamp.age != 110:
+        facts.append(f"expected 110 after crediting 60 unused turns, got {lamp.age}")
+    if lamp.lamplit or world.light_sources:
+        facts.append(
+            f"cleanup_burn left state: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_cleanup_burn_credits_expire_minus_now():
+    _cleanup_burn_credits_expire_minus_now()
+
+
+def _burn_object_lamp_milestones_rearm():
+    """Pin (E1): a lit oil lamp at 150 / 100 / 50 flickers and
+    re-arms to the next milestone; 25 warns "about to go out";
+    a default age falls through to begin_burn (timeout.c
+    1474-1544)."""
+    facts = []
+    for age, message in (
+        (150, "The oil lamp flickers."),
+        (100, "The oil lamp flickers."),
+        (50, "The oil lamp flickers considerably."),
+        (25, "The oil lamp seems about to go out."),  # C 1497: Yname2, not "Your lamp"
+    ):
+        world = _burn_world()
+        lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), age, name="oil lamp")
+        _carry(world, lamp, "player")
+        _lit(world, lamp, range=3)
+        vision_recalc(world)
+        events = burn_object(world, lamp, world.turn)
+        if _messages(events) != [message]:
+            facts.append(f"age {age}: expected {message!r}, got {_messages(events)!r}")
+        if lamp.age != age - (age - {150: 100, 100: 50, 50: 25, 25: 0}[age]):
+            facts.append(f"age {age}: expected re-arm debit, got age {lamp.age}")
+        if peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") != world.turn + (
+            age - {150: 100, 100: 50, 50: 25, 25: 0}[age]
+        ):
+            facts.append(f"age {age}: timer not re-armed to the next milestone")
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 80, name="oil lamp")
+    _carry(world, lamp, "player")
+    _lit(world, lamp, range=3)
+    vision_recalc(world)
+    events = burn_object(world, lamp, world.turn)
+    if _messages(events) != []:
+        facts.append(f"default age 80 should stay silent, got {_messages(events)!r}")
+    if lamp.age != 50:
+        facts.append(f"default age 80: expected re-arm to 50, got {lamp.age}")
+    assert not facts, str(facts)
+
+
+def test_burn_object_lamp_milestones_rearm():
+    _burn_object_lamp_milestones_rearm()
+
+
+def _burn_object_lamp_run_out_ends_burn():
+    """Pin (E1): a lamp at 0 says it went out and end_burns
+    without re-arming (timeout.c 1507-1530)."""
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 0, name="oil lamp")
+    _carry(world, lamp, "player")
+    _lit(world, lamp, range=3)
+    vision_recalc(world)
+    events = burn_object(world, lamp, world.turn)
+    facts = []
+    if _messages(events) != ["The oil lamp has gone out."]:
+        facts.append(f"unexpected messages: {_messages(events)!r}")
+    if lamp.lamplit or world.light_sources or world.timers:
+        facts.append(
+            f"run-out left state: lamplit={lamp.lamplit} sources={world.light_sources!r} timers={world.timers!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_burn_object_lamp_run_out_ends_burn():
+    _burn_object_lamp_run_out_ends_burn()
+
+
+def _burn_object_floor_lamp_lines_use_an_xname():
+    """Pin (E1): floor lamps read `an(xname(obj))` -- "You see
+    an oil lamp flicker considerably." at 50 and "You see an
+    oil lamp go out." at 0 (timeout.c 1353, 1525)."""
+    facts = []
+    for age, message in (
+        (50, "You see an oil lamp flicker considerably."),
+        (0, "You see an oil lamp go out."),
+    ):
+        world = _burn_world()
+        lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (8, 4), age, name="oil lamp")
+        _lit(world, lamp, range=3)
+        vision_recalc(world)
+        events = burn_object(world, lamp, world.turn)
+        if _messages(events) != [message]:
+            facts.append(
+                f"floor age {age}: expected {message!r}, got {_messages(events)!r}"
+            )
+    assert not facts, str(facts)
+
+
+def test_burn_object_floor_lamp_lines_use_an_xname():
+    _burn_object_floor_lamp_lines_use_an_xname()
+
+
+def _burn_object_lantern_dimming_and_hallucination():
+    """Pin (E1): a brass lantern at 150 / 100 / 50 / 25 says
+    "Your lantern is getting dim."; a hallucinating hero gets
+    the second line, "Batteries have not been invented yet."
+    (timeout.c 1359-1376)."""
+    facts = []
+    for age in (150, 100, 50, 25):
+        world = _burn_world()
+        lantern = _burn_obj(
+            "lantern_0", ObjType.BRASS_LANTERN, (6, 4), age, name="brass lantern"
+        )
+        _carry(world, lantern, "player")
+        _lit(world, lantern, range=3)
+        vision_recalc(world)
+        events = burn_object(world, lantern, world.turn)
+        if _messages(events) != ["Your lantern is getting dim."]:
+            facts.append(f"lantern age {age}: got {_messages(events)!r}")
+    world = _burn_world(hallucinating=1)
+    lantern = _burn_obj(
+        "lantern_0", ObjType.BRASS_LANTERN, (6, 4), 150, name="brass lantern"
+    )
+    _carry(world, lantern, "player")
+    _lit(world, lantern, range=3)
+    vision_recalc(world)
+    events = burn_object(world, lantern, world.turn)
+    if _messages(events) != [
+        "Your lantern is getting dim.",
+        "Batteries have not been invented yet.",
+    ]:
+        facts.append(f"hallucinating lantern: got {_messages(events)!r}")
+    assert not facts, str(facts)
+
+
+def test_burn_object_lantern_dimming_and_hallucination():
+    _burn_object_lantern_dimming_and_hallucination()
+
+
+def _burn_object_candle_milestones_and_consumed():
+    """Pin (E1): a carried wax candle at 75 / 15 flickers and
+    re-arms; at 0 it is consumed (useupall) and its light
+    source goes (timeout.c 1546-1657)."""
+    facts = []
+    for age, message in (
+        (75, "Your candle is getting short."),
+        (15, "Your candle's flame flickers low!"),  # C 1573: the 's is on the candle
+    ):
+        world = _burn_world()
+        candle = _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), age, name="wax candle", quan=1
+        )
+        _carry(world, candle, "player")
+        _lit(world, candle, range=2)
+        vision_recalc(world)
+        events = burn_object(world, candle, world.turn)
+        if _messages(events) != [message]:
+            facts.append(
+                f"candle age {age}: expected {message!r}, got {_messages(events)!r}"
+            )
+        if not world.timers:
+            facts.append(f"candle age {age}: milestone did not re-arm")
+    world = _burn_world()
+    candle = _burn_obj(
+        "candle_0", ObjType.WAX_CANDLE, (6, 4), 0, name="wax candle", quan=1
+    )
+    _carry(world, candle, "player")
+    _lit(world, candle, range=2)
+    vision_recalc(world)
+    events = burn_object(world, candle, world.turn)
+    if _messages(events) != ["The wax candle is consumed!"]:
+        facts.append(f"candle run-out: got {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"candle run-out left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_burn_object_candle_milestones_and_consumed():
+    _burn_object_candle_milestones_and_consumed()
+
+
+def _burn_object_floor_candle_lines():
+    """Pin (E1): a floor wax candle reads "You see a wax candle
+    getting short." / "... flicker low!" / "... consumed!"
+    (timeout.c 1559-1564, 1577-1583, 1620-1621)."""
+    facts = []
+    for age, message in (
+        (75, "You see a wax candle getting short."),  # C 1560: a + xname(obj)
+        (15, "You see a wax candle's flame flicker low!"),  # C 1578: candle's
+        (0, "You see a wax candle consumed!"),
+    ):
+        world = _burn_world()
+        candle = _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (8, 4), age, name="wax candle", quan=1
+        )
+        _lit(world, candle, range=2)
+        vision_recalc(world)
+        events = burn_object(world, candle, world.turn)
+        if _messages(events) != [message]:
+            facts.append(
+                f"floor candle age {age}: expected {message!r}, got {_messages(events)!r}"
+            )
+    assert not facts, str(facts)
+
+
+def test_burn_object_floor_candle_lines():
+    _burn_object_floor_candle_lines()
+
+
+def _burn_object_menorah_exhaustion_keeps_the_item():
+    """Pin (E1): a candelabrum at 0 keeps the item with spe 0
+    (no candles left) and ends the burn (timeout.c 1586-1639)."""
+    world = _burn_world()
+    menorah = _burn_obj(
+        "menorah_0",
+        ObjType.CANDELABRUM_OF_INVOCATION,
+        (6, 4),
+        0,
+        name="candelabrum of invocation",
+        spe=1,
+    )
+    _carry(world, menorah, "player")
+    _lit(world, menorah, range=3)
+    vision_recalc(world)
+    events = burn_object(world, menorah, world.turn)
+    facts = []
+    if _messages(events) != ["Your candelabrum's flame dies."]:
+        facts.append(f"menorah run-out: got {_messages(events)!r}")
+    if menorah.spe != 0:
+        facts.append(f"menorah spe not zeroed: {menorah.spe}")
+    if menorah.lamplit or world.light_sources:
+        facts.append(
+            f"menorah run-out left state: lamplit={menorah.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_burn_object_menorah_exhaustion_keeps_the_item():
+    _burn_object_menorah_exhaustion_keeps_the_item()
+
+
+def _burn_object_potion_oil_runs_out_and_is_removed():
+    """Pin (E1): a potion of oil's only call is run-out: it
+    says it burnt away, end_burns and is taken out of the
+    world (timeout.c 1443-1472)."""
+    world = _burn_world()
+    pot = _burn_obj("pot_0", ObjType.POT_OIL, None, 0, name="potion of oil")
+    _carry(world, pot, "player")
+    _lit(world, pot, range=1, x=6, y=4)
+    vision_recalc(world)
+    events = burn_object(world, pot, world.turn)
+    facts = []
+    if _messages(events) != ["Your potion of oil has burnt away."]:
+        facts.append(f"pot run-out: got {_messages(events)!r}")
+    if "pot_0" in world.items:
+        facts.append("potion of oil was not removed from the world")
+    if pot in world.hero.inventory:
+        facts.append("potion of oil left in the hero's inventory")
+    if world.light_sources:
+        facts.append(f"pot run-out left sources: {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_burn_object_potion_oil_runs_out_and_is_removed():
+    _burn_object_potion_oil_runs_out_and_is_removed()
+
+
+def _burn_object_while_away_exhausts():
+    """Pin (E1): a timer that fired while the hero was away
+    (timeout != world.turn) settles in one step: how_long >=
+    age exhausts -- a candle is removed, a lamp ends the
+    burn (timeout.c 1393-1417)."""
+    facts = []
+    world = _burn_world()
+    world.turn = 100
+    candle = _burn_obj(
+        "candle_0", ObjType.TALLOW_CANDLE, (8, 4), 10, name="tallow candle", quan=1
+    )
+    _lit(world, candle, range=2)
+    events = burn_object(world, candle, timeout=90)  # how_long 10 >= age 10
+    if events:
+        facts.append(f"away candle should be silent, got {events!r}")
+    if "candle_0" in world.items:
+        facts.append("away candle was not removed")
+    if world.light_sources:
+        facts.append(f"away candle left sources: {world.light_sources!r}")
+    world = _burn_world()
+    world.turn = 100
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 10, name="oil lamp")
+    _carry(world, lamp, "player")
+    _lit(world, lamp, range=3)
+    burn_object(world, lamp, timeout=90)  # how_long 10 >= age 10
+    if lamp.age != 0 or lamp.lamplit or world.light_sources:
+        facts.append(
+            f"away lamp left state: age={lamp.age} lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_burn_object_while_away_exhausts():
+    _burn_object_while_away_exhausts()
+
+
+def _burn_object_while_away_relights_with_remainder():
+    """Pin (E1): while away, how_long < age leaves the
+    remainder and re-lights with begin_burn(obj, TRUE)
+    (timeout.c 1419-1422)."""
+    world = _burn_world()
+    world.turn = 100
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 60, name="oil lamp")
+    _carry(world, lamp, "player")
+    _lit(world, lamp, range=3)
+    burn_object(world, lamp, timeout=95)
+    facts = []
+    if lamp.age != 50:
+        facts.append(f"expected re-lit remainder 50, got {lamp.age}")
+    if not lamp.lamplit:
+        facts.append("away lamp not re-lit")
+    if len(world.light_sources) != 1:
+        facts.append(f"away lamp lost its source: {world.light_sources!r}")
+    if peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") != 105:
+        facts.append("away lamp's timer not re-armed for 5 turns")
+    assert not facts, str(facts)
+
+
+def test_burn_object_while_away_relights_with_remainder():
+    _burn_object_while_away_relights_with_remainder()
+
+
+def _run_timers_dispatches_burn_object_and_reports():
+    """Pin (E1): run_timers pops the BURN_OBJECT timer, runs
+    burn_object (timeout.c 2231-2237), and the milestone's
+    re-arm rides in the same return list before the
+    TimerEvent."""
+    world = _burn_world()
+    world.turn = 10
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 200, name="oil lamp")
+    _carry(world, lamp, "player")
+    world.items["lamp_0"] = lamp
+    begin_burn(world, lamp, False)  # due at turn 60, age 150
+    assert peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") == 60
+    vision_recalc(world)
+    world.turn = 60
+    events = run_timers(world)
+    facts = []
+    if _messages(events) != ["The oil lamp flickers."]:
+        facts.append(f"expected the 150-age flicker, got {_messages(events)!r}")
+    if peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") != 110:
+        facts.append(
+            f"timer not re-armed to 110, got {peek_timer(world, TimerFunc.BURN_OBJECT, arg='lamp_0')}"
+        )
+    if lamp.age != 100:
+        facts.append(f"expected age 100 after the re-arm, got {lamp.age}")
+    assert not facts, str(facts)
+
+
+def test_run_timers_dispatches_burn_object_and_reports():
+    _run_timers_dispatches_burn_object_and_reports()
+
+
+def _des_lit_object_calls_begin_burn():
+    """Pin (E1): a special-level object with lit=True is
+    begun through begin_burn at the _create_object floor
+    path (sp_lev.c 2426-2427)."""
+    from core.des import Des, ObjectSpec, _create_object
+    from core.rnd import Rng
+
+    facts = []
+    world = _burn_world()
+    des = Des(world, make_map(*_E1), Rng(b"light-e1-des"))
+    des.container_stack = []
+    des.invent_carrying_monster = None
+    spec = ObjectSpec()
+    spec.id = int(ObjType.OIL_LAMP)
+    spec.coord = 4 * _E1[0] + 8  # C's `coord`: a linear index (y * width + x)
+    spec.lit = True
+    try:
+        otmp = _create_object(des, spec)
+    except Exception as exc:  # noqa: BLE001 -- the pin names the failure
+        facts.append(f"_create_object raised {exc!r}")
+        otmp = None
+    if otmp is None:
+        if not facts:
+            facts.append("no object created")
+    elif not otmp.lamplit:
+        facts.append("lit= object was not begun")
+    if otmp is not None and not any(ls.id == otmp.id for ls in world.light_sources):
+        facts.append(f"lit= object got no source: {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_des_lit_object_calls_begin_burn():
+    _des_lit_object_calls_begin_burn()
+
+
+def _objnam_lit_wish_calls_begin_burn():
+    """Pin (E1): a lit wish (objnam.c 5120-5126) places the
+    item, begins the burn and releases it for the caller --
+    pos None, lit, source present."""
+    from core.objnam import ReadObjNameData, _create_wished_object
+    from core.rnd import Rng
+
+    facts = []
+    world = _burn_world()
+    world.wizard = True
+    spec = ReadObjNameData()
+    spec.typ = int(ObjType.OIL_LAMP)
+    spec.islit = True
+    spec.cnt = 0
+    try:
+        item = _create_wished_object(world, Rng(b"light-e1-wish"), spec)
+    except Exception as exc:  # noqa: BLE001 -- the pin names the failure
+        facts.append(f"_create_wished_object raised {exc!r}")
+        item = None
+    if item is None:
+        if not facts:
+            facts.append("no wished item")
+    elif item.pos is not None:
+        facts.append(f"wished item left on the map: {item.pos}")
+    elif not item.lamplit:
+        facts.append("lit wish was not begun")
+    if item is not None and not any(ls.id == item.id for ls in world.light_sources):
+        facts.append(f"lit wish got no source: {world.light_sources!r}")
+    assert not facts, str(facts)

@@ -2989,8 +2989,9 @@ def object_(des: Des, **params: Any) -> Optional[Item]:
     des.object inside it becomes a content (two-deep containers work).
 
     Named at their sites: the object personal name (C's oname -- the
-    port has no object-name field), the lit lamp (begin_burn), the
-    buried state and the achievement prize.
+    port has no object-name field), the buried state and the
+    achievement prize.  The lit lamp is wired: `begin_burn`
+    (PLAN-LIGHT phase E1) at the `_create_object` floor path.
     """
     o = ObjectSpec()
     o.spe = _int_or_random(params, "spe", -127)
@@ -3132,12 +3133,11 @@ def _create_object(des: Des, o: ObjectSpec) -> Optional[Item]:
     is pushed on the container stack.  The remaining floor objects
     stack (C's stackobj).
 
-    Named at their sites (C's oname, begin_burn, bury_an_obj, the
-    achievement prize; the Medusa statue special case needs a u.uz):
+    Named at their sites (C's oname, bury_an_obj, the achievement
+    prize; the Medusa statue special case needs a u.uz):
 
     SKIP: sp_lev.c 2267-2273 — needs objname — oname (the object personal name; no Item field)
     SKIP: sp_lev.c 2392-2421 — needs achievement — the achievement prize record
-    SKIP: sp_lev.c 2426-2427 — needs lamp-state — begin_burn (the lit= flag)
     SKIP: sp_lev.c 2429-2438 — needs buried-obj — bury_an_obj (the buried= flag)
     """
     world = des.world
@@ -3241,7 +3241,10 @@ def _create_object(des: Des, o: ObjectSpec) -> Optional[Item]:
     if not (o.containment & SP_OBJ_CONTENT):
         stackobj(world, otmp)
         if o.lit:
-            pass  # C: 2426-2427 begin_burn (named above)
+            # C: 2426-2427 begin_burn(otmp, FALSE) -- PLAN-LIGHT phase E1.
+            from .timeout import begin_burn
+
+            begin_burn(world, otmp, False)
         if o.buried:
             pass  # C: 2429-2438 bury_an_obj (named above)
     return otmp

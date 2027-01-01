@@ -1591,7 +1591,21 @@ def test_the_ledger_size_is_pinned():
     # 2 more rows CLOSED, both on the standing `lamp-state`
     # token, which still has 8 other rows, so no token moves:
     # 2019 - 2 = 2017 rows; tokens remain 467.
-    assert len(skips) == 2017 and len(tokens) == 467 and bad == [], facts
+    # PLAN-LIGHT phase E1 (the burning lifecycle -- core/timeout.py:
+    # begin_burn / end_burn / cleanup_burn / burn_object /
+    # see_lamp_flicker / lantern_message, timeout.c 1344-1844,
+    # plus the BURN_OBJECT dispatch in run_timers; the des.py
+    # lit= floor path and the objnam.py lit-wish arm call
+    # begin_burn): 2 rows CLOSED (the des.py lamp-state row and
+    # the objnam.py light row) and none opened -- the blanket
+    # timeout.c 980-1892 row was narrowed, not deleted: it
+    # becomes the 980-1341 row (the egg / figurine /
+    # slip_or_trip callbacks, still unported) while the
+    # 1846-1892 do_storms row stays, a net of zero rows.
+    # The closed rows carried the standing `lamp-state` / `light`
+    # tokens, both of which keep other rows, so no token moves:
+    # 2017 - 2 = 2015 rows; tokens remain 467.
+    assert len(skips) == 2015 and len(tokens) == 467 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

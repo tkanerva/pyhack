@@ -1,3 +1,82 @@
+# PLAN-LIGHT phase E1: the burning lifecycle
+
+Phase E1 lands the `begin_burn` / `end_burn` / `cleanup_burn` /
+`burn_object` callbacks themselves (timeout.c 1344-1844) in
+`core/timeout.py`, under their C names, with the `BURN_OBJECT`
+dispatch in `run_timers` (timeout.c 2231-2237: the callback runs
+after the OBJECT `timed` decrement, and its re-arm / extinction
+events ride in the same return list before the `TimerEvent`).
+`begin_burn` reads C's fuel ladder exactly: an oil lamp / lantern
+buckets at 150 / 100 / 50 / 25, a candle / candelabrum at 75 / 15,
+a potion of oil burns `age` (diluted: 3/4, rounded up) at radius
+1, a magic lamp / artifact-light item gets no timer; a successful
+`start_timer` debits `age` by `turns` (the fuel remaining *once
+the burn finishes*), a duplicate start clears `lamplit`, and a
+fresh light (`already_lit` False) creates the `LS_OBJECT` source
+at `get_obj_location` with `CONTAINED_TOO | BURIED_TOO`.  `end_burn`
+owns the timer half now: the timer-attached arm stops the
+`BURN_OBJECT` timer and credits the unused turns back into `age`
+(the `cleanup_burn` half, folded in because the port's
+`stop_timer` runs no cleanup callbacks); `light.py`'s local
+`_end_burn` delegates to it, preserving the phase-C call shape.
+`burn_object` settles a timer that fired while the hero was away
+in one step (`how_long = world.turn - timeout`: exhaust, or
+re-light with the remainder via `begin_burn(obj, TRUE)`), and on
+the current turn fires the milestone arms in C's order -- lamp
+150 / 100 / 50 flicker, 25 about to go out, 0 run out; candle /
+candelabrum 75 getting short, 15 flicker low, 0 consumed; oil
+always runs out -- each non-zero arm falling through to
+`begin_burn(obj, TRUE)`.  Candle exhaustion removes the item
+(`invent.delobj` for the `obj_extract_self` + `obfree` arm; the
+carried arm goes through `useupall`), a candelabrum survives
+with `spe = 0` and a recomputed `owt`.  The message arms keep
+C's name forms instead of the phase-C stand-in strings: `Yname2`
+("The oil lamp") for carried lamps, `an(xname(obj))` on the floor
+("You see an oil lamp flicker considerably."), `Shk_Your`
+("Your " / "The goblin's ") for carried candelabrum / candle /
+oil messages, and `lantern_message`'s Hallucination second line
+("Batteries have not been invented yet.") when the hero
+hallucinates.  The `canseeit` gate reads `!Blind` +
+`vision.can_see`; `bytouch` (carried, not a lantern) notifies a
+blind hero.
+
+Two call sites are wired, as the plan's phase E lists: `des.py`'s
+`_create_object` floor path begins a `lit=` object through
+`begin_burn(otmp, FALSE)` (sp_lev.c 2426-2427, the lamp-state row
+closes), and `objnam.py`'s lit wish places the item, begins the
+burn and releases it (`pos = None`, like C's `obj_extract_self`
+floor half -- `delobj` would destroy the item and stop its timer)
+(objnam.c 5120-5126, the light row closes).  The rest of phase E
+(apply / scrolls / potions / mhitu / mhitm / uhitm) stays open:
+this wave lands the callbacks the call sites wait for.
+
+`tests/test_light.py` gains 28 phase E1 pins: the oil-lamp and
+candle fuel ladders (every bucket boundary, the below-the-ladder
+debit to 0, and the `age == 0` early return), the diluted-oil
+3/4 rounding and radius 1, the magic-lamp no-timer arm, the
+duplicate-`start_timer` guard, the `already_lit` re-arm, the
+`end_burn` timer-attached credit and unattached / not-lit no-ops,
+the magic-lamp unattached forcing, `cleanup_burn`'s
+`expire_time - world.turn` credit, the lamp / lantern / candle /
+candelabrum / oil milestones and run-outs (carried and floor
+forms, the Hallucination line), the while-away exhaust and
+re-light settles, the `run_timers` dispatch, and the `des` /
+`objnam` wiring.  Mutation check: moving the oil-lamp bucket
+`item.age > 150` to `> 149` killed
+`test_begin_burn_oil_lamp_buckets_at_150_100_50_25_and_zero`;
+restored, verified by read-back, green again.
+
+Ledger: **2017 - 2 = 2015 rows, tokens remain 467** -- the
+`des.py` lamp-state and `objnam.py` light rows close with the
+wiring; the blanket `timeout.c 980-1892` row was narrowed, not
+deleted: it becomes the `980-1341` row (the egg / figurine /
+`slip_or_trip` callbacks, still unported) while the `1846-1892`
+`do_storms` row stays, a net of zero rows.  mypy / flake8 /
+Black clean; the `skip_marker` keyword run is 8 passed.  Suite
+(full run): 6191 passed / 64 skipped (baseline before E1: 6169
+passed / 64 skipped -- 22 new pins).
+Next: phase E -- the remaining burning-lifecycle call sites.
+
 # PLAN-LIGHT phase D: the transient light
 
 Phase D lands the five transient-light functions of `src/light.c`

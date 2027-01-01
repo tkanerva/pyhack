@@ -2688,8 +2688,18 @@ def _create_wished_object(
         int(O.WAX_CANDLE),
         int(O.POT_OIL),
     ):
-        # SKIP: objnam.c 5120-5126 -- needs light -- place_object/begin_burn/obj_extract_self for a lit wish
-        pass
+        # C: 5120-5126 -- make the wished item a viable light source
+        # before the caller's use, then release it (PLAN-LIGHT E1).
+        # `obj_extract_self` here is only the floor half: the item
+        # stays in world.items with pos=None for the caller to
+        # carry (clearing pos, like mkobj's floor writer would
+        # reverse); delobj would destroy it and stop its timer.
+        from .mkobj import place_object
+        from .timeout import begin_burn
+
+        place_object(world, item, world.hero.pos, world.lev)
+        begin_burn(world, item, False)
+        item.pos = None
 
     if d.spesgn == 0:
         d.spe = item.spe

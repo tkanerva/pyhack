@@ -13,6 +13,34 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE E1 LANDED -- the burning lifecycle.**
+`core/timeout.py` gains `begin_burn` / `end_burn` /
+`cleanup_burn` / `burn_object` / `see_lamp_flicker` /
+`lantern_message` (timeout.c 1344-1844) and the `BURN_OBJECT`
+dispatch in `run_timers` (after the OBJECT `timed` decrement,
+re-arm / extinction events riding in the same return list).
+The fuel ladder is C's (lamp 150 / 100 / 50 / 25, candle 75 /
+15, diluted oil 3/4 rounded up); a successful `start_timer`
+debits `age` by `turns`, a duplicate start clears `lamplit`,
+and a fresh light creates the `LS_OBJECT` source at
+`get_obj_location` with `CONTAINED_TOO | BURIED_TOO`.
+`end_burn` owns the timer half (stop + unused-turns credit,
+the `cleanup_burn` fold); `light.py`'s `_end_burn` delegates
+to it.  `burn_object` settles away-timers in one step and
+fires the current-turn milestones (lamp / lantern / candle /
+candelabrum / oil), with C's `Yname2` / `an(xname)` /
+`Shk_Your` name forms and the Hallucination lantern line.
+`des._create_object`'s `lit=` floor path and `objnam`'s lit
+wish call `begin_burn`.  22 new pins in `tests/test_light.py`;
+the mutation check (`> 150` -> `> 149`) killed the oil-lamp
+ladder pin, restored with read-back.  Ledger **2017 - 2 =
+2015 rows, tokens remain 467** (the blanket timeout.c
+980-1892 row narrowed to 980-1341 for the still-unported egg /
+figurine callbacks); mypy / flake8 / Black clean; suite
+**6191 passed / 64 skipped** (baseline 6169 + 22 new pins).
+Next: phase E -- the remaining call sites (apply / scrolls /
+potions / mhitu / mhitm / uhitm).
+
 **PLAN-LIGHT PHASE D LANDED -- the transient light.**
 `core/light.py` gains the five transient-light functions
 (light.c 256-417): `show_transient_light`,

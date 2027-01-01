@@ -11,6 +11,12 @@ existing actor, polymorph, region and end-of-turn queue ordering is unchanged.
 C arguments are pointers.  The port uses item/monster ids and ``(lev, pos)``
 for level timers, preserving identity without object graphs in ``World``.
 
+PLAN-LIGHT phase E1 lands the burning lifecycle (timeout.c 1382-1844):
+``begin_burn`` / ``end_burn`` / ``cleanup_burn`` / ``burn_object`` plus
+``see_lamp_flicker`` / ``lantern_message`` and the ``BURN_OBJECT``
+dispatch in ``run_timers``.  The remaining object callbacks
+(egg / figurine / storm) stay under the row above.
+
 The save / restore pair (save_timers / restore_timers, timeout.c
 2667-2728) closed by deletion in PLAN-SAVE-RESTORE phase D: the pickle
 is the serialiser (core/save.py: SaveGame / save_game / restore_game).
@@ -21,7 +27,7 @@ SKIP: timeout.c 658-661 -- needs display -- spell-protection haze color renderin
 SKIP: timeout.c 663-673 -- needs timers -- gallop/flying setup for the deferred property loop (A2b)
 SKIP: timeout.c 686-946 -- needs timers -- remaining property expiry arms (A2b; stoned/polymorph/spell protection landed)
 SKIP: timeout.c 950-974 -- needs sleep-duration -- fall_asleep and its C wakeup bookkeeping
-SKIP: timeout.c 980-1892 -- needs timers -- object timer callbacks (phase C)
+SKIP: timeout.c 980-1341 -- needs timers -- the remaining object callbacks: attach_egg_hatch_timeout / kill_egg / hatch_egg / learn_egg_type / attach_fig_transform_timeout / slip_or_trip (PLAN-STATE phase C; the burning lifecycle landed in PLAN-LIGHT phase E1)
 SKIP: timeout.c 1846-1892 -- needs air-levels -- do_storms lightning and thunder
 """
 
@@ -30,7 +36,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from .events import Event, MessageEvent, TimerEvent
-from .objects import Prop
+from .objects import ObjType, Prop
 from .types import Item, Pos, Timer, TimerFunc, TimerKind, World, you
 
 
@@ -179,6 +185,15 @@ def run_timers(world: World, rng=None) -> List[Event]:
         timer = world.timers.pop(0)
         if timer.kind == TimerKind.OBJECT:
             _item(world, timer.arg).timed -= 1  # type: ignore[arg-type]
+        # PLAN-LIGHT E1: the BURN_OBJECT callback (timeout.c 2221-2241
+        # calls timeout_funcs[curr->func_index].f for every due timer).
+        # The callback runs AFTER the timed decrement, as in C, and its
+        # re-arm (begin_burn) / extinction events ride along in the
+        # same return list, in dispatch order, before the TimerEvent.
+        if timer.func == TimerFunc.BURN_OBJECT and timer.arg is not None:
+            burn_item = world.items.get(timer.arg)
+            if burn_item is not None:
+                events += burn_object(world, burn_item, timer.when)
         events.append(
             TimerEvent(
                 tid=timer.tid,
@@ -323,6 +338,498 @@ def nh_timeout(world: World, rng) -> List[Event]:
     and A2b-3."""
     events = _spell_protection_timeout(world)
     events += run_timers(world, rng)
+    return events
+
+
+# ============================================================
+# PLAN-LIGHT phase E1: the burning lifecycle
+# (timeout.c 1344-1844)
+# ============================================================
+#
+# `begin_burn` / `end_burn` / `cleanup_burn` / `burn_object` under
+# their C names, over `core.light`'s source list (light.c, phases
+# A-C) and this module's own queue.  C's pline / You_see / newsym /
+# update_inventory arms become MessageEvent returns where a caller
+# can surface them; `burn_object` is the only one that returns
+# events.  The `world` / `item` shape follows the rest of this
+# module: C reads `svm.moves`, `u.ux / u.uy` and the timer queue
+# from file scope, the port passes the world explicitly.
+
+
+def _is_candle(item: Item) -> bool:
+    """C: Is_candle (include/obj.h 382-383) -- the two candle rows."""
+    return item.otyp in (int(ObjType.TALLOW_CANDLE), int(ObjType.WAX_CANDLE))
+
+
+def _carried_by_hero(world: World, item: Item) -> bool:
+    """C: carried(obj) (obj.h 77: ``obj->where == OBJ_INVENT``)."""
+    return item.carrier is not None and item.carrier == world.hero.id
+
+
+def _where_name(world: World, item: Item) -> str:
+    """C: the OBJ_INVENT / OBJ_MINVENT / OBJ_FLOOR arms of the
+    flicker / lantern messages, as the port's where-states read."""
+    from .revive import _obj_where, OBJ_FLOOR, OBJ_INVENT, OBJ_MINVENT
+
+    where = _obj_where(world, item)
+    if where == OBJ_INVENT:
+        return "invent"
+    if where == OBJ_MINVENT:
+        return "minvent"
+    if where == OBJ_FLOOR:
+        return "floor"
+    return "other"
+
+
+def _an_name(item: Item) -> str:
+    """C: an(xname(obj)) -- the indefinite-article form of the fine
+    type's name (e.g. "an oil lamp", "a wax candle").  The port's
+    fixtures carry the plain name on ``item.name`` (e.g. "oil lamp").
+    """
+    name = item.name or "object"
+    return f"an {name}" if name[0] in "aeiouAEIOU" else f"a {name}"
+
+
+def _owner_name(world: World, item: Item) -> str:
+    """C: Shk_Your(whose) -- the possessive prefix for a carried
+    light: "Your " for the hero's pack (OBJ_INVENT), "Fred's " /
+    "The goblin's " for a monster's (OBJ_MINVENT).  The port's
+    fixtures have no named monsters, so the monster arm reads
+    "The <name>'s "; a missing carrier falls back to the hero.
+    """
+    if item.carrier is None:
+        return ""
+    carrier = world.actors.get(item.carrier)
+    if carrier is not None and carrier.is_hero:
+        return "Your "
+    if carrier is not None:
+        return f"The {carrier.name}'s "
+    return "Your " if _carried_by_hero(world, item) else ""
+
+
+def see_lamp_flicker(world: World, item: Item, tailer: str) -> List[Event]:
+    """C: see_lamp_flicker (timeout.c 1344-1356) -- the lamp
+    flicker line, by where-state.  `tailer` is C's " considerably"
+    or "".  Carried (invent / minvent) reads C's Yname2 (the
+    fine type name, "The oil lamp"); the floor arm reads
+    `an(xname(obj))` with the singular verb C uses there
+    ("You see an oil lamp flicker.").  Free (a migrating /
+    contained lamp) answers no line, as C's switch has no
+    default arm."""
+    where = _where_name(world, item)
+    if where == "invent":
+        return [MessageEvent(f"The {item.name or 'oil lamp'} flickers{tailer}.")]
+    if where == "minvent":
+        return [MessageEvent(f"The {item.name or 'oil lamp'} flickers{tailer}.")]
+    if where == "floor":
+        return [MessageEvent(f"You see {_an_name(item)} flicker{tailer}.")]
+    return []
+
+
+def lantern_message(world: World, item: Item) -> List[Event]:
+    """C: lantern_message (timeout.c 1359-1376) -- the brass
+    lantern dimming line, by where-state.  The invent arm adds
+    the Hallucination second line (timeout.c 1366-1367) when
+    the hero hallucinates; the minvent arm names the carrier
+    (C's Monnam of ocarry, the port's "The <name>'s")."""
+    where = _where_name(world, item)
+    if where == "invent":
+        from .hacklib import is_hallucinating
+
+        events: List[Event] = [MessageEvent("Your lantern is getting dim.")]
+        if is_hallucinating(world.hero):
+            events.append(MessageEvent("Batteries have not been invented yet."))
+        return events
+    if where == "floor":
+        return [MessageEvent("You see a lantern getting dim.")]
+    if where == "minvent":
+        carrier = world.actors.get(item.carrier or "")
+        if carrier is not None:
+            return [MessageEvent(f"The {carrier.name}'s lantern is getting dim.")]
+        return []
+    return []
+
+
+def begin_burn(world: World, item: Item, already_lit: bool) -> None:
+    """C: begin_burn (timeout.c 1711-1797) -- start a burn.
+
+    The fuel ladder is C's: an oil lamp / lantern with `age` above
+    150 / 100 / 50 / 25 times the timer to the next bucket down
+    (below the ladder, `age` itself); a candle / candelabrum above
+    75 / 15 likewise; a potion of oil burns `age` (diluted: 3/4,
+    rounded up); a magic lamp / artifact-light item gets no timer
+    and stays lit.  On a successful timer start, `lamplit` is set
+    and `age` is debited by `turns` (the fuel remaining *once the
+    burn finishes*); a duplicate timer start clears `lamplit`
+    (C's start_timer failure arm).  Only a fresh light
+    (`already_lit` False) creates a light source, at the object's
+    location (`get_obj_location` with CONTAINED_TOO | BURIED_TOO);
+    a candle / candelabrum's radius is `candle_light_range`, a
+    potion of oil's is 1, everything else 3.  An unlit `age == 0`
+    non-magic-lamp returns before any of it (C 1718)."""
+    from .light import artifact_light, candle_light_range, new_light_source, LsSource
+    from .revive import BURIED_TOO, CONTAINED_TOO, get_obj_location
+
+    if (
+        item.age == 0
+        and item.otyp != int(ObjType.MAGIC_LAMP)
+        and not artifact_light(item)
+    ):
+        return
+
+    radius = 3
+    turns = 0
+    do_timer = True
+
+    if item.otyp == int(ObjType.MAGIC_LAMP):
+        item.lamplit = True
+        do_timer = False
+    elif item.otyp == int(ObjType.POT_OIL):
+        turns = item.age
+        if item.odiluted:
+            turns = (3 * turns + 2) // 4
+        radius = 1
+    elif item.otyp in (int(ObjType.BRASS_LANTERN), int(ObjType.OIL_LAMP)):
+        if item.age > 150:
+            turns = item.age - 150
+        elif item.age > 100:
+            turns = item.age - 100
+        elif item.age > 50:
+            turns = item.age - 50
+        elif item.age > 25:
+            turns = item.age - 25
+        else:
+            turns = item.age
+    elif item.otyp in (
+        int(ObjType.CANDELABRUM_OF_INVOCATION),
+        int(ObjType.TALLOW_CANDLE),
+        int(ObjType.WAX_CANDLE),
+    ):
+        if item.age > 75:
+            turns = item.age - 75
+        elif item.age > 15:
+            turns = item.age - 15
+        else:
+            turns = item.age
+        radius = candle_light_range(item)
+    elif artifact_light(item):
+        item.lamplit = True
+        do_timer = False
+        radius = 3  # arti_light_radius -- PLAN-ARTIFACTS (phase F stand-in)
+    else:
+        # C's impossible("begin burn: unexpected ..."): no port
+        # equivalent; `turns = obj->age` and fall through.
+        turns = item.age
+
+    if do_timer:
+        if start_timer(
+            world, turns, TimerKind.OBJECT, TimerFunc.BURN_OBJECT, arg=item.id
+        ):
+            item.lamplit = True
+            item.age -= turns
+        else:
+            item.lamplit = False
+    # The do_timer=False arm's update_inventory half is a UI redraw.
+
+    if item.lamplit and not already_lit:
+        ok, x, y = get_obj_location(world, item, CONTAINED_TOO | BURIED_TOO)
+        if ok:
+            new_light_source(world, x, y, radius, LsSource.LS_OBJECT, item.id)
+        # else: C's impossible("can't get obj position") -- no-op here.
+
+
+def end_burn(world: World, item: Item, timer_attached: bool) -> None:
+    """C: end_burn (timeout.c 1803-1822) -- stop a burn.
+
+    A magic lamp or an artifact-light item never has a timer
+    attached, so C forces the unattached half.  Unattached: the
+    source is removed and `lamplit` cleared.  Timer-attached: the
+    BURN_OBJECT timer is stopped -- which runs `cleanup_burn`
+    (1827-1844) in C, crediting the unused time back into `age`
+    and removing the source.  The port's `stop_timer` does not
+    run cleanup callbacks, so the cleanup is folded in here
+    (the phase-C `_end_burn` precedent, now the real function):
+    the timer is stopped first, then the unused turns are
+    credited, then the source goes and `lamplit` clears.  A
+    not-lit item is C's impossible(): a no-op here."""
+    from .light import artifact_light, del_light_source, LsSource
+
+    if not item.lamplit:
+        return
+    if item.otyp == int(ObjType.MAGIC_LAMP) or artifact_light(item):
+        timer_attached = False
+    if not timer_attached:
+        del_light_source(world, LsSource.LS_OBJECT, item.id)
+        item.lamplit = False
+        return
+    remaining = stop_timer(world, TimerFunc.BURN_OBJECT, arg=item.id)
+    if remaining:
+        item.age += remaining
+    del_light_source(world, LsSource.LS_OBJECT, item.id)
+    item.lamplit = False
+
+
+def cleanup_burn(world: World, item: Item, expire_time: int) -> None:
+    """C: cleanup_burn (timeout.c 1827-1844) -- the stop_timer
+    cleanup for a BURN_OBJECT timer: remove the source, credit
+    the unused time (`expire_time - world.turn`) back into `age`
+    and clear `lamplit`.  `end_burn`'s timer-attached half folds
+    this in directly (the port's `stop_timer` runs no cleanup
+    callback); this name exists for the pins and for a future
+    stop_timer cleanup hook, and is a no-op on a not-lit item
+    (C's impossible() arm)."""
+    from .light import del_light_source, LsSource
+
+    if not item.lamplit:
+        return
+    del_light_source(world, LsSource.LS_OBJECT, item.id)
+    item.age += expire_time - world.turn
+    item.lamplit = False
+
+
+def _extract_item(world: World, item: Item) -> None:
+    """C: obj_extract_self + obfree -- take `item` out of the
+    world.  The port's `invent.delobj` does both (its docstring:
+    the contained / floor / pack removal plus the timer stop),
+    which is exactly the `burn_object` exhaustion arm.  Kept
+    as a thin local so the call sites read as C's."""
+    from .invent import delobj
+
+    delobj(world, item.id)
+
+
+def _is_carried(world: World, item: Item) -> bool:
+    """C: carried(obj) (obj.h 77: where == OBJ_INVENT)."""
+    return _carried_by_hero(world, item)
+
+
+def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
+    """C: burn_object (timeout.c 1382-1680) -- the BURN_OBJECT
+    callback: the fuel milestones.
+
+    `timeout` is the timer's deadline (C's `curr->timeout`); when
+    it is not the current turn the hero was away and the burn
+    is settled in one step: `how_long = world.turn - timeout`
+    turns elapsed since the timer fired, so a fuel of `age`
+    left burns `how_long` and either exhausts (age 0, end_burn
+    unattached, the candle / oil / menorah destruction arms) or
+    re-lights with the remainder (`begin_burn(obj, TRUE)`).  On
+    the current turn the milestone arms fire in C's order: an
+    oil lamp / lantern at 150 / 100 / 50 (flicker), 25 (about
+    to go out) and 0 (run out); a candle / candelabrum at 75
+    (getting short), 15 (flicker low) and 0 (consumed); a
+    potion of oil always runs out (its only call).  Each
+    non-zero arm falls through to `begin_burn(obj, TRUE)`.
+
+    Exhaustion of a candle / candelabrum / oil potion removes
+    the item (C's obj_extract_self + obfree, the port's
+    `invent.delobj`); a candelabrum survives with `spe = 0`
+    (no candles left, `owt` recomputed -- C's `weight()`).
+    Messages are MessageEvents (C's pline / You_see arms); the
+    `canseeit` gate reads `!Blind` + `vision.can_see` (the hero
+    being able to see the square), and `bytouch` (carried, not
+    a lantern) notifies a blind hero.  The message names read
+    C's `Yname2` / `an(xname)` / `Shk_Your` forms: a carried
+    lamp is "The oil lamp", a monster's is "The goblin's ...",
+    a floor lamp "an oil lamp"; the Hallucination second line
+    rides `lantern_message`'s invent arm.  The newsym /
+    update_inventory tails are UI redraws, no-ops here.
+    """
+    from .invent import useupall
+    from .vision import can_see
+    from .revive import _obj_where, OBJ_FLOOR, OBJ_INVENT, OBJ_MINVENT
+
+    menorah = item.otyp == int(ObjType.CANDELABRUM_OF_INVOCATION)
+    many = item.spe > 1 if menorah else item.quan > 1
+
+    # --- timeout while away (timeout.c 1393-1424) ---
+    if timeout != world.turn:
+        how_long = world.turn - timeout
+        if how_long >= item.age:
+            item.age = 0
+            end_burn(world, item, False)
+            if menorah:
+                item.spe = 0
+                from .mkobj import weight
+
+                item.owt = weight(world, item)
+            elif _is_candle(item) or item.otyp == int(ObjType.POT_OIL):
+                _extract_item(world, item)
+        else:
+            item.age -= how_long
+            begin_burn(world, item, True)
+        return []
+
+    # --- the current turn ---
+    from .revive import get_obj_location
+
+    where = _obj_where(world, item)
+    canseeit = False
+    ok, x, y = get_obj_location(world, item, 0)
+    if ok:
+        canseeit = not world.hero.blind and can_see(world, (x, y))
+    bytouch = where == OBJ_INVENT and item.otyp != int(ObjType.BRASS_LANTERN)
+    events: List[Event] = []
+
+    if item.otyp == int(ObjType.POT_OIL):
+        # This should only be called when we run out.
+        if canseeit:
+            if where in (OBJ_INVENT, OBJ_MINVENT):
+                events.append(
+                    MessageEvent(
+                        f"{_owner_name(world, item)}potion of oil has burnt away."
+                    )
+                )
+            elif where == OBJ_FLOOR:
+                events.append(MessageEvent("You see a burning potion of oil go out."))
+        end_burn(world, item, False)
+        if _is_carried(world, item):
+            useupall(world, world.hero.id, item)
+        else:
+            _extract_item(world, item)
+        return events
+
+    if item.otyp in (int(ObjType.BRASS_LANTERN), int(ObjType.OIL_LAMP)):
+        if item.age in (150, 100, 50):
+            if canseeit:
+                if item.otyp == int(ObjType.BRASS_LANTERN):
+                    events += lantern_message(world, item)
+                else:
+                    events += see_lamp_flicker(
+                        world, item, " considerably" if item.age == 50 else ""
+                    )
+        elif item.age == 25:
+            if canseeit:
+                if item.otyp == int(ObjType.BRASS_LANTERN):
+                    events += lantern_message(world, item)
+                elif where in (OBJ_INVENT, OBJ_MINVENT):
+                    events.append(
+                        MessageEvent(
+                            f"The {item.name or 'oil lamp'} seems about to go out."
+                        )
+                    )
+                elif where == OBJ_FLOOR:
+                    events.append(
+                        MessageEvent(f"You see {_an_name(item)} about to go out.")
+                    )
+        elif item.age == 0:
+            if canseeit or bytouch:
+                if where in (OBJ_INVENT, OBJ_MINVENT):
+                    events.append(
+                        MessageEvent(
+                            f"{_owner_name(world, item)}lantern has run out of power."
+                            if item.otyp == int(ObjType.BRASS_LANTERN)
+                            else "The oil lamp has gone out."
+                        )
+                    )
+                elif where == OBJ_FLOOR:
+                    events.append(
+                        MessageEvent(
+                            "You see a lantern run out of power."
+                            if item.otyp == int(ObjType.BRASS_LANTERN)
+                            else f"You see {_an_name(item)} go out."
+                        )
+                    )
+            end_burn(world, item, False)
+        if item.age:
+            begin_burn(world, item, True)
+        return events
+
+    if item.otyp in (
+        int(ObjType.CANDELABRUM_OF_INVOCATION),
+        int(ObjType.TALLOW_CANDLE),
+        int(ObjType.WAX_CANDLE),
+    ):
+        if item.age == 75:
+            if canseeit:
+                if where == OBJ_FLOOR:
+                    # C 1560-1564: `an(xname(obj))` (singular) or
+                    # `some <xname>` (stack) -- the fine type name,
+                    # not the generic word "candle".
+                    events.append(
+                        MessageEvent(
+                            f"You see {_an_name(item) if not many else f'some {item.name}'}"
+                            f"{'s' if many else ''} getting short."
+                        )
+                    )
+                else:
+                    subject = "candelabrum's " if menorah else ""
+                    events.append(
+                        MessageEvent(
+                            f"{_owner_name(world, item)}{subject}candle"
+                            f"{'s are' if many else ' is'} getting short."
+                        )
+                    )
+        elif item.age == 15:
+            if canseeit:
+                if where == OBJ_FLOOR:
+                    # C 1577-1583: `an(xname(obj))` (singular) or
+                    # `some <xname>` (stack), then "'s flame".
+                    subject = (
+                        "a candelabrum's"
+                        if menorah
+                        else (f"some {item.name}" if many else _an_name(item))
+                    )
+                    poss = "s'" if many else "'s"
+                    events.append(
+                        MessageEvent(
+                            f"You see {subject}{poss} flame"
+                            f"{'s' if many else ''} flicker low!"
+                        )
+                    )
+                else:
+                    subject = "candelabrum's " if menorah else ""
+                    poss = "s'" if many else "'s"
+                    verb = "flicker" if many else "flickers"
+                    events.append(
+                        MessageEvent(
+                            f"{_owner_name(world, item)}{subject}candle{poss} "
+                            f"flame{'s' if many else ''} {verb} low!"
+                        )
+                    )
+        elif item.age == 0:
+            if canseeit or bytouch:
+                if menorah:
+                    if where == OBJ_FLOOR:
+                        events.append(
+                            MessageEvent(
+                                f"You see a candelabrum's flame{'s' if many else ''} die."
+                            )
+                        )
+                    else:
+                        events.append(
+                            MessageEvent(
+                                f"{_owner_name(world, item)}candelabrum's flame"
+                                f"{'s die' if many else ' dies'}."
+                            )
+                        )
+                else:
+                    if where == OBJ_FLOOR:
+                        subject = f"some {item.name}" if many else _an_name(item)
+                        events.append(MessageEvent(f"You see {subject} consumed!"))
+                    else:
+                        events.append(
+                            MessageEvent(
+                                f"The {item.name} {'are' if many else 'is'} consumed!"
+                            )
+                        )
+            end_burn(world, item, False)
+            if menorah:
+                item.spe = 0
+                from .mkobj import weight
+
+                item.owt = weight(world, item)
+            else:
+                if _is_carried(world, item):
+                    useupall(world, world.hero.id, item)
+                else:
+                    _extract_item(world, item)
+                return events
+        if item.age:
+            begin_burn(world, item, True)
+        return events
+
+    # C's impossible("burn_object: unexpected obj ...") -- no-op here.
     return events
 
 

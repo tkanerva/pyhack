@@ -88,6 +88,16 @@ with `transient_light_cleanup` when `xlight` (181-186),
 closing the two `lamp-state` rows there.  The phase-D rows
 close: 2024 - 5 - 2 = 2017 rows, tokens remain 467.
 
+**Phase E1 LANDED:** the burning lifecycle -- `begin_burn` /
+`end_burn` / `cleanup_burn` / `burn_object` / `see_lamp_flicker` /
+`lantern_message` (timeout.c 1344-1844) in `core/timeout.py`, with
+the `BURN_OBJECT` dispatch in `run_timers`; `des._create_object`'s
+`lit=` flag and `objnam`'s lit-wish arm call `begin_burn`, and
+`_end_burn` above now delegates to `timeout.end_burn`.  The
+phase-E call-site sweep (apply / scrolls / potions / mhitu /
+mhitm / uhitm) is still open -- this wave lands the callbacks
+themselves.
+
 The room-lighting half is landed -- `Tile.lit` (types.py 943) and
 `Tile.waslit` (types.py 962) -- and the dynamic half's list now
 exists: `Item.lamplit` (types.py 1434) and `Item.timed`
@@ -125,7 +135,7 @@ from typing import List, Optional
 
 from .objects import ObjType, W_ARM
 from .revive import get_mon_location, get_obj_location
-from .types import Item, Monster, TimerFunc, World
+from .types import Item, Monster, World
 from .vision import COULD_SEE, MAX_RADIUS, TEMP_LIT, circle_ptr, clear_path
 
 
@@ -429,31 +439,15 @@ def _end_burn(world: World, item: Item, timer_attached: bool) -> None:
     """C: end_burn (timeout.c 1803-1822) -- the two halves light.c
     calls through snuff_light_source / obj_merge_light_sources.
 
-    A magic lamp or an artifact-light item never has a timer
-    attached, so C forces the unattached half.  Unattached: the
-    source is removed and `lamplit` cleared (C's update_inventory
-    half is a UI redraw; the pack re-renders every turn here).
-    Timer-attached: C stops the BURN_OBJECT timer and its
-    cleanup_burn (1827-1844) removes the source; the port's
-    `run_timers` pops due timers without a callback, so the
-    removal is folded in here -- the timer is stopped first,
-    then the source and `lamplit` go, exactly the cleanup's
-    state.  A not-lit item is C's impossible(): a no-op here,
-    like the other not-found guards in this module.
+    Delegates to `core.timeout.end_burn` (PLAN-LIGHT phase E1),
+    which owns the timer half (stop_timer + cleanup_burn folded
+    in); this wrapper only preserves the phase-C call shape.  A
+    not-lit item is a no-op there, like the other not-found
+    guards in this module.
     """
-    if not item.lamplit:
-        return
-    if item.otyp == int(ObjType.MAGIC_LAMP) or artifact_light(item):
-        timer_attached = False
-    if timer_attached:
-        from .timeout import stop_timer
+    from .timeout import end_burn
 
-        stop_timer(world, TimerFunc.BURN_OBJECT, arg=item.id)
-        del_light_source(world, LsSource.LS_OBJECT, item.id)
-        item.lamplit = False
-        return
-    del_light_source(world, LsSource.LS_OBJECT, item.id)
-    item.lamplit = False
+    end_burn(world, item, timer_attached)
 
 
 def obj_move_light_source(world: World, src: Item, dest: Item) -> None:

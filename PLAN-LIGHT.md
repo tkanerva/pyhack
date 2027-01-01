@@ -1,6 +1,6 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A, B1, B2, C AND D LANDED; phase E next.**  Phase B is
+**Status: PHASES 0, A, B1, B2, C, D AND E1 LANDED; phase E next.**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
@@ -9,7 +9,9 @@ lit ROOM default and the fixtures that needed light -- or darkness --
 on purpose).  The ledger is unchanged by B2: **2032 rows / 467
 tokens**.  Suite 6140 passed / 64 skipped after B2.  Phase C landed the object side (light.c 705-715, 728-838, 842-877): **2032 - 8 = 2024 rows / 467 tokens**, suite 6156 passed / 64 skipped.  Phase D landed the transient light
 (light.c 256-417) plus the `minion.py` angel call site:
-**2024 - 5 - 2 = 2017 rows / 467 tokens**.  Written against the tree at commit
+**2024 - 5 - 2 = 2017 rows / 467 tokens**.  Phase E1 landed the
+burning lifecycle (timeout.c 1344-1844) plus the `des.py` / `objnam.py`
+wiring: **2017 - 2 = 2015 rows / 467 tokens**, suite 6191 passed / 64 skipped.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
 `core/light.py` + `World.light_sources`; ledger **2033 rows / 467
@@ -309,9 +311,15 @@ tokens remain 467**.  Next: phase E -- the burning lifecycle
 wiring.
 ### Phase E — the burning lifecycle wiring (M)
 
-The `begin_burn` / `end_burn` / `burn_object` callbacks themselves are
-PLAN-STATE §3 phase C (timeout.c 1711-1822).  This phase is the **call
-sites and the state** they close:
+The `begin_burn` / `end_burn` / `burn_object` callbacks themselves
+landed in **phase E1**: `core/timeout.py` gains `begin_burn` /
+`end_burn` / `cleanup_burn` / `burn_object` / `see_lamp_flicker` /
+`lantern_message` (timeout.c 1344-1844) and the `BURN_OBJECT`
+dispatch in `run_timers`, and the `des.py` `lit=` floor path and the
+`objnam.py` lit wish call `begin_burn`.  **2017 - 2 = 2015 rows /
+467 tokens**; 22 new pins in `tests/test_light.py`, suite 6191
+passed / 64 skipped.  The rest of phase E is the **call sites and
+the state** the callbacks close:
 
 - `des.py` 3140 (`begin_burn`'s `lit=` flag on a special level),
 - `apply.py` 75-77 (the candelabrum attach, `use_lamp`'s cursed
