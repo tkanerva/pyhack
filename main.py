@@ -8,13 +8,16 @@ events    ->  message log + screen
 from __future__ import annotations
 
 import os
+import pickle
 import random
 import sys
-from typing import List, Union
+from typing import List, Optional, Union
 
 from core import GameOverEvent, ListCommand, MessageEvent, step
 from core.calendar import getnow, midnight, night, phase_of_the_moon
 from core.rnd import Rng
+from core.save import SaveRefused, restore_game, save_game
+from core.types import World
 from core.worldgen import CAVERN, DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from ui import inventory_lines, read_command, render
 
@@ -63,28 +66,97 @@ def depth_arg(argv) -> int:
     return DEFAULT_DEPTH
 
 
+def path_arg(argv, flag: str) -> Optional[str]:
+    """`--save PATH` / `--load PATH`: the path a flag names.
+
+    The default is ``None`` (flag absent); a flag with no value is a
+    ``SystemExit`` naming it -- the ``depth_arg`` pattern."""
+    if flag in argv:
+        position = list(argv).index(flag)
+        try:
+            return argv[position + 1]
+        except IndexError:
+            raise SystemExit(f"{flag} wants a path")
+    return None
+
+
+def load_game(path: str) -> tuple[World, object]:
+    """Read a save file and restore it (``--load PATH``).
+
+    The save carries the world and the rng, so the seed is not used
+    and no worldgen draws happen: the caller skips ``make_rng`` and
+    ``new_world`` entirely.  A missing / unreadable file or a bad
+    blob (a version ``ValueError``, an unpickling error) is a clean
+    ``SystemExit`` naming the problem, never a traceback."""
+    try:
+        with open(path, "rb") as handle:
+            blob = handle.read()
+    except OSError as exc:
+        raise SystemExit(f"cannot load {path}: {exc.strerror or exc}")
+    try:
+        return restore_game(blob)
+    except (ValueError, pickle.UnpicklingError, EOFError, TypeError) as exc:
+        raise SystemExit(f"cannot load {path}: {exc}")
+
+
+def write_save(path: str, world: World, rng: object) -> None:
+    """Write ``save_game``'s bytes to PATH (``--save PATH``).
+
+    The save is a quit-time save (C's ``dosave()``): it writes
+    NOTHING when the game is over -- hero dead or the victory --
+    since C's save file does not outlive the character.  If
+    ``save_game`` raises ``SaveRefused`` the message is printed and
+    NO file is written -- the player is told and nothing is left
+    half-written."""
+    if world.over:
+        return
+    try:
+        blob = save_game(world, rng)
+    except SaveRefused as exc:
+        print(str(exc))
+        return
+    with open(path, "wb") as handle:
+        handle.write(blob)
+
+
 def main() -> None:
-    # the level generator (WAVE3.md): --mklev / --cavern, the default
-    # is the pinned demo cave; the rng follows the generator
-    generator = (
-        MKLEV if "--mklev" in sys.argv else (CAVERN if "--cavern" in sys.argv else DEMO)
-    )
-    depth = depth_arg(sys.argv)
-    rng = make_rng(generator)
-    # the wall clock enters the game exactly here (C: midnight() /
-    # ubirthday); World.midnight and World.birth stay fixed for the
-    # whole game (deterministic step).  The night / moon-phase pair
-    # (C: night(), flags.moonphase) is sampled the same way -- the
-    # were-creature moon gate (core.were.were_change) reads it
-    world = new_world(
-        rng,
-        midnight=midnight(),
-        generator=generator,
-        levels=depth,
-        night=night(),
-        moonphase=phase_of_the_moon(),
-    )
-    world.birth = getnow()
+    # the save / load flags (PLAN-SAVE-RESTORE phase C): --load
+    # restores a saved world + rng and bypasses the worldgen below
+    # entirely; --save writes the game when the loop exits, on a quit
+    # only (write_save's finished-game rule)
+    load_path = path_arg(sys.argv, "--load")
+    save_path = path_arg(sys.argv, "--save")
+    if load_path is not None:
+        world, rng = load_game(load_path)
+        # the generator / depth flags describe a fresh world; a load
+        # carries its own, so the banner reads the restored game's
+        generator = DEMO
+        depth = world.max_lev
+    else:
+        # the level generator (WAVE3.md): --mklev / --cavern, the
+        # default is the pinned demo cave; the rng follows the
+        # generator
+        generator = (
+            MKLEV
+            if "--mklev" in sys.argv
+            else (CAVERN if "--cavern" in sys.argv else DEMO)
+        )
+        depth = depth_arg(sys.argv)
+        rng = make_rng(generator)
+        # the wall clock enters the game exactly here (C: midnight() /
+        # ubirthday); World.midnight and World.birth stay fixed for the
+        # whole game (deterministic step).  The night / moon-phase pair
+        # (C: night(), flags.moonphase) is sampled the same way -- the
+        # were-creature moon gate (core.were.were_change) reads it
+        world = new_world(
+            rng,
+            midnight=midnight(),
+            generator=generator,
+            levels=depth,
+            night=night(),
+            moonphase=phase_of_the_moon(),
+        )
+        world.birth = getnow()
     log: List[str] = []
 
     print("🎮 PyHack — functional core, events out")
@@ -207,6 +279,12 @@ def main() -> None:
         # goto_level win; "all monsters cleared" is no longer an
         # ending -- the demo ends at level `depth`)
         print("🎉 You have reached the bottom of the dungeon!")
+
+    # a quit-time save (C: dosave()): write_save writes nothing when
+    # the game is over, and prints the refusal (no file) when the
+    # save is refused -- see its docstring
+    if save_path is not None:
+        write_save(save_path, world, rng)
 
 
 if __name__ == "__main__":

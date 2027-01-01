@@ -1,3 +1,51 @@
+# PLAN-SAVE-RESTORE phase C: the front-ends (main.py --save/--load, the web save routes)
+
+The front-ends land -- the only I/O in the save subsystem; the core
+stays pure.  ``main.py`` gains ``path_arg(argv, flag)`` (``None``
+when the flag is absent, ``SystemExit("<flag> wants a path")`` when
+it has no value, in the ``depth_arg`` style), ``load_game(path)``
+and ``write_save(path, world, rng)``.  ``--load PATH`` reads the
+file and calls ``restore_game``, bypassing ``make_rng`` and
+``new_world`` entirely -- the save carries the world and the rng, so
+the seed is not used and no worldgen draws happen; a missing /
+unreadable file or a bad blob is a clean ``SystemExit`` naming the
+problem, never a traceback.  ``--save PATH`` writes ``save_game``'s
+bytes after the loop exits, under two front-end decisions recorded
+here (not in the core): a finished game writes NOTHING -- ``world``
+over means hero dead or the victory, and C's save file does not
+outlive the character, so the save is for a game the player quit
+(C's ``dosave()`` is a quit-time save) -- and a ``SaveRefused`` (a
+live occupation, phase B) prints ``str(exc)`` and writes no file,
+the player told and nothing half-written.  ``ui/web/server.py``
+gains ``Game.save()`` (thin over ``save_game``, ``SaveRefused``
+propagates) and ``Game.load(blob)`` (restores first, replaces only
+on success, resets the log / listing / question and the prompt
+ladder state as a fresh game's, returns the new frame) plus two
+routes: ``POST /api/save`` (no body needed; 200 JSON
+``{"blob": "<base64>"}`` -- JSON cannot carry raw bytes -- and 409
+``{"error": ...}`` with no blob on a refusal) and ``POST /api/load``
+(``{"blob": "<base64>"}``; 200 the restored frame, 400
+``{"error": ...}`` for a malformed body or a bad blob -- version
+``ValueError``, base64, unpickling -- with the game left unchanged).
+The server writes no file; the browser keeps the bytes.  The
+module docstring's endpoint list carries both routes.  Fifteen new test cases land: ten in ``tests/test_main.py`` (nine
+functions -- the flag parse for both flags, the save-then-load round
+trip restoring the played turns, the ``T:2`` status line on load,
+missing / bad ``--load`` files as clean ``SystemExit``s, the live-meal
+refusal writing no file, and the finished game writing no file) and
+five in ``tests/test_web.py``
+(the socket round trip, the 409 refusal via a new ``web_game``
+fixture exposing the ``Game``, a garbage and a version-mismatched
+load leaving the turn unchanged, and the malformed body).  Two
+mutation checks: dropping the ``world.over`` guard killed
+``test_a_finished_game_writes_no_save``, and flipping the
+``_handle_save`` refusal branch to a 200 blob killed
+``test_save_while_an_occupation_is_live_is_a_409_without_blob``;
+both restored and verified by read-back.
+
+Ledger unchanged (2016 rows / 468 tokens); mypy / flake8 / Black
+clean; suite **6101 passed / 64 skipped**.
+
 # PLAN-SAVE-RESTORE phase B: core/save.py, the save-safety guard
 
 The save-safety guard lands in ``core/save.py``'s ``save_game``, on

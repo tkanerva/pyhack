@@ -17,6 +17,12 @@ browser instead of an X server.
     POST /api/command   {"key": "l"} -> step() -> the next frame
                         (at a text question -- C's getlin -- the "key"
                         IS the typed line, PLAN-ITEMS phase P)
+    POST /api/save      -> {"blob": "<base64 of the save bytes>"}
+                        (the browser keeps the bytes; the server
+                        writes no file; a refusal is 409 {"error": ...})
+    POST /api/load      {"blob": "<base64>"} -> the restored frame
+                        (a bad blob is a 400 {"error": ...}, game
+                        unchanged)
 
 The whole thing is a *testing* front-end, so it is deliberately small
 and single-session: one ``World``, one rng and one message log, made at
@@ -83,8 +89,11 @@ commands are still ``command_for_key``'s table: C is the same split
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
+import pickle
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -119,6 +128,7 @@ from core.commands import (
 )
 from core import botl
 from core.hunger import HU_STAT
+from core.save import SaveRefused, restore_game, save_game
 from core.items import wielded_of
 from core.types import (
     HungerState,
@@ -474,6 +484,40 @@ class Game:
     def state(self) -> Dict[str, object]:
         """The current frame (GET /api/state)."""
         return view(self.world, self.log, self.listing, self.question)
+
+    def save(self) -> bytes:
+        """The save bytes for the current game (POST /api/save).
+
+        Thin over the pure ``core.save.save_game`` (PLAN-SAVE-RESTORE
+        phase C): the server writes no file -- the browser keeps the
+        bytes.  ``SaveRefused`` propagates, so the route answers with
+        the message and no blob."""
+        return save_game(self.world, self.rng)
+
+    def load(self, blob: bytes) -> Dict[str, object]:
+        """Restore a save blob into this game (POST /api/load).
+
+        ``restore_game`` runs first, so a bad blob raises before
+        anything is replaced -- the game is left unchanged.  On
+        success the world and the rng are the restored pair and the
+        prompt / listing / log state is reset as a fresh game's
+        (``__init__``: no question, no listing, empty log), then the
+        new frame is returned."""
+        world, rng = restore_game(blob)
+        self.world = world
+        # the restored rng is a random.Random or an Rng, the same two
+        # streams make_rng picks -- the inferred attribute type
+        self.rng = rng  # type: ignore[assignment]
+        self.log = []
+        self.listing = []
+        self.question = None
+        self._loot_item_id = None
+        self._read_item_id = None
+        self._teleport_trigger = None
+        self._write_state = None
+        self._engrave_state = None
+        self._genocide_item_id = None
+        return self.state()
 
     def apply(self, key: str) -> Dict[str, object]:
         """Apply one key press and return the resulting frame.
@@ -1027,7 +1071,14 @@ def make_handler(game: Game, atlas: Optional[Path]) -> Type[BaseHTTPRequestHandl
             self._file(ASSETS / name)
 
         def do_POST(self) -> None:  # noqa: N802 (BaseHTTPRequestHandler API)
-            if urlparse(self.path).path != "/api/command":
+            path = urlparse(self.path).path
+            if path == "/api/save":
+                self._handle_save()
+                return
+            if path == "/api/load":
+                self._handle_load()
+                return
+            if path != "/api/command":
                 self._text(404, "no such endpoint\n")
                 return
             length = int(self.headers.get("Content-Length") or 0)
@@ -1041,6 +1092,48 @@ def make_handler(game: Game, atlas: Optional[Path]) -> Type[BaseHTTPRequestHandl
                 self._json({"error": "key must be a string"}, 400)
                 return
             self._json(game.apply(key))
+
+        def _read_json_body(self) -> Optional[object]:
+            """The request body parsed as JSON (None when it is not)."""
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                return json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return None
+
+        def _handle_save(self) -> None:
+            # no body needed: the save is the game as it stands, and
+            # the browser keeps the bytes (the server writes no file)
+            try:
+                blob = game.save()
+            except SaveRefused as exc:
+                # the message and NO blob (core/save.py's refusal)
+                self._json({"error": str(exc)}, 409)
+                return
+            self._json({"blob": base64.b64encode(blob).decode("ascii")})
+
+        def _handle_load(self) -> None:
+            payload = self._read_json_body()
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("blob"), str
+            ):
+                self._json({"error": "want a JSON body of the form {blob: ...}"}, 400)
+                return
+            try:
+                blob = base64.b64decode(payload["blob"], validate=True)
+                frame = game.load(blob)
+            except (
+                binascii.Error,
+                ValueError,
+                pickle.UnpicklingError,
+                EOFError,
+                TypeError,
+            ) as exc:
+                # a bad blob leaves the game unchanged: Game.load
+                # restores before it replaces anything
+                self._json({"error": str(exc)}, 400)
+                return
+            self._json(frame)
 
     return Handler
 

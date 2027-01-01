@@ -1,6 +1,13 @@
 # PLAN-SAVE-RESTORE.md — the save game (`src/save.c` + `src/restore.c`, Python-native)
 
-**Status: PHASES 0, A AND B LANDED; phase C next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Written against the tree at commit
+**Status: PHASES 0, A, B AND C LANDED; phase D next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Phase C landed on top of that: the front-ends -- `main.py`'s
+  `--save` / `--load` flags (a quit-time save that writes nothing for a
+  finished game and prints the refusal for a live occupation; a load
+  that bypasses `make_rng` / `new_world` and turns a bad file into a
+  clean `SystemExit`) and `ui/web/server.py`'s `POST /api/save` /
+  `POST /api/load` (base64 blobs, a 409 refusal, a bad blob leaving
+  the game unchanged).  The ledger is unchanged (2016 rows / 468 tokens)
+  and the suite is 6101 passed / 64 skipped.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  This is the standalone detail for `PLAN-STATE.md` §3 phase D;
 the file's divergence policy (below) is that plan's and is kept here
@@ -223,6 +230,49 @@ skipped.  Phase C lands the front-end flags next.
 - A refused save answers with the message and no blob.
 - Pins: the console flag parse (`--save` without a path is an error),
   the web route's round trip.
+
+**Phase C LANDED:** `main.py` carries `path_arg(argv, flag)`
+(`None` when absent, `SystemExit` when the flag has no value, in the
+`depth_arg` style), `load_game(path)` and `write_save(path, world,
+rng)`.  `--load PATH` reads the file and calls `restore_game`,
+bypassing `make_rng` and `new_world` entirely -- the save carries
+the world and the rng, so the seed is not used and no worldgen
+draws happen -- and a missing / unreadable file or a bad blob
+(version `ValueError`, unpickling error) is a clean `SystemExit`
+naming the problem, never a traceback.  `--save PATH` writes
+`save_game`'s bytes after the loop exits under two front-end
+decisions, recorded in `write_save`'s docstring and `CHANGES.md`:
+a finished game writes NOTHING (`world.over` -- hero dead or the
+victory -- since C's save file does not outlive the character; the
+save is for a game the player quit, C's `dosave()` is a quit-time
+save), and a `SaveRefused` prints `str(exc)` and writes no file.
+`ui/web/server.py` gains `Game.save()` (thin over `save_game`,
+`SaveRefused` propagates) and `Game.load(blob)` (`restore_game`
+first, replace only on success, reset the log / listing / question
+and prompt-ladder state as a fresh game's, return the new frame),
+plus `POST /api/save` (no body needed; 200 JSON `{"blob":
+"<base64>"}` -- JSON cannot carry raw bytes -- and 409 `{"error":
+...}` with no blob on a refusal) and `POST /api/load` (`{"blob":
+"<base64>"}`; 200 the restored frame, 400 `{"error": ...}` for a
+malformed body or a bad blob -- version `ValueError`, base64,
+unpickling -- with the game left unchanged).  The server writes no
+file; the browser keeps the bytes.  The module docstring's endpoint
+list carries both routes.  Fifteen new test cases land: ten in
+`tests/test_main.py` (nine functions -- the flag parse for both
+flags, the save-then-load round trip restoring the played turns,
+the `T:2` status line on load, missing / bad `--load` files as clean
+`SystemExit`s, the live-meal refusal writing no file, and the
+finished game writing no file) and five in `tests/test_web.py` (the
+socket round trip, the 409 refusal via a new `web_game` fixture
+exposing the `Game`, a garbage and a version-mismatched load leaving
+the turn unchanged, and the malformed body).  Two mutation checks:
+dropping the `world.over` guard killed
+`test_a_finished_game_writes_no_save`, and flipping the
+`_handle_save` refusal branch to a 200 blob killed
+`test_save_while_an_occupation_is_live_is_a_409_without_blob`; both
+restored and verified by read-back.  The ledger is unchanged (2016
+rows / 468 tokens) and the suite is 6101 passed / 64 skipped.  Phase D
+lands the ledger sweep next.
 
 ### Phase D — the ledger sweep (M)
 

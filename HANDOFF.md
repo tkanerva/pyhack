@@ -13,6 +13,29 @@ still bind.
 
 ## 2. Status
 
+**PLAN-SAVE-RESTORE PHASE C LANDED -- the front-ends (the only I/O).**
+`main.py` gains `path_arg(argv, flag)`, `load_game(path)` and
+`write_save(path, world, rng)`: `--load PATH` restores via
+`restore_game` and bypasses `make_rng` / `new_world` entirely (the
+save carries the world and the rng), with a missing / bad file a
+clean `SystemExit`; `--save PATH` writes after the loop under two
+front-end decisions -- a finished game (`world.over`: hero dead or
+victory) writes NOTHING (C's save file does not outlive the
+character; the save is a quit-time save, C's `dosave()`), and a
+`SaveRefused` prints `str(exc)` and writes no file.  `ui/web/
+server.py` gains `Game.save()` / `Game.load(blob)` (restore first,
+replace only on success, fresh-game log / listing / question state)
+and `POST /api/save` (200 `{"blob": "<base64>"}`; 409 `{"error":
+...}` with no blob on a refusal) plus `POST /api/load` (200 the
+restored frame; 400 `{"error": ...}` for a malformed body or a bad
+blob, game unchanged).  The server writes no file -- the browser
+keeps the bytes.  Fifteen new test cases land (ten in `tests/test_main.py`, five in
+`tests/test_web.py`, including a new `web_game` fixture);
+two mutation checks killed and restored with read-back.  Ledger
+unchanged (2016 rows / 468 tokens); suite **6101 passed / 64
+skipped**; mypy / flake8 / Black clean.  Next: phase D -- the
+ledger sweep closing the six standing `save-format` rows.
+
 **PLAN-SAVE-RESTORE PHASE B LANDED -- the save-safety guard.**
 `core/save.py`'s `save_game` now guards the save: while
 `world.occupation is not None` it raises `SaveRefused` before any
@@ -38,8 +61,7 @@ killed the occupation-refusal pin, then restored it (verified by
 read-back).  No token retires and no new token is added; the six
 standing save-format rows stay for the phase D sweep.  Ledger
 unchanged (2016 rows / 468 tokens); suite **6086 passed / 64
-skipped**; mypy / flake8 / Black clean.  Next: phase C -- the
-front-end `--save` / `--load` flags and the web save route.
+skipped**; mypy / flake8 / Black clean.
 
 **REVIEW-FIX ROUND 1 (OPEN) -- the exercise() call sites.**  A review of
 the last ten commits (`1e60140` .. `d829cc7`) found eleven `exercise()`

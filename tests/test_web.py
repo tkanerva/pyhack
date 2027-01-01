@@ -32,7 +32,9 @@ Frame JSON, the HTML / JS / CSS, the atlas image and the HTTP surface
 have no C counterpart and are pinned here as port behaviour, not as C.
 """
 
+import base64
 import json
+import pickle
 import random
 import threading
 from http.client import HTTPConnection
@@ -71,6 +73,7 @@ from core.types import (
     SpellType,
     WandType,
 )
+from core.save import SAVE_VERSION, SaveGame
 from core.worldgen import DEFAULT_DEPTH, DEMO, MKLEV, new_world
 from core.vision import can_see
 from core.worn import W_ARMOR
@@ -983,6 +986,36 @@ def web() -> Iterator[Tuple[str, int]]:
         thread.join(timeout=5)
 
 
+@pytest.fixture()
+def web_game() -> Iterator[Tuple[Tuple[str, int], server.Game]]:
+    """The server plus its ``Game`` -- like ``web``, but the game is
+    exposed so a pin can install state (e.g. a live occupation) the
+    wire cannot reach."""
+    game = server.Game(DEMO)
+    httpd = HTTPServer(("127.0.0.1", 0), server.make_handler(game, None))
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield (("127.0.0.1", httpd.server_address[1]), game)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+
+
+def _occupation_gen():
+    """A live occupation generator, primed like a command turn would
+    (the tests/test_save.py shape: one ``rng = yield`` round)."""
+
+    def _rounds():
+        yield []
+        return []
+
+    gen = _rounds()
+    next(gen)
+    return gen
+
+
 def get(where: Tuple[str, int], path: str) -> Tuple[int, bytes]:
     connection = HTTPConnection(where[0], where[1], timeout=5)
     try:
@@ -1158,3 +1191,80 @@ def test_the_teleport_getlin_esc_is_never_mind():
     game.reply(prompts.CANCEL)
     assert game.state()["prompt"] is None
     assert game.world.turn == turn
+
+
+# ============================================================
+# The save / load routes (PLAN-SAVE-RESTORE phase C)
+# ============================================================
+
+
+def test_save_then_load_restores_the_saved_turn_over_the_wire(web):
+    """Pin: POST /api/save returns a base64 blob; POST /api/load
+    restores the saved turn (the browser keeps the bytes)."""
+    post(web, "/api/command", json.dumps({"key": "."}).encode())
+    post(web, "/api/command", json.dumps({"key": "."}).encode())
+    saved = json.loads(get(web, "/api/state")[1])
+    status, body = post(web, "/api/save", b"")
+    assert status == 200
+    payload = json.loads(body)
+    assert "error" not in payload
+    assert isinstance(payload["blob"], str)
+    # advance further, then load the saved blob back
+    post(web, "/api/command", json.dumps({"key": "."}).encode())
+    post(web, "/api/command", json.dumps({"key": "."}).encode())
+    status, body = post(
+        web, "/api/load", json.dumps({"blob": payload["blob"]}).encode()
+    )
+    assert status == 200
+    assert json.loads(body)["turn"] == saved["turn"]
+
+
+def test_save_while_an_occupation_is_live_is_a_409_without_blob(web_game):
+    """Pin: a refused save answers 409 with the message and NO blob."""
+    from core.occupation import start_occupation
+
+    where, game = web_game
+    start_occupation(game.world, _occupation_gen(), "eating the food ration")
+    status, body = post(where, "/api/save", b"")
+    assert status == 409
+    payload = json.loads(body)
+    assert payload == {
+        "error": "You cannot save the game while you are eating the food ration."
+    }
+    assert "blob" not in payload
+
+
+def test_a_bad_load_leaves_the_game_alone(web):
+    """Pin: a garbage blob is a 400 with an error and the turn is
+    unchanged."""
+    before = json.loads(get(web, "/api/state")[1])
+    status, body = post(web, "/api/load", json.dumps({"blob": "aGVsbG8="}).encode())
+    assert status == 400
+    assert "error" in json.loads(body)
+    assert "blob" not in json.loads(body)
+    assert json.loads(get(web, "/api/state")[1])["turn"] == before["turn"]
+
+
+def test_a_malformed_load_body_is_a_400(web):
+    """Pin: a load body that is not a {blob: ...} JSON object is a 400."""
+    status, body = post(web, "/api/load", b"not json at all")
+    assert status == 400
+    assert "error" in json.loads(body)
+
+
+def test_a_version_mismatched_load_leaves_the_game_alone(web):
+    """Pin: a blob whose SaveGame.version was bumped is a 400 and the
+    turn is unchanged (restore_game refuses it before replacing)."""
+    game = server.Game(DEMO)
+    blob = pickle.dumps(
+        SaveGame(version=SAVE_VERSION + 1, world=game.world, rng=game.rng)
+    )
+    before = json.loads(get(web, "/api/state")[1])
+    status, body = post(
+        web,
+        "/api/load",
+        json.dumps({"blob": base64.b64encode(blob).decode("ascii")}).encode(),
+    )
+    assert status == 400
+    assert "error" in json.loads(body)
+    assert json.loads(get(web, "/api/state")[1])["turn"] == before["turn"]
