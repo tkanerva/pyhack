@@ -384,7 +384,7 @@ stream diverges']`); the original line was restored and
 verified by read-back.  Ledger unchanged (2011 rows / 467
 tokens -- the `save-format` token left `KNOWN_NEED_TOKENS` in
 phase D); suite 6104 passed / 64 skipped; mypy / flake8 /
-Black clean.  Phases 0, A, B, C, D and E are all landed -- the
+Black clean.  Committed in `3c3f12a`.  Phases 0, A, B, C, D and E are all landed -- the
 plan is complete.
 
 ## 4. Design decisions that bind
