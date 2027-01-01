@@ -407,20 +407,46 @@ def _owner_name(world: World, item: Item) -> str:
     return "Your " if _carried_by_hero(world, item) else ""
 
 
+def _yname2(world: World, item: Item) -> str:
+    """C: Yname2 (objnam.c 2407-2413) -- the capitalized
+    ``shk_your(obj) + xname(obj)``: "Your oil lamp" in the hero's pack,
+    "The goblin's oil lamp" in a monster's.  Built from `_owner_name`
+    plus the item's plain name, the module's stand-in for xname (see
+    `_an_name`).  Only the carried arms of the burn messages use it;
+    the floor arms use `You_see` with `_an_name`."""
+    return _owner_name(world, item) + (item.name or "object")
+
+
+def _candle_lead(menorah: bool, many: bool) -> str:
+    """C's lead word for the floor candle messages (timeout.c 1561-1562
+    and 1579-1580): a candelabrum's possessive, "some " for a stack, or
+    the plain article."""
+    if menorah:
+        return "a candelabrum's "
+    return "some " if many else "a "
+
+
+def _plural_name(item: Item) -> str:
+    """C: xname(obj) for a stack -- the plural of the item's name
+    (makeplural, objnam.c).  The module's stand-in for xname, as in
+    `_an_name`."""
+    from .hacklib_inflection import makeplural
+
+    return makeplural(item.name or "object")
+
+
 def see_lamp_flicker(world: World, item: Item, tailer: str) -> List[Event]:
     """C: see_lamp_flicker (timeout.c 1344-1356) -- the lamp
     flicker line, by where-state.  `tailer` is C's " considerably"
-    or "".  Carried (invent / minvent) reads C's Yname2 (the
-    fine type name, "The oil lamp"); the floor arm reads
-    `an(xname(obj))` with the singular verb C uses there
-    ("You see an oil lamp flicker.").  Free (a migrating /
-    contained lamp) answers no line, as C's switch has no
+    or "".  Carried (invent / minvent) and the floor arm are the two
+    arms C's switch has: the carried arm reads C's Yname2
+    ("Your oil lamp flickers."), the floor arm `an(xname(obj))` with
+    the bare "flicker" verb ("You see an oil lamp flicker.").  Free (a
+    migrating / contained lamp) answers no line, as C's switch has no
     default arm."""
     where = _where_name(world, item)
-    if where == "invent":
-        return [MessageEvent(f"The {item.name or 'oil lamp'} flickers{tailer}.")]
-    if where == "minvent":
-        return [MessageEvent(f"The {item.name or 'oil lamp'} flickers{tailer}.")]
+    if where in ("invent", "minvent"):
+        return [MessageEvent(f"{_yname2(world, item)} flickers{tailer}.")]
     if where == "floor":
         return [MessageEvent(f"You see {_an_name(item)} flicker{tailer}.")]
     return []
@@ -630,11 +656,15 @@ def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
     being able to see the square), and `bytouch` (carried, not
     a lantern) notifies a blind hero.  The message names read
     C's `Yname2` / `an(xname)` / `Shk_Your` forms: a carried
-    lamp is "The oil lamp", a monster's is "The goblin's ...",
-    a floor lamp "an oil lamp"; the Hallucination second line
-    rides `lantern_message`'s invent arm.  The newsym /
-    update_inventory tails are UI redraws, no-ops here.
+    lamp is "Your oil lamp" (`_yname2`), a monster's is "The
+    goblin's oil lamp", a floor lamp "an oil lamp" (`_an_name`);
+    the candle / candelabrum arms keep C's literal word "candle" at
+    ages 75 and 15 and add the post-consumption line (1626-1630);
+    the Hallucination second line rides `lantern_message`'s invent
+    arm.  The newsym / update_inventory tails are UI redraws,
+    no-ops here.
     """
+    from .hacklib import is_hallucinating
     from .invent import useupall
     from .vision import can_see
     from .revive import _obj_where, OBJ_FLOOR, OBJ_INVENT, OBJ_MINVENT
@@ -703,10 +733,9 @@ def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
                 if item.otyp == int(ObjType.BRASS_LANTERN):
                     events += lantern_message(world, item)
                 elif where in (OBJ_INVENT, OBJ_MINVENT):
+                    # C 1497: pline("%s seems about to go out.", Yname2(obj))
                     events.append(
-                        MessageEvent(
-                            f"The {item.name or 'oil lamp'} seems about to go out."
-                        )
+                        MessageEvent(f"{_yname2(world, item)} seems about to go out.")
                     )
                 elif where == OBJ_FLOOR:
                     events.append(
@@ -715,11 +744,14 @@ def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
         elif item.age == 0:
             if canseeit or bytouch:
                 if where in (OBJ_INVENT, OBJ_MINVENT):
+                    # C 1516-1519: the lantern arm uses `whose` (Shk_Your),
+                    # the oil lamp arm Yname2(obj) -- "Your oil lamp has
+                    # gone out."
                     events.append(
                         MessageEvent(
                             f"{_owner_name(world, item)}lantern has run out of power."
                             if item.otyp == int(ObjType.BRASS_LANTERN)
-                            else "The oil lamp has gone out."
+                            else f"{_yname2(world, item)} has gone out."
                         )
                     )
                 elif where == OBJ_FLOOR:
@@ -743,13 +775,14 @@ def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
         if item.age == 75:
             if canseeit:
                 if where == OBJ_FLOOR:
-                    # C 1560-1564: `an(xname(obj))` (singular) or
-                    # `some <xname>` (stack) -- the fine type name,
-                    # not the generic word "candle".
+                    # C 1559-1564: `You_see("%scandle%s getting short.",
+                    # menorah ? "a candelabrum's " : many ? "some " : "a ",
+                    # many ? "s" : "")` -- the literal word "candle", with
+                    # the menorah's possessive as the lead.
+                    lead = _candle_lead(menorah, many)
                     events.append(
                         MessageEvent(
-                            f"You see {_an_name(item) if not many else f'some {item.name}'}"
-                            f"{'s' if many else ''} getting short."
+                            f"You see {lead}candle{'s' if many else ''} getting short."
                         )
                     )
                 else:
@@ -763,17 +796,15 @@ def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
         elif item.age == 15:
             if canseeit:
                 if where == OBJ_FLOOR:
-                    # C 1577-1583: `an(xname(obj))` (singular) or
-                    # `some <xname>` (stack), then "'s flame".
-                    subject = (
-                        "a candelabrum's"
-                        if menorah
-                        else (f"some {item.name}" if many else _an_name(item))
-                    )
+                    # C 1577-1583: `You_see("%scandle%s flame%s flicker
+                    # low!", lead, many ? "s'" : "'s", many ? "s" : "")`
+                    # -- "a candelabrum's candle's flame flicker low!" /
+                    # "some candles' flames flicker low!".
+                    lead = _candle_lead(menorah, many)
                     poss = "s'" if many else "'s"
                     events.append(
                         MessageEvent(
-                            f"You see {subject}{poss} flame"
+                            f"You see {lead}candle{poss} flame"
                             f"{'s' if many else ''} flicker low!"
                         )
                     )
@@ -804,13 +835,34 @@ def burn_object(world: World, item: Item, timeout: int) -> List[Event]:
                             )
                         )
                 else:
+                    # C 1605-1624: the carried arm is
+                    # `pline("%s %s consumed!", Yname2(obj), many ? "are"
+                    # : "is")`, the floor arm
+                    # `You_see("%s%s consumed!", many ? "some " : "",
+                    # many ? xname(obj) : an(xname(obj)))`.
                     if where == OBJ_FLOOR:
-                        subject = f"some {item.name}" if many else _an_name(item)
+                        subject = (
+                            f"some {_plural_name(item)}" if many else _an_name(item)
+                        )
                         events.append(MessageEvent(f"You see {subject} consumed!"))
                     else:
                         events.append(
                             MessageEvent(
-                                f"The {item.name} {'are' if many else 'is'} consumed!"
+                                f"{_yname2(world, item)} "
+                                f"{'are' if many else 'is'} consumed!"
+                            )
+                        )
+                    # C 1626-1630: the post message -- hallucination
+                    # first, then a blind hero gets nothing, else the
+                    # flames dying.
+                    if is_hallucinating(world.hero):
+                        events.append(
+                            MessageEvent("They shriek!" if many else "It shrieks!")
+                        )
+                    elif not world.hero.blind:
+                        events.append(
+                            MessageEvent(
+                                "Their flames die." if many else "Its flame dies."
                             )
                         )
             end_burn(world, item, False)

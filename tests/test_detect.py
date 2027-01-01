@@ -76,9 +76,14 @@ def test_every_trap_type_has_its_defsym_name():
 
 def _walled_world(typ: TerrainType, mask: DoorMask = DoorMask(0)):
     """A hero at (6, 4) with one `typ` tile at (7, 4) -- the wall the
-    hero is facing."""
+    hero is facing.
+
+    The tile is lit: it stands in the wall ring of a lit room, and C
+    lights that ring (mklev.c 249-254 -- the room's bounding box grown
+    by one), so a found door is in IN_SIGHT and gets its own glyph.
+    PLAN-LIGHT phase B2's IN_SIGHT gate needs the square lit first."""
     w = make_world(map=make_map(walls=((7, 4),)))
-    w.map.tiles[4][7] = Tile(typ=typ, door_mask=mask, horizontal=False)
+    w.map.tiles[4][7] = Tile(typ=typ, door_mask=mask, horizontal=False, lit=True)
     return w
 
 

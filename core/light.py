@@ -25,10 +25,10 @@ lamp (candle / lantern / magic lamp is the object's own class; the
 transient flash is `LS_OBJECT` with a null id).  C's `impossible()`
 arms have no port equivalent (see core/mondata.py / core/topten.py):
 the illegal-range guard returns `None` and adds nothing, and a
-not-found delete is a documented no-op.  The vision half is still
-phase B2: `vision_recalc()` now calls `do_light_sources` and
-sets IN_SIGHT only where COULD_SEE and (lit or TEMP_LIT) -- the
-switch-over landed; see the next paragraphs.
+not-found delete is a documented no-op.  The vision half landed in
+phase B2: `vision_recalc()` calls `do_light_sources` and sets
+IN_SIGHT only where COULD_SEE and (lit or TEMP_LIT); see the next
+paragraphs.
 
 **Phase B1 LANDED:** `do_light_sources` (light.c 168-250) -- the
 TEMP_LIT sweep over `World.light_sources` into the vision rows.
@@ -56,11 +56,12 @@ over `Item.otyp`; `artifact_light` is the PLAN-ARTIFACTS half, so
 the gold-dragon / Sunsword arms are documented stand-ins and a lit
 gold-dragon-scale-mail still reports burning -- see `obj_is_burning`.
 `snuff_light_source` / `obj_merge_light_sources` run C's `end_burn`
-through the local `_end_burn` (timeout.c 1803-1822), whose
-timer-attached half stops the BURN_OBJECT timer and whose
-unattached half removes the source and clears `lamplit`; the
-`begin_burn` / `burn_object` lifecycle itself is phase E.  Two
-call sites are wired: `mkobj.splitobj` (the `obj_sheds_light`
+through the local `_end_burn` (timeout.c 1803-1822), which is now a
+thin wrapper over `core.timeout.end_burn` (phase E1): the
+timer-attached half stops the BURN_OBJECT timer and credits the
+unused turns, the unattached half removes the source and clears
+`lamplit`.  The `begin_burn` / `burn_object` lifecycle landed with
+it.  Two call sites are wired: `mkobj.splitobj` (the `obj_sheds_light`
 gate, mkobj.c 500-501) and `invent.merged` (the `lamplit`
 gate, invent.c 850-852).  `obj_move_light_source` has no C caller
 (it is dead in src/) and the pickup / drop paths have no safe
@@ -252,8 +253,10 @@ def delete_ls(world: World, ls: LightSource) -> None:
     Removes the entry by identity (C compares `curr == ls`).  A
     missing entry is C's impossible("delete_ls not found") -- the
     port has no impossible(), so it is a documented no-op.  C also
-    sets gv.vision_full_recalc; the port has no such flag yet
-    (phase B's vision switch-over owns it).
+    sets gv.vision_full_recalc; the port has no such flag at all (the
+    next vision_recalc re-reads the list), and
+    `transient_light_cleanup` emulates C's gate by asking
+    `discard_flashes` whether there was a flash to remove.
     """
     for index, entry in enumerate(world.light_sources):
         if entry is ls:
@@ -305,7 +308,8 @@ def do_light_sources(world: World, cs_rows: List[List[int]]) -> None:
     own answer, which C trusts over clear_path() here; elsewhere
     it marks the source's own square or any square clear_path()
     reaches from it.  It writes TEMP_LIT only: no IN_SIGHT is
-    set (the vision switch-over is phase B2).
+    set here (the switch-over is `vision_recalc`'s own loop, phase
+    B2).
 
     **Level filter (a port rule).**  C's light_base is per-level
     by construction (svl.level state); the port's
@@ -476,10 +480,11 @@ def snuff_light_source(world: World, x: int, y: int) -> None:
     the first burning match -- at most one source per object.
     Artifact-light items are never snuffed here (C's Sunsword
     arm: only unwielding does it), so the scan continues past
-    them.  The end_burn call passes `otyp != MAGIC_LAMP`, so a
-    magic lamp takes the timer-attached half and everything
-    else the immediate half; `_end_burn` forces the magic-lamp
-    / artifact half again anyway.
+    them.  The end_burn call passes `timer_attached = otyp !=
+    MAGIC_LAMP`: a magic lamp takes the UNATTACHED half (it never
+    has a BURN_OBJECT timer) and everything else the timer-attached
+    one -- and `timeout.end_burn` forces the unattached half for a
+    magic lamp / artifact light again anyway (timeout.c 1811-1812).
     """
     for ls in world.light_sources:
         if ls.type == LsSource.LS_OBJECT and ls.x == x and ls.y == y:
@@ -626,7 +631,9 @@ def _is_free(world: World, obj: Item) -> bool:
     )
 
 
-def show_transient_light(world: World, obj: Optional[Item], x: int, y: int) -> None:
+def show_transient_light(
+    world: World, obj: Optional[Item], x: int, y: int, rng=None
+) -> None:
     """C: show_transient_light (light.c 256-324) -- light one square,
     briefly.
 
@@ -646,7 +653,10 @@ def show_transient_light(world: World, obj: Optional[Item], x: int, y: int) -> N
     object stays in world.items with pos=None, the in-flight
     where-state the guard above reads; a carried source would
     keep the carrier, as get_obj_location's OBJ_INVENT /
-    OBJ_MINVENT arms read it).
+    OBJ_MINVENT arms read it).  `rng` is place_object's own
+    (for its obj_no_longer_held roll, mkobj 2345): every
+    shipping caller passes its own, and the camera-flash half
+    never reaches it.
 
     After the full recalc, every living, level-local monster
     whose squared distance from (x, y) is within ls.range**2
@@ -676,7 +686,7 @@ def show_transient_light(world: World, obj: Optional[Item], x: int, y: int) -> N
             return
         from .mkobj import place_object
 
-        place_object(world, obj, (x, y), world.lev)
+        place_object(world, obj, (x, y), world.lev, rng=rng)
     from .vision import vision_recalc as _vision_recalc
 
     _vision_recalc(world)

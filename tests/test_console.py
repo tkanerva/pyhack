@@ -309,11 +309,15 @@ def test_render_shows_open_and_closed_doors():
 
 def test_render_shows_a_secret_door_as_a_wall():
     """An undiscovered secret door is part of the wall: it wears the
-    wall symbol of its orientation (C: wall_angle's SDOOR case)."""
+    wall symbol of its orientation (C: wall_angle's SDOOR case).
+
+    lit=True: the secret door stands in the wall ring of a lit room,
+    which C lights (mklev.c 249-254), so it is IN_SIGHT and newsym
+    records it (PLAN-LIGHT phase B2)."""
     w = make_world()
-    w.map.tiles[3][3] = Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.LOCKED)
+    w.map.tiles[3][3] = Tile(typ=TerrainType.SDOOR, door_mask=DoorMask.LOCKED, lit=True)
     w.map.tiles[3][4] = Tile(
-        typ=TerrainType.SDOOR, door_mask=DoorMask.LOCKED, horizontal=True
+        typ=TerrainType.SDOOR, door_mask=DoorMask.LOCKED, horizontal=True, lit=True
     )
     rows = _map_rows(render(w, []), w.map.height)
     assert rows[3][3] == "|"

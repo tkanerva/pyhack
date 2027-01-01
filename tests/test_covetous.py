@@ -248,7 +248,10 @@ def test_mmove_covetous_arm_runs_the_postmov_tail():
     from core.types import DoorMask, TerrainType, Tile
 
     m = make_map()
-    m.tiles[3][3] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED)
+    # lit=True: the door is the ring of a lit room (C: mklev.c 249-254
+    # lights the room's bounding box grown by one), so it is IN_SIGHT
+    # and the cansee-gated "opens a door" line prints (PLAN-LIGHT B2).
+    m.tiles[3][3] = Tile(typ=TerrainType.DOOR, door_mask=DoorMask.CLOSED, lit=True)
     w = _world(monsters=[_mon("goblin", pos=(2, 4), hp=40, max_hp=40)])
     w.map = m
     wiz = _covetous(pos=(3, 3))

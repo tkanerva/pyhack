@@ -73,6 +73,7 @@ from .types import (
     World,
     is_door,
     is_obstructed,
+    is_sdoor,
     is_wall,
 )
 
@@ -985,12 +986,14 @@ def vision_recalc(world: World) -> None:
     For a sighted hero the IN_SIGHT decision is C's (vision.c 703,
     755-784): after the could-see pass, do_light_sources() ORs
     TEMP_LIT into the array for the light-source list, and a cell
-    gets IN_SIGHT only when COULD_SEE and (Tile.lit or TEMP_LIT) --
-    with the door / secret door / wall neighbour rule: a door, secret
-    door or wall the hero cannot see through (viz_clear False) is
-    seen only when the adjacent square toward the hero is lit or
-    TEMP_LIT.  Xray / night vision (vision.c 744-754) is still
-    unported; waslit memory stays display.newsym()'s job.
+    gets IN_SIGHT only when COULD_SEE and (Tile.lit or TEMP_LIT).
+    The door / secret door / wall neighbour rule (vision.c 760-784)
+    is a further narrowing INSIDE that gate, not a substitute for it:
+    such a tile must be lit or TEMP_LIT itself, and is then seen only
+    when the adjacent square toward the hero is lit or TEMP_LIT as
+    well (C's `else goto not_in_sight`).  Xray / night vision
+    (vision.c 744-754) is still unported; waslit memory stays
+    display.newsym()'s job.
     """
     _ensure(world)
     m = world.map
@@ -1008,13 +1011,14 @@ def vision_recalc(world: World) -> None:
     # 755-784).  First the TEMP_LIT sweep over the light-source list
     # (do_light_sources, vision.c 703), then IN_SIGHT only where the
     # hero could see AND the square is lit -- Tile.lit (room lighting)
-    # or TEMP_LIT -- except for doors / secret doors / walls the hero
-    # cannot see through (viz_clear False), where C checks the adjacent
-    # square toward the hero instead (vision.c 761-784): the door or
-    # wall is seen only if THAT square is lit or TEMP_LIT.  The
-    # waslit memory stays display.newsym()'s job; xray / night vision
-    # (vision.c 744-754) is still unported, so no IN_SIGHT comes from
-    # it here.  viz_clear is read at this moment, not lazily.
+    # or TEMP_LIT.  For a door / secret door / wall the hero cannot
+    # see through (viz_clear False) C then adds the neighbour test of
+    # vision.c 761-784: the tile is seen only if the adjacent square
+    # toward the hero is lit or TEMP_LIT too -- a narrowing of the lit
+    # gate, not a replacement for it.  The waslit memory stays
+    # display.newsym()'s job; xray / night vision (vision.c 744-754)
+    # is still unported, so no IN_SIGHT comes from it here.  viz_clear
+    # is read at this moment, not lazily.
     from .light import do_light_sources
 
     do_light_sources(world, hv.could_see)
@@ -1026,21 +1030,26 @@ def vision_recalc(world: World) -> None:
         for col in range(max(0, lo), min(m.width - 1, hi) + 1):
             if not rowp[col] & COULD_SEE:
                 continue
+            # C's gate (vision.c 755-756): COULD_SEE and (lit or
+            # TEMP_LIT).  The door / secret door / wall neighbour rule
+            # is NESTED inside that gate (vision.c 760-784), not an
+            # alternative to it: a door, secret door or wall the hero
+            # cannot see through (viz_clear False) must be lit or
+            # TEMP_LIT itself first, and is then seen only when the
+            # adjacent square toward the hero is lit or TEMP_LIT too
+            # (C's `else goto not_in_sight`).
             tile = m.tiles[row][col]
+            if not (tile.lit or rowp[col] & TEMP_LIT):
+                continue
             if (
-                is_door(tile.typ) or tile.typ == TerrainType.SDOOR or is_wall(tile.typ)
+                is_door(tile.typ) or is_sdoor(tile.typ) or is_wall(tile.typ)
             ) and not m.viz_clear[row][col]:
-                # C checks the neighbour BEFORE the lit test (the
-                # lit/TEMP_LIT term below) -- the door/wall is seen
-                # only if THAT square is lit or TEMP_LIT, whatever
-                # this tile's own lit state.
                 dx = (hx > col) - (hx < col)
                 dy = (hy > row) - (hy < row)
                 nx, ny = col + dx, row + dy
-                if m.tiles[ny][nx].lit or hv.could_see[ny][nx] & TEMP_LIT:
-                    rowp[col] |= IN_SIGHT
-            elif tile.lit or rowp[col] & TEMP_LIT:
-                rowp[col] |= IN_SIGHT
+                if not (m.tiles[ny][nx].lit or hv.could_see[ny][nx] & TEMP_LIT):
+                    continue
+            rowp[col] |= IN_SIGHT
     world.vision = hv
 
 

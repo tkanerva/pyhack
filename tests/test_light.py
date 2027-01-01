@@ -648,11 +648,18 @@ def test_floor_lamp_lights_its_radius_at_range_not_range_plus_one():
     assert could_see(world, (10, 2))  # the light, not the line of sight
 
 
-def test_closed_door_at_dark_corridor_end_unseen_beside_lit_square_seen():
-    """Pin (B2): the door / wall neighbour rule (vision.c 760-784).
-    A closed door at the end of a dark corridor is not IN_SIGHT even
-    though the hero could see it; the same door, with the square
-    toward the hero lit, is seen."""
+def test_door_needs_both_its_own_light_and_a_lit_neighbour_toward_the_hero():
+    """Pin (B2): the door / wall neighbour rule (vision.c 755-784) is
+    a NARROWING of the lit gate, not a substitute for it.  C's order:
+    the square must be COULD_SEE and (lit or TEMP_LIT); only then does
+    a door / secret door / wall the hero cannot see through get the
+    extra neighbour test, and if that fails C goes to not_in_sight.
+
+    A closed door at the end of a dark corridor is therefore unseen
+    on three separate counts: the door itself is dark, the square
+    toward the hero is dark, and the door blocks the line.  Lighting
+    the door alone is still not enough -- the neighbour test is what
+    keeps a lit door from showing at the end of a dark hallway."""
     open_sq = ((8, 4), (9, 4), (10, 4))
     m = make_map(
         walls=[(x, y) for x in range(12) for y in range(8) if (x, y) not in open_sq]
@@ -662,9 +669,15 @@ def test_closed_door_at_dark_corridor_end_unseen_beside_lit_square_seen():
     _darken(world)
     vision_recalc(world)
     assert could_see(world, (9, 4))
-    assert not can_see(world, (9, 4))  # dark neighbour toward the hero
+    assert not can_see(world, (9, 4))  # the door itself is dark
     assert not could_see(world, (8, 4))  # the door blocks the line
-    world.map.tiles[4][10].lit = True  # the square beside the door
+    # the door lit on its own does not get past the neighbour test: the
+    # square toward the hero (10, 4) is still dark (vision.c 771-784)
+    world.map.tiles[4][9].lit = True
+    vision_recalc(world)
+    assert not can_see(world, (9, 4))
+    # with the square toward the hero lit too, both halves hold
+    world.map.tiles[4][10].lit = True
     vision_recalc(world)
     assert can_see(world, (9, 4))
 
@@ -1381,9 +1394,9 @@ def test_angel_arrival_lights_its_square_then_the_light_is_gone(monkeypatch):
     flashes = []
     real_flash = _light_mod.show_transient_light
 
-    def spy(world, obj, x, y):
+    def spy(world, obj, x, y, rng=None):
         flashes.append((obj, x, y))
-        real_flash(world, obj, x, y)
+        real_flash(world, obj, x, y, rng=rng)
 
     monkeypatch.setattr(_light_mod, "show_transient_light", spy)
 
@@ -1744,10 +1757,11 @@ def _burn_object_lamp_milestones_rearm():
     1474-1544)."""
     facts = []
     for age, message in (
-        (150, "The oil lamp flickers."),
-        (100, "The oil lamp flickers."),
-        (50, "The oil lamp flickers considerably."),
-        (25, "The oil lamp seems about to go out."),  # C 1497: Yname2, not "Your lamp"
+        # carried: C's Yname2 (objnam.c 2407) -- "Your oil lamp ..."
+        (150, "Your oil lamp flickers."),
+        (100, "Your oil lamp flickers."),
+        (50, "Your oil lamp flickers considerably."),
+        (25, "Your oil lamp seems about to go out."),
     ):
         world = _burn_world()
         lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), age, name="oil lamp")
@@ -1790,7 +1804,8 @@ def _burn_object_lamp_run_out_ends_burn():
     vision_recalc(world)
     events = burn_object(world, lamp, world.turn)
     facts = []
-    if _messages(events) != ["The oil lamp has gone out."]:
+    # C 1519: pline("%s has gone out.", Yname2(obj))
+    if _messages(events) != ["Your oil lamp has gone out."]:
         facts.append(f"unexpected messages: {_messages(events)!r}")
     if lamp.lamplit or world.light_sources or world.timers:
         facts.append(
@@ -1896,7 +1911,8 @@ def _burn_object_candle_milestones_and_consumed():
     _lit(world, candle, range=2)
     vision_recalc(world)
     events = burn_object(world, candle, world.turn)
-    if _messages(events) != ["The wax candle is consumed!"]:
+    # C 1612-1613 + 1626-1630: Yname2 + the post message ("Its flame dies.")
+    if _messages(events) != ["Your wax candle is consumed!", "Its flame dies."]:
         facts.append(f"candle run-out: got {_messages(events)!r}")
     if candle.lamplit or world.light_sources:
         facts.append(
@@ -1910,14 +1926,16 @@ def test_burn_object_candle_milestones_and_consumed():
 
 
 def _burn_object_floor_candle_lines():
-    """Pin (E1): a floor wax candle reads "You see a wax candle
-    getting short." / "... flicker low!" / "... consumed!"
-    (timeout.c 1559-1564, 1577-1583, 1620-1621)."""
+    """Pin (E1): a floor wax candle reads "You see a candle getting
+    short." / "You see a candle's flame flicker low!" / "You see a wax
+    candle consumed!" + "Its flame dies."  C hard-codes the word
+    "candle" at 75 / 15 (timeout.c 1559-1564, 1577-1583) and uses
+    `an(xname(obj))` only for the consumed line (1620-1621)."""
     facts = []
-    for age, message in (
-        (75, "You see a wax candle getting short."),  # C 1560: a + xname(obj)
-        (15, "You see a wax candle's flame flicker low!"),  # C 1578: candle's
-        (0, "You see a wax candle consumed!"),
+    for age, messages in (
+        (75, ["You see a candle getting short."]),  # C 1560: "a " + "candle"
+        (15, ["You see a candle's flame flicker low!"]),  # C 1578
+        (0, ["You see a wax candle consumed!", "Its flame dies."]),  # C 1620, 1630
     ):
         world = _burn_world()
         candle = _burn_obj(
@@ -1926,15 +1944,147 @@ def _burn_object_floor_candle_lines():
         _lit(world, candle, range=2)
         vision_recalc(world)
         events = burn_object(world, candle, world.turn)
-        if _messages(events) != [message]:
+        if _messages(events) != messages:
             facts.append(
-                f"floor candle age {age}: expected {message!r}, got {_messages(events)!r}"
+                f"floor candle age {age}: expected {messages!r}, "
+                f"got {_messages(events)!r}"
             )
     assert not facts, str(facts)
 
 
 def test_burn_object_floor_candle_lines():
     _burn_object_floor_candle_lines()
+
+
+def test_burn_object_floor_candelabrum_lines():
+    """Pin (E1): a FLOOR candelabrum keeps C's lead word -- "a
+    candelabrum's candle getting short." / "a candelabrum's candle's
+    flame flicker low!" / "a candelabrum's flame die."
+    (timeout.c 1559-1564, 1577-1583, 1599-1601).
+
+    This is the arm the phase-E1 draft got wrong: it built the floor
+    line from `an(xname(obj))`, which named the object instead of the
+    candle, and the age-15 lead then doubled the possessive
+    ("a candelabrum's's flame")."""
+    facts = []
+    for age, messages in (
+        (75, ["You see a candelabrum's candle getting short."]),
+        (15, ["You see a candelabrum's candle's flame flicker low!"]),
+        (0, ["You see a candelabrum's flame die."]),
+    ):
+        world = _burn_world()
+        menorah = _burn_obj(
+            "menorah_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (8, 4),
+            age,
+            name="candelabrum of invocation",
+            spe=1,
+        )
+        _lit(world, menorah, range=3)
+        vision_recalc(world)
+        events = burn_object(world, menorah, world.turn)
+        if _messages(events) != messages:
+            facts.append(
+                f"floor menorah age {age}: expected {messages!r}, "
+                f"got {_messages(events)!r}"
+            )
+    assert not facts, str(facts)
+
+
+def test_burn_object_floor_candelabrum_many_candles_are_plural():
+    """Pin (E1): a candelabrum with more than one candle takes C's
+    `many` arm -- "candles getting short." / "candles' flames flicker
+    low!" / "flames die." (timeout.c 1561-1563, 1579-1581, 1600-1601,
+    where `many = menorah ? obj->spe > 1 : obj->quan > 1`)."""
+    facts = []
+    for age, messages in (
+        (75, ["You see a candelabrum's candles getting short."]),
+        (15, ["You see a candelabrum's candles' flames flicker low!"]),
+        (0, ["You see a candelabrum's flames die."]),
+    ):
+        world = _burn_world()
+        menorah = _burn_obj(
+            "menorah_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (8, 4),
+            age,
+            name="candelabrum of invocation",
+            spe=3,
+        )
+        _lit(world, menorah, range=3)
+        vision_recalc(world)
+        events = burn_object(world, menorah, world.turn)
+        if _messages(events) != messages:
+            facts.append(
+                f"floor menorah (spe 3) age {age}: expected {messages!r}, "
+                f"got {_messages(events)!r}"
+            )
+    assert not facts, str(facts)
+
+
+def test_burn_object_floor_candle_stack_lines_are_plural():
+    """Pin (E1): a floor STACK of candles takes `many` through the
+    literal "candle" wording -- "some candles getting short." / "some
+    candles' flames flicker low!" -- and the consumed line uses the
+    plural xname: "You see some wax candles consumed!" plus the plural
+    post message "Their flames die." (timeout.c 1561-1563, 1579-1581,
+    1620-1630)."""
+    facts = []
+    for age, messages in (
+        (75, ["You see some candles getting short."]),
+        (15, ["You see some candles' flames flicker low!"]),
+        (0, ["You see some wax candles consumed!", "Their flames die."]),
+    ):
+        world = _burn_world()
+        candle = _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (8, 4), age, name="wax candle", quan=2
+        )
+        _lit(world, candle, range=2)
+        vision_recalc(world)
+        events = burn_object(world, candle, world.turn)
+        if _messages(events) != messages:
+            facts.append(
+                f"floor candle stack age {age}: expected {messages!r}, "
+                f"got {_messages(events)!r}"
+            )
+    assert not facts, str(facts)
+
+
+def test_burn_object_candle_post_message_hallucination_and_blind():
+    """Pin (E1): C's post-consumption line (timeout.c 1626-1630):
+    a hallucinating hero hears "It shrieks!" / "They shriek!", a blind
+    one gets nothing, and everyone else gets "Its flame dies." /
+    "Their flames die."."""
+    facts = []
+    for hero_kw, many, expected in (
+        ({"hallucinating": 1}, False, "It shrieks!"),
+        ({"hallucinating": 1}, True, "They shriek!"),
+        ({"blind": 1}, False, None),  # C's Blind arm prints nothing
+        ({}, False, "Its flame dies."),
+        ({}, True, "Their flames die."),
+    ):
+        world = _burn_world(**hero_kw)
+        candle = _burn_obj(
+            "candle_0",
+            ObjType.WAX_CANDLE,
+            (6, 4),
+            0,
+            name="wax candle",
+            quan=2 if many else 1,
+        )
+        _carry(world, candle, "player")
+        _lit(world, candle, range=2)
+        vision_recalc(world)
+        events = burn_object(world, candle, world.turn)
+        got = _messages(events)
+        head = f"hero {hero_kw or 'sighted'} many={many}"
+        if expected is None:
+            if len(got) != 1:
+                facts.append(f"{head}: expected only the consumed line, got {got!r}")
+        elif expected not in got:
+            facts.append(f"{head}: expected {expected!r} in {got!r}")
+    assert not facts, str(facts)
 
 
 def _burn_object_menorah_exhaustion_keeps_the_item():
@@ -2073,7 +2223,7 @@ def _run_timers_dispatches_burn_object_and_reports():
     world.turn = 60
     events = run_timers(world)
     facts = []
-    if _messages(events) != ["The oil lamp flickers."]:
+    if _messages(events) != ["Your oil lamp flickers."]:
         facts.append(f"expected the 150-age flicker, got {_messages(events)!r}")
     if peek_timer(world, TimerFunc.BURN_OBJECT, arg="lamp_0") != 110:
         facts.append(
@@ -2123,32 +2273,35 @@ def test_des_lit_object_calls_begin_burn():
     _des_lit_object_calls_begin_burn()
 
 
-def _objnam_lit_wish_calls_begin_burn():
-    """Pin (E1): a lit wish (objnam.c 5120-5126) places the
-    item, begins the burn and releases it for the caller --
-    pos None, lit, source present."""
-    from core.objnam import ReadObjNameData, _create_wished_object
+def test_objnam_lit_wish_calls_begin_burn():
+    """Pin (E1): a lit wish (objnam.c 5120-5126) places the item,
+    begins the burn and releases it for the caller -- `pos` None, lit,
+    the LS_OBJECT source on the list.
+
+    Driven through the public `readobjnam` (the "lit " adjective is
+    objnam.c 5057-5059's `d.islit`), so the fixture builds the
+    `ReadObjNameData` the way C does: the phase-E1 draft called
+    `_create_wished_object` with a hand-built `ReadObjNameData()`
+    whose required `original` field was never set, and never ran
+    (no `test_` wrapper) -- both faults are why this pin exists."""
+    from core.objnam import readobjnam
     from core.rnd import Rng
 
-    facts = []
     world = _burn_world()
     world.wizard = True
-    spec = ReadObjNameData()
-    spec.typ = int(ObjType.OIL_LAMP)
-    spec.islit = True
-    spec.cnt = 0
-    try:
-        item = _create_wished_object(world, Rng(b"light-e1-wish"), spec)
-    except Exception as exc:  # noqa: BLE001 -- the pin names the failure
-        facts.append(f"_create_wished_object raised {exc!r}")
-        item = None
+    item = readobjnam("lit oil lamp", world, Rng(b"light-e1-wish"))
+    facts = []
     if item is None:
-        if not facts:
-            facts.append("no wished item")
-    elif item.pos is not None:
-        facts.append(f"wished item left on the map: {item.pos}")
-    elif not item.lamplit:
-        facts.append("lit wish was not begun")
-    if item is not None and not any(ls.id == item.id for ls in world.light_sources):
-        facts.append(f"lit wish got no source: {world.light_sources!r}")
+        facts.append("the lit wish created no item")
+    else:
+        if item.otyp != int(ObjType.OIL_LAMP):
+            facts.append(f"wished {item.otyp!r}, expected an oil lamp")
+        if item.pos is not None:
+            facts.append(f"wished item left on the map: {item.pos}")
+        if not item.lamplit:
+            facts.append("lit wish was not begun")
+        if not any(ls.id == item.id for ls in world.light_sources):
+            facts.append(f"lit wish got no source: {world.light_sources!r}")
+        if not any(t.func == TimerFunc.BURN_OBJECT for t in world.timers):
+            facts.append(f"lit wish got no BURN_OBJECT timer: {world.timers!r}")
     assert not facts, str(facts)

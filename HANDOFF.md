@@ -13,6 +13,36 @@ still bind.
 
 ## 2. Status
 
+**REVIEW-FIX ROUND 3 LANDED -- the PLAN-LIGHT A-E1 review.**
+Five issues from the code review of the six PLAN-LIGHT commits, all
+fixed.  (1) `vision_recalc`'s door / wall neighbour rule was applied
+OUTSIDE C's lit gate; C (vision.c 755-784) nests it inside, so a door
+must be lit or `TEMP_LIT` ITSELF and then have the square toward the
+hero lit too.  The loop is now C's shape (second `continue`), the
+comment / plan / changelog say "narrowing", and four fixtures that
+only passed by the loose rule were re-grounded (a door or secret door
+in a lit room's ring IS lit -- mklev.c 249-254): `test_detect`'s
+`_walled_world`, `test_console`'s secret-door pin, `test_covetous`'s
+postmov-door pin, and the B2 door pin, renamed to
+`test_door_needs_both_its_own_light_and_a_lit_neighbour_toward_the_hero`.
+(2) `burn_object`'s candle / candelabrum arms: C hard-codes "candle"
+at 75 / 15, so the floor candelabrum lead, the missing
+post-consumption line (hallucination / blind / "Its flame dies.") and
+the carried `Yname2` arms ("Your oil lamp ...", not "The oil lamp")
+are now C's; `_candle_lead` / `_yname2` / `_plural_name` are the
+helpers.  (3) the `objnam` lit-wish pin was never collected (no
+`test_` wrapper) and raised on a missing `ReadObjNameData.original` --
+now `test_objnam_lit_wish_calls_begin_burn`, driven through
+`readobjnam("lit oil lamp", ...)`, mutation-checked by deleting the
+`begin_burn` call.  (4) five stale / inverted docstrings in
+`core/light.py` (the `snuff_light_source` timer_attached sentence said
+the opposite of the code).  (5) `place_object` now gets its `rng` at
+both new call sites (`show_transient_light` takes one and threads it;
+`minion.msummon` passes its own).  4 new pins + 1 revived; ledger
+**2015 rows / 467 tokens** (unchanged); mypy / flake8 / Black clean;
+suite **6196 passed / 64 skipped** (6191 + 4 + 1).  Next: phase E --
+the remaining burning-lifecycle call sites.
+
 **PLAN-LIGHT PHASE E1 LANDED -- the burning lifecycle.**
 `core/timeout.py` gains `begin_burn` / `end_burn` /
 `cleanup_burn` / `burn_object` / `see_lamp_flicker` /
@@ -98,8 +128,9 @@ light (light.c 256-417).
 could-see pass (vision.c 703) and sets IN_SIGHT only where
 `COULD_SEE` and (`Tile.lit` or `TEMP_LIT`), with the door /
 secret door / wall neighbour rule (vision.c 760-784): an opaque
-door / wall is seen only when the adjacent square toward the hero
-is lit or `TEMP_LIT`.  Blind heroes still get no IN_SIGHT; xray /
+door / wall must be lit or `TEMP_LIT` itself AND have the adjacent
+square toward the hero lit or `TEMP_LIT` (CORRECTED in review-fix
+round 3 -- B2 had it as an alternative to the lit gate).  Blind heroes still get no IN_SIGHT; xray /
 night vision is still unported; `waslit` memory is still
 `display.newsym()`'s job.  Re-grounded: `conftest.make_map` lights
 ROOM tiles, the door / corridor / stair fixtures that needed sight

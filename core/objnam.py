@@ -2697,7 +2697,7 @@ def _create_wished_object(
         from .mkobj import place_object
         from .timeout import begin_burn
 
-        place_object(world, item, world.hero.pos, world.lev)
+        place_object(world, item, world.hero.pos, world.lev, rng=rng)
         begin_burn(world, item, False)
         item.pos = None
 

@@ -1,6 +1,7 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A, B1, B2, C, D AND E1 LANDED; phase E next.**  Phase B is
+**Status: PHASES 0, A, B1, B2, C, D AND E1 LANDED; review-fix round 3
+landed (see the phase-E section); phase E next.**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
@@ -11,7 +12,9 @@ tokens**.  Suite 6140 passed / 64 skipped after B2.  Phase C landed the object s
 (light.c 256-417) plus the `minion.py` angel call site:
 **2024 - 5 - 2 = 2017 rows / 467 tokens**.  Phase E1 landed the
 burning lifecycle (timeout.c 1344-1844) plus the `des.py` / `objnam.py`
-wiring: **2017 - 2 = 2015 rows / 467 tokens**, suite 6191 passed / 64 skipped.  Written against the tree at commit
+wiring: **2017 - 2 = 2015 rows / 467 tokens**, and review-fix round 3 fixed the
+five issues from the A-E1 code review without moving the ledger: suite
+**6196 passed / 64 skipped**.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
 `core/light.py` + `World.light_sources`; ledger **2033 rows / 467
@@ -199,10 +202,13 @@ the `TEMP_LIT` bits; the IN_SIGHT decision is then
 **Phase B2 LANDED:** `vision.vision_recalc` now calls
 `do_light_sources(world, hv.could_see)` after the could-see pass
 (vision.c 703) and sets IN_SIGHT only where `COULD_SEE` and
-(`Tile.lit` or `TEMP_LIT`), with the door / secret door / wall
-neighbour rule (vision.c 760-784): a door, secret door or wall the
-hero cannot see through (`viz_clear` False) is seen only when the
-adjacent square toward the hero is lit or `TEMP_LIT`.  The blind
+(`Tile.lit` or `TEMP_LIT`), plus the door / secret door / wall
+neighbour rule (vision.c 760-784), which is a NARROWING inside that
+gate (corrected in review-fix round 3): a door, secret door or wall
+the hero cannot see through (`viz_clear` False) must be lit or
+`TEMP_LIT` itself, and is then seen only when the adjacent square
+toward the hero is lit or `TEMP_LIT` too (C's `else goto
+not_in_sight`).  The blind
 branch still gets no IN_SIGHT at all; xray / night vision
 (vision.c 744-754) stays unported; `waslit` memory stays
 `display.newsym()`'s job.  The re-grounding: `conftest.make_map`
@@ -219,9 +225,10 @@ match C's neighbour rule without lighting the wall itself, and
 the surviving wall / corridor / stair pins cover the same `newsym`
 contract.  5 new pins in `tests/test_light.py` (dark corridor not
 `can_see`; lit room seen, dark room not; a floor lamp lights its
-radius, boundary at `range` vs `range+1`; a closed door at a dark
-corridor end unseen, beside a lit square seen; `waslit` memory
-still renders `'#'` in a dark corridor).  Mutation check: flipping
+radius, boundary at `range` vs `range+1`;
+`test_door_needs_both_its_own_light_and_a_lit_neighbour_toward_the_hero`
+(renamed and re-grounded in round 3 -- it asserts all three states);
+`waslit` memory still renders `'#'` in a dark corridor).  Mutation check: flipping
 the `lit || TEMP_LIT` test to `lit and TEMP_LIT` killed
 `test_lit_room_is_can_see_and_dark_room_is_not` and
 `test_floor_lamp_lights_its_radius_at_range_not_range_plus_one`;
@@ -309,6 +316,19 @@ arrival); the mutation check
 read-back.  Ledger **2024 - 5 - 2 = 2017 rows,
 tokens remain 467**.  Next: phase E -- the burning lifecycle
 wiring.
+### Review-fix round 3 (the PLAN-LIGHT A-E1 review)
+
+The review's five items, all fixed: the door / wall neighbour rule
+nested back inside C's lit gate (`core/vision.py`, plus four
+re-grounded fixtures and the renamed door pin); `burn_object`'s candle
+/ candelabrum message arms given C's literal "candle" wording, the
+post-consumption line (timeout.c 1626-1630) and the carried `Yname2`
+forms; the `objnam` lit-wish pin revived (`readobjnam("lit oil
+lamp")`, mutation-checked); five stale / inverted docstrings in
+`core/light.py`; and `place_object`'s `rng` threaded at both new call
+sites.  Ledger unchanged: **2015 rows / 467 tokens**; suite **6196
+passed / 64 skipped**.
+
 ### Phase E — the burning lifecycle wiring (M)
 
 The `begin_burn` / `end_burn` / `burn_object` callbacks themselves

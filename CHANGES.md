@@ -1,3 +1,88 @@
+# Review-fix round 3: the PLAN-LIGHT A-E1 review (five issues)
+
+The code review of the last six commits (PLAN-LIGHT phases A, B1, B2, C,
+D, E1) raised five things that had to be fixed.  Four are fidelity bugs,
+one is a pin that was never running.
+
+1. **The door / wall neighbour rule was applied OUTSIDE C's lit gate**
+   (`core/vision.py`).  C (vision.c 755-784) nests the neighbour test
+   *inside* the `COULD_SEE && (lit || TEMP_LIT)` branch: the door /
+   secret door / wall must be lit or `TEMP_LIT` itself, and is then
+   seen only if the adjacent square toward the hero is lit or
+   `TEMP_LIT` too (`else goto not_in_sight`).  Phase B2 had made the
+   neighbour test an *alternative* to the lit gate, so a dark door
+   beside a lit square was shown where C hides it, and the comment,
+   the B2 changelog entry and the pin said so.  The loop is now C's
+   shape (`continue` twice: the lit gate, then the neighbour test),
+   uses `is_sdoor` instead of an inline `TerrainType.SDOOR`, and the
+   docstrings / PLAN-LIGHT.md say the rule is a *narrowing*.
+   Four fixtures that only passed because of the loose rule were
+   re-grounded (they are all real C geometry: `mklev.c 249-254` lights
+   the room's bounding box grown by one, so a door or secret door in a
+   lit room's ring IS lit): `tests/test_detect.py`'s `_walled_world`,
+   `tests/test_console.py`'s secret-door pin, `tests/test_covetous.py`'s
+   postmov-door pin, and the B2 door pin itself, renamed to
+   `test_door_needs_both_its_own_light_and_a_lit_neighbour_toward_the_hero`
+   and now asserting all three states (dark door, lit door + dark
+   neighbour, lit door + lit neighbour).
+
+2. **`burn_object`'s candle / candelabrum message arms** (`core/timeout.py`).
+   C hard-codes the word "candle" at ages 75 / 15 (timeout.c 1559-1564,
+   1577-1583) and uses `xname` only for the consumed line (1620-1621);
+   phase E1 built the floor arms from the item's own name and, at age
+   15, from the candelabrum lead plus a possessive -- a floor
+   candelabrum printed "You see a candelabrum's's flame flicker low!"
+   and "You see a candelabrum of invocation getting short.".  The arms
+   now read C's templates (`_candle_lead` for the menorah / "some " /
+   "a " lead), the missing post-consumption line is in
+   ("It shrieks!" / "They shriek!" while hallucinating, nothing while
+   blind, else "Its flame dies." / "Their flames die.", C 1626-1630),
+   and the carried arms that C fills with `Yname2` now go through a
+   `_yname2` helper instead of a hard-coded "The oil lamp" (the
+   flicker, the age-25 "about to go out", the oil-lamp run-out and the
+   candle consumed line).  `_plural_name` is the stand-in for a stack's
+   `xname`.  Four new pins: the floor candelabrum at 75 / 15 / 0, its
+   plural (`spe > 1`) arm, a floor candle *stack* ("some candles getting
+   short." / "some wax candles consumed!" + "Their flames die."), and
+   the hallucinating / blind post-message truth table.
+
+3. **The `objnam` lit-wish pin was dead code** (`tests/test_light.py`).
+   `_objnam_lit_wish_calls_begin_burn` had no `test_` wrapper (so
+   pytest never collected it) and called `ReadObjNameData()` with no
+   `original` (a required dataclass field), so it would have raised on
+   its first line: the `objnam.c 5120-5126` wiring with which E1
+   closed a ledger row had no running pin.  It is now
+   `test_objnam_lit_wish_calls_begin_burn`, driven through the public
+   `readobjnam("lit oil lamp", ...)` (the "lit " adjective is objnam.c
+   5057-5059's `d.islit`), and asserts the item is free, lit, has its
+   LS_OBJECT source and its BURN_OBJECT timer.  Mutation check:
+   deleting the `begin_burn` call from `_create_wished_object` killed
+   it ("lit wish was not begun"); restored with read-back, green
+   again.
+
+4. **Stale / inverted docstrings** (`core/light.py`): `snuff_light_source`
+   claimed a magic lamp takes the timer-attached half (it is the other
+   way round -- `timer_attached = otyp != MAGIC_LAMP`); the module
+   docstring's "The vision half is still phase B2 ... the switch-over
+   landed"; `delete_ls`'s "the port has no such flag yet (phase B's
+   vision switch-over owns it)" (phase B landed and never added the
+   flag); `do_light_sources`'s "(the vision switch-over is phase B2)";
+   and the phase-C paragraph that still described `_end_burn` as
+   owning the timer stop, which E1 replaced with a delegation.
+
+5. **`place_object` was called without its `rng`** at both new call
+   sites (`light.show_transient_light`, `objnam._create_wished_object`),
+   against `mkobj.place_object`'s own contract ("every shipping caller
+   passes its own" -- its `obj_no_longer_held` roll raises on a
+   proofed crysknife without one).  `show_transient_light` takes an
+   `rng` and threads it; `_create_wished_object` passes the one it
+   has; `minion.msummon` passes its own down the camera-flash half
+   (which never reaches `place_object`, so no draw moves).
+
+Ledger unchanged: **2015 rows / 467 tokens**.  mypy / flake8 / Black
+clean; suite **6196 passed / 64 skipped** (baseline 6191: +4 new pins,
++1 pin revived from the dead).
+
 # PLAN-LIGHT phase E1: the burning lifecycle
 
 Phase E1 lands the `begin_burn` / `end_burn` / `cleanup_burn` /
@@ -50,7 +135,10 @@ floor half -- `delobj` would destroy the item and stop its timer)
 (apply / scrolls / potions / mhitu / mhitm / uhitm) stays open:
 this wave lands the callbacks the call sites wait for.
 
-`tests/test_light.py` gains 28 phase E1 pins: the oil-lamp and
+`tests/test_light.py` gains 22 phase E1 pins (the entry this
+replaces said 28: the collected delta was 22 and the objnam pin it
+counted was not being collected -- see review-fix round 3): the
+oil-lamp and
 candle fuel ladders (every bucket boundary, the below-the-ladder
 debit to 0, and the `age == 0` early return), the diluted-oil
 3/4 rounding and radius 1, the magic-lamp no-timer arm, the
@@ -213,11 +301,13 @@ Phase B2 lands the IN_SIGHT switch-over (vision.c 703, 755-784)
 that phase B1's TEMP_LIT sweep was built for.  `core/vision.py`'s
 `vision_recalc` now calls `core.light.do_light_sources(world,
 hv.could_see)` after the could-see pass and sets IN_SIGHT only
-where `COULD_SEE` and (`Tile.lit` or `TEMP_LIT`) -- the door /
-secret door / wall neighbour rule included (vision.c 760-784): a
-door, secret door or wall the hero cannot see through (`viz_clear`
-False) is seen only when the adjacent square toward the hero is
-lit or `TEMP_LIT`.  The blind branch still gets no IN_SIGHT at
+where `COULD_SEE` and (`Tile.lit` or `TEMP_LIT`), plus the door /
+secret door / wall neighbour rule (vision.c 760-784): a door, secret
+door or wall the hero cannot see through (`viz_clear` False) must be
+lit or `TEMP_LIT` itself AND have the adjacent square toward the
+hero lit or `TEMP_LIT` (CORRECTED in review-fix round 3: B2 first
+wrote this as an alternative to the lit gate, which is not C's
+nesting).  The blind branch still gets no IN_SIGHT at
 all; xray / night vision (vision.c 744-754) stays unported, and
 `waslit` memory stays `display.newsym()`'s job.  `core/light.py`'s
 docstring and `core/vision.py`'s STUB comments are reworded to

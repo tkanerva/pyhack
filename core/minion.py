@@ -612,7 +612,9 @@ def msummon(world: "World", mon_id: Optional[str], rng) -> List[Event]:
             ):
                 from .light import show_transient_light
 
-                show_transient_light(world, None, mtmp.pos[0], mtmp.pos[1])
+                # the camera-flash half (obj None): no place_object, so
+                # no draw -- the rng rides along for the contract only
+                show_transient_light(world, None, mtmp.pos[0], mtmp.pos[1], rng=rng)
                 xlight = True
             if cnt == 1 and _canseemon(world, mtmp):
                 mptr = mtmp.mdata if mtmp.mdata is not None else _mons(dtype)
