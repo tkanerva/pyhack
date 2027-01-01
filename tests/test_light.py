@@ -1,11 +1,15 @@
-"""PLAN-LIGHT phase A: the light-source list (core/light.py).
+"""PLAN-LIGHT phases A and B1: the light-source list and the TEMP_LIT
+sweep (core/light.py).
 
-Pins for the five landed functions -- new_light_source /
+Pins for the five landed list functions -- new_light_source /
 new_light_core (light.c 61-65 / 68-94), del_light_source /
 delete_ls (98-138 / 141-165) and any_light_source (718-722) --
-over World.light_sources (C's light_base, decl.h 542).  The pins
-read C, not the plan: `type` is enum ls_sources (vision.h 15-20),
-what the light is attached to, not the kind of lamp.
+over World.light_sources (C's light_base, decl.h 542), and for
+do_light_sources (light.c 168-250), the TEMP_LIT sweep (phase B1).
+The pins read C, not the plan: `type` is enum ls_sources
+(vision.h 15-20), what the light is attached to, not the kind of
+lamp.  Phase B1 changes nothing about IN_SIGHT -- that switch-over
+is phase B2.
 """
 
 from __future__ import annotations
@@ -22,11 +26,13 @@ from core.light import (
     any_light_source,
     del_light_source,
     delete_ls,
+    do_light_sources,
     new_light_core,
     new_light_source,
 )
-from core.vision import MAX_RADIUS
-from conftest import make_world
+from core.types import Item, ObjectType
+from core.vision import COULD_SEE, IN_SIGHT, TEMP_LIT, MAX_RADIUS, view_from
+from conftest import make_hero, make_map, make_monster, make_world
 
 
 def _add(world, x=5, y=4, range=5, type=LS_OBJECT, id="lamp_0"):
@@ -238,3 +244,299 @@ def test_flags_default_zero_and_constants_match_c():
     ls = _add(world)
     assert ls is not None and ls.flags == 0
     assert (LSF_SHOW, LSF_NEEDS_FIXUP, LSF_IS_PROBLEMATIC) == (0x1, 0x2, 0x4)
+
+
+# ============================================================
+# Phase B1: do_light_sources (light.c 168-250)
+# ============================================================
+#
+# cs_rows fixtures come from the real vision engine: view_from()
+# fills COULD_SEE exactly as vision_recalc does, so the at-hero
+# arm tests C's "use the COULD_SEE bits already calculated" rather
+# than a hand-drawn row.
+
+
+def _lamp(id="lamp_0", pos=(6, 4)):
+    return Item(id=id, otype=ObjectType.TOOL, name="oil lamp", pos=pos)
+
+
+def _rows(world):
+    return view_from(world, world.hero.pos).could_see
+
+
+def test_source_at_hero_marks_temp_lit_inside_the_circle_only():
+    """Pin: a source at the hero's square marks TEMP_LIT where COULD_SEE
+    holds, out to range and not range+1 on an open map."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    new_light_source(world, 6, 4, 3, LS_OBJECT, "lamp_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if not rows[4][6] & TEMP_LIT:
+        facts.append("hero square not TEMP_LIT: %r" % (rows[4][6],))
+    if not rows[4][9] & TEMP_LIT:
+        facts.append("square at range 3 not TEMP_LIT: %r" % (rows[4][9],))
+    if rows[4][10] & TEMP_LIT:
+        facts.append("square at range+1 unexpectedly TEMP_LIT")
+    if not rows[1][6] & TEMP_LIT:
+        facts.append("square 3 up not TEMP_LIT: %r" % (rows[1][6],))
+    if rows[0][6] & TEMP_LIT:
+        facts.append("square 4 up unexpectedly TEMP_LIT")
+    assert not facts, str(facts)
+
+
+def test_source_at_hero_marks_only_where_could_see():
+    """Pin: at the hero, TEMP_LIT follows COULD_SEE, not clear_path --
+    a wall square the vision system does not mark stays unlit."""
+    # A wall row between the hero and a square at distance 2: view_from
+    # marks the wall but not the square behind it (COULD_SEE is false).
+    world = make_world(make_map(13, 9, walls=[(6, 6)]), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    new_light_source(world, 6, 4, 3, LS_OBJECT, "lamp_0")
+    rows = _rows(world)
+    facts = []
+    if rows[8][6] & COULD_SEE:
+        facts.append("fixture broken: (6, 8) should not be COULD_SEE")
+    do_light_sources(world, rows)
+    if rows[8][6] & TEMP_LIT:
+        facts.append("(6, 8) marked TEMP_LIT without COULD_SEE")
+    if not rows[6][6] & TEMP_LIT:
+        facts.append("wall (6, 6) not TEMP_LIT despite COULD_SEE")
+    assert not facts, str(facts)
+
+
+def test_source_away_from_hero_lights_only_where_clear_path_reaches():
+    """Pin: an off-hero source marks TEMP_LIT through clear_path; a
+    wall between the lamp and a square leaves that square unlit."""
+    world = make_world(make_map(13, 9, walls=[(6, 6)]), hero=make_hero(pos=(6, 2)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    new_light_source(world, 6, 4, 3, LS_OBJECT, "lamp_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if not rows[4][6] & TEMP_LIT:
+        facts.append("lamp square itself not TEMP_LIT")
+    if not rows[4][9] & TEMP_LIT:
+        facts.append("clear square at range not TEMP_LIT: %r" % (rows[4][9],))
+    if not rows[6][6] & TEMP_LIT:
+        facts.append("wall square adjacent to lamp not TEMP_LIT")
+    if rows[8][6] & TEMP_LIT:
+        facts.append("square behind the wall (6, 6) unexpectedly TEMP_LIT")
+    if rows[4][10] & TEMP_LIT:
+        facts.append("square at range+1 unexpectedly TEMP_LIT")
+    assert not facts, str(facts)
+
+
+def test_missing_object_id_is_not_shown():
+    """Pin: an LS_OBJECT source whose id is not in world.items lights
+    nothing and keeps LSF_SHOW clear."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    ls = new_light_core(world, 6, 4, 3, LS_OBJECT, "ghost_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if ls.flags & LSF_SHOW:
+        facts.append("missing-id source is shown: %r" % (ls,))
+    if any(rows[y][x] & TEMP_LIT for y in range(9) for x in range(13)):
+        facts.append("missing-id source marked TEMP_LIT somewhere")
+    assert not facts, str(facts)
+
+
+def test_carried_lamp_lights_hero_square_via_get_obj_location():
+    """Pin: a lamp carried by the hero resolves to the hero square and
+    marks TEMP_LIT there (get_obj_location's OBJ_INVENT arm)."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    lamp = Item(id="lamp_0", otype=ObjectType.TOOL, name="oil lamp", carrier="player")
+    world.items["lamp_0"] = lamp
+    world.actors["player"].inventory.append(lamp)
+    ls = new_light_core(world, 0, 0, 2, LS_OBJECT, "lamp_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if ls is None or (ls.x, ls.y) != (6, 4):
+        facts.append("carried lamp did not resolve to the hero: %r" % (ls,))
+    if not rows[4][6] & TEMP_LIT:
+        facts.append("hero square not TEMP_LIT for a carried lamp")
+    assert not facts, str(facts)
+
+
+def test_monster_source_lights_at_the_monsters_square():
+    """Pin: an LS_MONSTER source resolves through get_mon_location and
+    marks TEMP_LIT at the monster's square."""
+    world = make_world(
+        make_map(13, 9),
+        hero=make_hero(pos=(6, 4)),
+        monsters=[make_monster("goblin", pos=(9, 4))],
+    )
+    ls = new_light_core(world, 0, 0, 2, LS_MONSTER, "goblin_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if ls is None or (ls.x, ls.y) != (9, 4):
+        facts.append("monster source did not resolve: %r" % (ls,))
+    if not rows[4][9] & TEMP_LIT:
+        facts.append("monster square not TEMP_LIT")
+    if not rows[4][11] & TEMP_LIT:
+        facts.append("square at range from monster not TEMP_LIT")
+    if rows[4][12] & TEMP_LIT:
+        facts.append("square at range+1 from monster unexpectedly TEMP_LIT")
+    assert not facts, str(facts)
+
+
+def test_missing_monster_id_is_not_shown():
+    """Pin: an LS_MONSTER source whose id is not in world.actors lights
+    nothing."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    ls = new_light_core(world, 9, 4, 2, LS_MONSTER, "ghost_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if ls.flags & LSF_SHOW:
+        facts.append("missing-id monster source is shown")
+    if any(rows[y][x] & TEMP_LIT for y in range(9) for x in range(13)):
+        facts.append("missing-id monster source marked TEMP_LIT somewhere")
+    assert not facts, str(facts)
+
+
+def test_camera_flash_range_zero_is_shown_at_the_caller_square():
+    """Pin: a range-0 LS_OBJECT source (the camera flash) keeps its
+    caller-set square and marks exactly that square TEMP_LIT."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    ls = new_light_core(world, 8, 5, 0, LS_OBJECT, None)
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if ls is None or (ls.x, ls.y) != (8, 5):
+        facts.append("flash square was rewritten: %r" % (ls,))
+    if not ls.flags & LSF_SHOW:
+        facts.append("flash not shown")
+    if not rows[5][8] & TEMP_LIT:
+        facts.append("flash square not TEMP_LIT")
+    if sum(1 for row in rows for cell in row if cell & TEMP_LIT) != 1:
+        facts.append("flash marked more than its own square")
+    assert not facts, str(facts)
+
+
+def test_at_hero_duplicate_smaller_range_is_dropped_larger_kept():
+    """Pin: at the hero, a smaller-range source added after a larger
+    one loses LSF_SHOW (at_hero_range), and the larger one still lights
+    out to its own range."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    world.items["candle_0"] = _lamp(id="candle_0", pos=(6, 4))
+    big = new_light_core(world, 6, 4, 4, LS_OBJECT, "lamp_0")
+    small = new_light_core(world, 6, 4, 2, LS_OBJECT, "candle_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    # the list is prepended, so small is visited first and sets
+    # at_hero_range = 2, then big raises it to 4 -- both stay shown
+    if big is None or not big.flags & LSF_SHOW:
+        facts.append("large-range source dropped: %r" % (big,))
+    if small is None or not small.flags & LSF_SHOW:
+        facts.append("small-range source dropped (first visited)")
+    if not rows[4][10] & TEMP_LIT:
+        facts.append("square at the large range not TEMP_LIT")
+    assert not facts, str(facts)
+
+
+def test_at_hero_duplicate_smaller_range_after_larger_is_dropped():
+    """Pin: at the hero, when a larger-range source is visited first, a
+    later smaller-range source loses LSF_SHOW (the at_hero_range rule
+    bites)."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    world.items["candle_0"] = _lamp(id="candle_0", pos=(6, 4))
+    small = new_light_core(world, 6, 4, 2, LS_OBJECT, "candle_0")
+    big = new_light_core(world, 6, 4, 4, LS_OBJECT, "lamp_0")
+    # big was prepended, so big is visited first; small must drop.
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if big is None or not big.flags & LSF_SHOW:
+        facts.append("large-range source dropped: %r" % (big,))
+    if small is None or small.flags & LSF_SHOW:
+        facts.append("small-range source kept after the large one")
+    if not rows[4][10] & TEMP_LIT:
+        facts.append("square at the large range not TEMP_LIT")
+    assert not facts, str(facts)
+
+
+def test_at_hero_duplicate_equal_range_is_dropped():
+    """Pin: at the hero, a source with range equal to at_hero_range is
+    dropped (C's `>=` comparison)."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    world.items["candle_0"] = _lamp(id="candle_0", pos=(6, 4))
+    first = new_light_core(world, 6, 4, 3, LS_OBJECT, "lamp_0")
+    second = new_light_core(world, 6, 4, 3, LS_OBJECT, "candle_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if first is None or first.flags & LSF_SHOW:
+        facts.append("second visited equal-range source kept")
+    if second is None or not second.flags & LSF_SHOW:
+        facts.append("first visited equal-range source dropped")
+    assert not facts, str(facts)
+
+
+def test_source_on_another_lev_lights_nothing():
+    """Pin: a source whose lev != world.lev is skipped entirely."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(6, 4))
+    world.lev = 2
+    ls = new_light_core(world, 6, 4, 3, LS_OBJECT, "lamp_0")
+    world.lev = 1
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if ls is None or ls.lev != 2:
+        facts.append("fixture broken: source lev %r" % (ls,))
+    if any(rows[y][x] & TEMP_LIT for y in range(9) for x in range(13)):
+        facts.append("a level-2 source lit level 1")
+    assert not facts, str(facts)
+
+
+def test_do_light_sources_never_sets_in_sight():
+    """Pin: phase B1 does not switch the vision over -- a TEMP_LIT
+    square that is not COULD_SEE / IN_SIGHT stays exactly that."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    world.items["lamp_0"] = _lamp(pos=(9, 4))
+    new_light_source(world, 9, 4, 3, LS_OBJECT, "lamp_0")
+    rows = _rows(world)
+    before = [row[:] for row in rows]
+    do_light_sources(world, rows)
+    facts = []
+    if any(cell & IN_SIGHT for row in rows for cell in row):
+        facts.append("do_light_sources set IN_SIGHT somewhere")
+    if not rows[4][9] & TEMP_LIT:
+        facts.append("lamp square not TEMP_LIT")
+    changed = []
+    for y in range(9):
+        for x in range(13):
+            if rows[y][x] != before[y][x] and rows[y][x] & ~before[y][x] & ~TEMP_LIT:
+                changed.append((x, y, before[y][x], rows[y][x]))
+    if changed:
+        facts.append("bits other than TEMP_LIT changed: %r" % (changed,))
+    assert not facts, str(facts)
+
+
+def test_do_light_sources_clamps_to_the_map_bounds():
+    """Pin: a source at the map corner lights the clamped circle and
+    nothing out of bounds."""
+    world = make_world(make_map(6, 5), hero=make_hero(pos=(5, 4)))
+    world.items["lamp_0"] = _lamp(pos=(0, 0))
+    new_light_source(world, 0, 0, 2, LS_OBJECT, "lamp_0")
+    rows = _rows(world)
+    do_light_sources(world, rows)
+    facts = []
+    if not rows[0][0] & TEMP_LIT:
+        facts.append("corner source not TEMP_LIT")
+    if not rows[0][2] & TEMP_LIT:
+        facts.append("square at range along the top edge not TEMP_LIT")
+    if not rows[2][0] & TEMP_LIT:
+        facts.append("square at range along the left edge not TEMP_LIT")
+    if rows[0][3] & TEMP_LIT:
+        facts.append("square at range+1 unexpectedly TEMP_LIT")
+    assert not facts, str(facts)

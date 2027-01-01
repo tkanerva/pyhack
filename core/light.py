@@ -5,8 +5,8 @@ the home for src/light.c (29 functions, 985 lines, per
 nethack_index/symbols/light.json).  The symbol index entry for the
 file currently points at core/vision.py with state `none` -- the
 file has no home yet.  The functions themselves land in phases
-A through H (see PLAN-LIGHT.md): the list (A), do_light_sources and
-the vision switch-over (B), the object side (C), the transient
+A through H (see PLAN-LIGHT.md): the list (A), do_light_sources
+(B1), the IN_SIGHT switch-over (B2), the object side (C), the transient
 light (D), the burning lifecycle wiring (E), the artifact light
 (F), the wizard / sanity half (H); the save half (G) needs no code
 at all (below).  Phase 0 was a docstring only: no imports, no code.
@@ -26,15 +26,33 @@ transient flash is `LS_OBJECT` with a null id).  C's `impossible()`
 arms have no port equivalent (see core/mondata.py / core/topten.py):
 the illegal-range guard returns `None` and adds nothing, and a
 not-found delete is a documented no-op.  The vision half is still
-phase B: `TEMP_LIT` is still defined and unused and
-`vision_recalc()` still treats every `COULD_SEE` cell as lit.
+phase B2: `vision_recalc()` does not call `do_light_sources`
+yet and still treats every `COULD_SEE` cell as lit (phase B1
+landed `do_light_sources` itself -- see the next paragraph).
+
+**Phase B1 LANDED:** `do_light_sources` (light.c 168-250) -- the
+TEMP_LIT sweep over `World.light_sources` into the vision rows.
+Each entry re-resolves its square (LS_OBJECT via
+`core/revive.py`'s `get_obj_location`, LS_MONSTER via
+`get_mon_location`; a range-0 camera flash keeps the caller-set
+square), the at-hero duplicate rule drops a source whose range
+does not exceed the largest already seen at the hero square, and
+the marking loop walks the `circle_ptr` circle clamped to the
+map's real bounds, marking `TEMP_LIT` where `COULD_SEE` already
+holds at the hero square and where `clear_path` reaches
+elsewhere.  One port rule, stated in the function docstring:
+entries whose `lev != world.lev` are skipped, because the port's
+list is flat while C's `light_base` is per-level by construction.
+`vision_recalc` does not call it yet and `IN_SIGHT` is still
+every `COULD_SEE` cell -- the switch-over is phase B2.
 
 The room-lighting half is landed -- `Tile.lit` (types.py 943) and
 `Tile.waslit` (types.py 962) -- and the dynamic half's list now
 exists: `Item.lamplit` (types.py 1434) and `Item.timed`
 (types.py 1479) are backed by `World.light_sources`, but
-`do_light_sources` (phase B) still has to turn the entries into
-`TEMP_LIT` bits.  The standing `light` token already carries 4
+`do_light_sources` (phase B1) now turns the entries into
+`TEMP_LIT` bits, but `vision_recalc` does not call it yet -- the
+switch-over to `COULD_SEE && (lit || TEMP_LIT)` is phase B2.  The standing `light` token already carries 4
 rows (apply.py x3, objnam.py x1).
 
 The save / restore pair (save_light_sources 420-471,
@@ -47,7 +65,6 @@ nothing left for a row to wait for.
 
 SKIP rows (span verified against nethack_index/symbols/light.json):
 
-SKIP: light.c 168-250 — needs light — the TEMP_LIT sweep and the vision switch-over (phase B)
 SKIP: light.c 256-324 — needs light — showing a transient flash (phase D)
 SKIP: light.c 329-357 — needs light — transient-light cleanup (phase D)
 SKIP: light.c 360-370 — needs light — discarding pending flashes (phase D)
@@ -75,10 +92,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Optional
+from typing import List, Optional
 
+from .revive import get_mon_location, get_obj_location
 from .types import World
-from .vision import MAX_RADIUS
+from .vision import COULD_SEE, MAX_RADIUS, TEMP_LIT, circle_ptr, clear_path
 
 
 class LsSource(IntEnum):
@@ -199,3 +217,119 @@ def delete_ls(world: World, ls: LightSource) -> None:
 def any_light_source(world: World) -> bool:
     """C: any_light_source (light.c 718-722) -- gl.light_base != 0."""
     return bool(world.light_sources)
+
+
+def do_light_sources(world: World, cs_rows: List[List[int]]) -> None:
+    """C: do_light_sources (light.c 168-250) -- the TEMP_LIT sweep.
+
+    Walks world.light_sources and ORs TEMP_LIT into the vision rows
+    (cs_rows: the HeroVision.could_see shape, indexed [row][col]).
+    The mapping is divergence-free except for the one port rule
+    below.  C takes seenV **cs_rows as its only argument and reads
+    gl.light_base, u.ux / u.uy, ROWNO / COLNO and circle_ptr() /
+    clear_path() from the file scope; the port passes the world and
+    the rows explicitly, uses world.map.width / world.map.height
+    for the map bounds (ROWNO / COLNO are off-level in C -- column
+    0 is real here, so the clamp is 0, not C's 1), and reads the
+    hero's square from world.hero.pos.
+
+    Per source: clear LSF_SHOW, then re-resolve the square -- C
+    "need[s] to recalculate for every vision recalc".  LS_OBJECT:
+    a range-0 camera flash (LS_OBJECT with a null id) keeps the
+    caller-set ls.x / ls.y, otherwise get_obj_location(world, the
+    object, 0) answers (ok, x, y) and sets ls.x / ls.y; LS_MONSTER:
+    get_mon_location(world, the monster, 0) likewise.  A missing
+    object / monster id, or a location lookup answering not-found,
+    leaves the entry unshown (C's `ls->flags |= LSF_SHOW` never
+    fires; the stale ls.x / ls.y are never written).  The port
+    resolves an entry's id through world.items (LS_OBJECT) /
+    world.actors (LS_MONSTER) -- the id-keyed maps, as other
+    modules resolve ids -- instead of C's struct obj * /
+    struct monst * pointer.
+
+    The at-hero duplicate rule (light.c 196-203): a source whose
+    current square is the hero's loses LSF_SHOW when a source at
+    the hero square with range >= its own has already been seen
+    (at_hero_range is the largest such range so far), and a
+    larger range raises at_hero_range.  The marking loop then
+    walks circle_ptr(ls.range)'s per-row offsets, clamped to the
+    map's bounds.  At the hero's square it marks TEMP_LIT only
+    where the row already has COULD_SEE -- the vision system's
+    own answer, which C trusts over clear_path() here; elsewhere
+    it marks the source's own square or any square clear_path()
+    reaches from it.  It writes TEMP_LIT only: no IN_SIGHT is
+    set (the vision switch-over is phase B2).
+
+    **Level filter (a port rule).**  C's light_base is per-level
+    by construction (svl.level state); the port's
+    World.light_sources is a flat list carrying `lev`, so entries
+    whose lev != world.lev are skipped.  A lamp left lit on level
+    1 would otherwise keep lighting level 2.
+
+    The loop iterates over list(world.light_sources) -- a copy --
+    so nothing the loop does can trip over a mutation of the
+    list.  circle_ptr() only accepts 1..MAX_RADIUS, so the range-0
+    camera flash is given the single offset 0 directly -- which
+    is what C's circle_ptr(0) yields (CIRCLE_DATA[0] == 0): its
+    marking loop then visits exactly the flash's own square and
+    marks it through the same two arms.
+    """
+    at_hero_range = 0
+    hx, hy = world.hero.pos
+    m = world.map
+    for ls in list(world.light_sources):
+        # Level filter (see the docstring): C's light_base is
+        # per-level; the port's flat list needs the check.
+        if ls.lev != world.lev:
+            continue
+        ls.flags &= ~LSF_SHOW
+        if ls.type == LsSource.LS_OBJECT:
+            if ls.range == 0:
+                # Camera flash; the caller has set ls.x / ls.y.
+                ls.flags |= LSF_SHOW
+            elif ls.id is not None:
+                obj = world.items.get(ls.id)
+                if obj is not None:
+                    ok, x, y = get_obj_location(world, obj, 0)
+                    if ok:
+                        ls.x, ls.y = x, y
+                        ls.flags |= LSF_SHOW
+        elif ls.type == LsSource.LS_MONSTER:
+            if ls.id is not None:
+                mon = world.actors.get(ls.id)
+                if mon is not None:
+                    ok, x, y = get_mon_location(world, mon, 0)
+                    if ok:
+                        ls.x, ls.y = x, y
+                        ls.flags |= LSF_SHOW
+        # Minor optimization: don't bother with duplicate light
+        # sources at hero (light.c 196-203).
+        if (ls.x, ls.y) == (hx, hy):
+            if at_hero_range >= ls.range:
+                ls.flags &= ~LSF_SHOW
+            else:
+                at_hero_range = ls.range
+        if not ls.flags & LSF_SHOW:
+            continue
+        # circle_ptr only accepts 1..MAX_RADIUS; C's circle_ptr(0)
+        # yields the single offset 0 (CIRCLE_DATA[0]), so a range-0
+        # flash visits exactly its own square.
+        limits = (0,) if ls.range == 0 else circle_ptr(ls.range)
+        max_y = min(ls.y + ls.range, m.height - 1)
+        for y in range(max(0, ls.y - ls.range), max_y + 1):
+            row = cs_rows[y]
+            offset = limits[abs(y - ls.y)]
+            min_x = max(0, ls.x - offset)
+            max_x = min(ls.x + offset, m.width - 1)
+            if (ls.x, ls.y) == (hx, hy):
+                # At the hero: use the COULD_SEE bits already
+                # calculated by the vision system.
+                for x in range(min_x, max_x + 1):
+                    if row[x] & COULD_SEE:
+                        row[x] |= TEMP_LIT
+            else:
+                for x in range(min_x, max_x + 1):
+                    if (ls.x == x and ls.y == y) or clear_path(
+                        world, (ls.x, ls.y), (x, y)
+                    ):
+                        row[x] |= TEMP_LIT

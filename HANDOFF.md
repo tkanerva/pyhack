@@ -13,6 +13,30 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE B1 LANDED -- `do_light_sources` (the TEMP_LIT
+sweep; the B/B1-B2 split).** Phase B is split: B1 landed
+`core/light.py`'s `do_light_sources(world, cs_rows)` (light.c
+168-250) -- the sweep over `World.light_sources` (a copy of the
+list), re-resolving each entry through `core/revive.py`'s
+`get_obj_location` / `get_mon_location` (ids via `world.items` /
+`world.actors`; a range-0 camera flash keeps the caller-set square),
+the at-hero duplicate rule (`at_hero_range`, light.c 196-203), and
+the `circle_ptr` marking loop clamped to `world.map.width` /
+`world.map.height` -- TEMP_LIT only where COULD_SEE holds at the
+hero square and where `clear_path` reaches elsewhere.  One port
+rule: entries with `lev != world.lev` are skipped (C's `light_base`
+is per-level; the port's list is flat).  Additive only:
+`vision_recalc` does not call it yet and IN_SIGHT is still every
+COULD_SEE cell -- `core/vision.py`'s three STUB comments reworded
+to stay true.  14 new `Pin:` pins in `tests/test_light.py`; the
+mutation check (`>=` -> `>` on the at-hero rule) killed
+`test_at_hero_duplicate_equal_range_is_dropped`, restored with
+read-back.  Ledger **2033 - 1 = 2032 rows, tokens remain 467**;
+mypy / flake8 / Black clean; suite 6136 passed / 64 skipped.  Next: phase B2
+-- the IN_SIGHT switch-over (vision.c 755-784) + re-grounding the
+"everything visible" pins.
+
+
 **PLAN-LIGHT PHASE A LANDED -- the light-source list.**
 `core/light.py` gains `new_light_source` / `new_light_core`
 (light.c 61-65 / 68-94), `del_light_source` / `delete_ls` (98-138 /

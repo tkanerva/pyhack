@@ -1,3 +1,57 @@
+# PLAN-LIGHT phase B1: do_light_sources
+
+Phase B is split, and this wave lands only B1.  B1 is
+`core/light.py`'s `do_light_sources(world, cs_rows)` -- light.c
+168-250, the TEMP_LIT sweep -- additive and changing nothing about
+IN_SIGHT.  B2, split out in PLAN-LIGHT.md, is the IN_SIGHT
+switch-over (`vision.vision_recalc`'s STUB loop replaced by C's
+`COULD_SEE && (lit || TEMP_LIT)` plus the door/wall neighbour rule,
+vision.c 755-784) and the re-grounding of every pin that relied on
+"everything visible".
+
+`do_light_sources` walks a copy of `World.light_sources` and ORs
+TEMP_LIT into the vision rows (the `HeroVision.could_see` shape).
+Per entry it clears `LSF_SHOW` and re-resolves the square: `LS_OBJECT`
+via `core/revive.py`'s `get_obj_location` (a range-0 camera flash
+keeps the caller-set square), `LS_MONSTER` via `get_mon_location`,
+with ids resolved through `world.items` / `world.actors` -- a missing
+id or a not-found lookup leaves the entry unshown.  The at-hero
+duplicate rule (`at_hero_range`, light.c 196-203) drops a source at
+the hero square whose range does not exceed the largest already seen
+there.  The marking loop walks `circle_ptr(ls.range)`'s per-row
+offsets clamped to `world.map.width` / `world.map.height` (row/col 0
+are real in the port, not C's off-level), marking TEMP_LIT only where
+COULD_SEE already holds at the hero square and where `clear_path`
+reaches elsewhere.  One port rule: entries whose `lev != world.lev`
+are skipped -- C's `light_base` is per-level by construction, the
+port's list is flat, so a lamp left lit on level 1 would otherwise
+keep lighting level 2.  `vision_recalc` does not call it yet and
+`IN_SIGHT` is still every `COULD_SEE` cell; `core/vision.py`'s three
+STUB comments are reworded to stay true (the list and the sweep
+exist; the switch-over is phase B2).
+
+`tests/test_light.py` gains 14 `Pin:` pins: a source at the hero
+marks TEMP_LIT out to `range` and not `range+1` on an open map and
+only where COULD_SEE holds; a source away from the hero lights only
+where `clear_path` reaches (a wall blocks it); a missing object or
+monster id lights nothing; a carried lamp resolves to the hero
+square; the range-0 camera flash marks exactly its caller-set
+square; the at-hero duplicate ladder (a smaller range dropped after
+a larger one, an equal range dropped, a smaller one kept when
+visited first); an entry on another `lev` lights nothing; the
+circle clamps to the map bounds; and `do_light_sources` never sets
+IN_SIGHT.  Mutation check: flipping the at-hero rule's
+`at_hero_range >= ls.range` to `>` kept an equal-range duplicate and
+killed `test_at_hero_duplicate_equal_range_is_dropped`; restored,
+verified by read-back, and the pins went green again.
+
+Ledger: **2033 - 1 = 2032 rows; tokens remain 467** (recounted
+strictly with the `tools/list_skips.py` grammar over `core/`,
+`ui/`, `main.py` before (2033 / 467) and after (2032 / 467): the
+one `light` row `light.c 168-250` closed; no new SKIP row added).
+mypy / flake8 / Black clean; the targeted run
+(test_light + test_skip_markers) is 40 passed.  Suite (full run): 6136 passed / 64 skipped.  Next: phase B2 -- the IN_SIGHT switch-over.
+
 # PLAN-LIGHT phase A: core/light.py, the list
 
 Phase A lands -- the light-source list itself.  `core/light.py`

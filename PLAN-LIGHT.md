@@ -1,6 +1,10 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0 AND A LANDED; phase B next.**  Written against the tree at commit
+**Status: PHASES 0, A AND B1 LANDED; phase B2 next.**  Phase B is split:
+B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT sweep,
+additive and changing nothing about IN_SIGHT; B2 is the IN_SIGHT
+switch-over (vision.c 755-784) plus the re-grounding of every pin
+that relied on "everything visible".  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
 `core/light.py` + `World.light_sources`; ledger **2033 rows / 467
@@ -51,7 +55,8 @@ visible as a lit room, and nothing anywhere in the port lights anything.
 |---|---|---|---|---|
 | 0 | the ledger truth | — | S | — |
 | A | `core/light.py` — the list | light.c 61-165, 718-722 | M | — |
-| B | `core/light.py` — `do_light_sources` + the vision switch-over | light.c 168-250 | L | A |
+| B1 | `core/light.py` — `do_light_sources` (the TEMP_LIT sweep) | light.c 168-250 | M | A |
+| B2 | `vision.vision_recalc` — the IN_SIGHT switch-over | vision.c 703, 755-784 | L | B1 |
 | C | `core/light.py` — the object side | light.c 705-715, 728-838, 842-877 | M | A |
 | D | `core/light.py` — the transient light | light.c 256-417 | M | A |
 | E | the burning lifecycle wiring | light.c + timeout.c 1711-1822 | M | C, PLAN-STATE C |
@@ -123,7 +128,46 @@ first-match delete, per-level `lev`, the `LS_*` values).  Ledger
 **2038 - 5 = 2033 rows; tokens remain 467**.  Next: phase B --
 `do_light_sources` + the vision switch-over.
 
-### Phase B — `do_light_sources` and the vision switch-over (L)
+### Phase B — split into B1 and B2
+
+Phase B was originally one wave: `do_light_sources` plus the vision
+switch-over.  It is split because the two halves have different risk:
+the sweep is additive (it writes TEMP_LIT bits nobody reads yet), and
+the switch-over changes IN_SIGHT everywhere.
+
+### Phase B1 — `do_light_sources` (M)
+
+`do_light_sources` 168-250: the sweep over `light_sources`, the
+per-type radius, the `TEMP_LIT` write into the vision array.  It
+touches nothing about IN_SIGHT; `vision_recalc` does not call it yet.
+
+**Phase B1 LANDED:** `core/light.py` gains `do_light_sources(world,
+cs_rows)` -- the sweep over `World.light_sources`, iterating a copy of
+the list.  Each entry is re-resolved: `LS_OBJECT` via
+`core/revive.py`'s `get_obj_location` (a range-0 camera flash keeps
+the caller-set square), `LS_MONSTER` via `get_mon_location`, ids
+resolved through `world.items` / `world.actors`.  The at-hero duplicate
+rule (`at_hero_range`) drops a source whose range does not exceed the
+largest already seen at the hero square, and the marking loop walks
+`circle_ptr(ls.range)` clamped to `world.map.width` / `world.map.height`
+(row/col 0 are real in the port, not C's off-level), marking TEMP_LIT
+only where COULD_SEE already holds at the hero square and where
+`clear_path` reaches elsewhere.  One port rule: entries whose
+`lev != world.lev` are skipped -- C's `light_base` is per-level by
+construction, the port's list is flat.  `vision_recalc`'s STUB
+comments were reworded to stay true (the list and the sweep exist;
+the call and the IN_SIGHT switch-over are phase B2), and the
+`light.c 168-250` ledger row closed: **2033 - 1 = 2032 rows, tokens
+remain 467**.  14 new pins in `tests/test_light.py` (the circle
+boundary at `range` and `range+1`, the COULD_SEE-following at-hero
+arm, the wall blocking `clear_path`, a missing id, the range-0 flash,
+the at-hero duplicate ladder, the level filter, and the never-IN_SIGHT
+pin).  Mutation check: flipping `at_hero_range >= ls.range` to `>` kept
+an equal-range duplicate and killed
+`test_at_hero_duplicate_equal_range_is_dropped`; restored, verified by
+read-back, green again.
+
+### Phase B2 — the IN_SIGHT switch-over (L)
 
 **The behavioural wave.**  C's `vision_recalc` ends its could-see pass
 and then calls `do_light_sources(next_array)` (`vision.c` 703) to OR in
@@ -131,11 +175,9 @@ the `TEMP_LIT` bits; the IN_SIGHT decision is then
 `COULD_SEE && (levl->lit || (next_row[col] & TEMP_LIT))`
 (`vision.c` 755-756).
 
-- `do_light_sources` 168-250: the sweep over `light_sources`, the
-  per-type radius, the `TEMP_LIT` write into the vision array.
-- `vision.vision_recalc`'s STUB loop (992-1003) is **replaced**: IN_SIGHT
-  only where `Tile.lit` or `TEMP_LIT`, exactly C's condition, including
-  the door/wall neighbour rule (vision.c 760-784).
+- `vision.vision_recalc`'s STUB loop is **replaced**: IN_SIGHT only
+  where `Tile.lit` or `TEMP_LIT`, exactly C's condition, including the
+  door/wall neighbour rule (vision.c 760-784).
 - **Risk, and the mitigation**: this removes IN_SIGHT from every dark
   square, so existing pits whose fixtures rely on "everything visible"
   will fail.  They are re-grounded, not papered over (the house rule):

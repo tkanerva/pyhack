@@ -1565,7 +1565,13 @@ def test_the_ledger_size_is_pinned():
     # 98-138, 141-165, 718-722) and none opened; every row carried
     # the standing `light` token, so no token moves: 2038 - 5 =
     # 2033 rows; tokens remain 467.
-    assert len(skips) == 2033 and len(tokens) == 467 and bad == [], facts
+    # PLAN-LIGHT phase B1 (the TEMP_LIT sweep -- core/light.py's
+    # do_light_sources, light.c 168-250): 1 row CLOSED (the
+    # TEMP_LIT sweep; the IN_SIGHT switch-over split to phase B2
+    # stays live through the vision STUB, not a ledger row) and
+    # none opened; the row carried the standing `light` token, so
+    # no token moves: 2033 - 1 = 2032 rows; tokens remain 467.
+    assert len(skips) == 2032 and len(tokens) == 467 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
