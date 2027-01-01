@@ -1536,7 +1536,22 @@ def test_the_ledger_size_is_pinned():
     # haze display, gallop/flying setup, and remaining property expiry arms).
     # The A1 fall_asleep / object-callback / storm / save rows remain:
     # 2012 - 1 + 5 = 2016 rows.  Tokens remain 468; every need is known.
-    assert len(skips) == 2016 and len(tokens) == 468 and bad == [], facts
+    # PLAN-SAVE-RESTORE phase D (the ledger sweep): the six `save-format`
+    # rows CLOSED by deletion -- artifact.py x2 (save_artifacts /
+    # restore_artifacts, artifact.c 118-128 / 132-146), dungeon.py's
+    # save_dungeon / restore_dungeon half (148-263), timeout.py's
+    # save_timers / restore_timers (2667-2728), track.py's
+    # save_track / rest_track (74-105), worm.py's save_worm / rest_worm
+    # (527-568) -- the pickle in core/save.py is the serialiser, so the
+    # save_* / rest_* family is never ported one by one.  The dungeon
+    # row's ledger_to_dnum / ledger_to_dlev half (1412-1437) was
+    # RE-TOKENISED, not deleted: one new `visited-levels` row opened
+    # in its place (a live read over world.dungeons, waiting on the
+    # visited-level / mapseen state its callers read through).
+    # `save-format` RETIRED (out of KNOWN_NEED_TOKENS, into
+    # LANDED_SYSTEMS in the same commit): 2016 - 6 + 1 = 2011 rows,
+    # 468 - 1 = 467 tokens.
+    assert len(skips) == 2011 and len(tokens) == 467 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

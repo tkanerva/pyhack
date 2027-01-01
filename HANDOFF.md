@@ -13,6 +13,30 @@ still bind.
 
 ## 2. Status
 
+**PLAN-SAVE-RESTORE PHASE D LANDED -- the ledger sweep (the six
+`save-format` rows).**  The pickle in `core/save.py`
+(`SaveGame` / `save_game` / `restore_game`) IS the serialiser, so
+the `save_*` / `rest_*` family closes by deletion, never by
+porting one by one.  Six rows closed, each owning module's
+docstring carrying the closure sentence: `core/artifact.py` x2
+(`save_artifacts` / `restore_artifacts`, artifact.c 118-128 /
+132-146), `core/dungeon.py`'s `save_dungeon` / `restore_dungeon`
+half (dungeon.c 148-206 / 210-263), `core/timeout.py`'s
+`save_timers` / `restore_timers` (2667-2728), `core/track.py`'s
+`save_track` / `rest_track` (74-105) and `core/worm.py`'s
+`save_worm` / `rest_worm` (527-568).  The dungeon row's
+`ledger_to_dnum` / `ledger_to_dlev` half (1412-1437) was NOT
+ported and was not deleted: it re-opened as one narrow row under
+`visited-levels` (callers checked -- `lev_by_name`'s VISITED
+gate / `print_dungeon` / mapseen selection; `dog.c` 913's `tolev`
+has no port home, and `level-system` is already landed).  The
+`save-format` token retired in the same commit: out of
+`KNOWN_NEED_TOKENS`, into `LANDED_SYSTEMS` in
+`tools/list_skips.py`.  Ledger **2011 rows / 467 tokens** (2016
+- 6 + 1 re-opened; 468 - 1); suite **6101 passed / 64 skipped**;
+mypy / flake8 / Black clean.  Next: phase E -- the regression
+suite (`tests/test_save.py`).
+
 **PLAN-SAVE-RESTORE PHASE C LANDED -- the front-ends (the only I/O).**
 `main.py` gains `path_arg(argv, flag)`, `load_game(path)` and
 `write_save(path, world, rng)`: `--load PATH` restores via

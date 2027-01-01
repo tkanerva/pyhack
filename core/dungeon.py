@@ -33,9 +33,11 @@ WHAT IS NOT HERE (each a named skip at its site):
     arm, 1143-1171 + mk_knox_portal mklev.c 2628-2663: the Ludios
     portal is planted in the level the hero stands on, 2/3 of the time
     deferred) -- the SKIP row below;
-  - the bones / ledger / save-restore half (save_dungeon 148-206,
-    restore_dungeon 210-263, ledger_to_dnum/dlev 1412-1437) -- the
-    SKIP row below;
+  - the ``ledger_to_dnum`` / ``ledger_to_dlev`` half (1412-1437,
+    re-tokenised from ``save-format`` in PLAN-SAVE-RESTORE phase D:
+    the ``save_dungeon`` / ``restore_dungeon`` half (148-206 /
+    210-263) closed by deletion, the pickle being the serialiser) --
+    the SKIP row below;
   - the ``#wizwhere`` / mapseen / overview half (print_dungeon and
     friends, 2250-3739) -- out of scope (the display wave).
 
@@ -234,7 +236,11 @@ def init_dungeons(world: World, rng: Any) -> None:
     the topology rides ``rng`` in C's order (the module docstring's
     draw-order notes).
 
-    SKIP: dungeon.c 148-263 — needs save-format — the bones / ledger / save-restore half (save_dungeon / restore_dungeon / ledger_to_dnum / ledger_to_dlev)
+    ``save_dungeon`` / ``restore_dungeon`` (148-263) closed by
+    deletion in PLAN-SAVE-RESTORE phase D: the pickle is the
+    serialiser (core/save.py: SaveGame / save_game / restore_game).
+
+    SKIP: dungeon.c 1412-1437 — needs visited-levels — ledger_to_dnum / ledger_to_dlev: the ledgerno-to-(dnum, dlevel) read over world.dungeons, waiting on the visited-level / mapseen state its callers (lev_by_name's VISITED gate, print_dungeon / mapseen selection) read through
     """
     from .dungeon_data import DUNGEONS
 

@@ -359,6 +359,12 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # `options-table` token.  The token left KNOWN_NEED_TOKENS in
     # the same commit.
     "options": "core/options.py (OptionsState / set_option / get_option / parse_config / parse_paranoia / init_options) + core/invent.py (allow_category) + core/throw.py (dofire) + core/botl.py (weapon_status / armor_status) + core/u_init.py (the discover kit)",
+    # the save / restore serialiser (PLAN-SAVE-RESTORE phase D: the
+    # pickle landed as core/save.py -- SaveGame / save_game /
+    # restore_game -- so the six `save-format` rows closed by
+    # deletion: the save_* / rest_* family is never ported one by
+    # one, and the token left KNOWN_NEED_TOKENS in the same commit)
+    "save-format": "core/save.py (SaveGame / save_game / restore_game -- the pickle IS the serialiser; the save_* / rest_* family closes by deletion)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -428,7 +434,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     quests quiver reachability rebound reflection region
     region-rects repair repo-loc resistances resume-context revisit-stream revival-ghosts revival-names revival-traits
     rider-corpse riders rock-throwers rogue-level role-menu roles rolling-boulders
-    rotting rust-traps saleable sanctuary sanctum-endgame save-format
+    rotting rust-traps saleable sanctuary sanctum-endgame
     read-arms
     scroll-discovery seduce seduction setvoice shade
     shades shkgone shop shop-billing shop-damage shop-networking

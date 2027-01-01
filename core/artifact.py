@@ -16,15 +16,14 @@ is dead) and ``permapoisoned`` (core.weapon, artifact.c 2835-2840;
 the Grimtooth arm is dead).  Item.oartifact exists and is always 0.
 
 The save / restore pair (save_artifacts 118-128, restore_artifacts
-132-146) waits for PLAN-STATE save-format, not phase G1, so its two
-rows carry that token.
+132-146) closed by deletion in PLAN-SAVE-RESTORE phase D: the pickle
+is the serialiser (core/save.py: SaveGame / save_game / restore_game),
+so the pair is never ported one by one.
 
 SKIP rows (span verified against nethack_index/symbols/artifact.json):
 
 SKIP: artifact.c 86-107 -- needs artifacts -- the artifact table loader (phase G1)
 SKIP: artifact.c 110-116 -- needs artifacts -- the artifact table init (phase G1)
-SKIP: artifact.c 118-128 -- needs save-format -- the artifact save / restore half (PLAN-STATE save-format)
-SKIP: artifact.c 132-146 -- needs save-format -- the artifact save / restore half (PLAN-STATE save-format)
 SKIP: artifact.c 150-156 -- needs artifacts -- the artifact name lookup (phase G1)
 SKIP: artifact.c 171-309 -- needs artifacts -- the artifact maker (phase G1)
 SKIP: artifact.c 311-319 -- needs artifacts -- the original-object disposal (phase G1)

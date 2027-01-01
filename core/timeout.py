@@ -11,6 +11,10 @@ existing actor, polymorph, region and end-of-turn queue ordering is unchanged.
 C arguments are pointers.  The port uses item/monster ids and ``(lev, pos)``
 for level timers, preserving identity without object graphs in ``World``.
 
+The save / restore pair (save_timers / restore_timers, timeout.c
+2667-2728) closed by deletion in PLAN-SAVE-RESTORE phase D: the pickle
+is the serialiser (core/save.py: SaveGame / save_game / restore_game).
+
 SKIP: timeout.c 587-640 -- needs timers -- unported nh_timeout heads and dialogue call sites (A2b)
 SKIP: timeout.c 649-651 -- needs timers -- creamed counter expiry (A2b)
 SKIP: timeout.c 658-661 -- needs display -- spell-protection haze color rendering (the message text is landed)
@@ -19,7 +23,6 @@ SKIP: timeout.c 686-946 -- needs timers -- remaining property expiry arms (A2b; 
 SKIP: timeout.c 950-974 -- needs sleep-duration -- fall_asleep and its C wakeup bookkeeping
 SKIP: timeout.c 980-1892 -- needs timers -- object timer callbacks (phase C)
 SKIP: timeout.c 1846-1892 -- needs air-levels -- do_storms lightning and thunder
-SKIP: timeout.c 2667-2728 -- needs save-format -- save_timers / restore_timers (phase D)
 """
 
 from __future__ import annotations

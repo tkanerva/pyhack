@@ -29,15 +29,17 @@ porting.  Because the pickle replaces the whole serialiser, the
 functions that walk the state field by field are never ported one
 by one.  A ledger row naming that family closes when the save
 machinery it names lands -- the pickle save -- not when its C
-function is re-implemented.  The six standing ``save-format``
-rows are exactly these, verified against their home modules, and
-they close in the sweep wave (phase D), not here:
+function is re-implemented.  The six ``save-format`` rows are
+exactly these, verified against their home modules, and they closed
+in the sweep wave (phase D) by deletion:
 
 - ``core/artifact.py`` -- ``artifact.c`` 118-128 (``save_artifacts``)
   and ``artifact.c`` 132-146 (``restore_artifacts``): 2 rows.
-- ``core/dungeon.py`` -- ``dungeon.c`` 148-263
-  (``save_dungeon`` / ``restore_dungeon`` / ``ledger_to_dnum`` /
-  ``ledger_to_dlev``): 1 row.
+- ``core/dungeon.py`` -- ``dungeon.c`` 148-206 / 210-263
+  (``save_dungeon`` / ``restore_dungeon``): 1 row.  The row's
+  ``ledger_to_dnum`` / ``ledger_to_dlev`` half (1412-1437) was
+  re-tokenised to ``visited-levels``, not deleted -- it is a live
+  read over ``world.dungeons``, not a serialiser arm.
 - ``core/timeout.py`` -- ``timeout.c`` 2667-2728
   (``save_timers`` / ``restore_timers``): 1 row.
 - ``core/track.py`` -- ``track.c`` 74-105
@@ -45,9 +47,15 @@ they close in the sweep wave (phase D), not here:
 - ``core/worm.py`` -- ``worm.c`` 527-568
   (``save_worm`` / ``rest_worm``): 1 row.
 
-``save-format`` is the standing token for those six rows; it
-retires only when its LAST row closes, which is the sweep wave's
-job -- not this one.  Until then every row stays where it is.
+``save-format`` was the standing token for those six rows; it
+retired when its LAST row closed in phase D, leaving
+``KNOWN_NEED_TOKENS`` and entering ``LANDED_SYSTEMS`` in
+``tools/list_skips.py`` in the same commit.  Phase D landed the
+ledger sweep: all six rows closed by deletion (a closure sentence
+in each owning module's docstring), the ledger moved 2016 -> 2011
+rows / 468 -> 467 tokens, and the one half that did not close --
+``ledger_to_dnum`` / ``ledger_to_dlev`` -- re-opened under
+``visited-levels`` instead of being deleted.
 
 One documented, player-announced divergence.  C saves a game while
 an occupation is running; the port refuses.  ``save_game`` raises
@@ -88,8 +96,9 @@ player-announced divergence, since the front-end prints
 ``str(exc)`` and writes no file) and a loud ``SaveRefused`` for any
 other unpicklable state, instead of a traceback.  The
 prompt-scoped callables are already dropped, not relied on, by
-``World.__getstate__`` (phase A), not phase B.  What is still to
-come: the front-end flags in phase C.
+``World.__getstate__`` (phase A), not phase B.  Phase C landed the
+front-end flags (``main.py``'s ``--save`` / ``--load`` and the web
+save routes); phase D closed the six rows above.
 """
 
 from __future__ import annotations

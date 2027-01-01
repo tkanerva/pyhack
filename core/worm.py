@@ -99,9 +99,12 @@ Named divergences (the port's standing rules, not ledger rows):
   hero's own blow);
 - ``svm.moves`` is ``world.turn``.
 
+The save / restore pair (save_worm / rest_worm, worm.c 527-568)
+closed by deletion in PLAN-SAVE-RESTORE phase D: the pickle is the
+serialiser (core/save.py: SaveGame / save_game / restore_game).
+
 The ledger rows this module opens (all standing tokens):
 
-SKIP: worm.c 527-568 — needs save-format — save_worm / rest_worm: the per-level chain round trip (the port's World.worms lives across a level change)
 SKIP: worm.c 502-519 — needs map-display — detect_wsegs: the detection glyph (what_mon / detected_monnum_to_glyph / show_glyph have no port home)
 SKIP: worm.c 638-678 — needs wizard-debug — sanity_check_worm's impossible() reports (the port has no impossible log)
 SKIP: worm.c 681-703 — needs wizard-debug — wormno_sanity_check's impossible() reports

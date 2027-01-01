@@ -1,13 +1,19 @@
 # PLAN-SAVE-RESTORE.md — the save game (`src/save.c` + `src/restore.c`, Python-native)
 
-**Status: PHASES 0, A, B AND C LANDED; phase D next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Phase C landed on top of that: the front-ends -- `main.py`'s
+**Status: PHASES 0, A, B, C AND D LANDED; phase E next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens)  Phase B landed on top of that: the save-safety guard in `save_game` -- the occupation refusal (a documented, player-announced divergence) and a loud `SaveRefused` for any other unpicklable state.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6086 passed / 64 skipped.  Phase C landed on top of that: the front-ends -- `main.py`'s
   `--save` / `--load` flags (a quit-time save that writes nothing for a
   finished game and prints the refusal for a live occupation; a load
   that bypasses `make_rng` / `new_world` and turns a bad file into a
   clean `SystemExit`) and `ui/web/server.py`'s `POST /api/save` /
   `POST /api/load` (base64 blobs, a 409 refusal, a bad blob leaving
   the game unchanged).  The ledger is unchanged (2016 rows / 468 tokens)
-  and the suite is 6101 passed / 64 skipped.  Written against the tree at commit
+  and the suite is 6101 passed / 64 skipped.  Phase D landed on top
+of that: the ledger sweep -- the six `save-format` rows closed by
+deletion (a closure sentence in each owning module's docstring),
+`ledger_to_dnum` / `ledger_to_dlev` re-tokenised to `visited-levels`
+instead of deleted, and the `save-format` token retired into
+`LANDED_SYSTEMS`.  The ledger is 2011 rows / 467 tokens and the
+suite is 6101 passed / 64 skipped.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  This is the standalone detail for `PLAN-STATE.md` §3 phase D;
 the file's divergence policy (below) is that plan's and is kept here
@@ -286,6 +292,42 @@ lands the ledger sweep next.
   `LANDED_SYSTEMS` in `tools/list_skips.py` and leaves
   `KNOWN_NEED_TOKENS` in the SAME commit; `tests/test_skip_markers.py`'s
   token-set and row-count pins move with it.
+
+**Phase D LANDED:** the ledger sweep.  All six `save-format` rows
+closed by deletion, each owning module's docstring carrying the
+closure sentence (the pickle in `core/save.py` -- `SaveGame` /
+`save_game` / `restore_game` -- is the serialiser; the `save_*` /
+`rest_*` family is never ported one by one): `core/artifact.py` x2
+(`save_artifacts` artifact.c 118-128, `restore_artifacts` 132-146;
+the module docstring's "waits for PLAN-STATE save-format" prose
+reworded), `core/dungeon.py`'s `save_dungeon` / `restore_dungeon`
+half (148-206 / 210-263), `core/timeout.py`'s `save_timers` /
+`restore_timers` (2667-2728), `core/track.py`'s `save_track` /
+`rest_track` (74-105) and `core/worm.py`'s `save_worm` /
+`rest_worm` (527-568).  Spans re-checked against the C sources
+first (all six confirmed: the `save_*` definition starts each span,
+the `rest_*` definition ends it -- `rest_worm` itself runs to
+worm.c 603, but its row closes by deletion regardless).  The
+dungeon row's `ledger_to_dnum` / `ledger_to_dlev` half (1412-1437)
+was NOT deleted: it is a live read over `world.dungeons`, not a
+serialiser arm, and no port of it exists, so it re-opened as one
+narrow row under `visited-levels` -- the callers checked first
+were `do.c` 1663 (tutorial discard), `dog.c` 913 (`goto_level`'s
+`tolev`), `dungeon.c` 2171 (`lev_by_name` / `print_dungeon`) and
+`dungeon.c` 3345 (mapseen selection); the live callers read the
+visited / mapseen state (`lev_by_name`'s VISITED gate already
+carries a `visited-levels` row) while `dog.c` 913 has no port home
+(no migrating monsters) and `level-system` is already landed
+(`core/stairs.py` `goto_level`), so `visited-levels` is the
+honest token.  `save-format` retired in the same commit: out of
+`KNOWN_NEED_TOKENS` and into `LANDED_SYSTEMS` (home `core/save.py`)
+in `tools/list_skips.py`; `core/save.py`'s module docstring is
+past tense.  Ledger 2016 -> 2011 rows / 468 -> 467 tokens; the
+`tests/test_skip_markers.py` pin moved with the arithmetic and a
+new comment records the wave.  No new code, no new pin, no
+mutation check (n/a -- the sweep adds no executable machinery).
+The suite is 6101 passed / 64 skipped.  Phase E lands the
+regression suite next.
 
 ### Phase E — the regression suite (M)
 

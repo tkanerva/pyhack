@@ -1,3 +1,55 @@
+# PLAN-SAVE-RESTORE phase D: the ledger sweep
+
+The ledger sweep lands -- the six ``save-format`` rows close, by
+deletion.  C's binary field-by-field serialiser was never the
+target: the pickle in ``core/save.py`` (``SaveGame`` / ``save_game``
+/ ``restore_game``) IS the serialiser, so the ``save_*`` / ``rest_*``
+family is never ported one by one; a row closes when the machinery
+it names lands, and each owning module's docstring now carries the
+closure sentence:
+
+- ``core/artifact.py`` -- ``artifact.c`` 118-128
+  (``save_artifacts``) and 132-146 (``restore_artifacts``): 2 rows
+  (the module docstring's "waits for PLAN-STATE save-format" prose
+  reworded);
+- ``core/dungeon.py`` -- ``dungeon.c`` 148-263
+  (``save_dungeon`` / ``restore_dungeon``): 1 row -- but only its
+  delete-able half: the row's own note also named
+  ``ledger_to_dnum`` / ``ledger_to_dlev`` (``dungeon.c`` 1412-1437),
+  which are NOT ported (grep: only docstring mentions), so one
+  narrow row re-opened for them under ``visited-levels`` instead of
+  being silently re-tokenised or deleted.  Callers checked first:
+  ``do.c`` 1663 (tutorial discard), ``dog.c`` 913 (``goto_level``'s
+  ``tolev``), ``dungeon.c`` 2171 (``lev_by_name`` / ``print_dungeon``)
+  and ``dungeon.c`` 3345 (mapseen selection) -- the live callers
+  read the visited / mapseen state (``lev_by_name``'s VISITED gate
+  already carries a ``visited-levels`` row), while ``dog.c`` 913
+  has no port home (no migrating monsters) and ``level-system``
+  is already landed (``core/stairs.py`` ``goto_level``), so
+  ``visited-levels`` is the honest token;
+- ``core/timeout.py`` -- ``timeout.c`` 2667-2728
+  (``save_timers`` / ``restore_timers``): 1 row;
+- ``core/track.py`` -- ``track.c`` 74-105 (``save_track`` /
+  ``rest_track``): 1 row;
+- ``core/worm.py`` -- ``worm.c`` 527-568 (``save_worm`` /
+  ``rest_worm``): 1 row.
+
+The token retires in the same commit: ``save-format`` leaves
+``KNOWN_NEED_TOKENS`` in ``tools/list_skips.py`` and enters
+``LANDED_SYSTEMS`` (home: ``core/save.py`` -- the pickle IS the
+serialiser; the ``save_*`` / ``rest_*`` family closes by deletion).
+``core/save.py``'s module docstring is past tense now (the six rows
+closed in phase D, the token retired), and the pins in
+``tests/test_skip_markers.py`` move with the sweep.  Ledger:
+2016 -> 2011 rows (six closed, one re-opened under
+``visited-levels``), 468 -> 467 tokens (``save-format`` out,
+``visited-levels`` already known).  No new code, no new pin, no
+mutation check (n/a -- the wave adds no executable machinery).
+
+Ledger 2011 rows / 467 tokens; mypy / flake8 / Black clean;
+suite **6101 passed / 64 skipped** (unchanged -- docstring and
+ledger truth only).
+
 # PLAN-SAVE-RESTORE phase C: the front-ends (main.py --save/--load, the web save routes)
 
 The front-ends land -- the only I/O in the save subsystem; the core
