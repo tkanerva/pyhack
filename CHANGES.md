@@ -1,3 +1,28 @@
+# PLAN-SAVE-RESTORE phase A: core/save.py, the record and the API
+
+The save record and its API land, extending phase 0's ledger-truth
+docstring (every factual claim kept, a phase-A note appended).
+``core/save.py`` now carries ``SAVE_VERSION = 1`` (the
+``EDITLEVEL`` analogue -- ``restore_game`` refuses a blob whose
+record version differs with a ``ValueError`` naming both versions,
+never loading a half-shaped record), the ``SaveGame(version,
+world, rng)`` dataclass (the rng rides with the record, so a load
+never re-seeds), ``save_game(world, rng) -> bytes`` and
+``restore_game(blob) -> (world, rng)`` -- pure, no filesystem, no
+paths, no clock -- and ``SaveRefused``, defined and exported but
+not yet raised (the occupation refusal is phase B).  The
+prompt-scoped callables are dropped, not relied on: ``World``
+gains a ``__getstate__`` in ``core/types.py`` that saves a clean
+``GetposState()`` in place of the live one, leaving the caller's
+world untouched.  Five pins land in ``tests/test_save.py``: the
+round trip on a stepped world (turn, actors, items, levels,
+dungeons, timers, obj_tables, vision), the restored rng continuing
+the stream, the version mismatch, the dropped ``getpos_state``
+callables, and the ``SaveRefused`` message type.
+
+Ledger unchanged (2016 rows / 468 tokens); mypy / flake8 / Black
+clean; suite **6082 passed / 64 skipped**.
+
 # PLAN-SAVE-RESTORE phase 0: core/save.py, the ledger truth
 
 Comments only, no executable code: the new ``core/save.py`` carries

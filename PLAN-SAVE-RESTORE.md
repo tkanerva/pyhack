@@ -1,6 +1,6 @@
 # PLAN-SAVE-RESTORE.md — the save game (`src/save.c` + `src/restore.c`, Python-native)
 
-**Status: PHASE 0 LANDED; phase A next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Written against the tree at commit
+**Status: PHASES 0 AND A LANDED; phase B next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Phase A landed on top of it: `SAVE_VERSION = 1`, `SaveGame(version, world, rng)`, `save_game` returning bytes and `restore_game` taking bytes and returning `(world, rng)` (no re-seeding), and `SaveRefused`, defined but not yet raised; `World.__getstate__` drops the prompt-scoped `getpos_state` callables on the way out.  The ledger is unchanged (2016 rows / 468 tokens) and the suite is 6082 passed / 64 skipped.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  This is the standalone detail for `PLAN-STATE.md` §3 phase D;
 the file's divergence policy (below) is that plan's and is kept here
@@ -113,6 +113,28 @@ def restore_game(blob) -> tuple[World, object]: ...
   raises; the bytes are stable for a fixed world (a `pickle` of a
   deterministic world is deterministic enough for an equality pin on the
   restored object graph, not on the bytes).
+
+**Phase A LANDED:** `core/save.py` carries the record and the API
+below the phase 0 docstring (kept intact; a phase-A note appended).
+`SAVE_VERSION = 1` is the version tag: `restore_game` refuses a blob
+whose record version differs with a `ValueError` naming both
+versions, never loading a half-shaped record.  `SaveGame(version,
+world, rng)` is the dataclass; the rng rides with the record, so a
+load never re-seeds.  `save_game` returns bytes and `restore_game`
+takes bytes -- no filesystem, paths or clock.  `SaveRefused` is
+defined and exported but nothing raises it yet.  `World.__getstate__`
+(`core/types.py`) saves a clean `GetposState()` in place of the live
+one, so the prompt-scoped `getvalid` / `hilitefunc` closures are
+dropped on the way out and the caller's world is not mutated.
+`tests/test_save.py` pins the round trip on a stepped world (turn,
+actors, items, levels, dungeons, timers, obj_tables, vision -- by
+`==` where the structure supports it, per-field otherwise), the
+restored rng continuing the stream, the version mismatch, the
+dropped callables, and the `SaveRefused` message type; the mutation
+check flipped the version comparison `!=` -> `==` and killed the
+version pin.  The ledger is unchanged (2016 rows / 468 tokens) and
+the suite is 6082 passed / 64 skipped.  Phase B lands the occupation
+refusal next.
 
 ### Phase B — the save-safety guard (S)
 

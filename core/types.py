@@ -2917,6 +2917,23 @@ class World:
         self.ident += 1
         return f"{prefix}_{self.ident}"
 
+    def __getstate__(self) -> dict:
+        """The pickle state: the instance ``__dict__`` with
+        ``getpos_state`` scrubbed to a clean ``GetposState()``.
+
+        The prompt-scoped callables (``getpos_state.getvalid`` /
+        ``.hilitefunc``) are closures installed only for the duration
+        of a coordinate prompt and cannot always be pickled; a save
+        never happens inside a prompt, so the pickle carries a fresh
+        ``GetposState()`` (both fields ``None``) instead.  The live
+        world is not touched: the returned dict is a shallow copy
+        whose ``getpos_state`` slot is replaced, so the caller's
+        prompt callables survive the save (PLAN-SAVE-RESTORE phase A).
+        """
+        state = dict(self.__dict__)
+        state["getpos_state"] = GetposState()
+        return state
+
     @property
     def hero(self) -> Monster:
         return self.actors["player"]

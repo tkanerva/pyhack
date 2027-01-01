@@ -67,4 +67,82 @@ analogue that refuses a mismatched blob loudly, and
 ``SaveGame(version, world, rng)`` -- the save carries the rng, so
 a load never re-seeds and the restored game draws exactly as the
 original would have.
+
+Phase A landed: the record and the API below this docstring --
+``SAVE_VERSION = 1`` (the version tag; ``restore_game`` refuses a
+mismatched blob with a ``ValueError`` naming both versions),
+``SaveGame(version, world, rng)``, ``save_game`` returning bytes
+and ``restore_game`` taking bytes and returning ``(world, rng)``
+(no re-seeding), and ``SaveRefused``, defined but not yet raised.
+A pickle of a ``World`` carries the full object graph, but one
+prompt-scoped state is scrubbed on the way out: ``World.__getstate__``
+(``core/types.py``) saves a clean ``GetposState()`` in place of the
+live one, so the ``getvalid`` / ``hilitefunc`` closures a prompt
+installs are dropped, never relied on, and the caller's world is not
+mutated.  What is still to come: the occupation refusal in phase B
+(``save_game`` raising ``SaveRefused`` while ``world.occupation is
+not None``) and the front-end flags in phase C.
 """
+
+from __future__ import annotations
+
+import pickle
+from dataclasses import dataclass
+
+from .types import World
+
+SAVE_VERSION = 1
+"""The save record's version tag (C's ``EDITLEVEL`` analogue).
+
+``restore_game`` refuses a blob whose record carries any other
+version, loudly, rather than loading a half-shaped world."""
+
+
+class SaveRefused(Exception):
+    """A save the port will not make.
+
+    Phase B raises this from ``save_game`` while
+    ``world.occupation is not None``; until then nothing raises it.
+    The message is the player-facing one (the front-end prints
+    ``str(exc)`` and writes no file)."""
+
+
+@dataclass
+class SaveGame:
+    """The save record: the version tag, the world and the rng.
+
+    The rng rides with the record so a load never re-seeds -- the
+    restored game draws exactly as the original would have.
+    ``rng`` is a ``core.rnd.Rng`` (the game stream) or a
+    ``random.Random`` (the demo stream); both pickle."""
+
+    version: int
+    world: World
+    rng: object
+
+
+def save_game(world: World, rng: object) -> bytes:
+    """Serialise ``world`` and ``rng`` into a save blob.
+
+    Pure: returns bytes, writes nothing, reads no clock.  The
+    ``World.__getstate__`` scrub drops the prompt-scoped
+    ``getpos_state`` callables (see ``core/types.py``); the caller's
+    ``world`` is not mutated.  The occupation refusal is phase B --
+    this wave does not guard it."""
+    return pickle.dumps(SaveGame(version=SAVE_VERSION, world=world, rng=rng))
+
+
+def restore_game(blob: bytes) -> tuple[World, object]:
+    """Restore a save blob into ``(world, rng)``.
+
+    Refuses a blob whose record version is not ``SAVE_VERSION`` by
+    raising ``ValueError`` naming both versions -- never loading a
+    half-shaped record.  No re-seeding: the returned rng is the one
+    the save carried, at the position the save left it."""
+    record = pickle.loads(blob)
+    if record.version != SAVE_VERSION:
+        raise ValueError(
+            f"save version {record.version} is not supported "
+            f"(this build saves version {SAVE_VERSION})"
+        )
+    return record.world, record.rng

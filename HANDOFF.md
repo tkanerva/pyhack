@@ -13,23 +13,29 @@ still bind.
 
 ## 2. Status
 
-**PLAN-SAVE-RESTORE PHASE 0 LANDED -- the ledger truth.**  New
-`core/save.py`, docstring only, no executable code: it states that
-C's save (save.c 26 functions / 1227 lines, restore.c 33 / 1688,
-plus sfbase.c / sfstruct.c / revision.c / dlb.c and the EDITLEVEL
-uplift) is deliberately NOT the target -- the pickle is the
-serialiser -- and that the save_* / rest_* family closes by deletion
-when the machinery lands, not function by function.  It lists the six
-standing save-format rows by home module and C span (artifact.py 2,
-dungeon.py 1, timeout.py 1, track.py 1, worm.py 1, verified against
-their modules and left standing for the phase D sweep), names the one
-documented, player-announced divergence (save refuses while
-world.occupation is not None, raising SaveRefused with C's own
-phrasing), and states the core is I/O-free.  No token retires and no
-new token is added.  Ledger unchanged (2016 rows / 468 tokens);
-suite **6077 passed / 64 skipped**; mypy / flake8 / Black clean.
-Next: phase A -- SAVE_VERSION, SaveGame, save_game, restore_game,
-SaveRefused in core/save.py.
+**PLAN-SAVE-RESTORE PHASE A LANDED -- the record and the API.**
+`core/save.py` now carries the record and the API on top of phase
+0's ledger-truth docstring (kept intact, a phase-A note appended):
+`SAVE_VERSION = 1` (the EDITLEVEL analogue -- `restore_game` refuses
+a mismatched blob with a ValueError naming both versions, never
+loading a half-shaped record), `SaveGame(version, world, rng)` (the
+rng rides with the record, so a load never re-seeds), `save_game`
+returning bytes and `restore_game` taking bytes and returning
+`(world, rng)` -- pure, no filesystem, paths or clock -- and
+`SaveRefused`, defined and exported but not yet raised.  The
+prompt-scoped `getpos_state` callables are dropped, not relied on:
+`World.__getstate__` in `core/types.py` saves a clean `GetposState()`
+in place of the live one, leaving the caller's world untouched.
+`tests/test_save.py` adds five pins (round trip on a stepped world,
+the restored rng continuing the stream, the version mismatch, the
+dropped callables, the SaveRefused message type); the mutation check
+flipped the version comparison `!=` -> `==` and killed the version
+pin, then restored it.  No token retires and no new token is added;
+the six standing save-format rows stay for the phase D sweep.
+Ledger unchanged (2016 rows / 468 tokens); suite **6082 passed /
+64 skipped**; mypy / flake8 / Black clean.  Next: phase B -- the
+occupation refusal (`save_game` raises `SaveRefused` while
+`world.occupation is not None`).
 
 **REVIEW-FIX ROUND 1 (OPEN) -- the exercise() call sites.**  A review of
 the last ten commits (`1e60140` .. `d829cc7`) found eleven `exercise()`
