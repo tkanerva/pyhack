@@ -13,6 +13,31 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE C LANDED -- the object side.** `core/light.py`
+gains the eight object-side functions (light.c 705-715, 728-838,
+842-877): `obj_move_light_source`, `snuff_light_source`,
+`obj_sheds_light`, `obj_is_burning`, `obj_split_light_source`,
+`obj_merge_light_sources`, `obj_adjust_light_radius` and
+`candle_light_range` (the 7-candle cap).  The predicates read
+C's `ignitable` macro (obj.h 397-402) over `Item.otyp` via new
+`is_candle` / `ignitable` helpers; `artifact_light` is a
+stand-in (only the worn gold-dragon scale rows -- the artifact
+table is PLAN-ARTIFACTS, phase F).  `snuff_light_source` /
+`obj_merge_light_sources` run C's `end_burn` through a local
+`_end_burn` (timer-attached stops the BURN_OBJECT timer and
+removes the source; magic lamps always take the unattached
+half).  Two call sites wired: `mkobj.splitobj` (mkobj.c 500-501)
+and `invent.merged` (invent.c 850-852).  `obj_move_light_source`
+has no C caller in `src/` and no safe pickup/drop site, so it
+is pins-only -- phase E owns the burning-lifecycle wiring.
+16 new pins in `tests/test_light.py`; the mutation check
+(`spe < 7` -> `spe < 6`) killed the candelabrum ladder pin,
+restored with read-back.  Ledger **2032 - 8 = 2024 rows,
+tokens remain 467**; mypy / flake8 / Black clean; `skip_marker`
+keyword run 8 passed; suite **6156 passed / 64 skipped**
+(baseline 6140 + 16 new pins).  Next: phase D -- the transient
+light (light.c 256-417).
+
 **PLAN-LIGHT PHASE B2 LANDED -- the IN_SIGHT switch-over.**
 `core/vision.py`'s `vision_recalc` now calls
 `core.light.do_light_sources(world, hv.could_see)` after the

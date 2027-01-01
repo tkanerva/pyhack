@@ -1,3 +1,68 @@
+# PLAN-LIGHT phase C: the object side
+
+Phase C lands the eight object-side functions of `src/light.c`
+(705-715, 728-838, 842-877) in `core/light.py`, under their C
+names: `obj_move_light_source`, `snuff_light_source`,
+`obj_sheds_light`, `obj_is_burning`, `obj_split_light_source`,
+`obj_merge_light_sources`, `obj_adjust_light_radius` and
+`candle_light_range` (the 7-candle cap).  The predicates read
+C's `ignitable` macro (obj.h 397-402) over `Item.otyp`, through
+two helpers ported beside them: `is_candle` (obj.h 382-383) and
+`ignitable`.  `artifact_light` is a stand-in: the artifact table
+is PLAN-ARTIFACTS, so only its non-artifact rows (a worn
+gold-dragon scale mail / gold-dragon scales) survive -- the
+Sunsword arm returns with the table (phase F).  `snuff_light_source`
+and `obj_merge_light_sources` run C's `end_burn` (timeout.c
+1803-1822) through a local `_end_burn`: the timer-attached half
+stops the BURN_OBJECT timer (and removes the source -- the port's
+`run_timers` pops due timers without a cleanup callback), the
+unattached half removes the source and clears `lamplit`; a magic
+lamp always takes the unattached half, as in C (1811).  The
+`begin_burn` / `burn_object` lifecycle itself is phase E.
+
+Two call sites are wired, exactly C's: `mkobj.splitobj` (the
+`obj_sheds_light` gate, mkobj.c 500-501 -- the child starts
+`lamplit=False` as C mkobj.c 471 has it, then the copy lights
+it) and `invent.merged` (the `lamplit` gate, invent.c 850-852,
+before the timer stop and `delobj`).  `obj_move_light_source`
+is ported but wired nowhere: C has no caller for it in `src/`
+(it is declared in extern.h and defined in light.c only), and
+the pickup / drop paths have no safe site to hang it on -- a
+pickup/drop moves one item's identity, not an `src`/`dest`
+pair -- so its only callers are the pins; phase E owns the
+burning-lifecycle wiring.  `obj_adjust_light_radius`'s
+not-found arm is a documented no-op (no `impossible()` in the
+port); the `vision_full_recalc` writes are no-ops (no flag).
+
+`tests/test_light.py` gains 16 phase C pins: the
+`obj_is_burning` / `obj_sheds_light` truth tables (all ignitable
+rows, the uncharged magic lamp, the worn gold-dragon stand-in),
+the `candle_light_range` ladder -- candelabrum `spe` 0-20
+(incl. the 7-candle cap as a floor: spe 8/9 also give 4) and
+the candle quadratic ladder 0..1000 capped at MAX_RADIUS, plus
+the lamp-value fallback -- a lit lamp followed by its light
+source (move / adjust), a split stack keeping one source on
+each half via `splitobj` (candles re-ranged, lamp copied
+whole, unlit stack creating none), a merge collapsing two
+sources via `invent.merged` and via `obj_merge_light_sources`
+(both the distinct-src and the candelabrum `src is dest`
+arms), `snuff_light_source` (extinguishes, misses, leaves an
+unlit / artifact-light source alone, magic lamp unattached),
+and the merge stopping the loser's BURN_OBJECT timer.
+Mutation check: flipping the candelabrum boundary `item.spe < 7`
+to `item.spe < 6` killed
+`test_candle_light_range_candelabrum_ladder` (spe 6 expected 3,
+got 4); restored, verified by read-back in the same script,
+green again.
+
+Ledger: **2032 - 8 = 2024 rows, tokens remain 467** -- the eight
+phase-C `SKIP:` rows are deleted from `core/light.py` and the
+pin in `tests/test_skip_markers.py` moved with an arithmetic
+comment.  mypy / flake8 / Black clean; the `skip_marker` keyword
+run is 8 passed.  Suite (full run): 6156 passed / 64 skipped
+(baseline before C: 6140 passed / 64 skipped -- 16 new pins).
+Next: phase D -- the transient light (light.c 256-417).
+
 # PLAN-LIGHT phase B2: the IN_SIGHT switch-over
 
 Phase B2 lands the IN_SIGHT switch-over (vision.c 703, 755-784)

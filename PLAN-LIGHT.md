@@ -1,13 +1,13 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A, B1 AND B2 LANDED; phase C next.**  Phase B is
+**Status: PHASES 0, A, B1, B2 AND C LANDED; phase D next.**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
 every pin that relied on "everything visible" (the `conftest.make_map`
 lit ROOM default and the fixtures that needed light -- or darkness --
 on purpose).  The ledger is unchanged by B2: **2032 rows / 467
-tokens**.  Suite 6140 passed / 64 skipped after B2.  Written against the tree at commit
+tokens**.  Suite 6140 passed / 64 skipped after B2.  Phase C landed the object side (light.c 705-715, 728-838, 842-877): **2032 - 8 = 2024 rows / 467 tokens**, suite 6156 passed / 64 skipped.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
 `core/light.py` + `World.light_sources`; ledger **2033 rows / 467
@@ -231,6 +231,38 @@ Next: phase C -- the object side.
   `snuff_light_source` 728-759, `candle_light_range` 842-877,
   `obj_move_light_source` 705-715, `obj_split_light_source` 778-803,
   `obj_merge_light_sources` 807-822, `obj_adjust_light_radius` 825-838.
+
+**Phase C LANDED:** `core/light.py` gains the eight object-side
+functions under their C names -- `obj_move_light_source`
+(705-715), `snuff_light_source` (728-759), `obj_sheds_light`
+(762-767), `obj_is_burning` (770-775), `obj_split_light_source`
+(778-803), `obj_merge_light_sources` (807-822),
+`obj_adjust_light_radius` (825-838) and `candle_light_range`
+(842-877) -- plus the `is_candle` / `ignitable` helpers (obj.h
+382-383 / 397-402) and an `artifact_light` stand-in (the
+artifact table is PLAN-ARTIFACTS; only the worn gold-dragon
+scale rows survive, the Sunsword arm comes with phase F).
+`snuff_light_source` / `obj_merge_light_sources` run C's
+`end_burn` (timeout.c 1803-1822) through a local `_end_burn`
+(timer-attached: stop the BURN_OBJECT timer and remove the
+source; unattached: remove the source and clear `lamplit`;
+magic lamps always unattached, C 1811).  Two call sites are
+wired, exactly C's: `mkobj.splitobj` (mkobj.c 500-501, the
+`obj_sheds_light` gate) and `invent.merged` (invent.c 850-852,
+the `lamplit` gate).  `obj_move_light_source` is ported but
+wired nowhere -- C has no caller for it in `src/` and the
+pickup / drop paths have no safe `src`/`dest` site -- so its
+only callers are the pins; phase E owns the burning-lifecycle
+wiring.  16 new pins in `tests/test_light.py` (the
+`obj_is_burning` / `obj_sheds_light` truth tables, the
+`candle_light_range` ladder incl. the 7-candle cap, a lit lamp
+followed by its source, a split keeping one source, a merge
+collapsing two, `snuff_light_source` incl. the magic-lamp /
+artifact arms, the merge stopping the loser's BURN_OBJECT
+timer); the mutation check (`spe < 7` -> `spe < 6`) killed
+`test_candle_light_range_candelabrum_ladder`, restored with
+read-back.  Ledger **2032 - 8 = 2024 rows, tokens remain 467**.
+Next: phase D -- the transient light.
 - These are the ones the object code calls: `obj_split_light_source` on
   `splitobj`, `obj_merge_light_sources` on `merged`,
   `obj_move_light_source` on a pickup/drop.

@@ -46,6 +46,28 @@ list is flat while C's `light_base` is per-level by construction.
 `vision_recalc` now calls it (phase B2) and sets IN_SIGHT from
 the lit / TEMP_LIT rule (vision.c 755-784).
 
+**Phase C LANDED:** the object side -- `obj_move_light_source`
+(light.c 705-715), `snuff_light_source` (728-759), `obj_sheds_light`
+(762-767), `obj_is_burning` (770-775), `obj_split_light_source`
+(778-803), `obj_merge_light_sources` (807-822),
+`obj_adjust_light_radius` (825-838) and `candle_light_range`
+(842-877).  The predicates read C's `ignitable` macro (obj.h 397-402)
+over `Item.otyp`; `artifact_light` is the PLAN-ARTIFACTS half, so
+the gold-dragon / Sunsword arms are documented stand-ins and a lit
+gold-dragon-scale-mail still reports burning -- see `obj_is_burning`.
+`snuff_light_source` / `obj_merge_light_sources` run C's `end_burn`
+through the local `_end_burn` (timeout.c 1803-1822), whose
+timer-attached half stops the BURN_OBJECT timer and whose
+unattached half removes the source and clears `lamplit`; the
+`begin_burn` / `burn_object` lifecycle itself is phase E.  Two
+call sites are wired: `mkobj.splitobj` (the `obj_sheds_light`
+gate, mkobj.c 500-501) and `invent.merged` (the `lamplit`
+gate, invent.c 850-852).  `obj_move_light_source` has no C caller
+(it is dead in src/) and the pickup / drop paths have no safe
+one to hang it on, so its only callers are the pins -- phase E
+owns the burning-lifecycle wiring.  The eight phase-C rows
+close: 2032 - 8 = 2024 rows, tokens remain 467.
+
 The room-lighting half is landed -- `Tile.lit` (types.py 943) and
 `Tile.waslit` (types.py 962) -- and the dynamic half's list now
 exists: `Item.lamplit` (types.py 1434) and `Item.timed`
@@ -75,14 +97,6 @@ SKIP: light.c 516-563 — needs light — relinking light sources after a level 
 SKIP: light.c 570-603 — needs light — the save-side light-source writer (phase H)
 SKIP: light.c 605-630 — needs light — the light-source sanity check (phase H)
 SKIP: light.c 633-702 — needs light — writing one light source (phase H)
-SKIP: light.c 705-715 — needs light — moving a light source with its object (phase C)
-SKIP: light.c 728-759 — needs light — snuffing a light source at a square (phase C)
-SKIP: light.c 762-767 — needs light — the sheds-light predicate (phase C)
-SKIP: light.c 770-775 — needs light — the burning predicate (phase C)
-SKIP: light.c 778-803 — needs light — splitting a light source with its object (phase C)
-SKIP: light.c 807-822 — needs light — merging light sources on object merge (phase C)
-SKIP: light.c 825-838 — needs light — adjusting a light source's radius (phase C)
-SKIP: light.c 842-877 — needs light — the candle radius ladder, 7-candle cap (phase C)
 SKIP: light.c 880-911 — needs light — the artifact light radius from the artifact table (phase F; waits on PLAN-ARTIFACTS)
 SKIP: light.c 915-931 — needs light — the artifact light description (phase F; waits on PLAN-ARTIFACTS)
 SKIP: light.c 934-975 — needs light — the wizard light-source command (phase H)
@@ -94,8 +108,9 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import List, Optional
 
+from .objects import ObjType, W_ARM
 from .revive import get_mon_location, get_obj_location
-from .types import World
+from .types import Item, TimerFunc, World
 from .vision import COULD_SEE, MAX_RADIUS, TEMP_LIT, circle_ptr, clear_path
 
 
@@ -333,3 +348,239 @@ def do_light_sources(world: World, cs_rows: List[List[int]]) -> None:
                         world, (ls.x, ls.y), (x, y)
                     ):
                         row[x] |= TEMP_LIT
+
+
+# ============================================================
+# Phase C: the object side (light.c 705-877)
+# ============================================================
+#
+# These take the World first and the items explicitly: C reads
+# gl.light_base, the item's lamplit / otyp / spe / quan / owornmask
+# and (for end_burn) the timer queue from file scope.  The
+# `vision_full_recalc` writes in C are no-ops here -- there is no
+# flag to set; the next vision_recalc re-reads the list.
+
+
+def is_candle(item: Item) -> bool:
+    """C: Is_candle (include/obj.h 382-383) -- the two candle rows."""
+    return item.otyp in (int(ObjType.TALLOW_CANDLE), int(ObjType.WAX_CANDLE))
+
+
+def ignitable(item: Item) -> bool:
+    """C: ignitable (include/obj.h 397-402) -- the macro's rows.
+
+    The magic lamp needs a charge (spe > 0); the brass lantern,
+    oil lamp, candelabrum, both candles and the potion of oil
+    always count.
+    """
+    return item.otyp in (
+        int(ObjType.BRASS_LANTERN),
+        int(ObjType.OIL_LAMP),
+        int(ObjType.CANDELABRUM_OF_INVOCATION),
+        int(ObjType.TALLOW_CANDLE),
+        int(ObjType.WAX_CANDLE),
+        int(ObjType.POT_OIL),
+    ) or (item.otyp == int(ObjType.MAGIC_LAMP) and item.spe > 0)
+
+
+def artifact_light(item: Item) -> bool:
+    """C: artifact_light (artifact.c 2263-2275) -- the light half only.
+
+    Ported here as a stand-in, because the artifact table itself
+    is PLAN-ARTIFACTS: C's Sunsword arm (get_artifact + is_art)
+    has no table to consult, so only the two non-artifact rows
+    that need no table survive -- a worn gold-dragon scale mail
+    or gold-dragon scales.  The Sunsword / artifact-light rows
+    come back with the artifact table (phase F / PLAN-ARTIFACTS).
+    """
+    return (
+        item.otyp
+        in (
+            int(ObjType.GOLD_DRAGON_SCALE_MAIL),
+            int(ObjType.GOLD_DRAGON_SCALES),
+        )
+        and (item.owornmask & W_ARM) != 0
+    )
+
+
+def _end_burn(world: World, item: Item, timer_attached: bool) -> None:
+    """C: end_burn (timeout.c 1803-1822) -- the two halves light.c
+    calls through snuff_light_source / obj_merge_light_sources.
+
+    A magic lamp or an artifact-light item never has a timer
+    attached, so C forces the unattached half.  Unattached: the
+    source is removed and `lamplit` cleared (C's update_inventory
+    half is a UI redraw; the pack re-renders every turn here).
+    Timer-attached: C stops the BURN_OBJECT timer and its
+    cleanup_burn (1827-1844) removes the source; the port's
+    `run_timers` pops due timers without a callback, so the
+    removal is folded in here -- the timer is stopped first,
+    then the source and `lamplit` go, exactly the cleanup's
+    state.  A not-lit item is C's impossible(): a no-op here,
+    like the other not-found guards in this module.
+    """
+    if not item.lamplit:
+        return
+    if item.otyp == int(ObjType.MAGIC_LAMP) or artifact_light(item):
+        timer_attached = False
+    if timer_attached:
+        from .timeout import stop_timer
+
+        stop_timer(world, TimerFunc.BURN_OBJECT, arg=item.id)
+        del_light_source(world, LsSource.LS_OBJECT, item.id)
+        item.lamplit = False
+        return
+    del_light_source(world, LsSource.LS_OBJECT, item.id)
+    item.lamplit = False
+
+
+def obj_move_light_source(world: World, src: Item, dest: Item) -> None:
+    """C: obj_move_light_source (light.c 705-715) -- re-point the
+    source(s) on `src` at `dest` and move the `lamplit` flag.
+
+    No C caller exists in src/ (the function is declared in
+    extern.h and defined here only), so this is the dead-code
+    half of phase C: ported whole, wired nowhere, and only the
+    pins exercise it.  The port compares ids, not pointers: the
+    entry's `id` becomes dest.id, as C's `id.a_obj = dest` does.
+    """
+    for ls in world.light_sources:
+        if ls.type == LsSource.LS_OBJECT and ls.id == src.id:
+            ls.id = dest.id
+    src.lamplit = False
+    dest.lamplit = True
+
+
+def snuff_light_source(world: World, x: int, y: int) -> None:
+    """C: snuff_light_source (light.c 728-759) -- extinguish the
+    burning light source whose stored square is (x, y).
+
+    C matches on the stored ls->x / ls->y (it relies on the
+    last vision recalc having refreshed them) and returns after
+    the first burning match -- at most one source per object.
+    Artifact-light items are never snuffed here (C's Sunsword
+    arm: only unwielding does it), so the scan continues past
+    them.  The end_burn call passes `otyp != MAGIC_LAMP`, so a
+    magic lamp takes the timer-attached half and everything
+    else the immediate half; `_end_burn` forces the magic-lamp
+    / artifact half again anyway.
+    """
+    for ls in world.light_sources:
+        if ls.type == LsSource.LS_OBJECT and ls.x == x and ls.y == y:
+            if ls.id is None:
+                continue
+            obj = world.items.get(ls.id)
+            if obj is not None and obj_is_burning(obj):
+                if artifact_light(obj):
+                    continue
+                _end_burn(world, obj, obj.otyp != int(ObjType.MAGIC_LAMP))
+                return
+
+
+def obj_sheds_light(item: Item) -> bool:
+    """C: obj_sheds_light (light.c 762-767) -- only burning
+    objects shed light."""
+    return obj_is_burning(item)
+
+
+def obj_is_burning(item: Item) -> bool:
+    """C: obj_is_burning (light.c 770-775) -- lamplit and (ignitable
+    or artifact_light).
+
+    The artifact_light half is the stand-in above (gold-dragon
+    scales, worn), so a lit gold-dragon scale mail reports
+    burning even though C's artifact_light only checks it when
+    worn -- the same owornmask test, so the two agree here.
+    """
+    return item.lamplit and (ignitable(item) or artifact_light(item))
+
+
+def obj_split_light_source(world: World, src: Item, dest: Item) -> None:
+    """C: obj_split_light_source (light.c 778-803) -- copy each
+    source on `src` to `dest`, re-ranging split candles.
+
+    The copy is inserted at the head (C pushes onto light_base;
+    the walk has already passed the insertion point, so the
+    copy is not revisited).  Both entries copy `flags` and `lev`
+    from the original, as C's `*new_ls = *ls` does.  Split
+    candles take `candle_light_range` of each side's own stack
+    (the parent keeps the rest, the child takes `num`).
+    """
+    for ls in list(world.light_sources):
+        if ls.type == LsSource.LS_OBJECT and ls.id == src.id:
+            new_ls = LightSource(
+                x=ls.x,
+                y=ls.y,
+                range=ls.range,
+                type=ls.type,
+                id=dest.id,
+                flags=ls.flags,
+                lev=ls.lev,
+            )
+            if is_candle(src):
+                ls.range = candle_light_range(src)
+                new_ls.range = candle_light_range(dest)
+            world.light_sources.insert(0, new_ls)
+            dest.lamplit = True
+
+
+def obj_merge_light_sources(world: World, src: Item, dest: Item) -> None:
+    """C: obj_merge_light_sources (light.c 807-822) -- fold `src`
+    into `dest` and re-range `dest`'s source.
+
+    `src is dest` is the candelabrum case: adding candles to a
+    lit candelabrum, where C skips the end_burn (there is no
+    separate source to extinguish) and just re-ranges the
+    survivor.  Otherwise `src` is extinguished first (C:
+    end_burn(src, TRUE)) -- which removes src's own source and
+    clears its lamplit -- and then the first LS_OBJECT source
+    on `dest` takes `candle_light_range(dest)`.  No source on
+    `dest` is a silent no-op (C breaks only on a match).
+    """
+    if src is not dest:
+        _end_burn(world, src, True)
+    for ls in world.light_sources:
+        if ls.type == LsSource.LS_OBJECT and ls.id == dest.id:
+            ls.range = candle_light_range(dest)
+            break
+
+
+def obj_adjust_light_radius(world: World, item: Item, new_radius: int) -> None:
+    """C: obj_adjust_light_radius (light.c 825-838) -- set the
+    radius of the first source on `item`, and stop there.
+
+    C's not-found arm is impossible(); the port has no
+    impossible(), so a missing source is a documented no-op
+    (the del_light_source precedent).  The vision_full_recalc
+    write is a no-op here (see the section head).
+    """
+    for ls in world.light_sources:
+        if ls.type == LsSource.LS_OBJECT and ls.id == item.id:
+            ls.range = new_radius
+            return
+
+
+def candle_light_range(item: Item) -> int:
+    """C: candle_light_range (light.c 842-877) -- the ladder.
+
+    The candelabrum reads `spe` (candles carried): 1-3 -> 2,
+    4-6 -> 3, 7+ -> 4 -- the 7-candle cap is a floor, not a
+    ceiling: spe 8, 9, ... also give 4.  A candle stack reads
+    `quan`: radius 1, incremented while radius**2 <= n and
+    radius < MAX_RADIUS, so 1-3 -> 2, 4-8 -> 3, 9-15 -> 4,
+    16-24 -> 5, and so on, capped at MAX_RADIUS (15: a stack
+    of 225 or more).  Anything else is lamp's value, 3 (C's
+    "only called for lit candelabrum or candles" arm).
+    """
+    if item.otyp == int(ObjType.CANDELABRUM_OF_INVOCATION):
+        if item.spe < 4:
+            return 2
+        if item.spe < 7:
+            return 3
+        return 4
+    if is_candle(item):
+        radius = 1  # always incremented at least once
+        while radius * radius <= item.quan and radius < MAX_RADIUS:
+            radius += 1
+        return radius
+    return 3  # lamp's value

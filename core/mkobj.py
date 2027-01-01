@@ -69,10 +69,12 @@ STUBs / simplifications (documented, not bugs):
     ice melting and the start_*_timeout() calls remain named skips.
   - **no artifacts**: `artif` is accepted and ignored, `oartifact`
     stays 0.
-  - **`splitobj` takes a clean stack**: C's `splitbill` / `omid` and
-    `obj_split_light_source` follow-ups remain deferred.  `obj_split_timers`
-    is landed: the child starts untimed and duplicates the parent's object
-    timers (`mkobj.c 470, 498-499`).
+  - **`splitobj` takes a clean stack**: C's `splitbill` / `omid`
+    follow-up remains deferred.  `obj_split_timers` is landed: the child
+    starts untimed and duplicates the parent's object timers
+    (`mkobj.c 470, 498-499`); the `obj_sheds_light` gate's
+    `obj_split_light_source` (mkobj.c 500-501) landed with PLAN-LIGHT
+    phase C.
   - **`mksobj_init` is a subset per class**: the exotic per-otyp
     switches (tins, candy bars, kelp fronds, the invocation tools) fall
     through to the class default, which is C's own `default: break`.
@@ -1009,6 +1011,10 @@ def splitobj(world: World, item: Item, num: int) -> Item:
         from .timeout import obj_split_timers
 
         obj_split_timers(world, item, child)
+    from .light import obj_sheds_light, obj_split_light_source
+
+    if obj_sheds_light(item):  # C mkobj.c 500-501
+        obj_split_light_source(world, item, child)
     world.split_parent = item.id
     world.split_child = child.id
     return child

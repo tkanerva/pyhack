@@ -1,4 +1,4 @@
-"""PLAN-LIGHT phases A and B1: the light-source list and the TEMP_LIT
+"""PLAN-LIGHT phases A, B and C: the light-source list, the TEMP_LIT
 sweep (core/light.py).
 
 Pins for the five landed list functions -- new_light_source /
@@ -31,8 +31,16 @@ from core.light import (
     do_light_sources,
     new_light_core,
     new_light_source,
+    obj_adjust_light_radius,
+    obj_is_burning,
+    obj_merge_light_sources,
+    obj_move_light_source,
+    obj_sheds_light,
+    candle_light_range,
+    snuff_light_source,
 )
 from core import display
+from core.objects import ObjType, W_ARM
 from core.types import DoorMask, Item, ObjectType, TerrainType, Tile
 from core.vision import (
     COULD_SEE,
@@ -650,3 +658,394 @@ def test_waslit_memory_renders_as_remembered_in_a_dark_corridor():
     assert not can_see(world, (7, 4))
     assert tile.waslit is True  # the memory is not rewritten in the dark
     assert display.glyph_to_char(tile.glyph) == "#"
+
+
+# ============================================================
+# Phase C: the object side (light.c 705-715, 728-838, 842-877)
+# ============================================================
+#
+# `obj_is_burning` / `obj_sheds_light` are truth tables over the
+# two predicates (Item.lamplit, and ignitable / artifact_light);
+# `candle_light_range` is the ladder (the 7-candle cap is a floor
+# for the candelabrum, the quadratic `radius**2 <= quan` loop for
+# a candle stack); the split / merge / move pins drive the real
+# `mkobj.splitobj` / `invent.merged` call sites, and the snuff /
+# adjust pins drive the list directly.  Fixtures build Items with
+# the fine `otyp` (the coarse `otype` stays ObjectType.TOOL).
+
+
+def _obj(id="lamp_0", otyp=ObjType.OIL_LAMP, pos=(6, 4), **kw):
+    item = Item(id=id, otype=ObjectType.TOOL, name="tool", pos=pos, otyp=int(otyp))
+    for key, value in kw.items():
+        setattr(item, key, value)
+    return item
+
+
+def _lit(world, item, range=3, x=None, y=None):
+    """Register `item` as lit, with a source at its square (the
+    begin_burn half -- phase E; phase C pins the maintenance)."""
+    item.lamplit = True
+    world.items[item.id] = item
+    new_light_source(
+        world,
+        x if x is not None else item.pos[0],
+        y if y is not None else item.pos[1],
+        range,
+        LS_OBJECT,
+        item.id,
+    )
+    return item
+
+
+def test_obj_is_burning_truth_table():
+    """Pin (C): obj_is_burning is lamplit AND (ignitable OR artifact_light).
+
+    Every row is a real ignitable type (obj.h 397-402) and the
+    documented artifact stand-in (gold-dragon scales, worn)."""
+    rows = [
+        # (otyp, lamplit, spe, owornmask, expected)
+        (ObjType.OIL_LAMP, True, 0, 0, True),
+        (ObjType.OIL_LAMP, False, 0, 0, False),
+        (ObjType.BRASS_LANTERN, True, 0, 0, True),
+        (ObjType.MAGIC_LAMP, True, 1, 0, True),  # spe > 0
+        (ObjType.MAGIC_LAMP, True, 0, 0, False),  # uncharged magic lamp
+        (ObjType.CANDELABRUM_OF_INVOCATION, True, 0, 0, True),
+        (ObjType.TALLOW_CANDLE, True, 0, 0, True),
+        (ObjType.WAX_CANDLE, True, 0, 0, True),
+        (ObjType.POT_OIL, True, 0, 0, True),
+        (ObjType.DAGGER, True, 0, 0, False),  # not ignitable
+        (ObjType.DAGGER, False, 0, 0, False),
+        # the artifact stand-in: gold-dragon scales, worn (W_ARM)
+        (ObjType.GOLD_DRAGON_SCALE_MAIL, True, 0, W_ARM, True),
+        (ObjType.GOLD_DRAGON_SCALE_MAIL, True, 0, 0, False),  # unworn
+        (ObjType.GOLD_DRAGON_SCALES, True, 0, W_ARM, True),
+    ]
+    bad = []
+    for otyp, lamplit, spe, mask, expected in rows:
+        item = _obj(otyp=otyp, lamplit=lamplit, spe=spe, owornmask=mask)
+        got = obj_is_burning(item)
+        if got is not expected:
+            bad.append((otyp, lamplit, spe, mask, expected, got))
+    assert not bad, "obj_is_burning rows: %r" % (bad,)
+
+
+def test_obj_sheds_light_truth_table():
+    """Pin (C): obj_sheds_light is exactly obj_is_burning."""
+    rows = [
+        (ObjType.OIL_LAMP, True, True),
+        (ObjType.OIL_LAMP, False, False),
+        (ObjType.TALLOW_CANDLE, True, True),
+        (ObjType.DAGGER, True, False),
+        (ObjType.DAGGER, False, False),
+    ]
+    for otyp, lamplit, expected in rows:
+        assert obj_sheds_light(_obj(otyp=otyp, lamplit=lamplit)) is expected
+    # and the two predicates agree on the whole obj_is_burning table
+    for otyp in (
+        ObjType.OIL_LAMP,
+        ObjType.MAGIC_LAMP,
+        ObjType.TALLOW_CANDLE,
+        ObjType.POT_OIL,
+        ObjType.DAGGER,
+    ):
+        for lamplit in (True, False):
+            item = _obj(otyp=otyp, lamplit=lamplit, spe=1)
+            assert obj_sheds_light(item) is obj_is_burning(item)
+
+
+def test_candle_light_range_candelabrum_ladder():
+    """Pin (C): the candelabrum ladder, spe 1-3 -> 2, 4-6 -> 3,
+    7+ -> 4: the 7-candle cap is a floor, so spe 8 and 9 also
+    give 4, and spe 0 gives the minimum 2."""
+    expected = {0: 2, 1: 2, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 4, 8: 4, 9: 4, 20: 4}
+    bad = []
+    for spe, want in expected.items():
+        got = candle_light_range(_obj(otyp=ObjType.CANDELABRUM_OF_INVOCATION, spe=spe))
+        if got != want:
+            bad.append((spe, want, got))
+    assert not bad, "candelabrum ladder: %r" % (bad,)
+
+
+def test_candle_light_range_candle_quadratic_ladder():
+    """Pin (C): the candle stack ladder, radius**2 <= quan:
+    1-3 -> 2, 4-8 -> 3, 9-15 -> 4, 16-24 -> 5, ... capped at
+    MAX_RADIUS (15)."""
+    expected = {
+        0: 1,
+        1: 2,
+        3: 2,
+        4: 3,
+        8: 3,
+        9: 4,
+        15: 4,
+        16: 5,
+        24: 5,
+        25: 6,
+        225: 15,
+        1000: 15,
+    }
+    bad = []
+    for quan, want in expected.items():
+        for otyp in (ObjType.TALLOW_CANDLE, ObjType.WAX_CANDLE):
+            got = candle_light_range(_obj(otyp=otyp, quan=quan))
+            if got != want:
+                bad.append((otyp, quan, want, got))
+    assert not bad, "candle ladder: %r" % (bad,)
+
+
+def test_candle_light_range_other_types_give_lamp_value():
+    """Pin (C): anything that is not a candelabrum or a candle
+    gives the lamp's value, 3."""
+    for otyp in (
+        ObjType.OIL_LAMP,
+        ObjType.BRASS_LANTERN,
+        ObjType.MAGIC_LAMP,
+        ObjType.POT_OIL,
+        ObjType.DAGGER,
+    ):
+        assert candle_light_range(_obj(otyp=otyp)) == 3
+
+
+def test_lit_lamp_is_followed_by_its_light_source():
+    """Pin (C): a lit lamp keeps one source, and obj_move_light_source
+    re-points it -- plus obj_adjust_light_radius re-ranges it."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    lamp = _lit(world, _obj("lamp_0", pos=(6, 4)), range=3)
+    assert len(world.light_sources) == 1
+    assert world.light_sources[0].id == "lamp_0"
+    assert obj_is_burning(lamp)
+    # adjust the radius: first source only, no others created
+    obj_adjust_light_radius(world, lamp, 5)
+    assert [ls.range for ls in world.light_sources] == [5]
+    # move it: the entry now points at the new item, and the
+    # lamplit flag moves with it (C 713-714)
+    other = _obj("lamp_1", pos=(6, 4))
+    world.items["lamp_1"] = other
+    obj_move_light_source(world, lamp, other)
+    assert [ls.id for ls in world.light_sources] == ["lamp_1"]
+    assert lamp.lamplit is False and other.lamplit is True
+    # adjust with no source on the item is a documented no-op
+    obj_adjust_light_radius(world, lamp, 9)
+    assert world.light_sources[0].range == 5
+    assert len(world.light_sources) == 1
+
+
+def test_split_stack_keeps_one_source_via_splitobj():
+    """Pin (C): splitobj on a lit candle stack keeps one source on
+    each half, re-ranged by candle_light_range of each side."""
+    from core import mkobj
+
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    stack = _lit(
+        world, _obj("candle_0", otyp=ObjType.TALLOW_CANDLE, quan=9, pos=(6, 4)), range=4
+    )
+    assert candle_light_range(stack) == 4  # 9 candles
+    child = mkobj.splitobj(world, stack, 4)  # parent 5, child 4
+    facts = []
+    if stack.quan != 5 or child.quan != 4:
+        facts.append("quans: %r / %r" % (stack.quan, child.quan))
+    by_id = {ls.id: ls for ls in world.light_sources}
+    if sorted(by_id) != ["candle_0", child.id]:
+        facts.append("sources: %r" % (sorted(by_id),))
+    # 5 candles -> range 3, 4 candles -> range 3 (both re-ranged)
+    if (
+        by_id.get("candle_0", LightSource(x=0, y=0, range=-1, type=LS_OBJECT)).range
+        != 3
+    ):
+        facts.append("parent range: %r" % (by_id.get("candle_0"),))
+    if by_id.get(child.id, LightSource(x=0, y=0, range=-1, type=LS_OBJECT)).range != 3:
+        facts.append("child range: %r" % (by_id.get(child.id),))
+    if not stack.lamplit or not child.lamplit:
+        facts.append("lamplit: parent=%r child=%r" % (stack.lamplit, child.lamplit))
+    assert not facts, str(facts)
+
+
+def test_split_stack_non_burning_keeps_no_source():
+    """Pin (C): splitobj on an unlit stack creates no source."""
+    from core import mkobj
+
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    stack = _obj("candle_0", otyp=ObjType.TALLOW_CANDLE, quan=6, pos=(6, 4))
+    world.items["candle_0"] = stack
+    child = mkobj.splitobj(world, stack, 2)
+    assert world.light_sources == []
+    assert not stack.lamplit and not child.lamplit
+
+
+def test_split_stack_on_a_lit_lamp_keeps_one_source():
+    """Pin (C): a split of a lit oil lamp (not a candle) copies the
+    source without re-ranging it."""
+    from core import mkobj
+
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    lamp = _lit(world, _obj("lamp_0", quan=2, pos=(6, 4)), range=3)
+    child = mkobj.splitobj(world, lamp, 1)
+    assert len(world.light_sources) == 2
+    by_id = {ls.id: ls for ls in world.light_sources}
+    assert set(by_id) == {"lamp_0", child.id}
+    assert by_id["lamp_0"].range == 3 and by_id[child.id].range == 3
+    assert lamp.lamplit and child.lamplit
+
+
+def test_merge_collapses_two_sources_via_merged():
+    """Pin (C): invent.merged on two lit candle stacks leaves one
+    source, on the survivor, re-ranged by candle_light_range."""
+    from core import invent
+
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    survivor = _lit(
+        world, _obj("candle_0", otyp=ObjType.WAX_CANDLE, quan=4, pos=(6, 4)), range=3
+    )
+    incoming = _lit(
+        world, _obj("candle_1", otyp=ObjType.WAX_CANDLE, quan=5, pos=(6, 4)), range=3
+    )
+    assert invent.merged(world, survivor, incoming) is True
+    facts = []
+    if survivor.quan != 9:
+        facts.append("survivor quan: %r" % (survivor.quan,))
+    if "candle_1" in world.items:
+        facts.append("incoming was not deleted")
+    if [ls.id for ls in world.light_sources] != ["candle_0"]:
+        facts.append("sources: %r" % (world.light_sources,))
+    if world.light_sources and world.light_sources[0].range != 4:
+        facts.append(
+            "survivor range should be candle_light_range(9) == 4: %r"
+            % (world.light_sources,)
+        )
+    if not survivor.lamplit:
+        facts.append("survivor lost lamplit")
+    assert not facts, str(facts)
+
+
+def test_merge_src_into_dest_via_obj_merge_light_sources():
+    """Pin (C): obj_merge_light_sources(src, dest) with src is not
+    dest extinguishes src and re-ranges dest; src == dest (the
+    candelabrum case) only re-ranges dest."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    dest = _lit(
+        world, _obj("candle_0", otyp=ObjType.TALLOW_CANDLE, quan=2, pos=(6, 4)), range=2
+    )
+    src = _lit(
+        world, _obj("candle_1", otyp=ObjType.TALLOW_CANDLE, quan=3, pos=(6, 4)), range=2
+    )
+    obj_merge_light_sources(world, src, dest)
+    facts = []
+    if src.lamplit or src.id in [ls.id for ls in world.light_sources]:
+        facts.append("src not extinguished: %r" % (world.light_sources,))
+    if [ls.id for ls in world.light_sources] != ["candle_0"]:
+        facts.append("sources: %r" % (world.light_sources,))
+    if world.light_sources and world.light_sources[0].range != 2:
+        facts.append(
+            "dest range should be candle_light_range(2) == 2: %r"
+            % (world.light_sources,)
+        )
+    assert not facts, str(facts)
+    # candelabrum arm: src is dest, no extinguish, only re-range
+    lab = _lit(
+        world,
+        _obj("lab_0", otyp=ObjType.CANDELABRUM_OF_INVOCATION, spe=5, pos=(6, 4)),
+        range=2,
+    )
+    obj_merge_light_sources(world, lab, lab)
+    assert lab.lamplit
+    by_id = {ls.id: ls for ls in world.light_sources}
+    assert by_id["lab_0"].range == 3  # spe 5 -> 3
+
+
+def test_snuff_light_source_extinguishes_a_burning_source_at_the_square():
+    """Pin (C): snuff_light_source at a burning source's square
+    removes it and clears lamplit; another square is a no-op."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    lamp = _lit(world, _obj("lamp_0", pos=(6, 4)), range=3)
+    snuff_light_source(world, 7, 4)
+    assert len(world.light_sources) == 1 and lamp.lamplit
+    snuff_light_source(world, 6, 4)
+    assert world.light_sources == [] and not lamp.lamplit
+
+
+def test_snuff_light_source_leaves_an_unlit_source_alone():
+    """Pin (C): a source whose item is not burning is not snuffed."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    item = _obj("lamp_0", pos=(6, 4))  # lamplit False
+    world.items["lamp_0"] = item
+    new_light_source(world, 6, 4, 3, LS_OBJECT, "lamp_0")
+    snuff_light_source(world, 6, 4)
+    assert len(world.light_sources) == 1
+
+
+def test_snuff_light_source_leaves_artifact_light_alone():
+    """Pin (C): a worn gold-dragon scale mail's light is not
+    snuffed by snuff_light_source (the Sunsword arm)."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    mail = _lit(
+        world,
+        _obj(
+            "mail_0", otyp=ObjType.GOLD_DRAGON_SCALE_MAIL, pos=(6, 4), owornmask=W_ARM
+        ),
+        range=3,
+    )
+    assert obj_is_burning(mail)
+    snuff_light_source(world, 6, 4)
+    assert len(world.light_sources) == 1 and mail.lamplit
+
+
+def test_snuff_light_source_magic_lamp_takes_the_unattached_half():
+    """Pin (C): snuff_light_source on a charged magic lamp removes
+    the source and clears lamplit, but the BURN_OBJECT timer stays
+    attached -- C's end_burn (timeout.c 1811) forces the unattached
+    half for a magic lamp, so snuff never stops its timer."""
+    from core.types import TimerFunc, TimerKind
+    from core.timeout import obj_has_timer, start_timer
+
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    lamp = _lit(
+        world, _obj("mlamp_0", otyp=ObjType.MAGIC_LAMP, spe=1, pos=(6, 4)), range=3
+    )
+    assert start_timer(
+        world, 10, TimerKind.OBJECT, TimerFunc.BURN_OBJECT, arg="mlamp_0"
+    )
+    assert obj_has_timer(world, lamp, TimerFunc.BURN_OBJECT)
+    snuff_light_source(world, 6, 4)
+    facts = []
+    if world.light_sources or lamp.lamplit:
+        facts.append("magic lamp not snuffed: %r" % (world.light_sources,))
+    if not obj_has_timer(world, lamp, TimerFunc.BURN_OBJECT):
+        facts.append(
+            "magic lamp's BURN_OBJECT timer was stopped (C forces the unattached half)"
+        )
+    assert not facts, str(facts)
+
+
+def test_merge_stops_the_losers_burn_timer():
+    """Pin (C): obj_merge_light_sources(src, dest) with src is not
+    dest calls end_burn(src, TRUE) -- the timer-attached half:
+    src's BURN_OBJECT timer is stopped, its source removed and
+    its lamplit cleared, and dest's source is re-ranged."""
+    from core.types import TimerFunc, TimerKind
+    from core.timeout import obj_has_timer, start_timer
+
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    dest = _lit(
+        world, _obj("candle_0", otyp=ObjType.TALLOW_CANDLE, quan=2, pos=(6, 4)), range=2
+    )
+    src = _lit(
+        world, _obj("candle_1", otyp=ObjType.TALLOW_CANDLE, quan=3, pos=(6, 4)), range=2
+    )
+    assert start_timer(
+        world, 10, TimerKind.OBJECT, TimerFunc.BURN_OBJECT, arg="candle_1"
+    )
+    assert obj_has_timer(world, src, TimerFunc.BURN_OBJECT)
+    obj_merge_light_sources(world, src, dest)
+    facts = []
+    if obj_has_timer(world, src, TimerFunc.BURN_OBJECT):
+        facts.append("loser's BURN_OBJECT timer still attached")
+    if src.lamplit or src.id in [ls.id for ls in world.light_sources]:
+        facts.append("loser not extinguished: %r" % (world.light_sources,))
+    if [ls.id for ls in world.light_sources] != ["candle_0"]:
+        facts.append("sources: %r" % (world.light_sources,))
+    if world.light_sources and world.light_sources[0].range != 2:
+        facts.append(
+            "dest range should be candle_light_range(2) == 2: %r"
+            % (world.light_sources,)
+        )
+    assert not facts, str(facts)

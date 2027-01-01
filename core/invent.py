@@ -788,9 +788,15 @@ def merged(world: World, otmp: Item, obj: Item) -> bool:
     if obj.pickup_prev and survivor is not None and survivor.is_hero:
         otmp.pickup_prev = True
 
+    if obj.lamplit:
+        # C invent.c 850-852: a lit stack folds its light source into
+        # the survivor (PLAN-LIGHT phase C).  This runs before
+        # obj_stop_timers / delobj, as in C.
+        from .light import obj_merge_light_sources
+
+        obj_merge_light_sources(world, obj, otmp)
     if obj.timed:
-        # C invent.c 850-854: stop obj's timers before obfree; this is not
-        # a transfer to otmp (the light-source merge is a separate phase).
+        # C invent.c 850-854: stop obj's timers before obfree.
         from .timeout import obj_stop_timers
 
         obj_stop_timers(world, obj)
