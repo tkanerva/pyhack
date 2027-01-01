@@ -1551,7 +1551,14 @@ def test_the_ledger_size_is_pinned():
     # `save-format` RETIRED (out of KNOWN_NEED_TOKENS, into
     # LANDED_SYSTEMS in the same commit): 2016 - 6 + 1 = 2011 rows,
     # 468 - 1 = 467 tokens.
-    assert len(skips) == 2011 and len(tokens) == 467 and bad == [], facts
+    # PLAN-LIGHT phase 0 (the ledger truth -- core/light.py, docstring
+    # only): 27 rows OPENED, one per unported light.c function except
+    # the save_light_sources / restore_light_sources pair, which the
+    # pickle closes by deletion (PLAN-SAVE-RESTORE landed).  Every
+    # row carries the standing `light` token (4 rows today: apply.py
+    # x3, objnam.py x1), so no token is added: 2011 + 27 = 2038
+    # rows; tokens remain 467.
+    assert len(skips) == 2038 and len(tokens) == 467 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

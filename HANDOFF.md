@@ -13,6 +13,28 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE 0 LANDED -- the ledger truth (comments only).**
+`core/light.py` is new, docstring only, and is the home for
+`src/light.c` (29 functions / 985 lines, per
+`nethack_index/symbols/light.json`); the symbol index entry pointed
+at `core/vision.py` with state `none` -- the file had no home.  The
+docstring carries 27 `SKIP:` rows, one per unported `light.c`
+function (phases A/B/C/D/E/F/H), all on the standing `light`
+token, and states the documented fact: the port has no light
+sources at all today (`TEMP_LIT` defined and unused; `IN_SIGHT`
+is `COULD_SEE` for a sighted hero; `Tile.lit` / `Tile.waslit`
+landed, `Item.lamplit` / `Item.timed` exist with no list).
+`save_light_sources` / `restore_light_sources` get no row -- the
+pickle IS the serialiser (`core/save.py`, PLAN-SAVE-RESTORE landed
+and complete), so the pair closes by deletion.  `core/vision.py`'s
+three STUB comments now point at `core/light.py` (PLAN-LIGHT),
+worded true: the light list is NOT built yet.  Ledger **2011 + 27
+= 2038 rows, tokens remain 467**; suite **6104 passed / 64
+skipped** (unchanged -- comments only); mypy / flake8 / Black
+clean.  Next: phase A -- the list (`World.light_sources`,
+`new_light_source` / `new_light_core` / `del_light_source` /
+`delete_ls` / `any_light_source`).
+
 **PLAN-SAVE-RESTORE PHASE E LANDED -- the regression suite
 (pins only, `tests/test_save.py` now 12 pins).** Three new pins
 close the plan: the same-next-events headline (save a stepped

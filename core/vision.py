@@ -27,9 +27,11 @@ Ported faithfully:
   CIRCLE_DATA / CIRCLE_START (the range circles)
 
 Stubbed (STUB comments; to be filled in later):
-  - light sources and room lighting (light.c): until then every tile
-    the hero *could* see is treated as lit, so IN_SIGHT == COULD_SEE
-    (for a sighted hero; a blind one gets no IN_SIGHT at all, as in C);
+  - light sources (light.c): the light-source home is core/light.py
+    (PLAN-LIGHT); until phase A lands, the light list is NOT built
+    yet, so every tile the hero *could* see is treated as lit, so
+    IN_SIGHT == COULD_SEE (for a sighted hero; a blind one gets no
+    IN_SIGHT at all, as in C);
   - xray / night vision / rogue level / underwater / pit vision;
   - the seenv "seen angle" bookkeeping: C sets it in this function's
     update loop (vision.c's `lev->seenv |= new_angle(...)` calls, which
@@ -74,7 +76,7 @@ from .types import (
 # C: vision.h
 COULD_SEE = 0x1  # location could be seen, if it were lit
 IN_SIGHT = 0x2  # location can be seen
-TEMP_LIT = 0x4  # location is temporarily lit (STUB: unused until light.c)
+TEMP_LIT = 0x4  # location is temporarily lit (STUB: unused until PLAN-LIGHT phase B; home is core/light.py)
 
 # C: vision.h
 MAX_RADIUS = 15
@@ -989,10 +991,12 @@ def vision_recalc(world: World) -> None:
         # the hero remembers.
         world.vision = hv
         return
-    # STUB: no light sources yet (light.c) -- everything the hero could
-    # see is treated as lit, so IN_SIGHT gets every COULD_SEE cell.  C
-    # sets IN_SIGHT from room lighting, xray and night vision instead;
-    # all of that is deferred.
+    # STUB: no light sources yet -- the light-source home is
+    # core/light.py (PLAN-LIGHT); until phase A lands, the light list
+    # is NOT built yet, so everything the hero could see is treated
+    # as lit, and IN_SIGHT gets every COULD_SEE cell.  C sets IN_SIGHT
+    # from room lighting, xray and night vision instead; all of that
+    # is deferred.
     for row in range(m.height):
         lo, hi = hv.row_min[row], hv.row_max[row]
         if hi < lo:

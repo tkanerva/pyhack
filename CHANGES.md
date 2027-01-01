@@ -1,3 +1,46 @@
+# PLAN-LIGHT phase 0: core/light.py, the ledger truth
+
+Phase 0 lands -- comments only, no executable code.  `core/light.py`
+is new, docstring only (no imports), and is the home for
+`src/light.c` (29 functions / 985 lines, per
+`nethack_index/symbols/light.json`), whose symbol index entry
+currently points at `core/vision.py` with state `none` -- the file
+had no home.  The docstring names the one documented fact the plan
+opens with: today the port's visibility has no light sources at all.
+`core/vision.py`'s `TEMP_LIT` (77) is defined and unused;
+`vision_recalc()`'s STUB treats every `COULD_SEE` cell as lit, so
+`IN_SIGHT` is `COULD_SEE` for a sighted hero (a blind one gets no
+`IN_SIGHT`, as in C).  The room-lighting half is landed --
+`Tile.lit` / `Tile.waslit` -- but `Item.lamplit` / `Item.timed`
+exist with nothing maintaining a list of light sources.
+
+The docstring carries 27 `SKIP:` rows, one per unported `light.c`
+function, each `SKIP: light.c <span> — needs light — <what is
+deferred / which phase>`, spans verified against the symbol index
+(A: the list; B: `do_light_sources` + the vision switch-over; C:
+the object side; D: the transient light; E: the burning lifecycle
+wiring; F: the artifact light, waiting on PLAN-ARTIFACTS; H: the
+wizard / sanity half).  The save pair is NOT a row:
+`save_light_sources` (420-471) / `restore_light_sources` (478-493)
+close by deletion, because the pickle IS the serialiser
+(`core/save.py`: `SaveGame` / `save_game` / `restore_game`,
+PLAN-SAVE-RESTORE landed) -- stated in prose, and the retired
+`save-format` token is not re-used.  All 27 rows use the standing
+`light` token (4 rows today: `apply.py` x3, `objnam.py` x1).
+
+`core/vision.py`'s three STUB comments about `light.c` (the
+docstring bullet, the `TEMP_LIT` line, and the `vision_recalc()`
+loop) are now pointers to `core/light.py` (PLAN-LIGHT), kept true:
+the light list is NOT built yet -- phase A does that.
+
+Ledger: **2011 + 27 = 2038 rows; tokens remain 467** (recounted
+strictly with the `tools/list_skips.py` grammar over `core/`, `ui/`,
+`main.py`).  The pin in `tests/test_skip_markers.py` moved to the
+new numbers.  mypy / flake8 / Black clean; suite **6104 passed /
+64 skipped** (unchanged from the pre-wave baseline -- comments
+only, no new tests).  Mutation check: n/a (comments only, no pin
+added).
+
 # PLAN-SAVE-RESTORE phase E: the regression suite
 
 Phase E lands -- the regression suite, pins only in

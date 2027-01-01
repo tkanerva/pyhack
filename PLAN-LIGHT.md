@@ -1,6 +1,6 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: NOT STARTED (phase 0).**  Written against the tree at commit
+**Status: PHASE 0 LANDED; phase A next.**  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Spans verified against `nethack_index/symbols/light.json`
 (29 fn / 985 lines).  This is the standalone detail for `PLAN-STATE.md`
@@ -64,6 +64,24 @@ visible as a lit room, and nothing anywhere in the port lights anything.
 as `SKIP:` rows (the `core/artifact.py` precedent).  `vision.py`'s two
 STUB comments become pointers to the module.  No new tokens: `light`,
 `lamp-state`, `burning` and `lit-object` are the standing vocabulary.
+
+**Phase 0 LANDED:** `core/light.py` exists, docstring only -- no
+imports, no executable code.  The docstring states that `light.c`
+has no home yet (the symbol index points at `core/vision.py` with
+state `none`) and carries 27 `SKIP:` rows, one per unported
+`light.c` function, all on the standing `light` token with spans
+verified against `nethack_index/symbols/light.json` and phase tags
+(A: the list; B: `do_light_sources` + the vision switch-over; C:
+the object side; D: the transient light; E: the burning lifecycle
+wiring; F: the artifact light, waiting on PLAN-ARTIFACTS; H: the
+wizard / sanity half).  The save pair (`save_light_sources`
+420-471 / `restore_light_sources` 478-493) gets no row: the pickle
+IS the serialiser (`core/save.py`, PLAN-SAVE-RESTORE landed), so
+the pair closes by deletion and the retired `save-format` token is
+not re-used.  `core/vision.py`'s three STUB comments about `light.c`
+now point at `core/light.py` (PLAN-LIGHT), worded true -- the light
+list is NOT built yet.  The ledger moved 2011 -> 2038 rows (27
+opened), tokens remain 467.  Phase A (the list) is next.
 
 ### Phase A — the list (M)
 
