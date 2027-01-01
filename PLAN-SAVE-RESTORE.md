@@ -293,7 +293,7 @@ lands the ledger sweep next.
   `KNOWN_NEED_TOKENS` in the SAME commit; `tests/test_skip_markers.py`'s
   token-set and row-count pins move with it.
 
-**Phase D LANDED:** the ledger sweep.  All six `save-format` rows
+**Phase D LANDED** (commit `6d1a71b`): the ledger sweep.  All six `save-format` rows
 closed by deletion, each owning module's docstring carrying the
 closure sentence (the pickle in `core/save.py` -- `SaveGame` /
 `save_game` / `restore_game` -- is the serialiser; the `save_*` /
