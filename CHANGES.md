@@ -1,3 +1,67 @@
+# PLAN-LIGHT phase A: core/light.py, the list
+
+Phase A lands -- the light-source list itself.  `core/light.py`
+gains the five functions that were phase 0's docstring rows:
+`new_light_source` / `new_light_core` (light.c 61-65 / 68-94),
+`del_light_source` / `delete_ls` (98-138 / 141-165) and
+`any_light_source` (718-722), over `World.light_sources`
+(decl.h 542's `gl.light_base`, placed beside `traps` / `items` in
+`core/types.py` with a `default_factory`, so every existing world
+construction still works).  The entry type is the port's
+`LightSource` dataclass -- C's `light_source` (hack.h 614-621)
+fields `x`, `y`, `range`, `type`, `id`, `flags` (C's `LSF_*` bits,
+default 0), plus `lev` (the `Item.lev` / `Monster.lev` convention),
+stamped `lev = world.lev` at creation, so the list is not swapped
+on a level change and each entry keeps its own level.  New entries
+are prepended (C's `ls->next = gl.light_base; gl.light_base = ls`);
+`del_light_source` scans for the first entry with matching `type`
+and `id` and deletes it (C's "at most one source per object"
+assumption); `delete_ls` removes one node by identity.  C's
+`impossible()` arms have no port equivalent (see core/mondata.py /
+core/topten.py): the illegal-range guard returns `None` and adds
+nothing, and a not-found delete is a documented no-op.  The list is
+a plain dataclass field, so the pickle save (`core/save.py`)
+already carries it -- no save code in this wave.
+
+**The plan's `LightType` premise was wrong, and the plan is fixed
+in this commit.**  PLAN-LIGHT.md's phase-A bullet described the
+source `type` as a `LightType` enum with `CANDLE` / `LANTERN` /
+`LAMP` / `MAGIC` / `TEMP` / `ARTIFACT`.  C has no such thing:
+`ls->type` is `enum ls_sources` (vision.h 15-20) --
+`LS_NONE = 0`, `LS_OBJECT = 1`, `LS_MONSTER = 2` -- i.e. *what the
+light is attached to* (an object, a monster); the kind of lamp
+(candle / lantern / oil lamp / magic lamp) is the OBJECT's own
+class, and the transient flash is `LS_OBJECT` with a null id.
+Every `new_light_source` / `del_light_source` call site in
+NetHack/src uses `LS_OBJECT` or `LS_MONSTER`.  The port's `type`
+field is therefore C's `LS_*` code: `core/light.py`'s `LsSource`
+IntEnum, with `LS_NONE` / `LS_OBJECT` / `LS_MONSTER` module aliases.
+The phase-A bullet in PLAN-LIGHT.md is corrected accordingly (citing
+vision.h 15-20).
+
+`tests/test_light.py` gains 18 `Pin:` pins: add then
+`any_light_source` true (and the fresh-world false), `new_light_core`'s
+return value, add/remove by `type` + `id` for `LS_OBJECT` and
+`LS_MONSTER` (type alone must match too), the range guard's truth
+table (0 legal only for `LS_OBJECT` with a null id; 15 legal; 16,
+negative and 0-with-an-id refused; refusals add nothing), the
+prepend order, delete-first-match only, `delete_ls` by identity,
+the per-level bookkeeping (each source keeps its own `lev` across
+a level change and back), the `enum ls_sources` values and the
+`LSF_*` constants.  Mutation check: flipping the range guard's
+`>` to `>=` (refusing `MAX_RADIUS` itself) killed
+`test_range_guard_truth_table` (line 161, the legal-15 corner);
+restored, verified by read-back, and the pins went green again.
+
+Ledger: **2038 - 5 = 2033 rows; tokens remain 467** (recounted
+strictly with the `tools/list_skips.py` grammar over `core/`,
+`ui/`, `main.py`: 5 `light` rows closed -- light.c 61-65, 68-94,
+98-138, 141-165, 718-722 -- the other 22 light rows stand).  The
+pin in `tests/test_skip_markers.py` moved to the new numbers with
+the arithmetic comment.  mypy / flake8 / Black clean; the targeted
+run (test_light + test_skip_markers) is 26 passed.  Next: phase B
+(`do_light_sources` + the vision switch-over).
+
 # PLAN-LIGHT phase 0: core/light.py, the ledger truth
 
 Phase 0 lands -- comments only, no executable code.  `core/light.py`

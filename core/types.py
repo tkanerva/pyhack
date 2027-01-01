@@ -19,6 +19,7 @@ from .role import RACE_HUMAN, ROLE_WIZARD, RoleState
 from .rnd import Rng
 
 if TYPE_CHECKING:  # annotation only -- no runtime import cycle
+    from .light import LightSource
     from .monst import PerMonst
     from .options import OptionsState
     from .region import Region
@@ -2679,6 +2680,12 @@ class World:
     actors: "dict[str, Monster]" = field(default_factory=dict)
     traps: "dict[str, Trap]" = field(default_factory=dict)
     items: "dict[str, Item]" = field(default_factory=dict)
+    # C: gl.light_base (decl.h 542, struct light_source hack.h 614-621) --
+    # the light-source list (PLAN-LIGHT phase A; core/light.py).  A plain
+    # list (prepended at the head), so the pickle save carries it with no
+    # save code; each entry stamps its own lev (the Item.lev convention),
+    # so the list survives a level change and back.
+    light_sources: List["LightSource"] = field(default_factory=list)
     turn: int = 0
     over: bool = False
     # the hero's current view (C: gv.viz_array + gv.viz_rmin/rmax);

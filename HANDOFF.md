@@ -13,6 +13,27 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE A LANDED -- the light-source list.**
+`core/light.py` gains `new_light_source` / `new_light_core`
+(light.c 61-65 / 68-94), `del_light_source` / `delete_ls` (98-138 /
+141-165) and `any_light_source` (718-722) over
+`World.light_sources` (C's `light_base`, decl.h 542; beside
+`traps` / `items`, `default_factory` list, so the pickle save
+carries it with no save code).  Entries prepend (C's head insert),
+stamp `lev = world.lev` (the `Item.lev` convention), and carry
+`type` as C's `enum ls_sources` (`LS_NONE` / `LS_OBJECT` /
+`LS_MONSTER`, vision.h 15-20) -- the plan's `LightType`
+(CANDLE / LANTERN / LAMP / MAGIC / TEMP / ARTIFACT) premise was
+WRONG and is corrected in PLAN-LIGHT.md and CHANGES.md: the kind
+of lamp is the object's class, not the source's type.  C's
+`impossible()` arms are a `None` return (illegal range) / a
+documented no-op (not-found delete).  18 `Pin:` pins in
+`tests/test_light.py`; the mutation check (`>` -> `>=` on the range
+guard) killed `test_range_guard_truth_table`, restored with
+read-back.  Ledger **2038 - 5 = 2033 rows, tokens remain 467**;
+mypy / flake8 / Black clean.  Next: phase B -- `do_light_sources`
++ the vision switch-over.
+
 **PLAN-LIGHT PHASE 0 LANDED -- the ledger truth (comments only).**
 `core/light.py` is new, docstring only, and is the home for
 `src/light.c` (29 functions / 985 lines, per

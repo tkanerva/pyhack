@@ -1,8 +1,10 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASE 0 LANDED; phase A next.**  Written against the tree at commit
+**Status: PHASES 0 AND A LANDED; phase B next.**  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
-skipped).  Spans verified against `nethack_index/symbols/light.json`
+skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
+`core/light.py` + `World.light_sources`; ledger **2033 rows / 467
+tokens**).  Spans verified against `nethack_index/symbols/light.json`
 (29 fn / 985 lines).  This is the standalone detail for `PLAN-STATE.md`
 §3 phase B; the timer side (`begin_burn` / `end_burn` / `burn_object`)
 is that plan's phase C and is referenced here, not repeated.
@@ -87,9 +89,14 @@ opened), tokens remain 467.  Phase A (the list) is next.
 
 - **`World.light_sources: List[LightSource]`** — C's `light_base`
   (`decl.h` 542, `hack.h` 614-621): one entry per light:
-  `x`, `y`, `range`, `type` (`LightType`: `CANDLE` / `LANTERN` /
-  `LAMP` / `MAGIC` / `TEMP` / `ARTIFACT` ...), the source's id
-  (`Item.id` or a monster id), the `lev`.
+  `x`, `y`, `range`, `type` (C's `enum ls_sources`, `vision.h` 15-20:
+  `LS_NONE` / `LS_OBJECT` / `LS_MONSTER` -- *what the light is attached
+  to*, an object or a monster; the kind of lamp -- candle / lantern /
+  oil lamp / magic lamp -- is the object's own class, and the transient
+  flash is `LS_OBJECT` with a null id; there is no `LightType` enum in
+  C, and every `new_light_source` / `del_light_source` call site uses
+  `LS_OBJECT` or `LS_MONSTER`), the source's id (`Item.id` or a monster
+  id), the `lev`.
 - `new_light_source` 61-65 / `new_light_core` 68-94 /
   `del_light_source` 98-138 / `delete_ls` 141-165 /
   `any_light_source` 718-722.
@@ -98,6 +105,23 @@ opened), tokens remain 467.  Phase A (the list) is next.
   the level (the `World.levels` parking rule, PLAN-STAIRS decision 3).
 - Pins: add / remove by type+id; the duplicate rule; `any_light_source`;
   the list survives a level change and back.
+
+**Phase A LANDED:** `core/light.py` gains the five list functions --
+`new_light_source` / `new_light_core` (61-65 / 68-94),
+`del_light_source` / `delete_ls` (98-138 / 141-165) and
+`any_light_source` (718-722) -- over `World.light_sources` (C's
+`light_base`, `decl.h` 542, a `default_factory` list beside `traps` /
+`items`, so the pickle save carries it with no save code).  Entries
+prepend (C's head insert), carry `type` as the `LsSource` IntEnum
+(C's `enum ls_sources`, `vision.h` 15-20 -- see the bullet above for
+why the `LightType` premise was wrong), and stamp `lev = world.lev`
+(the `Item.lev` convention, so the list survives a level change and
+back).  C's `impossible()` arms are a `None` return on the illegal
+range and a documented no-op on a not-found delete.  18 `Pin:` pins in
+`tests/test_light.py` (the range guard's truth table, prepend order,
+first-match delete, per-level `lev`, the `LS_*` values).  Ledger
+**2038 - 5 = 2033 rows; tokens remain 467**.  Next: phase B --
+`do_light_sources` + the vision switch-over.
 
 ### Phase B — `do_light_sources` and the vision switch-over (L)
 

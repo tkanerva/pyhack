@@ -1558,7 +1558,14 @@ def test_the_ledger_size_is_pinned():
     # row carries the standing `light` token (4 rows today: apply.py
     # x3, objnam.py x1), so no token is added: 2011 + 27 = 2038
     # rows; tokens remain 467.
-    assert len(skips) == 2038 and len(tokens) == 467 and bad == [], facts
+    # PLAN-LIGHT phase A (the light-source list -- core/light.py:
+    # LsSource / LightSource / new_light_source / new_light_core /
+    # del_light_source / delete_ls / any_light_source, plus
+    # World.light_sources): 5 rows CLOSED (light.c 61-65, 68-94,
+    # 98-138, 141-165, 718-722) and none opened; every row carried
+    # the standing `light` token, so no token moves: 2038 - 5 =
+    # 2033 rows; tokens remain 467.
+    assert len(skips) == 2033 and len(tokens) == 467 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():
