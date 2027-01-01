@@ -1,4 +1,4 @@
-"""PLAN-LIGHT phases A, B and C: the light-source list, the TEMP_LIT
+"""PLAN-LIGHT phases A, B, C and D: the light-source list, the TEMP_LIT
 sweep (core/light.py).
 
 Pins for the five landed list functions -- new_light_source /
@@ -9,14 +9,22 @@ do_light_sources (light.c 168-250), the TEMP_LIT sweep (phase B1),
 and for the IN_SIGHT switch-over (phase B2): vision_recalc now
 calls do_light_sources and sets IN_SIGHT only where COULD_SEE and
 (Tile.lit or TEMP_LIT), with the door / wall neighbour rule
-(vision.c 755-784).  The pins read C, not the plan: `type` is
-enum ls_sources (vision.h 15-20), what the light is attached to,
-not the kind of lamp.
+(vision.c 755-784), and for the transient light (phase D):
+show_transient_light / transient_light_cleanup / discard_flashes
+(light.c 256-370) and find_mid / whereis_mon (375-417).
+The pins read C, not the plan: `type` is enum ls_sources
+(vision.h 15-20), what the light is attached to, not the kind
+of lamp.
 """
 
 from __future__ import annotations
 
 from core.light import (
+    FM_EVERYWHERE,
+    FM_FMON,
+    FM_MIGRATE,
+    FM_MYDOGS,
+    FM_YOU,
     LSF_IS_PROBLEMATIC,
     LSF_NEEDS_FIXUP,
     LSF_SHOW,
@@ -28,7 +36,12 @@ from core.light import (
     any_light_source,
     del_light_source,
     delete_ls,
+    discard_flashes,
     do_light_sources,
+    find_mid,
+    show_transient_light,
+    transient_light_cleanup,
+    whereis_mon,
     new_light_core,
     new_light_source,
     obj_adjust_light_radius,
@@ -1049,3 +1062,344 @@ def test_merge_stops_the_losers_burn_timer():
             % (world.light_sources,)
         )
     assert not facts, str(facts)
+
+
+# ============================================================
+# Phase D: the transient light (light.c 256-417)
+# ============================================================
+#
+# show_transient_light with obj=None is a camera flash: a
+# range-0 LS_OBJECT source with a null id, stamped at the
+# passed square and TEMP_LIT only there.  With a lit object in
+# flight (pos None, no carrier, no container -- the port's
+# OBJ_FREE) the object is placed at the passed square for one
+# vision_recalc and taken back off by clearing pos; monsters
+# within ls.range**2 whose square can_see answers are flagged
+# mtemplit.  transient_light_cleanup discards the flashes and
+# clears the flags; find_mid / whereis_mon read the flat
+# world.actors map by FM_* flag (lev != world.lev for
+# FM_MIGRATE, mtame > 0 for FM_MYDOGS).
+
+
+def _dark(world):
+    for row in world.map.tiles:
+        for tile in row:
+            tile.lit = False
+
+
+def _flash_world(monster=None):
+    """A dark 13x9 world, hero at (6, 4), a goblin at (8, 4)
+    unless `monster` overrides it."""
+    if monster is None:
+        monster = make_monster(pos=(8, 4))
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)), monsters=[monster])
+    _dark(world)
+    return world, monster
+
+
+def test_camera_flash_lights_only_its_square_and_flags_a_seen_monster():
+    """Pin (D): show_transient_light(None, 8, 4) on a dark map adds
+    one range-0 LS_OBJECT / null-id flash at (8, 4); the goblin
+    on that square is IN_SIGHT and flagged mtemplit."""
+    world, goblin = _flash_world()
+    show_transient_light(world, None, 8, 4)
+    facts = []
+    if len(world.light_sources) != 1:
+        facts.append("expected one flash, got %r" % (world.light_sources,))
+    else:
+        ls = world.light_sources[0]
+        if (ls.x, ls.y, ls.range, ls.type, ls.id) != (8, 4, 0, LS_OBJECT, None):
+            facts.append("flash fields differ: %r" % (ls,))
+        if not ls.flags & LSF_SHOW:
+            facts.append("flash not shown")
+    if not can_see(world, (8, 4)):
+        facts.append("flash square not IN_SIGHT")
+    if not goblin.mtemplit:
+        facts.append("goblin on the flash square not flagged mtemplit")
+    if can_see(world, (9, 4)):
+        facts.append("dark square beside the flash is IN_SIGHT")
+    assert not facts, str(facts)
+
+
+def test_camera_flash_on_an_already_lit_square_adds_nothing():
+    """Pin (D): an already-lit square returns without adding a
+    flash (light.c 266-268)."""
+    world, goblin = _flash_world()
+    world.map.tiles[4][8].lit = True
+    show_transient_light(world, None, 8, 4)
+    assert world.light_sources == []
+    assert not goblin.mtemplit
+
+
+def test_two_camera_flashes_do_not_accumulate_into_one():
+    """Pin (D): two flashes on different squares add two sources;
+    a repeated flash on the same square is still a second entry
+    until cleanup discards both (light.c 272 prepends)."""
+    world, _goblin = _flash_world()
+    show_transient_light(world, None, 8, 4)
+    show_transient_light(world, None, 8, 5)
+    facts = []
+    if len(world.light_sources) != 2:
+        facts.append("expected two flashes, got %r" % (world.light_sources,))
+    if sorted((ls.x, ls.y) for ls in world.light_sources) != [(8, 4), (8, 5)]:
+        facts.append("flash squares differ: %r" % (world.light_sources,))
+    assert not facts, str(facts)
+
+
+def test_transient_light_cleanup_removes_flashes_and_flags():
+    """Pin (D): cleanup discards the flashes and unflags the
+    mtemplit monsters; the dark square goes back to not-seen."""
+    world, goblin = _flash_world()
+    show_transient_light(world, None, 8, 4)
+    assert goblin.mtemplit
+    transient_light_cleanup(world)
+    facts = []
+    if world.light_sources:
+        facts.append("flashes remain: %r" % (world.light_sources,))
+    if goblin.mtemplit:
+        facts.append("mtemplit still set after cleanup")
+    if can_see(world, (8, 4)):
+        facts.append("flash square still IN_SIGHT after cleanup")
+    assert not facts, str(facts)
+
+
+def test_transient_light_cleanup_keeps_real_sources_and_unflagged():
+    """Pin (D): cleanup keeps a real LS_OBJECT source and leaves a
+    flagged-but-dead monster's mtemplit alone (C walks fmon and
+    skips DEADMONSTER)."""
+    world, goblin = _flash_world()
+    world.items["lamp_0"] = _lamp(pos=(6, 2))
+    new_light_source(world, 6, 2, 3, LS_OBJECT, "lamp_0")
+    goblin.alive = False
+    goblin.mtemplit = True
+    transient_light_cleanup(world)
+    assert [ls.id for ls in world.light_sources] == ["lamp_0"]
+    assert goblin.mtemplit is True
+
+
+def test_discard_flashes_keeps_real_and_monster_sources():
+    """Pin (D): discard_flashes deletes only LS_OBJECT entries
+    with a null id; real LS_OBJECT and LS_MONSTER sources stay."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    new_light_core(world, 8, 4, 0, LS_OBJECT, None)
+    new_light_core(world, 8, 5, 0, LS_OBJECT, None)
+    new_light_source(world, 6, 2, 3, LS_OBJECT, "lamp_0")
+    new_light_source(world, 7, 4, 3, LS_MONSTER, "goblin_0")
+    discard_flashes(world)
+    assert sorted(ls.id for ls in world.light_sources) == ["goblin_0", "lamp_0"]
+
+
+def test_thrown_lit_object_flashes_at_the_passed_square_and_returns():
+    """Pin (D): a lit lamp in flight (pos None) with a source is
+    placed at the passed square for one recalc -- the goblin
+    within range is flagged -- and taken back off (pos None)
+    afterwards."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    _dark(world)
+    goblin = make_monster(pos=(8, 4))
+    world.actors[goblin.id] = goblin
+    lamp = _obj("lamp_0", pos=None)
+    lamp.lamplit = True
+    world.items["lamp_0"] = lamp
+    new_light_source(world, 5, 5, 3, LS_OBJECT, "lamp_0")
+    show_transient_light(world, lamp, 6, 4)
+    facts = []
+    if lamp.pos is not None:
+        facts.append("lamp left on the map: %r" % (lamp.pos,))
+    if not goblin.mtemplit:
+        facts.append("goblin within range 3 not flagged")
+    # the flash's recalc is still on screen; a fresh
+    # vision_recalc with the lamp off the map is dark
+    # again (the source resolves to OBJ_FREE, unshown).
+    vision_recalc(world)
+    if can_see(world, (6, 4)):
+        facts.append("hero square IN_SIGHT after a fresh recalc")
+    assert not facts, str(facts)
+
+
+def test_thrown_object_without_a_source_adds_nothing():
+    """Pin (D): an in-flight object with no LS_OBJECT source
+    aborts the flash (light.c 286-292) and stays in flight."""
+    world, goblin = _flash_world()
+    lamp = _obj("lamp_0", pos=None)
+    world.items["lamp_0"] = lamp
+    show_transient_light(world, lamp, 6, 4)
+    assert world.light_sources == []
+    assert lamp.pos is None
+    assert not goblin.mtemplit
+
+
+def test_thrown_object_not_in_flight_adds_nothing():
+    """Pin (D): an object on the floor (pos set) or carried is
+    not OBJ_FREE, so the flash aborts and adds nothing."""
+    world, goblin = _flash_world()
+    floor_lamp = _obj("floor_0", pos=(6, 2))
+    world.items["floor_0"] = floor_lamp
+    new_light_source(world, 6, 2, 3, LS_OBJECT, "floor_0")
+    show_transient_light(world, floor_lamp, 6, 4)
+    assert len(world.light_sources) == 1
+    assert floor_lamp.pos == (6, 2)
+    assert not goblin.mtemplit
+
+
+def test_find_mid_truth_table():
+    """Pin (D): find_mid gates by FM_* in C's order -- FM_YOU
+    (hero id), FM_FMON (level-local, living), FM_MIGRATE
+    (off-level), FM_MYDOGS (tame) -- and None answers None."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    local = make_monster(pos=(8, 4))
+    migrated = make_monster(kind="orc", pos=(1, 1), lev=2)
+    tame = make_monster(kind="bat", pos=(7, 4), mtame=1)
+    dead = make_monster(kind="orc", pos=(9, 4), alive=False, id="kobold_0")
+    world.actors.update(
+        {
+            local.id: local,
+            migrated.id: migrated,
+            tame.id: tame,
+            dead.id: dead,
+        }
+    )
+    facts = []
+    if find_mid(world, None, FM_EVERYWHERE) is not None:
+        facts.append("None did not answer None")
+    if find_mid(world, "player", FM_YOU) is not world.hero:
+        facts.append("FM_YOU did not answer the hero")
+    if find_mid(world, "player", FM_FMON) is not None:
+        facts.append("FM_FMON answered for the hero")
+    if find_mid(world, local.id, FM_FMON) is not local:
+        facts.append("FM_FMON did not answer the local monster")
+    if find_mid(world, local.id, FM_MIGRATE) is not None:
+        facts.append("FM_MIGRATE answered for a local monster")
+    if find_mid(world, migrated.id, FM_MIGRATE) is not migrated:
+        facts.append("FM_MIGRATE did not answer the off-level monster")
+    if find_mid(world, migrated.id, FM_FMON) is not None:
+        facts.append("FM_FMON answered for an off-level monster")
+    if find_mid(world, tame.id, FM_MYDOGS) is not tame:
+        facts.append("FM_MYDOGS did not answer the tame monster")
+    if find_mid(world, local.id, FM_MYDOGS) is not None:
+        facts.append("FM_MYDOGS answered for a wild monster")
+    if find_mid(world, dead.id, FM_FMON) is not None:
+        facts.append("FM_FMON answered for a dead monster")
+    if find_mid(world, dead.id, FM_EVERYWHERE) is not None:
+        facts.append("FM_EVERYWHERE answered for a dead monster")
+    if find_mid(world, "nope", FM_EVERYWHERE) is not None:
+        facts.append("unknown id did not answer None")
+    assert not facts, str(facts)
+
+
+def test_whereis_mon_truth_table():
+    """Pin (D): whereis_mon returns the first FM_* flag whose
+    chain holds `mon`, by identity; a value-equal twin that is
+    not in world.actors answers 0."""
+    world = make_world(make_map(13, 9), hero=make_hero(pos=(6, 4)))
+    local = make_monster(pos=(8, 4))
+    migrated = make_monster(kind="orc", pos=(1, 1), lev=2)
+    tame = make_monster(kind="bat", pos=(7, 4), mtame=1)
+    world.actors.update({local.id: local, migrated.id: migrated, tame.id: tame})
+    facts = []
+    if whereis_mon(world, world.hero, FM_YOU) != FM_YOU:
+        facts.append("hero did not answer FM_YOU")
+    if whereis_mon(world, world.hero, FM_FMON) != 0:
+        facts.append("hero answered FM_FMON")
+    if whereis_mon(world, local, FM_EVERYWHERE) != FM_FMON:
+        facts.append("local did not answer FM_FMON")
+    if whereis_mon(world, migrated, FM_EVERYWHERE) != FM_MIGRATE:
+        facts.append("off-level did not answer FM_MIGRATE")
+    if whereis_mon(world, tame, FM_EVERYWHERE) != FM_FMON:
+        facts.append("tame local did not answer FM_FMON first")
+    if whereis_mon(world, tame, FM_MYDOGS) != FM_MYDOGS:
+        facts.append("tame did not answer FM_MYDOGS")
+    if whereis_mon(world, local, FM_MIGRATE) != 0:
+        facts.append("local answered FM_MIGRATE")
+    twin = make_monster(pos=(8, 4))
+    if whereis_mon(world, twin, FM_EVERYWHERE) != 0:
+        facts.append("value-equal twin answered a chain")
+    assert not facts, str(facts)
+
+
+def test_flash_flags_only_can_see_monsters_within_range_squared():
+    """Pin (D): the mtemplit walk is dist2 <= range**2 AND
+    can_see -- a monster behind a wall, or beyond range**2,
+    is not flagged by a range-3 flash."""
+    m = make_map(13, 9, walls=[(7, 4)])
+    world = make_world(map=m, hero=make_hero(pos=(6, 4)))
+    _dark(world)
+    near = make_monster(pos=(8, 4))
+    far = make_monster(kind="orc", pos=(10, 4))
+    world.actors.update({near.id: near, far.id: far})
+    lamp = _obj("lamp_0", pos=None)
+    lamp.lamplit = True
+    world.items["lamp_0"] = lamp
+    new_light_source(world, 5, 5, 3, LS_OBJECT, "lamp_0")
+    show_transient_light(world, lamp, 6, 4)
+    facts = []
+    if near.mtemplit:
+        facts.append("monster behind the wall was flagged")
+    if far.mtemplit:
+        facts.append("monster beyond range**2 was flagged")
+    assert not facts, str(facts)
+
+
+def test_angel_arrival_lights_its_square_then_the_light_is_gone(monkeypatch):
+    """Pin (D): msummon's 'A'-class flash (minion.c 160-168, 181-186):
+    a summoned angel flashes its square via show_transient_light,
+    then the xlight tail runs transient_light_cleanup -- no light
+    source (and no mtemplit flag) is left, and the dark square is
+    not IN_SIGHT afterwards.  A blind hero flashes nothing
+    (minion.c 160's !Blind gate)."""
+    from core import light as _light_mod
+    from core import makemon as _makemon_mod
+    from core import minion
+    from core.monst import MONS
+    from core.monst_defs import S_ANGEL
+    from conftest import SeqRng
+
+    ptr = MONS[minion.PM_ANGEL]
+    assert ptr is not None and ptr.mlet == S_ANGEL
+
+    def fake_makemon(world, rng, ptr, pos, flags):
+        summoned = make_monster(
+            kind="angel", pos=pos, hp=20, max_hp=20, ac=10, mdata=ptr, mnum=ptr.pmidx
+        )
+        world.actors[summoned.id] = summoned
+        return summoned
+
+    monkeypatch.setattr(_makemon_mod, "makemon", fake_makemon)
+    flashes = []
+    real_flash = _light_mod.show_transient_light
+
+    def spy(world, obj, x, y):
+        flashes.append((obj, x, y))
+        real_flash(world, obj, x, y)
+
+    monkeypatch.setattr(_light_mod, "show_transient_light", spy)
+
+    def _summon(hero_kw):
+        summoner = make_monster(
+            kind="angel",
+            pos=(6, 4),
+            hp=20,
+            max_hp=20,
+            ac=10,
+            mdata=ptr,
+            mnum=ptr.pmidx,
+            id="summoner_0",
+        )
+        world = make_world(hero=make_hero(pos=(6, 4), **hero_kw), monsters=[summoner])
+        _dark(world)
+        minion.msummon(world, "summoner_0", SeqRng(1, 1))
+        return world
+
+    # blind: the flash gate is !Blind, so no flash is attempted
+    blind_world = _summon({"blind": 1})
+    assert flashes == [], flashes
+    assert blind_world.light_sources == []
+
+    # sighted: one flash at the summoned angel's square, then cleanup
+    flashes.clear()
+    world = _summon({})
+    assert flashes == [(None, 6, 4)], flashes
+    assert world.light_sources == [], world.light_sources
+    assert not any(mon.mtemplit for mon in world.actors.values())
+    vision_recalc(world)
+    assert not can_see(world, (6, 4))

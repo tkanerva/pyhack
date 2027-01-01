@@ -68,6 +68,26 @@ one to hang it on, so its only callers are the pins -- phase E
 owns the burning-lifecycle wiring.  The eight phase-C rows
 close: 2032 - 8 = 2024 rows, tokens remain 467.
 
+**Phase D LANDED:** the transient light -- `show_transient_light`
+(light.c 256-324), `transient_light_cleanup` (329-357),
+`discard_flashes` (360-370), `find_mid` (375-395) and
+`whereis_mon` (397-417), under their C names, over the
+`Monster.mtemplit` flag (monst.h 169).  A camera flash is a
+range-0 `LS_OBJECT` source with a null id (the phase-A rule);
+the object half places the in-flight object at the passed square,
+runs `vision_recalc`, and flags in-range monsters `mtemplit`
+where `can_see` holds; cleanup discards the flashes and
+clears the flags.  `find_mid` / `whereis_mon` take the
+`FM_*` flag constants (hack.h 1309-1314) and an `Optional`
+monster id for C's unsigned `m_id` -- the port's flat
+`world.actors` has no migrating / mydogs chains, so those
+arms read `lev != world.lev` / `mtame > 0`.  The `minion.py`
+call site is wired too: `msummon` flashes an 'A'-class
+summon (minion.c 160-168, the `!Blind` gate) and ends it
+with `transient_light_cleanup` when `xlight` (181-186),
+closing the two `lamp-state` rows there.  The phase-D rows
+close: 2024 - 5 - 2 = 2017 rows, tokens remain 467.
+
 The room-lighting half is landed -- `Tile.lit` (types.py 943) and
 `Tile.waslit` (types.py 962) -- and the dynamic half's list now
 exists: `Item.lamplit` (types.py 1434) and `Item.timed`
@@ -87,11 +107,6 @@ nothing left for a row to wait for.
 
 SKIP rows (span verified against nethack_index/symbols/light.json):
 
-SKIP: light.c 256-324 — needs light — showing a transient flash (phase D)
-SKIP: light.c 329-357 — needs light — transient-light cleanup (phase D)
-SKIP: light.c 360-370 — needs light — discarding pending flashes (phase D)
-SKIP: light.c 375-395 — needs light — finding a monster by id for transient light (phase D)
-SKIP: light.c 397-417 — needs light — locating a monster for transient light (phase D)
 SKIP: light.c 500-511 — needs light — light-source statistics (phase H)
 SKIP: light.c 516-563 — needs light — relinking light sources after a level change (phase H; a no-op in Python)
 SKIP: light.c 570-603 — needs light — the save-side light-source writer (phase H)
@@ -110,7 +125,7 @@ from typing import List, Optional
 
 from .objects import ObjType, W_ARM
 from .revive import get_mon_location, get_obj_location
-from .types import Item, TimerFunc, World
+from .types import Item, Monster, TimerFunc, World
 from .vision import COULD_SEE, MAX_RADIUS, TEMP_LIT, circle_ptr, clear_path
 
 
@@ -138,6 +153,13 @@ LS_MONSTER = LsSource.LS_MONSTER
 LSF_SHOW = 0x1  # display the light source
 LSF_NEEDS_FIXUP = 0x2  # need oid fixup
 LSF_IS_PROBLEMATIC = 0x4  # impossible situation encountered
+
+# C: hack.h 1309-1314 -- the find_mid() / whereis_mon() flags.
+FM_FMON = 0x01  # search the fmon chain
+FM_MIGRATE = 0x02  # search the migrating monster chain
+FM_MYDOGS = 0x04  # search gm.mydogs
+FM_YOU = 0x08  # check for gy.youmonst
+FM_EVERYWHERE = FM_YOU | FM_FMON | FM_MIGRATE | FM_MYDOGS
 
 
 @dataclass
@@ -584,3 +606,212 @@ def candle_light_range(item: Item) -> int:
             radius += 1
         return radius
     return 3  # lamp's value
+
+
+# ============================================================
+# Phase D: the transient light (light.c 256-417)
+# ============================================================
+#
+# The one-turn TEMP_LIT: a camera flash (obj is None) is a
+# range-0 LS_OBJECT source with a null id, and a thrown /
+# kicked lit object is placed at the passed square for
+# one vision_recalc.  The port's Monster.mtemplit (monst.h 169)
+# carries C's flash-seen flag; find_mid / whereis_mon read
+# the flat world.actors map by FM_* flag (see their docstrings
+# for the two chains the port does not keep).
+
+
+def _is_free(world: World, obj: Item) -> bool:
+    """The port's reading of C's ``obj->where == OBJ_FREE`` (obj.h 75):
+    not on the floor (``pos``), not carried (``carrier``) and not
+    inside a container's ``contents``."""
+    return (
+        obj.pos is None
+        and obj.carrier is None
+        and not any(obj.id in parent.contents for parent in world.items.values())
+    )
+
+
+def show_transient_light(world: World, obj: Optional[Item], x: int, y: int) -> None:
+    """C: show_transient_light (light.c 256-324) -- light one square,
+    briefly.
+
+    Null obj is a camera flash: an already-lit square returns
+    without adding anything (C 266-268), and a range-0
+    LS_OBJECT source with a null id is prepended and stamped
+    at (x, y).  Otherwise the first LS_OBJECT source on obj
+    is re-resolved: a missing source, or an object not in
+    flight (C 286-292: ``obj->where != OBJ_FREE`` -- the port's
+    `_is_free`), aborts the flash and adds nothing; the hit
+    position is the passed (x, y) (the port has no
+    gb.bhitpos).  The object half then puts obj on the map at
+    (x, y) through mkobj.place_object -- the port's single
+    floor writer; its `lev` argument is world.lev
+    (place_object's floor state) -- and takes it back off the
+    map by clearing obj.pos (remove_object's floor half: the
+    object stays in world.items with pos=None, the in-flight
+    where-state the guard above reads; a carried source would
+    keep the carrier, as get_obj_location's OBJ_INVENT /
+    OBJ_MINVENT arms read it).
+
+    After the full recalc, every living, level-local monster
+    whose squared distance from (x, y) is within ls.range**2
+    and whose square can_see answers is flagged mtemplit (C
+    304-317, with PARKEDMONSTER having no port state and
+    canseemon read as can_see).  flush_screen / nh_delay_output
+    have no port equivalent (the display re-renders every
+    turn); vision_full_recalc is a no-op here, as in phases
+    A-C -- the next vision_recalc re-reads the list.
+    """
+    ls: Optional[LightSource] = None
+    if obj is None:
+        # Null object indicates camera flash.
+        if world.map.tile_at((x, y)).lit:
+            return
+        ls = new_light_core(world, x, y, 0, LsSource.LS_OBJECT, None)
+        if ls is None:
+            return
+        ls.x, ls.y = x, y
+    else:
+        for candidate in world.light_sources:
+            if candidate.type == LsSource.LS_OBJECT and candidate.id == obj.id:
+                ls = candidate
+                break
+        if ls is None or not _is_free(world, obj):
+            # C: impossible("transient light ... not %s?") + return.
+            return
+        from .mkobj import place_object
+
+        place_object(world, obj, (x, y), world.lev)
+    from .vision import vision_recalc as _vision_recalc
+
+    _vision_recalc(world)
+    radius_squared = ls.range * ls.range
+    for mon in world.actors.values():
+        if mon.is_hero or not mon.alive or mon.lev != world.lev:
+            continue
+        dx = mon.pos[0] - x
+        dy = mon.pos[1] - y
+        if dx * dx + dy * dy <= radius_squared:
+            from .vision import can_see as _can_see
+
+            if _can_see(world, mon.pos):
+                mon.mtemplit = True
+    if obj is not None:
+        obj.pos = None
+
+
+def transient_light_cleanup(world: World) -> None:
+    """C: transient_light_cleanup (light.c 329-357) -- end the flash.
+
+    Discards the camera flashes (discard_flashes), then runs a
+    vision recalc if one is owed -- C reads
+    gv.vision_full_recalc, set by del_light_source; the port has
+    no such flag (see delete_ls), so the recalc is unconditional
+    on the flash half: discard_flashes only removes a source
+    when a flash exists, and when it does the vision must be
+    recomputed without it, exactly C's gate.  Then every
+    living, level-local monster flagged mtemplit is unflagged
+    (C 344-353); the canspotmon / map_invisible half is
+    display bookkeeping the port has no per-square invisibility
+    map for (the `hidden-monster` rows' named divergence), so
+    it is a no-op here -- the flash's visibility ends with the
+    flags and the list, which is what the pins observe.
+    """
+    had_flash = any(
+        entry.type == LsSource.LS_OBJECT and entry.id is None
+        for entry in world.light_sources
+    )
+    discard_flashes(world)
+    if had_flash:
+        from .vision import vision_recalc as _vision_recalc
+
+        _vision_recalc(world)
+    for mon in world.actors.values():
+        if mon.is_hero or not mon.alive or mon.lev != world.lev or not mon.mtemplit:
+            continue
+        mon.mtemplit = False
+
+
+def discard_flashes(world: World) -> None:
+    """C: discard_flashes (light.c 360-370) -- delete every camera
+    flash: an LS_OBJECT entry with a null id.
+
+    Iterates over a copy of the list, as C saves nxt_ls before
+    deleting; LS_MONSTER and real LS_OBJECT sources are kept.
+    """
+    for entry in list(world.light_sources):
+        if entry.type == LsSource.LS_OBJECT and entry.id is None:
+            delete_ls(world, entry)
+
+
+def find_mid(world: World, nid: Optional[str], fmflags: int) -> Optional[Monster]:
+    """C: find_mid (light.c 375-395) -- the monster by m_id, gated
+    by the fmflags.
+
+    The port has no unsigned m_id: the id IS the actor key
+    (world.actors), so `nid` is the Monster.id (None answers
+    None, as C's 0 does).  FM_YOU checks the hero first and
+    answers for `nid == world.hero.id` (C's `nid == 1` -- the hero's
+    m_id is 1 by convention, light.c's own note at 16-17; the port's
+    hero id is 'player').  The remaining chains read the
+    flat actor map, in C's order:
+    FM_FMON is every actor except the hero, on the hero's level
+    (fmon is the current level's chain); FM_MIGRATE is the
+    actors off the hero's level (a migrating monster is offmap,
+    C's `mx == 0`, and the port's only off-level state is
+    lev != world.lev -- revive.get_mon_location makes the same
+    reduction); FM_MYDOGS is the tame actors (the port's
+    mydogs chain, mtame > 0).  C skips DEADMONSTER in the FM_FMON
+    arm but not the others; the port follows C's wording.
+    """
+    if nid is None:
+        return None
+    if (fmflags & FM_YOU) and nid == world.hero.id:
+        return world.hero
+    if fmflags & FM_FMON:
+        mon = world.actors.get(nid)
+        if mon is not None and not mon.is_hero and mon.alive and mon.lev == world.lev:
+            return mon
+    if fmflags & FM_MIGRATE:
+        mon = world.actors.get(nid)
+        if mon is not None and not mon.is_hero and mon.lev != world.lev:
+            return mon
+    if fmflags & FM_MYDOGS:
+        mon = world.actors.get(nid)
+        if mon is not None and not mon.is_hero and mon.mtame > 0:
+            return mon
+    return None
+
+
+def whereis_mon(world: World, mon: Monster, fmflags: int) -> int:
+    """C: whereis_mon (light.c 397-417) -- which chain `mon` is on.
+
+    Returns the FM_* flag (0 when no gated chain holds it) for
+    the first chain that matches, in C's order: FM_YOU for the
+    hero, FM_FMON for a level-local actor, FM_MIGRATE for an
+    off-level actor, FM_MYDOGS for a tame actor.  C compares
+    pointers; the port compares identity (entry is mon), so a
+    value-equal twin answers 0 -- the delete_ls precedent.
+    """
+    if (fmflags & FM_YOU) and mon is world.hero:
+        return FM_YOU
+    if fmflags & FM_FMON:
+        if any(
+            entry is mon and not entry.is_hero and entry.lev == world.lev
+            for entry in world.actors.values()
+        ):
+            return FM_FMON
+    if fmflags & FM_MIGRATE:
+        if any(
+            entry is mon and not entry.is_hero and entry.lev != world.lev
+            for entry in world.actors.values()
+        ):
+            return FM_MIGRATE
+    if fmflags & FM_MYDOGS:
+        if any(
+            entry is mon and not entry.is_hero and entry.mtame > 0
+            for entry in world.actors.values()
+        ):
+            return FM_MYDOGS
+    return 0

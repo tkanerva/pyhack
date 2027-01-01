@@ -1579,7 +1579,19 @@ def test_the_ledger_size_is_pinned():
     # 8 rows CLOSED and none opened; every row carried the
     # standing `light` token, so no token moves: 2032 - 8 =
     # 2024 rows; tokens remain 467.
-    assert len(skips) == 2024 and len(tokens) == 467 and bad == [], facts
+    # PLAN-LIGHT phase D (the transient light -- core/light.py:
+    # show_transient_light / transient_light_cleanup /
+    # discard_flashes / find_mid / whereis_mon, light.c 256-417,
+    # plus Monster.mtemplit (types.py)): 5 rows CLOSED and
+    # none opened; every row carried the standing `light`
+    # token, so no token moves: 2024 - 5 = 2019 rows;
+    # tokens remain 467.  Then the minion.py wiring (the
+    # angel's show_transient_light / xlight call site and the
+    # transient_light_cleanup tail, minion.c 164-168 / 185):
+    # 2 more rows CLOSED, both on the standing `lamp-state`
+    # token, which still has 8 other rows, so no token moves:
+    # 2019 - 2 = 2017 rows; tokens remain 467.
+    assert len(skips) == 2017 and len(tokens) == 467 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

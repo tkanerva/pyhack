@@ -65,8 +65,6 @@ Named divergences (the port's standing rules, not ledger rows):
 The ledger rows this module opens:
 
 SKIP: minion.c 68-72 — needs artifacts — the u_wield_art(ART_DEMONBANE) gate of msummon (no artifacts)
-SKIP: minion.c 164-168 — needs lamp-state — show_transient_light / xlight of an angel's arrival (no transient light)
-SKIP: minion.c 185 — needs lamp-state — transient_light_cleanup (the xlight tail)
 SKIP: minion.c 241-245 — needs deafness — the !Deaf half of summon_minion's voice line (no deaf state)
 SKIP: minion.c 242 — needs role — align_gname (the role god names; no role system)
 SKIP: minion.c 246 — needs setvoice — SetVoice(mon, 0, 80, 0) (no voice library)
@@ -594,6 +592,7 @@ def msummon(world: "World", mon_id: Optional[str], rng) -> List[Event]:
 
     # some candidates can generate a group of monsters, so a simple
     # count of non-null makemon() results is not sufficient (C 141-143)
+    xlight = False
     while cnt > 0:
         mtmp = makemon(world, rng, _mons(dtype), world.hero.pos, MM_EMIN | MM_NOMSG)
         if mtmp is not None:
@@ -604,7 +603,17 @@ def msummon(world: "World", mon_id: Optional[str], rng) -> List[Event]:
                 emin.min_align = atyp
                 emin.renegade = (atyp != world.hero_align) != (not mtmp.mpeaceful)
             # C 160-168: the flash of light for an 'A'-class summon
-            # (ledger row) minion.c 164-168 — needs lamp-state — show_transient_light / xlight (no transient light)
+            # (minion.c 164-165; the Blind gate and the fire-elemental
+            # note ride the call -- the port's `Blind` is is_blind)
+            if (
+                mtmp.mdata is not None
+                and mtmp.mdata.mlet == S_ANGEL
+                and not is_blind(world.hero)
+            ):
+                from .light import show_transient_light
+
+                show_transient_light(world, None, mtmp.pos[0], mtmp.pos[1])
+                xlight = True
             if cnt == 1 and _canseemon(world, mtmp):
                 mptr = mtmp.mdata if mtmp.mdata is not None else _mons(dtype)
                 what, cloud = msummon_environ(mptr)
@@ -612,7 +621,12 @@ def msummon(world: "World", mon_id: Optional[str], rng) -> List[Event]:
                     MessageEvent(f"{_amonnam(mtmp)} appears in a {cloud} of {what}!")
                 )
         cnt -= 1
-    # (ledger row) minion.c 185 — needs lamp-state — transient_light_cleanup (the xlight tail)
+    if xlight:
+        # C 181-186: the xlight tail -- end the flash (the transient
+        # light's cleanup, light.c 329-357)
+        from .light import transient_light_cleanup
+
+        transient_light_cleanup(world)
     return events
 
 

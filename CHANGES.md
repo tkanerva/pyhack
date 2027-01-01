@@ -1,3 +1,68 @@
+# PLAN-LIGHT phase D: the transient light
+
+Phase D lands the five transient-light functions of `src/light.c`
+(256-417) in `core/light.py`, under their C names:
+`show_transient_light`, `transient_light_cleanup`, `discard_flashes`,
+`find_mid` and `whereis_mon`, over the new `Monster.mtemplit` flag
+(types.py, monst.h 169).  A camera flash (`obj` None) is a range-0
+`LS_OBJECT` source with a null id (the phase-A rule), stamped at the
+passed square; an already-lit square returns without adding anything
+(light.c 266-268).  The object half places the in-flight object --
+the port's `OBJ_FREE` (pos None, no carrier, no container, read
+through a new `_is_free` helper) -- at the passed square through
+`mkobj.place_object`, runs `vision_recalc`, flags every living,
+level-local monster within `ls.range**2` whose square `can_see`
+answers `mtemplit` (C 304-317; PARKEDMONSTER has no port state,
+`canseemon` reads as `can_see`), and takes the object back off by
+clearing `obj.pos` (C's `remove_object`).  A missing source or a
+not-in-flight object aborts the flash (C 286-292's `impossible()`).
+`transient_light_cleanup` discards the flashes and recalcs only
+when one was present (the port has no `vision_full_recalc` flag),
+then clears `mtemplit` on flagged, living, level-local monsters --
+the `canspotmon` / `map_invisible` half is display bookkeeping the
+port has no per-square invisibility map for.  `find_mid` /
+`whereis_mon` take the `FM_*` constants (hack.h 1309-1314) and an
+`Optional` `Monster.id` (None for C's unsigned 0); the flat
+`world.actors` map has no migrating / mydogs chains, so those arms
+read `lev != world.lev` / `mtame > 0`, and `whereis_mon` matches by
+identity like C's chain walks.
+
+The `minion.py` call site is wired, as the plan's phase D pins
+require: `msummon` flashes an 'A'-class summon
+(`show_transient_light(None, ...)` at the summoned monster's
+square, minion.c 164-165, gated on `!Blind`) and runs
+`transient_light_cleanup` after the summon loop when `xlight`
+is set (minion.c 181-186).  The flash runs a real
+`vision_recalc` and cleanup ends it, so the summoned angel's
+square is lit during the summon and dark again after -- no
+draw-stream change (the flash draws nothing), and no existing
+pin's message changes.  The two `minion.py` `lamp-state`
+`SKIP:` rows close with the wiring.
+
+`tests/test_light.py` gains 13 phase D pins: the camera flash
+(only its square, already-lit no-op, two flashes, cleanup,
+discard keeping real / monster sources), the thrown lit object
+(flags and returns, no-source and not-in-flight aborts), the
+`find_mid` / `whereis_mon` truth tables, the `range**2` /
+`can_see` gate, and the angel arrival (the `!Blind` gate, one
+flash at the summoned square, gone after the xlight tail).
+Mutation check: flipping `dx * dx + dy * dy <= radius_squared`
+to `<` killed
+`test_camera_flash_lights_only_its_square_and_flags_a_seen_monster`
+(range 0: `0 < 0` excludes the flash square itself); restored,
+verified by read-back in the same script, green again.
+
+Ledger: **2024 - 5 - 2 = 2017 rows, tokens remain 467** -- the
+five phase-D `SKIP:` rows are deleted from `core/light.py`
+and the two `minion.py` `lamp-state` rows with the wiring;
+the pin in `tests/test_skip_markers.py` moved with an
+arithmetic comment (recounted in the sandbox with the STRICT
+`MARKER_RE` over `core/`, `ui/`, `main.py`).  mypy / flake8 /
+Black clean; the `skip_marker` keyword run is 8 passed.  Suite
+(full run): 6169 passed / 64 skipped (baseline before D: 6156
+passed / 64 skipped -- 13 new pins).
+Next: phase E -- the burning lifecycle wiring.
+
 # PLAN-LIGHT phase C: the object side
 
 Phase C lands the eight object-side functions of `src/light.c`

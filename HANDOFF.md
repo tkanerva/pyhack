@@ -13,6 +13,32 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE D LANDED -- the transient light.**
+`core/light.py` gains the five transient-light functions
+(light.c 256-417): `show_transient_light`,
+`transient_light_cleanup`, `discard_flashes`, `find_mid` and
+`whereis_mon`, over the new `Monster.mtemplit` flag (types.py,
+monst.h 169).  A camera flash (`obj` None) is a range-0
+`LS_OBJECT` source with a null id; the object half places the
+in-flight object (the port's `OBJ_FREE`) at the passed square
+for one `vision_recalc`, flags in-range `mtemplit` monsters
+where `can_see` holds, and takes it back off by clearing
+`pos`.  `find_mid` / `whereis_mon` read the flat `world.actors`
+map by `FM_*` flag (`lev != world.lev` for FM_MIGRATE,
+`mtame > 0` for FM_MYDOGS).  The `minion.py` call site is
+wired: `msummon` flashes an 'A'-class summon (minion.c
+160-168, `!Blind` gate) and ends it with
+`transient_light_cleanup` on `xlight` (181-186); the two
+`minion.py` `lamp-state` rows close with it.  13 new pins
+in `tests/test_light.py` (incl. the angel arrival); the
+mutation check (`<= radius_squared` -> `<`) killed the
+camera-flash pin (range 0: `0 < 0` excludes the flash
+square), restored with read-back.  Ledger **2024 - 5 - 2 =
+2017 rows, tokens remain 467**; mypy / flake8 / Black
+clean; `skip_marker` keyword run 8 passed; suite **6169
+passed / 64 skipped** (baseline 6156 + 13 new pins).
+Next: phase E -- the burning lifecycle wiring.
+
 **PLAN-LIGHT PHASE C LANDED -- the object side.** `core/light.py`
 gains the eight object-side functions (light.c 705-715, 728-838,
 842-877): `obj_move_light_source`, `snuff_light_source`,

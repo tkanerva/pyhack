@@ -2344,6 +2344,12 @@ class Monster:
     mspec_used: int = 0
     # C: mtmp->mstrategy -- the STRAT_WAITFORU / STRAT_CLOSE /
     # STRAT_APPEARMSG bits of the M3_* flags
+    # C: mtmp->mtemplit (monst.h 169, a Bitfield(1)) -- "temporarily
+    # seen; only valid during bhit()": core.light.show_transient_light
+    # sets it on monsters within a flash's radius that canseemon(), and
+    # transient_light_cleanup clears it (light.c 304-356, phase D).
+    # The C default from zeromonst is 0.
+    mtemplit: bool = False
     mstrategy: int = 0
     # C: mtmp->mtrack (monst.h 116-118, MTSZ = 4) -- the monster's
     # memory of the squares it recently stood on (newest FIRST), the

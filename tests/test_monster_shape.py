@@ -87,6 +87,7 @@ MONSTER_FIELDS = [
     "seen_resistance",
     "mspec_used",
     "mstrategy",
+    "mtemplit",  # C: mtmp->mtemplit (monst.h 169 -- PLAN-LIGHT phase D)
     "mgoal",
     "mux",  # C: mtmp->mux (monst.h 96 -- the hero-position-memory wave)
     "muy",  # C: mtmp->muy (monst.h 97 -- the hero-position-memory wave)
