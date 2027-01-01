@@ -1,3 +1,29 @@
+# PLAN-SAVE-RESTORE phase 0: core/save.py, the ledger truth
+
+Comments only, no executable code: the new ``core/save.py`` carries
+the save subsystem's ledger truth in its module docstring.  It says
+C's save is a binary field-by-field serialiser (``save.c`` 26
+functions / 1227 lines, ``restore.c`` 33 / 1688, plus
+``sfbase.c`` / ``sfstruct.c`` / ``revision.c`` / ``dlb.c`` and the
+``EDITLEVEL`` uplift) that is deliberately NOT the target -- the
+pickle is the serialiser, and no ``sfbase`` / ``sfstruct`` /
+``revision`` / ``dlb`` port, no ``EDITLEVEL`` uplift and no
+``relink_*`` will exist.  It records that the ``save_*`` / ``rest_*``
+family closes by deletion when the pickle machinery lands (not
+function by function), lists the six standing ``save-format`` rows
+by home module and C span (``artifact.py`` 2, ``dungeon.py`` 1,
+``timeout.py`` 1, ``track.py`` 1, ``worm.py`` 1 -- verified against
+their modules, left standing for the phase D sweep), names the one
+documented, player-announced divergence (the port refuses a save
+while ``world.occupation is not None``, raising ``SaveRefused`` with
+C's own phrasing), and states that the core is I/O-free
+(``save_game`` returns bytes, ``restore_game`` takes bytes).  The
+record and the API (``SAVE_VERSION``, ``SaveGame``, ``save_game``,
+``restore_game``, ``SaveRefused``) land in phase A.
+
+Ledger unchanged (2016 rows / 468 tokens); mypy / flake8 / Black
+clean; suite **6077 passed / 64 skipped**.
+
 # Review-fix round 2: the objnam/timeout/worn issues from the same review
 
 The review's numbered list, items 1-5 (item 6 -- the stale exercise()

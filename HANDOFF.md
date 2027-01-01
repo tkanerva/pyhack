@@ -13,20 +13,23 @@ still bind.
 
 ## 2. Status
 
-**REVIEW-FIX ROUND 2 -- items 1-5 of the same review.**  (Item 6, the
-stale `exercise()` skips, is the round-1 commit `ae11a54`.)  Five
-"works by convention" hazards are gone: `ReadObjNameData`'s name fields
-are read-only properties with one `bind_name(field, ref)` writer (the old
-setters threw the string away); `p_buffer` (a constant `"input"` nothing
-set) is deleted in favour of the named `_INPUT` / `_GLOB` allocations;
-`uac`'s `uspellprot` argument is an OVERRIDE (None = read the hero's
-`You.uspellprot`) instead of an addition, so no double count; `nh_timeout`
-takes the turn's `rng` again (required -- C's unported heads draw);
-and `readobjnam`'s three-times-copied switch ladder is one
-`_stage_after(stage, result)` helper with the `case 1` self-loop now an
-explicit error.  Four new pins plus one re-grounded `uac` pin; one
-mutation check killed.  Ledger unchanged (2016 rows / 468 tokens);
+**PLAN-SAVE-RESTORE PHASE 0 LANDED -- the ledger truth.**  New
+`core/save.py`, docstring only, no executable code: it states that
+C's save (save.c 26 functions / 1227 lines, restore.c 33 / 1688,
+plus sfbase.c / sfstruct.c / revision.c / dlb.c and the EDITLEVEL
+uplift) is deliberately NOT the target -- the pickle is the
+serialiser -- and that the save_* / rest_* family closes by deletion
+when the machinery lands, not function by function.  It lists the six
+standing save-format rows by home module and C span (artifact.py 2,
+dungeon.py 1, timeout.py 1, track.py 1, worm.py 1, verified against
+their modules and left standing for the phase D sweep), names the one
+documented, player-announced divergence (save refuses while
+world.occupation is not None, raising SaveRefused with C's own
+phrasing), and states the core is I/O-free.  No token retires and no
+new token is added.  Ledger unchanged (2016 rows / 468 tokens);
 suite **6077 passed / 64 skipped**; mypy / flake8 / Black clean.
+Next: phase A -- SAVE_VERSION, SaveGame, save_game, restore_game,
+SaveRefused in core/save.py.
 
 **REVIEW-FIX ROUND 1 (OPEN) -- the exercise() call sites.**  A review of
 the last ten commits (`1e60140` .. `d829cc7`) found eleven `exercise()`

@@ -1,6 +1,6 @@
 # PLAN-SAVE-RESTORE.md — the save game (`src/save.c` + `src/restore.c`, Python-native)
 
-**Status: NOT STARTED (phase 0).**  Written against the tree at commit
+**Status: PHASE 0 LANDED; phase A next.**  Phase 0 -- the ledger truth -- landed: `core/save.py` is new, docstring only, and its module docstring carries the save subsystem's ledger truth (C's binary field-by-field serialiser is deliberately not the target; the pickle is; the `save_*` / `rest_*` family closes by deletion; the six standing `save-format` rows by home module and C span; the occupation-refusal divergence, documented and player-announced; the I/O-free core).  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  This is the standalone detail for `PLAN-STATE.md` §3 phase D;
 the file's divergence policy (below) is that plan's and is kept here
@@ -68,6 +68,20 @@ rows' resolution in one place (the `save_*` / `restore_*` family are
 not ported; the pickle replaces them) and names the one divergence.
 No new token: `save-format` is the standing one, and it is the token
 that retires in phase D.
+
+**Phase 0 LANDED:** `core/save.py` exists, docstring only -- no
+imports, no executable code.  The docstring states that C's save is
+a binary field-by-field serialiser (save.c 26 functions / 1227
+lines, restore.c 33 / 1688; sfbase.c / sfstruct.c / revision.c /
+dlb.c; the EDITLEVEL uplift) that is deliberately NOT the target,
+that the pickle IS the serialiser, and that the `save_*` / `rest_*`
+family closes by deletion when the machinery lands.  It lists the
+six standing `save-format` rows by home module and C span
+(verified against their modules), names the occupation-refusal
+divergence as deliberate, written down and player-announced, and
+states that the core is I/O-free.  The ledger is unchanged (2016
+rows / 468 tokens); no token retires and no new token is added.
+Phase A lands the record and the API next.
 
 ### Phase A — the record and the API (S)
 
