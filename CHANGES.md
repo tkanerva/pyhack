@@ -1,70 +1,43 @@
 # PLAN-LIGHT phase E2: the snuff
 
-`core/apply.py` gains the apply.c snuff pair -- `snuff_candle` (1474-1494)
-and `snuff_lit` (1499-1517) -- over `timeout.end_burn(item, TRUE)`, with
-the visibility-gated messages: `Shk_Your` + "candle" / "candelabrum's
-candle" with `many` read off `quan > 1` (candles) or `spe > 1`
-(candelabrum) -- "Your candle's flame is extinguished." / "Your
-candles' flames are extinguished." / "Your candelabrum's candles'
-flames are extinguished." -- and `Yname2` + `otense("go")` for the
-oil lamp / magic lamp / brass lantern / potion of oil ("Your oil lamp
-goes out!").  The gate is `OBJ_MINVENT ? cansee : !Blind` over the
-port's where-states (the timeout.py precedent); the shop-ownership
-half of `Shk_Your` is unported and reads as the generic prefix.
+`core/apply.py` gains the apply.c snuff pair -- `snuff_candle`
+(apply.c 1474-1494) and `snuff_lit` (apply.c 1499-1517) -- over
+`timeout.end_burn(item, True)`, the visibility-gated snuff of a lit
+candle / candelabrum / oil lamp / magic lamp / brass lantern /
+potion of oil.  The message is C's: `Shk_Your` + "candle" /
+"candelabrum's candle" with `many` read off `quan > 1` (candles)
+or `spe > 1` (candelabrum) -- "Your candle's flame is
+extinguished." / "Your candles' flames are extinguished." /
+"Your candelabrum's candles' flames are extinguished." -- and
+`Yname2` + `otense("go")` for the lamps ("Your oil lamp goes
+out!").  The `where == OBJ_MINVENT ? cansee(x, y) : !Blind` gate
+(apply.c 1486, 1508) reads the port's where-states through
+apply.py's own `_snuff_visible` / `_snuff_owner_prefix` helpers
+(the timeout.py `_owner_name` precedent; the shop-ownership half
+of `shk_your` stays unported and reads as the generic prefix).
 
-All ten ledger call sites wired: the kick's pre-bhit snuff
+All ten ledger call sites are wired: the kick's pre-bhit snuff
 (dokick.c 734), the throw's monster-hit and landing snuffs
-(dothrow.c 1491 / 1874) and the monster tether-return landing
-(mthrowu.c 942) -- a lit candle or candelabrum snuffs through
-`snuff_candle`; the flaming-gated `snuff_lit` inventory loops of
-`gulpmm` (mhitm.c 868-871) and `gulpum` (uhitm.c 4984-4987), `gulpmu`'s
-hero pack (mhitu.c 1397-1402, C's `nextobj` pre-fetch as a snapshot)
-and `stripspe`'s oil-lamp / brass-lantern `age = 0` tail (read.c
-662-663).  One driver fix: `throwit_mon_hit` now pumps
-`_throwit_mon_hit_gen` (the 1491 snuff lives there, as the docstring
-claimed, instead of bypassing it).
+(dothrow.c 1491 / 1874, the landing's before the `place_object`
+landing), the monster tether-return landing (mthrowu.c 942,
+before the floor chain), the `flaming`-gated `snuff_lit`
+inventory loops of `gulpmm` (mhitm.c 868-871), `gulpum` (uhitm.c
+4984-4987) and `gulpmu` (mhitu.c 1397-1402, the hero's pack, C's
+`nextobj` pre-fetch as a snapshot), and `_stripspe`'s oil-lamp /
+brass-lantern `age = 0` tail (read.c 662-663).  One driver fix:
+`throwit_mon_hit` now pumps `_throwit_mon_hit_gen` (the 1491
+snuff lives there, instead of bypassing it).
 
 19 new pins in `tests/test_light.py`; the mutation check flipped
-`spe > 1` to `spe >= 1` (the candelabrum pin failed) and dropped the
-`flaming` gate in `mhitm._gulpmm` (the fire-vortex pin failed), both
-restored with read-back.  Ledger **2015 - 10 = 2005 rows / 467 - 3 =
-464 tokens** -- `snuff-candle`, `candles` and `lit-object` retire
-(out of `KNOWN_NEED_TOKENS`, into `LANDED_SYSTEMS`); `burning` keeps
-its potions.py 1991 row and `lamp-state` keeps its other rows.  mypy
-/ flake8 / Black clean; suite **6215 passed / 64 skipped** (6196 +
-19 pins); `skip_marker` 8 passed.
-
-# PLAN-LIGHT phase E2: the snuff
-
-`core/apply.py` gains `snuff_candle` / `snuff_lit` (apply.c 1474-1517),
-the visibility-gated, `end_burn(item, True)` snuff of a lit candle /
-candelabrum / oil lamp / magic lamp / brass lantern / potion of oil.
-The message is C's: `Shk_Your` + "candle" / "candelabrum's candle"
-with `many` read off `quan > 1` (candles) or `spe > 1` (candelabrum)
--- "Your candle's flame is extinguished." / "Your candles' flames are
-extinguished." / "Your candelabrum's candles' flames are
-extinguished." -- and `Yname2` + `otense("go")` for the lamps ("Your
-oil lamp goes out!").  The `where == OBJ_MINVENT ? cansee(x, y) :
-!Blind` gate reads the port's where-states through apply.py's own
-`_snuff_visible` / `_snuff_owner_prefix` helpers (the timeout.py
-`_owner_name` precedent; the shop-ownership half of `shk_your` stays
-unported).  All 10 ledger call sites are wired: the kick's pre-bhit
-snuff (dokick.c 734), the throw's monster-hit and landing snuffs
-(dothrow.c 1491 / 1874, the latter before the `place_object` landing),
-the monster tether-return landing (mthrowu.c 942, before the floor
-chain), the `flaming`-gated `snuff_lit` inventory loops of gulpmm
-(mhitm.c 868-871), gulpum (uhitm.c 4984-4987) and gulpmu
-(mhitu.c 1397-1402, the hero's pack), and `_stripspe`'s oil-lamp /
-brass-lantern `age = 0` tail (read.c 652-665).  Ledger
-**2015 - 10 = 2005 rows, 467 - 3 = 464 tokens**: the three tokens
-lose their LAST row and retire (`snuff-candle`, `candles`,
-`lit-object` -- out of `KNOWN_NEED_TOKENS`, into `LANDED_SYSTEMS`);
-`burning` keeps its potions.py fire_damage row and `lamp-state` its
-other rows.  19 new pins in `tests/test_light.py`; mutation-checked
-by flipping `spe > 1` -> `spe >= 1` (the candelabrum pin killed it)
-and by dropping the `flaming` gate in `_gulpmm` (the flaming-swallower
-pin killed it), both restored with read-back.  mypy / flake8 / Black
-clean.
+`spe > 1` to `spe >= 1` (the candelabrum pin failed) and dropped
+the `flaming` gate in `mhitm._gulpmm` (the fire-vortex pin
+failed), both restored with read-back.  Ledger **2015 - 10 =
+2005 rows / 467 - 3 = 464 tokens** -- `snuff-candle`, `candles`
+and `lit-object` lose their last row and retire (out of
+`KNOWN_NEED_TOKENS`, into `LANDED_SYSTEMS`); `burning` keeps its
+potions.py 1991 row and `lamp-state` keeps its other rows.
+mypy / flake8 / Black clean; suite **6215 passed / 64 skipped**
+(6196 + 19 pins); `skip_marker` 8 passed.
 
 # Review-fix round 3: the PLAN-LIGHT A-E1 review (five issues)
 
@@ -6170,7 +6143,7 @@ priest.c 531-535; `movement-multipliers`, `multi` and
 the same commit; `multi-turn` keeps its one detect.py row -- the
 crystal ball's gazing delay).
 
-**Tests:** 19 new pins (tests/test_hack.py: the counter write, the
+**Tests:** 23 new pins (tests/test_hack.py: the counter write, the
 guard, the reason arms, unmul's default / stored / silent / override;
 tests/test_rules.py: interrupt_multi's gate, the reached_full
 hammer; tests/test_step.py: the countdown, the position-vs-act turn,
