@@ -123,6 +123,7 @@ __all__ = [
     "light_cocktail",
     "snuff_candle",
     "snuff_lit",
+    "catch_lit",
 ]
 
 
@@ -881,3 +882,125 @@ def snuff_lit(world: World, item: Item) -> Tuple[List[Event], bool]:
         end_burn(world, item, True)
         return events, True
     return snuff_candle(world, item)
+
+
+def _catch_lit_name(world: World, item: Item) -> str:
+    """C: ``Yname2(obj)`` (objnam.c) for the catch_lit line.
+
+    The port's ``Yname2`` article handling is folded into ``doname``
+    (the documented PLAN-INVENT simplification -- the destroy.py
+    docstring precedent): the carried / monster-carried ownership
+    prefix (``_snuff_owner_prefix``) plus the bare name, pluralized
+    with ``makeplural`` when ``quan != 1``.  The fixture-style stored
+    name wins over ``objnam.xname`` exactly as in
+    ``_candelabrum_name``: an undiscovered table row renders its
+    description ("oil lamp"), which is not C's known-row line.
+    """
+    from .hacklib_inflection import makeplural
+
+    bare = item.name
+    if not bare or bare.startswith("item "):
+        from .objnam import xname
+
+        bare = xname(world, item)
+    if item.quan != 1:
+        bare = makeplural(bare)
+    return f"{_snuff_owner_prefix(world, item)}{bare}"
+
+
+def catch_lit(world: World, item: Item, rng=None) -> Tuple[List[Event], bool]:
+    """C: apply.c 1577-1627 -- ``catch_lit(obj)``.
+
+    Returns ``(events, lit)``: ``lit`` is C's return value -- TRUE
+    when the item caught light and ``begin_burn`` ran.  The gate
+    (1584) reads, in C's order: unlit, ``ignitable``, a resolvable
+    location; then the refusal ladder -- a magic lamp / candelabrum
+    with ``spe == 0``, a relative-age row with ``age == 0``, a brass
+    lantern (ignitable but never lit by fire) -- then a cursed
+    candelabrum, then the cursed oil / magic lamp ``!rn2(2)``
+    lottery (one draw, spent only by a cursed oil or magic lamp
+    that survived the first ladder).  The message (1601-1608) is
+    C's ``Yname2(obj)`` + ``otense(obj, Blind ? "feel" : "catch")``
+    + "warm." / "light!", gated on carried or ``cansee(x, y)``;
+    ``set_msg_xy`` is a display hint with no port home (a ledger
+    row).  A potion of oil is ``makeknown`` through the discovery
+    choke point (``light_cocktail``'s shape).  The unpaid carried
+    shop arm (1611-1622) is a ledger row.  Then ``begin_burn``
+    (timeout.c 1711-1797, ``already_lit`` False).
+
+    Draw discipline: at most one ``rn2(2)`` (the cursed-lamp gate);
+    everything else in this function is draw-free.  ``rng`` may be
+    None when the item cannot reach the lottery (uncursed / refused).
+    """
+    from .hacklib import is_blind
+    from .light import age_is_relative, ignitable
+    from .revive import _obj_where, get_obj_location, OBJ_FLOOR, OBJ_INVENT
+
+    if item.lamplit or not ignitable(item):
+        return [], False
+    ok, x, y = get_obj_location(world, item, 0)
+    if not ok:
+        return [], False
+    if (
+        (
+            item.otyp in (int(O.MAGIC_LAMP), int(O.CANDELABRUM_OF_INVOCATION))
+            and item.spe == 0
+        )
+        or (age_is_relative(item) and item.age == 0)
+        or item.otyp == int(O.BRASS_LANTERN)
+    ):
+        return [], False
+    if item.otyp == int(O.CANDELABRUM_OF_INVOCATION) and item.cursed:
+        return [], False
+    if (
+        item.otyp in (int(O.OIL_LAMP), int(O.MAGIC_LAMP))
+        and item.cursed
+        and not _rn2(rng, 2)
+    ):
+        return [], False
+
+    events: List[Event] = []
+    where = _obj_where(world, item)
+    seen = False
+    if where == OBJ_INVENT:
+        seen = True
+    else:
+        from .vision import can_see
+
+        seen = can_see(world, (x, y))
+    if seen:
+        # SKIP: apply.c 1602-1603 — needs display — the set_msg_xy(x, y) floor hint (the port has no set_msg_xy; the message still lands)
+        if where == OBJ_FLOOR:
+            pass
+        blind = is_blind(world.hero)
+        if blind:
+            verb, tail = "feels", "warm."
+        elif item.quan == 1:
+            verb, tail = "catches", "light!"
+        else:
+            verb, tail = "catch", "light!"
+        events.append(MessageEvent(f"{_catch_lit_name(world, item)} {verb} {tail}"))
+
+    if item.otyp == int(O.POT_OIL):
+        # C 1609-1610: makeknown(obj->otyp) -- the discovery choke
+        # point, as in light_cocktail (the events are applied here:
+        # catch_lit is a plain entry point, not a producer).
+        from .events import DiscoveryEvent
+        from .rules import process_events
+
+        process_events(
+            world,
+            [DiscoveryEvent(otyp=int(item.otyp), item_id=item.id, mark_known=True)],
+            rng,
+        )
+
+    # C 1611-1622: the carried unpaid shop arm (check_unpaid /
+    # SetVoice / verbalize / bill_dummy_object) is a ledger row.
+    # SKIP: apply.c 1611-1622 — needs shop-billing — the carried unpaid costly-spot shop verbalize arm (check_unpaid / SetVoice / verbalize / bill_dummy_object)
+    if item.carrier is not None and item.unpaid:
+        pass
+
+    from .timeout import begin_burn
+
+    begin_burn(world, item, False)
+    return events, True

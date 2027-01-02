@@ -2001,8 +2001,16 @@ def potion_dip(world: World, hero: Monster, obj: Item, potion: Item, rng):
         wisx = False
         more_dips = False
         if potion.lamplit:
-            # SKIP: potion.c 2649 -- needs burning -- the fire_damage(obj, TRUE, ux, uy) burning-oil arm
-            pass
+            # C 2648-2649: the burning potion of oil sets the dippee
+            # on fire (fire_damage(obj, TRUE, ux, uy)); the return
+            # value is ignored -- wisx stays FALSE and the useup tail
+            # below runs as usual.
+            from .destroy import fire_damage
+
+            fd_events, _destroyed = fire_damage(
+                world, obj, True, hero.pos[0], hero.pos[1], rng
+            )
+            events += fd_events
         elif potion.cursed:
             events.append(
                 MessageEvent("The potion spills and covers your fingers with oil.")

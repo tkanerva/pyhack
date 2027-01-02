@@ -120,7 +120,7 @@ from __future__ import annotations
 from typing import Generator, List, Optional, Tuple
 
 from . import mondata
-from .attrib import A_STR, exercise
+from .attrib import A_STR, exercise, luck
 from .events import DamageEvent, Event, MessageEvent
 from .invent import delobj, doname, useup
 from .objects import OBJECTS, ObjClass, ObjType, Prop
@@ -688,6 +688,131 @@ def _useupf(world: World, item: Item, numused: int) -> None:
 
         item.quan -= numused
         item.owt = weight(world, item)
+
+
+# ------------------------------------------------------------
+# fire_damage (C: trap.c 4456-4545)
+# ------------------------------------------------------------
+
+
+def fire_damage(
+    world: World, item: Item, force: bool, x: int, y: int, rng=None
+) -> Tuple[List[Event], bool]:
+    """C: trap.c 4456-4545 -- ``fire_damage(obj, force, x, y)``.
+
+    Returns ``(events, destroyed)``: ``destroyed`` is C's return
+    value -- TRUE when the item was destroyed (``delobj`` / the
+    ``erode_obj`` destruction half).  C's arms, in order:
+
+    1. ``catch_lit`` (apply.c 1577-1627) first -- a lit item merely
+       lights (``begin_burn``) and the call answers ``False``.
+    2. The container / statue arm -- the port has ``Item.contents``
+       but no burning-container walk (contents spilling, flooreffects,
+       the chance ladder), so it is a ledger row; C returns FALSE for
+       STATUE / ICE_BOX, so with no containers the arm is unreachable
+       in practice.
+    3. ``!force && (Luck + 5) > rn2(20)`` -- the luck lottery: one
+       ``rn2(20)`` draw, spent only when ``force`` is False (the
+       potions.py call site passes TRUE).
+    4. Scrolls / spellbooks -- SCR_FIRE / SPE_FIREBALL immune,
+       SPE_BOOK_OF_THE_DEAD smokes (``"Smoke rises from the ..."``);
+       otherwise ``dindx`` 3 (scroll) / 4 (spellbook) and the whole
+       stack burns (``DESTROY_STRINGS[dindx][quan > 1]``).
+    5. Potions -- ``dindx`` 1 (non-oil) / 2 (oil), the same destroy
+       line, the whole stack.
+    6. Else ``erode_obj(obj, NULL, ERODE_BURN, EF_DESTROY) ==
+       ER_DESTROYED`` decides.
+
+    The sight gate is C's ``in_sight = !Blind && couldsee(x, y)``
+    (``Blind`` from the hero's blind counter, ``couldsee`` the
+    vision COULD_SEE query -- see ``vision_recalc``'s blind half).
+
+    The destruction line names the item through the
+    ``_snuff_owner_prefix``-style ownership prefix plus the bare
+    name (the PLAN-INVENT simplification folded into ``doname``),
+    exactly as ``catch_lit`` renders ``Yname2``; ``setnotworn``
+    clears the worn bits before ``delobj`` (C's order).
+
+    PLAN-LIGHT phase E4b: this function lands the last ``burning``
+    ledger row (potions.py's burning-oil dip arm) -- the first
+    caller of ``catch_lit`` and the trap.c 4456-4545 half.
+    """
+    from .apply import catch_lit
+    from .hacklib import is_blind
+    from .invent import delobj
+    from .mkobj import is_container
+    from .vision import could_see
+    from .worn import EF_DESTROY, ER_DESTROYED, ERODE_BURN, erode_obj, setnotworn
+
+    events: List[Event] = []
+    lit_events, lit = catch_lit(world, item, rng)
+    events += lit_events
+    if lit:
+        return events, False
+
+    if is_container(item) or item.otyp == int(ObjType.STATUE):
+        # SKIP: trap.c 4472-4509 — needs containers — the Is_container / STATUE burning arm (the chance ladder and contents spill; STATUE / ICE_BOX are immune in C)
+        return events, False
+
+    in_sight = not is_blind(world.hero) and could_see(world, (x, y))
+    if not force and (luck(world.hero) + 5) > _rn2(rng, 20):
+        return events, False
+
+    def _burn_line(dindx: int) -> None:
+        if in_sight:
+            verb = DESTROY_STRINGS[dindx][1 if item.quan > 1 else 0]
+            events.append(MessageEvent(f"{_fire_name(world, item)} {verb}."))
+
+    def _destroy() -> bool:
+        carrier = world.actors.get(item.carrier or "")
+        if carrier is not None:
+            setnotworn(carrier, item)
+        delobj(world, item.id)
+        return True
+
+    if item.oclass in (int(ObjClass.SCROLL), int(ObjClass.SPBOOK)):
+        if item.otyp in (int(ObjType.SCR_FIRE), int(ObjType.SPE_FIREBALL)):
+            return events, False
+        if item.otyp == int(ObjType.SPE_BOOK_OF_THE_DEAD):
+            if in_sight:
+                from .objnam import xname
+
+                # the table row's stored name ("Book of the Dead")
+                # reads the class-qualified name only when the row
+                # is discovered (xname's dknown gate); the C line
+                # names the book itself, so prefer the stored name.
+                bare = item.name
+                if not bare or bare.startswith("item "):
+                    bare = xname(world, item)
+                events.append(MessageEvent(f"Smoke rises from the {bare}."))
+            return events, False
+        _burn_line(3 if item.oclass == int(ObjClass.SCROLL) else 4)
+        return events, _destroy()
+    if item.oclass == int(ObjClass.POTION):
+        _burn_line(2 if item.otyp == int(ObjType.POT_OIL) else 1)
+        return events, _destroy()
+    ev, code = erode_obj(world, item, None, ERODE_BURN, EF_DESTROY, rng)
+    events += ev
+    return events, code == ER_DESTROYED
+
+
+def _fire_name(world: World, item: Item) -> str:
+    """C: ``Yname2(obj)`` for the fire_damage destroy line -- the
+    ownership prefix (``_snuff_owner_prefix``) plus the bare name,
+    pluralized with ``makeplural`` when ``quan != 1`` (the PLAN-INVENT
+    simplification folded into ``doname``; the fixture stored name
+    wins over ``objnam.xname``, as in ``_catch_lit_name``)."""
+    from .apply import _snuff_owner_prefix
+    from .hacklib_inflection import makeplural
+
+    bare = item.name
+    if not bare or bare.startswith("item "):
+        from .objnam import xname
+
+        bare = xname(world, item)
+    if item.quan != 1:
+        bare = makeplural(bare)
+    return f"{_snuff_owner_prefix(world, item)}{bare}"
 
 
 # ------------------------------------------------------------

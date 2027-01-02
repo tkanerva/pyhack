@@ -419,6 +419,22 @@ def ignitable(item: Item) -> bool:
     ) or (item.otyp == int(ObjType.MAGIC_LAMP) and item.spe > 0)
 
 
+def age_is_relative(item: Item) -> bool:
+    """C: age_is_relative (include/obj.h 388-392) -- the six rows whose
+    ``age`` is relative fuel remaining rather than an absolute clock:
+    brass lantern / oil lamp / candelabrum / both candles / potion of
+    oil.  The magic lamp is deliberately excluded (obj.h: "does not
+    include magic lamp") -- its ``spe`` carries the djinni instead."""
+    return item.otyp in (
+        int(ObjType.BRASS_LANTERN),
+        int(ObjType.OIL_LAMP),
+        int(ObjType.CANDELABRUM_OF_INVOCATION),
+        int(ObjType.TALLOW_CANDLE),
+        int(ObjType.WAX_CANDLE),
+        int(ObjType.POT_OIL),
+    )
+
+
 def artifact_light(item: Item) -> bool:
     """C: artifact_light (artifact.c 2263-2275) -- the light half only.
 

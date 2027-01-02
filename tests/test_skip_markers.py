@@ -191,7 +191,7 @@ def test_the_ledger_size_is_pinned():
     # rows OPENED inside zap_updown (mapseen x1, hole-trap x2,
     # drawbridge x1, utrap-type x1, quests x1, hiding x1):
     # 2001 - 4 + 7 = 2004 rows, tokens UNCHANGED at 461.
-    facts = "rows=%d (pinned 2004), tokens=%d (pinned 463), malformed=%d" % (
+    facts = "rows=%d (pinned 2006), tokens=%d (pinned 462), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1643,7 +1643,18 @@ def test_the_ledger_size_is_pinned():
     # 2007 - 5 + 2 = 2004 rows.  `lamp-state` loses its LAST row and
     # RETIRES (out of KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the
     # same commit): 464 - 1 = 463 tokens.
-    assert len(skips) == 2004 and len(tokens) == 463 and bad == [], facts
+    # PLAN-LIGHT phase E4b (the last `burning` row closed: potions.py's
+    # burning-oil arm now calls core.destroy.fire_damage (trap.c
+    # 4456-4545), whose catch_lit head (apply.c 1577-1627) lights the
+    # item or the luck lottery / scroll / spellbook / potion arms
+    # destroy it): 1 row CLOSED, 3 rows OPENED -- destroy.py's
+    # Is_container / STATUE burning arm (`containers`), catch_lit's
+    # unpaid shop arm (`shop-billing`) and its set_msg_xy floor hint
+    # (`display`), all standing tokens: 2004 - 1 + 3 = 2006 rows.
+    # `burning` loses its LAST row and RETIRES (out of
+    # KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit):
+    # 463 - 1 = 462 tokens.
+    assert len(skips) == 2006 and len(tokens) == 462 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

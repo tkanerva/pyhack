@@ -25,6 +25,7 @@ from core.destroy import (
     destroy_items,
     destroyable,
     disintegrate_mon,
+    fire_damage,
     ignite_items,
     inventory_resistance_check,
     maybe_destroy_item,
@@ -528,3 +529,247 @@ def test_disintegrate_mon_artifact_and_amulet_resist_after_the_roll():
     ration = _carry(w, OT.FOOD_RATION, "ration", carrier=mon.id)
     run_effects(w, disintegrate_mon(w, mon, SeqRng(50, 50, 4)), SeqRng())
     assert art.id in w.items and amulet.id in w.items and ration.id in w.items
+
+
+# ------------------------------------------------------------
+# fire_damage (C: trap.c 4456-4545)
+# ------------------------------------------------------------
+#
+# Draw discipline (from C): catch_lit spends at most one rn2(2)
+# (the cursed oil / magic lamp lottery) -- only for ignitable,
+# unlit items; the luck lottery spends one rn2(20) and only when
+# force is False; scrolls / spellbooks / potions / the erode arm
+# draw nothing.  SeqRng is fed one preset per draw position and
+# raises IndexError if the code draws more than scripted.
+# `fire_damage` is called at the hero's square; the fixture world
+# has no vision state, so `could_see` reads the see-nothing view
+# and the sight pins run `vision_recalc` first.
+
+
+def _seen_world():
+    """A bare world with the hero's view computed (lit ROOM map), so
+    `could_see` at the hero's square is True (C's in_sight)."""
+    from core.vision import vision_recalc
+
+    w = make_world()
+    vision_recalc(w)
+    return w
+
+
+def _fire_carried(w, otyp, id, quan=1, name=None, **kw):
+    """A carried item with the fine identity of table row `otyp`
+    (the `_carry` shape, with age / lamplit / oeroded knobs and a
+    class-qualified `name` -- the row's own name is the adjective
+    alone ("identify", "light"), not C's Yname2 line)."""
+    it = _carry(
+        w,
+        otyp,
+        id,
+        quan=quan,
+        **{
+            k: v
+            for k, v in kw.items()
+            if k in ("owornmask", "carrier", "oartifact", "spe")
+        },
+    )
+    for k, v in kw.items():
+        if k not in ("owornmask", "carrier", "oartifact", "spe"):
+            setattr(it, k, v)
+    if name is not None:
+        it.name = name
+    return it
+
+
+def test_fire_damage_scroll_of_fire_is_immune():
+    """C 4518: a scroll of fire returns False untouched (no draw,
+    force=True)."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SCR_FIRE, "f1")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is False
+    assert events == []
+    assert "f1" in w.items
+
+
+def test_fire_damage_fireball_spellbook_is_immune():
+    """C 4518: SPE_FIREBALL is the spellbook twin of SCR_FIRE."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SPE_FIREBALL, "f1")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is False
+    assert events == []
+    assert "f1" in w.items
+
+
+def test_fire_damage_scroll_burns_with_destroy_string_3():
+    """C 4525-4531: a plain scroll burns the whole stack with
+    DESTROY_STRINGS[3][quan > 1] -- the singular line for quan 1."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", name="scroll of identify")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True
+    assert "s1" not in w.items
+    assert _texts(events) == [
+        "Your scroll of identify catches fire and burns."
+    ], _texts(events)
+
+
+def test_fire_damage_scroll_stack_burns_plural():
+    """C 4528: ``destroy_strings[dindx][(obj->quan > 1L)]`` -- a stack
+    of 3 scrolls takes the plural verb and the pluralized name."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", quan=3, name="scroll of identify")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True
+    assert "s1" not in w.items
+    assert _texts(events) == ["Your scrolls of identify catch fire and burn."], _texts(
+        events
+    )
+
+
+def test_fire_damage_spellbook_burns_with_destroy_string_4():
+    """C 4525: a spellbook takes dindx 4 (DESTROY_STRINGS[4][0] --
+    the singular "catches fire and burns"; the plural slot is
+    empty in C's table)."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SPE_LIGHT, "b1", name="spellbook of light")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True
+    assert "b1" not in w.items
+    assert _texts(events) == [
+        "Your spellbook of light catches fire and burns."
+    ], _texts(events)
+
+
+def test_fire_damage_book_of_the_dead_smokes_only():
+    """C 4520-4524: SPE_BOOK_OF_THE_DEAD is never destroyed -- the
+    "Smoke rises from ..." line (in sight) and False."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SPE_BOOK_OF_THE_DEAD, "b1")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is False
+    assert "b1" in w.items
+    assert _texts(events) == ["Smoke rises from the Book of the Dead."], _texts(events)
+
+
+def test_fire_damage_potions_use_rows_1_and_2():
+    """C 4533: a non-oil potion takes DESTROY_STRINGS[1]
+    ("boils and explodes"); a potion of oil takes row 2
+    ("ignites and explodes")."""
+    w = _seen_world()
+    healing = _fire_carried(w, OT.POT_HEALING, "p1", name="potion of healing")
+    events, destroyed = fire_damage(w, healing, True, 6, 4, SeqRng())
+    assert destroyed is True and "p1" not in w.items
+    assert _texts(events) == ["Your potion of healing boils and explodes."], _texts(
+        events
+    )
+
+    w = _seen_world()
+    oil = _fire_carried(w, OT.POT_OIL, "p2", lamplit=True, name="potion of oil")
+    events, destroyed = fire_damage(w, oil, True, 6, 4, SeqRng())
+    assert destroyed is True and "p2" not in w.items
+    assert _texts(events) == ["Your potion of oil ignites and explodes."], _texts(
+        events
+    )
+
+
+def test_fire_damage_potion_stack_burns_plural():
+    """C 4536: the potion arm's plural pick -- a stack of 2 healing
+    potions takes DESTROY_STRINGS[1][1] and the plural name."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.POT_HEALING, "p1", quan=2, name="potion of healing")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True and "p1" not in w.items
+    assert _texts(events) == ["Your potions of healing boil and explode."], _texts(
+        events
+    )
+
+
+def test_fire_damage_luck_lottery_draws_only_when_unforced():
+    """C 4510: ``!force && (Luck + 5) > rn2(20)`` -- one rn2(20)
+    draw, spent only when force is False.  Default luck is 0, so
+    preset 4 (5 > 4) spares the scroll and preset 5 (5 > 5 is
+    false) burns it; force=True with an empty SeqRng draws
+    nothing."""
+    w = _seen_world()
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", name="scroll of identify")
+    events, destroyed = fire_damage(w, it, False, 6, 4, SeqRng(4))
+    assert destroyed is False and events == [] and "s1" in w.items
+
+    w = _seen_world()
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", name="scroll of identify")
+    events, destroyed = fire_damage(w, it, False, 6, 4, SeqRng(5))
+    assert destroyed is True and "s1" not in w.items
+    assert _texts(events) == [
+        "Your scroll of identify catches fire and burns."
+    ], _texts(events)
+
+    w = _seen_world()
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", name="scroll of identify")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True and "s1" not in w.items
+
+
+def test_fire_damage_sight_gate_blind_and_unseen():
+    """C 4465: ``in_sight = !Blind && couldsee(x, y)`` -- a blind
+    hero and an uncomputed vision both silence the destroy line,
+    but the item still burns."""
+    from core.vision import vision_recalc
+
+    w = make_world(hero=make_hero(blind=5))
+    vision_recalc(w)
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", name="scroll of identify")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True and "s1" not in w.items
+    assert events == [], events
+
+    w = make_world()  # no vision_recalc: could_see reads see-nothing
+    it = _fire_carried(w, OT.SCR_IDENTIFY, "s1", name="scroll of identify")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True and "s1" not in w.items
+    assert events == [], events
+
+
+def test_fire_damage_catch_lit_first_lights_an_oil_lamp():
+    """C 4469: catch_lit runs first -- an unlit oil lamp merely
+    lights (lamplit set, light source created) and fire_damage
+    answers False, with no draw (uncursed)."""
+    from core.vision import vision_recalc
+
+    w = make_world()
+    vision_recalc(w)
+    it = _fire_carried(w, OT.OIL_LAMP, "lamp_0", age=100, name="oil lamp")
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is False
+    assert it.lamplit is True
+    assert [ls.id for ls in w.light_sources] == ["lamp_0"]
+    assert _texts(events) == ["Your oil lamp catches light!"], _texts(events)
+
+
+def test_fire_damage_container_and_statue_arms_are_immune():
+    """C 4472-4476: the container / STATUE arm returns FALSE --
+    the port's containers arm is a ledger row, but the immunity
+    verdict is live (and draw-free with force=True)."""
+    w = _seen_world()
+    chest = _fire_carried(w, OT.CHEST, "c1")
+    events, destroyed = fire_damage(w, chest, True, 6, 4, SeqRng())
+    assert destroyed is False and events == [] and "c1" in w.items
+
+    w = _seen_world()
+    statue = _fire_carried(w, OT.STATUE, "st1")
+    events, destroyed = fire_damage(w, statue, True, 6, 4, SeqRng())
+    assert destroyed is False and events == [] and "st1" in w.items
+
+
+def test_fire_damage_worn_scroll_setnotworn_before_delobj():
+    """C 4529-4530: setnotworn then delobj -- a worn (in use) scroll
+    is destroyed and leaves no worn bit behind."""
+    from core.objects_defs import W_WEP
+
+    w = _seen_world()
+    it = _fire_carried(
+        w, OT.SCR_IDENTIFY, "s1", owornmask=W_WEP, name="scroll of identify"
+    )
+    events, destroyed = fire_damage(w, it, True, 6, 4, SeqRng())
+    assert destroyed is True
+    assert "s1" not in w.items and w.hero.inventory == []

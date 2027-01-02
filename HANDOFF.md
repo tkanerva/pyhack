@@ -13,6 +13,42 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE E4b LANDED -- `fire_damage` / `catch_lit`, the
+`burning` token retires.** Phase E is now all closed: the last
+`burning` row (`potions.py` 2004's burning-oil arm) calls
+`core.destroy.fire_damage(world, item, force, x, y, rng) ->
+(events, destroyed)` (trap.c 4456-4545), whose first callee is
+`core.apply.catch_lit(world, item, rng)` (apply.c 1577-1627) over
+`core.light.age_is_relative` (obj.h 388-392) and
+`timeout.begin_burn`.  `catch_lit` refuses in C's order (magic
+lamp / candelabrum `spe == 0`, relative-age `age == 0`, brass
+lantern, cursed candelabrum, then the cursed oil / magic lamp
+`!rn2(2)` lottery -- one draw) and speaks C's line ("Your oil
+lamp catches light!" / blind "feels warm."); `fire_damage`
+runs catch_lit first, then the container / STATUE arm (a
+`containers` ledger row -- C returns FALSE for STATUE / ICE_BOX,
+so it is unreachable with no containers), the `!force` luck
+lottery (one `rn2(20)`, unforced only), scroll / spellbook
+`dindx` 3 / 4 (SCR_FIRE / SPE_FIREBALL immune, Book of the Dead
+smokes), potion `dindx` 1 / 2, else `erode_obj(..., ERODE_BURN,
+EF_DESTROY)`.  The sight gate is `!Blind && couldsee`.  The
+potions.py call site appends the events; `wisx` stays FALSE and
+the exercise + useup tail runs as before.  Ledger **2004 - 1 + 3
+= 2006 rows / 463 - 1 = 462 tokens** (`burning` left
+`KNOWN_NEED_TOKENS`, entered `LANDED_SYSTEMS` with the four home
+modules; the 3 opened rows are the `containers` arm, catch_lit's
+`shop-billing` arm and its `set_msg_xy` `display` hint).  20 new
+pins (`test_light` catch_lit / dip, `test_destroy` fire_damage);
+mutation-checked (the cursed-lamp `!` flip killed the lottery
+pin; the scroll `dindx` 3 -> 4 flip was invisible because rows 3
+and 4 share the singular verb -- restored both with read-back).
+mypy / flake8 / Black clean; suite **6258 passed / 64 skipped**
+(6238 + 20); `skip_marker` 8 passed.  Follow-up: `ignite_items`
+is still a documented no-op whose docstring reason ("no
+`Item.lamplit`") is now stale -- rewiring it over `catch_lit`
+waits.  Next: phase H (the wizard / sanity rows) and phase F
+(the artifact light, waiting on the artifact table).
+
 **PLAN-LIGHT PHASE E4a LANDED -- the five `lamp-state` rows, and the
 token retires.** Phase E4 split into two waves: E4a (this wave) is
 the five `lamp-state` rows; E4b is the one `burning` row

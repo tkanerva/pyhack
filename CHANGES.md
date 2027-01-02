@@ -1,3 +1,102 @@
+# PLAN-LIGHT phase E4b: `fire_damage` / `catch_lit` land, the `burning` token retires
+
+Phase E's last row closes.  The one `burning` ledger row
+(`potions.py` 2004, the burning-oil arm's `fire_damage(obj, TRUE,
+ux, uy)` call) is wired, which needed the two unported functions
+it rides on: `trap.c`'s `fire_damage` and its first callee
+`apply.c`'s `catch_lit`.
+
+What landed:
+
+- **`catch_lit`** -- `core/apply.py` gains `catch_lit(world, item,
+  rng=None) -> (events, lit)` (apply.c 1577-1627) over
+  `core/light.ignitable` and `core/revive.get_obj_location`, with
+  `core/light.age_is_relative` (obj.h 388-392, the six relative-fuel
+  rows) written next to `ignitable`.  The refusal ladder in C's
+  order: magic lamp / candelabrum with `spe == 0`, relative-age row
+  with `age == 0`, brass lantern (ignitable but never lit by fire),
+  cursed candelabrum, then the cursed oil / magic lamp `!rn2(2)`
+  lottery -- exactly one draw, only by a cursed oil / magic lamp
+  that survived the first ladder.  The message is C's: `Yname2(obj)`
+  (`_catch_lit_name`: ownership prefix + bare name, pluralized by
+  `makeplural`) + `otense` (`catches` / `catch`, `feels` when
+  blind) + "light!" / "warm." -- "Your oil lamp catches light!" /
+  "Your oil lamp feels warm."  A potion of oil is `makeknown`
+  through `light_cocktail`'s discovery choke point, then
+  `timeout.begin_burn(world, item, False)`.  Two deferred
+  sub-branches are ledger rows: the `set_msg_xy` floor hint
+  (`display`) and the carried-unpaid shop verbalize
+  (`shop-billing`).
+- **`fire_damage`** -- `core/destroy.py` gains
+  `fire_damage(world, item, force, x, y, rng=None) ->
+  (events, destroyed)` (trap.c 4456-4545).  `catch_lit` runs
+  first; the container / STATUE arm is a ledger row
+  (`containers` -- C returns FALSE for STATUE / ICE_BOX, so with
+  no containers the arm is unreachable); the luck lottery
+  (`!force && (Luck + 5) > rn2(20)`) spends one `rn2(20)` and
+  only when unforced; scrolls / spellbooks burn by `dindx` 3 / 4
+  (SCR_FIRE / SPE_FIREBALL immune, SPE_BOOK_OF_THE_DEAD smokes);
+  potions by `dindx` 1 (non-oil) / 2 (oil); everything else falls
+  through to `worn.erode_obj(..., ERODE_BURN, EF_DESTROY) ==
+  ER_DESTROYED`.  The sight gate is C's `in_sight = !Blind &&
+  couldsee(x, y)`.  Destruction is C's order: `setnotworn` then
+  `delobj`.  The destruction line uses `DESTROY_STRINGS[dindx]
+  [quan > 1]` via `_fire_name` (the same `Yname2` rendering as
+  `catch_lit`).
+- **The call site** -- `potions.py`'s oil arm now calls
+  `fire_damage(world, obj, True, hero.pos[0], hero.pos[1], rng)`
+  and appends its events; C's flow after it is unchanged (`wisx`
+  stays FALSE, the `if not more_dips` tail runs
+  `exercise(A_WIS)` + `useup(potion)`).
+
+Ledger: **2004 - 1 + 3 = 2006 rows / 463 - 1 = 462 tokens**.  The
+three opened rows are `destroy.py`'s Is_container / STATUE arm
+(`containers`), `catch_lit`'s shop arm (`shop-billing`) and its
+`set_msg_xy` hint (`display`) -- all standing tokens.  `burning`
+loses its last row and retires: out of `KNOWN_NEED_TOKENS`, into
+`LANDED_SYSTEMS` in `tools/list_skips.py` with the four home
+modules (`core.destroy` / `core.apply` / `core.light` /
+`core.potions`), and the `test_skip_markers.py` pin updated with
+the E4b arithmetic.
+
+Pins (20 new): `tests/test_light.py` -- a carried unlit oil lamp
+catches light (line, `lamplit`, light source); the blind "feels
+warm." line; the refusal ladder (brass lantern, magic lamp
+`spe == 0`, oil lamp `age == 0`, cursed candelabrum, all
+draw-free); the cursed oil lamp `rn2(2)` lottery (preset 0
+refuses, preset 1 lights -- one draw); and the call site:
+burning oil into a scroll destroys it with the row-3 line, into
+a lit oil potion destroys it with row 2, into an unlit oil
+potion lights the dippee instead (catch_lit first), all with
+the potion used up.  `tests/test_destroy.py` -- SCR_FIRE /
+SPE_FIREBALL immunity, plain scroll (row 3, singular and plural),
+spellbook (row 4), Book of the Dead smoke-only, potion rows 1
+and 2 (singular and plural), the luck lottery (preset 4 spares,
+preset 5 burns, force=True draws nothing), the sight gate
+(blind / uncomputed vision), catch_lit-first on an oil lamp,
+container / STATUE immunity, and setnotworn-before-delobj on a
+worn scroll.
+
+Mutation check: flipping the scroll `dindx` 3 -> 4 in
+`fire_damage` was behaviourally invisible (DESTROY_STRINGS rows
+3 and 4 share the singular verb "catches fire and burns", so the
+pin stayed green) -- restored with read-back in the same script.
+The mutation that counted was the cursed-lamp gate in
+`catch_lit`: dropping the `!` from `not _rn2(rng, 2)` inverted
+the lottery and `test_catch_lit_cursed_oil_lamp_lottery` failed
+on both presets; restored and verified by read-back, re-run
+green.
+
+Gates: mypy / flake8 / Black clean; suite **6258 passed / 64
+skipped** (6238 + 20 pins); `skip_marker` 8 passed.
+
+Follow-up (not this wave): `ignite_items` (`core/destroy.py`,
+trap.c 7164-7175) is still the documented no-op -- its
+docstring's reason ("no `Item.lamplit`") is now false: `Item.lamplit`
+exists since phase E1 and `ignitable` is live.  Rewiring the
+walk over `catch_lit` is a follow-up; it is not needed by any
+current call site.
+
 # PLAN-LIGHT phase E4a: the five `lamp-state` rows close, the token retires
 
 Phase E4 split into two waves.  E4a is the five `lamp-state` rows

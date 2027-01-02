@@ -403,6 +403,16 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # the same commit.  The burning potions.py 1991 fire_damage row
     # is E4b, not this wave.)
     "lamp-state": "core/timeout.py (burn_away_slime, over core/rules.py make_slimed) + core/potions.py (peffect_oil / _dip_mix case 4) + core/mkobj.py (fixup_oil) + core/scrolls.py (litroom's dousing walk, over core/apply.py snuff_lit)",
+    # the burning token (PLAN-LIGHT phase E4b: the last `burning`
+    # row closed -- potions.py's burning-oil arm now calls
+    # core.destroy.fire_damage (trap.c 4456-4545), whose first callee
+    # is core.apply.catch_lit (apply.c 1577-1627) over
+    # core.timeout.begin_burn.  The container / statue arm is a
+    # `containers` ledger row; catch_lit's shop arm is `shop-billing`
+    # and its set_msg_xy hint is `display`.  The token left
+    # KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same
+    # commit.)
+    "burning": "core/destroy.py (fire_damage) + core/apply.py (catch_lit) + core/light.py (age_is_relative) + core/potions.py (the burning-oil dip arm)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -420,7 +430,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     attack-checks attack-substitution attack-table autounlock b-trapped ball-chain
     bear-traps beg beliefs bhit bhitpos bill-sentinel boxlock branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
-    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
+    beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj
     caitiff cancellation ceiling cham chant chest-trap
     cold commands command-queue conf-erode-flip
     conflict containers corpse corpse-look corpses

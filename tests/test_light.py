@@ -66,7 +66,7 @@ from core.timeout import (
     run_timers,
 )
 from core.types import TimerFunc
-from core.objects import ObjType, W_ARM
+from core.objects import ObjClass, ObjType, W_ARM
 from core.types import DoorMask, Item, ObjectType, TerrainType, Tile, you
 from core.vision import (
     COULD_SEE,
@@ -3825,3 +3825,290 @@ def _light_cocktail_refusals():
 
 def test_light_cocktail_refusals():
     _light_cocktail_refusals()
+
+
+# ============================================================
+# Phase E4b: catch_lit / fire_damage (apply.c 1577-1627, trap.c
+# 4456-4545) + the burning-oil dip call site (potion.c 2648-2649)
+# ============================================================
+#
+# The fixtures reuse `_burn_world` / `_burn_obj` / `_carry` (carried
+# items resolve to the hero's square) and `SeqRng`: catch_lit spends
+# at most one rn2(2) (the cursed oil / magic lamp lottery, 1595-1599);
+# fire_damage spends at most one rn2(20) (the luck lottery, 4510) and
+# only when force is False.  `make_world` has no vision state, so
+# could_see / can_see read the see-nothing view -- the sight pins
+# build an all-ROOM map and run `vision_recalc` first (the C
+# equivalent: the hero's square is COULD_SEE when the view is up).
+# The dip pins drive `potion_dip` end-to-end: the burning-oil arm
+# calls fire_damage(..., True, ux, uy) and the tail runs
+# exercise(A_WIS, FALSE) (one rn2(2) draw) then useup(potion).
+
+
+def _e4b_carry(world, item, mon_id="player"):
+    item.pos = None
+    _carry(world, item, mon_id)
+    world.items[item.id] = item
+    return item
+
+
+def _catch_lit_carried_oil_lamp():
+    """Pin (E4b): a carried unlit oil lamp catches light through
+    fire_damage's catch_lit head -- C's message, lamplit set, and a
+    light source at the hero's square (apply.c 1601-1624)."""
+    from conftest import SeqRng
+    from core.apply import catch_lit
+
+    world = _burn_world()
+    lamp = _e4b_carry(
+        world, _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 100, name="oil lamp")
+    )
+    events, lit = catch_lit(world, lamp, rng=SeqRng())
+    facts = []
+    if lit is not True:
+        facts.append(f"lit {lit!r}")
+    if _messages(events) != ["Your oil lamp catches light!"]:
+        facts.append(f"messages {_messages(events)!r}")
+    if not lamp.lamplit:
+        facts.append("lamplit not set")
+    if [ls.id for ls in world.light_sources] != ["lamp_0"]:
+        facts.append(f"sources {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_catch_lit_carried_oil_lamp():
+    _catch_lit_carried_oil_lamp()
+
+
+def _catch_lit_blind_hero_feels_warm():
+    """Pin (E4b): blind, the catch_lit line is C's 'feels warm.'
+    (apply.c 1604-1607) -- the verb and the tail both follow Blind."""
+    from conftest import SeqRng
+    from core.apply import catch_lit
+
+    world = _burn_world(blind=5)
+    lamp = _e4b_carry(
+        world, _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 100, name="oil lamp")
+    )
+    events, lit = catch_lit(world, lamp, rng=SeqRng())
+    facts = []
+    if lit is not True:
+        facts.append(f"lit {lit!r}")
+    if _messages(events) != ["Your oil lamp feels warm."]:
+        facts.append(f"messages {_messages(events)!r}")
+    if not lamp.lamplit:
+        facts.append("lamplit not set")
+    assert not facts, str(facts)
+
+
+def test_catch_lit_blind_hero_feels_warm():
+    _catch_lit_blind_hero_feels_warm()
+
+
+def _catch_lit_refusals():
+    """Pin (E4b): the refusal ladder (apply.c 1585-1599): a brass
+    lantern never lights by fire, a magic lamp with spe == 0 refuses,
+    an oil lamp with age == 0 is out of fuel, a cursed candelabrum
+    refuses -- all draw-free."""
+    from conftest import SeqRng
+    from core.apply import catch_lit
+
+    rows = [
+        ("brass lantern", ObjType.BRASS_LANTERN, 100, 1, False),
+        ("magic lamp", ObjType.MAGIC_LAMP, 100, 0, False),
+        ("oil lamp", ObjType.OIL_LAMP, 0, 1, False),
+        ("candelabrum", ObjType.CANDELABRUM_OF_INVOCATION, 100, 2, True),
+    ]
+    facts = []
+    for name, otyp, age, spe, cursed in rows:
+        world = _burn_world()
+        item = _e4b_carry(
+            world,
+            _burn_obj("x_0", otyp, (6, 4), age, spe=spe, cursed=cursed, name=name),
+        )
+        events, lit = catch_lit(world, item, rng=SeqRng())
+        if lit is not False or events != [] or item.lamplit or world.light_sources:
+            facts.append(
+                f"{name}: lit={lit!r} events={events!r} lamplit={item.lamplit}"
+            )
+    assert not facts, str(facts)
+
+
+def test_catch_lit_refusals():
+    _catch_lit_refusals()
+
+
+def _catch_lit_cursed_oil_lamp_lottery():
+    """Pin (E4b): a cursed oil lamp draws ONE rn2(2) (apply.c
+    1595-1599): preset 0 refuses (``!rn2(2)`` is true), preset 1
+    lights.  The cursed candelabrum above draws nothing -- this pin
+    pins the draw count of the cursed-lamp gate."""
+    from conftest import SeqRng
+    from core.apply import catch_lit
+
+    facts = []
+    world = _burn_world()
+    lamp = _e4b_carry(
+        world,
+        _burn_obj(
+            "lamp_0", ObjType.OIL_LAMP, (6, 4), 100, cursed=True, name="oil lamp"
+        ),
+    )
+    events, lit = catch_lit(world, lamp, rng=SeqRng(0))
+    if lit is not False or events != [] or lamp.lamplit:
+        facts.append(f"preset 0: lit={lit!r} events={events!r} lamplit={lamp.lamplit}")
+    world = _burn_world()
+    lamp = _e4b_carry(
+        world,
+        _burn_obj(
+            "lamp_0", ObjType.OIL_LAMP, (6, 4), 100, cursed=True, name="oil lamp"
+        ),
+    )
+    events, lit = catch_lit(world, lamp, rng=SeqRng(1))
+    if lit is not True or not lamp.lamplit:
+        facts.append(f"preset 1: lit={lit!r} lamplit={lamp.lamplit}")
+    if _messages(events) != ["Your oil lamp catches light!"]:
+        facts.append(f"preset 1 messages {_messages(events)!r}")
+    assert not facts, str(facts)
+
+
+def test_catch_lit_cursed_oil_lamp_lottery():
+    _catch_lit_cursed_oil_lamp_lottery()
+
+
+def _e4b_dip_setup(world, obj, potion):
+    """Both dippees are carried; the potion_dip arm reads ``obj``
+    (the dippee) and ``potion`` (the burning dipper)."""
+    _e4b_carry(world, obj)
+    _e4b_carry(world, potion)
+    return obj, potion
+
+
+def _dip_burning_oil_into_scroll():
+    """Pin (E4b): dipping a burning potion of oil into a scroll
+    destroys the scroll (fire_damage, trap.c 4517-4531) and uses up
+    the potion (potion.c 2681-2684: exercise(A_WIS, FALSE) then
+    useup).  The potion is lamplit; its begin_burn timer is a
+    fixture-side state, not part of the assertion."""
+    from conftest import SeqRng
+    from core.potions import potion_dip
+    from core.vision import vision_recalc
+
+    world = _burn_world()
+    vision_recalc(world)  # the hero's square is COULD_SEE (lit ROOM)
+    scroll = _burn_obj(
+        "scroll_0",
+        ObjType.SCR_IDENTIFY,
+        (6, 4),
+        0,
+        name="scroll of identify",
+        oclass=int(ObjClass.SCROLL),
+    )
+    oil = _burn_obj(
+        "oil_0", ObjType.POT_OIL, (6, 4), 10, name="potion of oil", lamplit=True
+    )
+    _e4b_dip_setup(world, scroll, oil)
+    # force=True draws nothing in fire_damage; exercise(A_WIS, FALSE)
+    # draws one rn2(2) (attrib.exercise's loss half).
+    events, spent = potion_dip(world, world.hero, scroll, oil, SeqRng(1))
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if "scroll_0" in world.items:
+        facts.append("scroll not destroyed")
+    if "oil_0" in world.items:
+        facts.append("potion not used up")
+    if _messages(events) != ["Your scroll of identify catches fire and burns."]:
+        facts.append(f"messages {_messages(events)!r}")
+    assert not facts, str(facts)
+
+
+def test_dip_burning_oil_into_scroll():
+    _dip_burning_oil_into_scroll()
+
+
+def _dip_burning_oil_into_lit_oil_potion():
+    """Pin (E4b): a burning potion of oil dipped into an ALREADY-lit
+    potion of oil destroys the dippee (fire_damage's potion arm,
+    trap.c 4532-4539, row 2: ``dindx = (otyp != POT_OIL) ? 1 : 2``) --
+    catch_lit refuses the already-lit dippee, so the potion arm runs.
+    An unlit oil dippee takes the catch_lit-first path instead (the
+    next pin); a potion of a different type never reaches the oil
+    arm at all -- _dip_mix (potion.c 2503) precedes it."""
+    from conftest import SeqRng
+    from core.potions import potion_dip
+    from core.vision import vision_recalc
+
+    world = _burn_world()
+    vision_recalc(world)
+    dippee = _burn_obj(
+        "dippee_0",
+        ObjType.POT_OIL,
+        (6, 4),
+        10,
+        name="potion of oil",
+        oclass=int(ObjClass.POTION),
+        lamplit=True,
+    )
+    oil = _burn_obj(
+        "oil_0", ObjType.POT_OIL, (6, 4), 10, name="potion of oil", lamplit=True
+    )
+    _e4b_dip_setup(world, dippee, oil)
+    events, spent = potion_dip(world, world.hero, dippee, oil, SeqRng(1))
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if "dippee_0" in world.items:
+        facts.append("dippee not destroyed")
+    if "oil_0" in world.items:
+        facts.append("potion not used up")
+    if _messages(events) != ["Your potion of oil ignites and explodes."]:
+        facts.append(f"messages {_messages(events)!r}")
+    assert not facts, str(facts)
+
+
+def test_dip_burning_oil_into_lit_oil_potion():
+    _dip_burning_oil_into_lit_oil_potion()
+
+
+def _dip_burning_oil_into_unlit_oil_potion():
+    """Pin (E4b): dipping a burning potion of oil into an UNLIT
+    potion of oil does not destroy it -- fire_damage runs catch_lit
+    first (trap.c 4469), the unlit dippee catches light (apply.c
+    1584-1624) and fire_damage answers False; the burning dipper is
+    then used up by the potion.c 2681-2684 tail.  The dippee's
+    begin_burn leaves it lamplit with a BURN_OBJECT timer (age 10
+    burns for 10 turns, so it stays lit with age 0)."""
+    from conftest import SeqRng
+    from core.potions import potion_dip
+
+    world = _burn_world()
+    dippee = _burn_obj(
+        "dippee_0",
+        ObjType.POT_OIL,
+        (6, 4),
+        10,
+        name="potion of oil",
+        oclass=int(ObjClass.POTION),
+    )
+    oil = _burn_obj(
+        "oil_0", ObjType.POT_OIL, (6, 4), 10, name="potion of oil", lamplit=True
+    )
+    _e4b_dip_setup(world, dippee, oil)
+    events, spent = potion_dip(world, world.hero, dippee, oil, SeqRng(1))
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if "dippee_0" not in world.items:
+        facts.append("dippee was destroyed")
+    if "oil_0" in world.items:
+        facts.append("potion not used up")
+    if _messages(events) != ["Your potion of oil catches light!"]:
+        facts.append(f"messages {_messages(events)!r}")
+    if "dippee_0" in world.items and not world.items["dippee_0"].lamplit:
+        facts.append("dippee did not catch light")
+    assert not facts, str(facts)
+
+
+def test_dip_burning_oil_into_unlit_oil_potion():
+    _dip_burning_oil_into_unlit_oil_potion()

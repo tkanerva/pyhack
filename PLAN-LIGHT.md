@@ -1,11 +1,14 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A, B1, B2, C, D, E1, E2, E3 AND E4a LANDED; review-fix
-round 3 landed (see the phase-E section); phase E continues with E4b
-(`potions.py` 1991 -- the `burning` `fire_damage(obj, TRUE, ux, uy)`
-arm, which needs `trap.c`'s `fire_damage` ported), then phase H (the
-wizard / sanity rows) and phase F (the artifact light, which waits on
-the artifact table).**  Phase B is
+**Status: PHASES 0, A, B1, B2, C, D, E1, E2, E3, E4a AND E4b LANDED; the
+phase-E rows are all closed (E4b landed `trap.c`'s `fire_damage` +
+`apply.c`'s `catch_lit` and wired `potions.py`'s burning-oil arm,
+retiring the `burning` token).  What remains of PLAN-LIGHT is phase
+H (the 6 wizard / sanity rows: `light_stats`, `relink_light_sources`,
+`maybe_write_ls`, `light_sources_sanity_check`, `write_ls`,
+`wiz_light_sources`) and phase F (the 2 artifact rows
+`arti_light_radius` / `arti_light_description`, which wait on the
+artifact table).**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
@@ -411,10 +414,20 @@ skipped** (6196 + 22 pins).  The rest of phase E splits into:
   `artifacts`): **2007 - 5 + 2 = 2004 rows / 464 - 1 = 463 tokens**
   (`lamp-state` retires to `LANDED_SYSTEMS`); 4 new pins, suite
   **6238 passed / 64 skipped**.
-- **E4b** -- `core/potions.py` 1991 (the `burning` row: the
-  burning-oil arm's `fire_damage(obj, TRUE, ux, uy)` call,
-  potion.c 1991), which needs `trap.c`'s `fire_damage` ported --
-  not this wave.
+- **E4b LANDED** -- `core/potions.py` 2004 (the `burning` row:
+  the burning-oil arm's `fire_damage(obj, TRUE, ux, uy)` call,
+  potion.c 2649) wired through `core/destroy.py`'s `fire_damage`
+  (trap.c 4456-4545: catch_lit first, the luck lottery, scroll /
+  spellbook `dindx` 3 / 4, potion `dindx` 1 / 2, else
+  `erode_obj(..., ERODE_BURN, EF_DESTROY)`), whose first callee is
+  `core/apply.py`'s `catch_lit` (apply.c 1577-1627, over
+  `core/light.py`'s new `age_is_relative`) plus
+  `timeout.begin_burn`.  1 row closed, 3 opened (the container /
+  STATUE arm `containers`, catch_lit's shop arm `shop-billing`
+  and its `set_msg_xy` hint `display`): **2004 - 1 + 3 = 2006
+  rows / 463 - 1 = 462 tokens** (`burning` retires to
+  `LANDED_SYSTEMS`); 20 new pins, suite **6258 passed / 64
+  skipped**.  Phase E is now all closed.
 - then phase H (the wizard / sanity rows) and phase F (the
   artifact light, which waits on the artifact table).
 
