@@ -378,7 +378,16 @@ skipped** (6196 + 22 pins).  The rest of phase E splits into:
   and `light_cocktail`'s split1off head and snuff re-merge.  3 rows
   closed, 5 opened (4 `shop-billing`, 1 `hold-another-object`):
   **2005 - 3 + 5 = 2007 rows / 464 tokens**; 14 new pins, suite
-  **6232 passed / 64 skipped**.  Commit `7f005e0`.
+  **6232 passed / 64 skipped**.  Commit `7f005e0`.  Review-fix
+  round 4 then fixed the cursed-flicker verb agreement in
+  `use_lamp` (both verbs through `vtense`, name via `makeplural`
+  -- "The wax candles flicker for a moment, then die.") and
+  the candle snuff line to C's `yname` form ("You snuff out
+  your wax candle."); the fidelity pass over the three
+  functions found nothing else to change and no new deferred
+  sub-branch (every shop / drop arm is already a row), so the
+  ledger stays **2007 rows / 464 tokens**; 2 new pins, suite
+  **6234 passed / 64 skipped**.
 - **E4** -- `core/potions.py` 298 / 1191 / 1861 / 1991 and
   `core/scrolls.py` 423 / 1758 (litroom's dousing walk),
 - then phase H (the wizard / sanity rows) and phase F (the

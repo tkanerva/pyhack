@@ -593,7 +593,13 @@ def use_lamp(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
             return [
                 MessageEvent(f"{_snuff_owner_prefix(world, item)}{lamp} is now off.")
             ], True
-        return [MessageEvent(f"You snuff out {item.name}.")], True
+        # C 1649: You("snuff out %s.", yname(obj)) -- the ownership
+        # prefix + the name, not the bare name.
+        return [
+            MessageEvent(
+                f"You snuff out {_snuff_owner_prefix(world, item).lower()}{item.name}."
+            )
+        ], True
     if you(hero).uinwater:
         if _is_candle(item):
             return [MessageEvent("Sorry, fire and water don't mix.")], True
@@ -620,11 +626,16 @@ def use_lamp(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
             events += make_glib(world, hero_id, hero.glib + _d(rng, 2, 10))
             return events, True
         if not is_blind(hero):
-            from .hacklib_inflection import vtense
+            from .hacklib_inflection import makeplural, vtense
 
+            # C's Tobjnam(obj, "flicker") + otense(obj, "die"): the
+            # name and both verbs agree on the stack's plurality.
+            name = item.name if item.quan == 1 else makeplural(item.name)
             return [
                 MessageEvent(
-                    f"The {item.name} flickers for a moment, then "
+                    f"The {name} "
+                    f"{vtense(None if item.quan == 1 else 'they', 'flicker')} "
+                    f"for a moment, then "
                     f"{vtense(None if item.quan == 1 else 'they', 'die')}."
                 )
             ], True

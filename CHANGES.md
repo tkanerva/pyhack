@@ -1,3 +1,57 @@
+# Review-fix round 4: the E3 cursed-flicker verb agreement, plus a use_lamp snuff-line fix
+
+Review fix on the just-landed PLAN-LIGHT phase E3 (`7f005e0`).
+`use_lamp`'s cursed-flicker branch (apply.c 1677-1679) hard-coded
+the flicker verb singular ("flickers") while only the "die" verb
+went through `vtense`.
+C is `pline("%s for a moment, then %s.", Tobjnam(obj,
+"flicker"), otense(obj, "die"))` (apply.c 1678-1679), and `Tobjnam`
+(objnam.c 2319-2328) is `The(xname(otmp))` + `" "` + `otense(otmp,
+verb)`; both verbs come from `otense`, which takes the plural form
+when the name is plural.  So for a cursed stack of candles C says "The
+wax candles flicker for a moment, then die." while the port said
+"The wax candles flickers for a moment, then die."  The fix builds
+the name with `makeplural` for a stack and runs BOTH verbs through
+`vtense(None if item.quan == 1 else "they", ...)` -- the singular pin
+("The oil lamp flickers for a moment, then dies.") is unchanged.  New
+pin `test_use_lamp_cursed_flicker_plural_candle_stack`: a sighted hero
+applying a cursed stack of 3 wax candles (`SeqRng(0)` -- only the
+`rn2(2)` draw; candles take no `rn2(3)`) gets exactly ["The wax
+candles flicker for a moment, then die."].
+
+Fidelity pass over the three ported functions (apply.c 1389-1471,
+1629-1703, 1705-1768) -- draw counts and order, message text and
+agreement, and the order of side effects.  One further cheap
+divergence fixed: `use_lamp`'s candle snuff line (apply.c 1648-1649)
+was `f"You snuff out {item.name}."` -- the bare name; C is `You("snuff
+out %s.", yname(obj))`, i.e. "You snuff out your wax candle."
+(`_snuff_owner_prefix` lowercased + the name, the same helper the
+flame line and the lamp on/off lines use).  New pin
+`test_use_lamp_candle_snuff_line`.  The rest checks out: `use_candle`'s
+attach order (splitobj cap, `end_burn`, age merge / `spe` increment,
+ignite / goes-out, seven-candles, `obj_merge_light_sources`,
+`useupall`, `weight`), the cursed lotteries (`rn2(2)` then `rn2(3)`
+for oil / magic lamps, `d(2, 10)` for the spill), the lamp light
+(`begin_burn` after the deferred `check_unpaid`, on line next to it),
+and `light_cocktail`'s split1off / light-line / `makeknown` /
+`begin_burn` order are all C's.  The one remaining ordering
+difference -- C prints the lamp / candle on line (and the snuff line)
+BEFORE `begin_burn` / `end_burn`, the port calls the burn helper
+first -- is unobservable: `begin_burn` / `end_burn` emit no messages,
+so the event order is identical either way; left as is, recorded
+here rather than churned.  `light_cocktail`'s snuff arm prints before
+`end_burn` already, matching C.  Every deferred sub-branch is already
+a ledger row (4 `shop-billing`, 1 `hold-another-object`, apply.py
+75-79); nothing new was deferred, so the ledger stays **2007 rows /
+464 tokens** (unchanged -- `test_skip_markers` pin untouched).
+
+Mutation check: flipping the flicker verb selection to always
+singular (`vtense(None, "flicker")`) made the new plural pin FAIL with
+["The wax candles flickers for a moment, then die."]; the fix was
+restored and verified by read-back in the same sandbox script, then
+the pin went green again.  mypy / flake8 / Black clean; suite
+**6234 passed / 64 skipped** (6232 + 2 pins); `skip_marker` 8 passed.
+
 # PLAN-LIGHT phase E3: the three `light` rows in core/apply.py
 
 The three remaining `light` rows close. `use_candle` (apply.c

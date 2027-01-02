@@ -13,6 +13,29 @@ still bind.
 
 ## 2. Status
 
+**REVIEW-FIX ROUND 4 LANDED -- the E3 cursed-flicker verb agreement
+and a fidelity pass over `use_candle` / `use_lamp` / `light_cocktail`
+(apply.c 1389-1471, 1629-1703, 1705-1768).** `use_lamp`'s cursed
+flicker hard-coded "flickers" while only "die" went through `vtense`;
+C's `Tobjnam(obj, "flicker")` + `otense(obj, "die")` agrees both
+verbs with the stack's plurality, so the fix pluralizes the name
+(`makeplural`) and runs both verbs through
+`vtense(None if quan == 1 else "they", ...)` -- "The wax candles
+flicker for a moment, then die." (new pin
+`test_use_lamp_cursed_flicker_plural_candle_stack`, `SeqRng(0)`:
+candles take no `rn2(3)`).  The fidelity pass also fixed the candle
+snuff line to C's `You("snuff out %s.", yname(obj))` ("You snuff out
+your wax candle.", via `_snuff_owner_prefix`); draw order, the
+attach / split / merge / `useupall` / `weight` order and the
+`begin_burn` placement all check out (the one remaining burn-vs-
+message ordering difference is unobservable -- the burn helpers
+emit no messages).  No new deferred sub-branch: every shop / drop
+arm is already a ledger row, so **ledger 2007 rows / 464 tokens,
+unchanged**.  2 new pins; mutation-checked (the flicker verb
+flipped to always-singular killed the plural pin, restored with
+read-back).  mypy / flake8 / Black clean; suite **6234 passed /
+64 skipped** (6232 + 2); `skip_marker` 8 passed.
+
 **PLAN-LIGHT PHASE E3 LANDED -- the three `light` rows in
 `core/apply.py`.** `use_candle`'s candelabrum attach arm
 (apply.c 1389-1471: the `confirm` prompt, the splitobj cap at 7,

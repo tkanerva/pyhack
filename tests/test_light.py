@@ -3625,6 +3625,72 @@ def test_use_lamp_candle_flame_wording_and_blind():
     _use_lamp_candle_flame_wording_and_blind()
 
 
+def _use_lamp_cursed_flicker_plural_candle_stack():
+    """Pin (review fix on E3): the cursed flicker over a plural
+    stack (apply.c 1677-1679): Tobjnam(obj, "flicker") + otense(obj,
+    "die") agree on the plurality -- "The wax candles flicker for a
+    moment, then die.", not "flickers".  A cursed candle takes only
+    the rn2(2) draw (no rn2(3) -- candles are neither OIL_LAMP nor
+    MAGIC_LAMP), so SeqRng(0) suffices."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    candle = _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0",
+            ObjType.WAX_CANDLE,
+            (6, 4),
+            30,
+            quan=3,
+            cursed=True,
+            name="wax candle",
+        ),
+    )
+    events, spent = apply.use_lamp(world, "player", "candle_0", rng=SeqRng(0))
+    facts = []
+    if spent is not True or _messages(events) != [
+        "The wax candles flicker for a moment, then die."
+    ]:
+        facts.append(f"spent {spent!r} {_messages(events)!r}")
+    if candle.lamplit:
+        facts.append("flicker left the candle lit")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_cursed_flicker_plural_candle_stack():
+    _use_lamp_cursed_flicker_plural_candle_stack()
+
+
+def _use_lamp_candle_snuff_line():
+    """Pin (fidelity pass on E3): the candle snuff line (apply.c
+    1648-1649) is You("snuff out %s.", yname(obj)) -- "your wax
+    candle", not the bare name -- and end_burn snuffs it."""
+    from conftest import SeqRng
+    from core import apply
+    from core.timeout import begin_burn
+
+    world = _burn_world()
+    candle = _e3_carry(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    begin_burn(world, candle, False)
+    if not candle.lamplit:
+        raise AssertionError("fixture: candle not lit")
+    events, spent = apply.use_lamp(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True or _messages(events) != ["You snuff out your wax candle."]:
+        facts.append(f"spent {spent!r} {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(f"end_burn left: lamplit {candle.lamplit} {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_candle_snuff_line():
+    _use_lamp_candle_snuff_line()
+
+
 def _use_lamp_underwater_refusals():
     """Pin (E3): the Underwater refusals (apply.c 1653-1658) read
     `uinwater`: a candle answers the fire-and-water line, a lamp
