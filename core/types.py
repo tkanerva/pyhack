@@ -1941,6 +1941,13 @@ class You:
     # swallower regurgitates (gulpmu computes it, decrements it per
     # attack, and the 0 tail expels the hero).
     uswldtim: int = 0
+    # C: u.uinwater (you.h 431) -- the hero is in water (the
+    # Underwater macro, youprop.h 279).  No writer yet: the port
+    # has no water levels / pool-entry state, so the field reads
+    # False in every live world -- the PLAN-LIGHT phase E3 lighting
+    # arms (use_lamp / light_cocktail's Underwater refusals) read
+    # it through `you(hero).uinwater`.
+    uinwater: bool = False
     # C: u.uundetected (you.h 433, Bitfield 1) -- the hero is hiding
     # (a hider / hides-under / eel form, polyself.c 1777's ``dohide``
     # sets it; a mimic hero instead wears the M_AP_OBJECT /

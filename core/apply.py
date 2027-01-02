@@ -72,9 +72,11 @@ behind the new tokens, phase F closes the standing rows):
   SKIP: apply.c 4331-4333 — needs display — use_mirror (MIRROR; the mirror head is live, the `seemimic` / `mon_show` bodies are not)
   SKIP: apply.c 4334-4337 — needs bell — use_bell (BELL / BELL_OF_OPENING; the bell head is live, the `release_camera_demon` / `mon_show` bodies are not)
   SKIP: apply.c 4338-4340 — needs sanctum-endgame — use_candelabrum (CANDELABRUM_OF_INVOCATION)
-  SKIP: apply.c 1398-1440 — needs light — use_candle's candelabrum attach arm (the yn prompt, the splitobj cap at 7, the end_burn / begin_burn on attach; use_candle itself routes to use_lamp when no candelabrum is carried)
-  SKIP: apply.c 1631-1703 — needs light — use_lamp's cursed-flicker / oil-spill arms (the rn2(2) / rn2(3) lotteries; the on/off head is live)
-  SKIP: apply.c 1706-1760 — needs light — light_cocktail's split1off / unpaid-charge arms (the on/off head is live)
+  SKIP: apply.c 1448-1457 — needs shop-billing — use_candle's attach arm: the unpaid candle's verbalize / SetVoice shop line (shop_keeper / verbalize / bill_dummy_object unported; the attach itself is live, including the end_burn on the lit candle and the `obj_merge_light_sources` re-range)
+  SKIP: apply.c 1684-1685 — needs shop-billing — use_lamp's lamp / lantern `check_unpaid` on light (the on line is live; the bill update is not)
+  SKIP: apply.c 1690-1699 — needs shop-billing — use_lamp's candle `unpaid && costly_spot && age == 20 * oc_cost` verbalize / bill_dummy_object arm (the flame line is live)
+  SKIP: apply.c 1744-1755 — needs shop-billing — light_cocktail's unpaid `costly_spot` charge arm (check_unpaid / verbalize / bill_dummy_object; the light line and begin_burn are live)
+  SKIP: apply.c 1759-1765 — needs hold-another-object — light_cocktail's split1off tail (obj_extract_self / hold_another_object's encumbered drop; the port splits and keeps the one potion lit in the pack)
   SKIP: apply.c 4353-4355 — needs camera — use_camera (EXPENSIVE_CAMERA; the camera head is live, the `do_blinding_ray` / `zapyourself` bodies are not)
   SKIP: apply.c 4356-4358 — needs towel-state — use_towel (TOWEL)
   SKIP: apply.c 4359-4361 — needs detect — use_crystal_ball (CRYSTAL_BALL; the crystal-ball arm's body is live in core.detect)
@@ -209,13 +211,13 @@ def doapply(
         return use_tin_opener(world, hero_id, item_id, rng)
     if otyp in (int(O.WAX_CANDLE), int(O.TALLOW_CANDLE)):
         # C 4341-4344: use_candle -> use_lamp.
-        return use_candle(world, hero_id, item_id, rng)
+        return use_candle(world, hero_id, item_id, rng, confirm=confirm)
     if otyp in (int(O.OIL_LAMP), int(O.MAGIC_LAMP), int(O.BRASS_LANTERN)):
         # C 4345-4349: use_lamp.
         return use_lamp(world, hero_id, item_id, rng)
     if otyp == int(O.POT_OIL):
         # C 4350-4352: light_cocktail.
-        return light_cocktail(world, hero_id, item_id, rng)
+        return light_cocktail(world, hero_id, item_id, rng, confirm=confirm)
     # Phase E arms (apply.c 4244-4416, in C's switch order):
     # the blindfold / whip / grapple / leash / saddle / whistle /
     # stethoscope / mirror / bell / camera / towel / crystal-ball /
@@ -432,79 +434,303 @@ def use_tin_opener(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
     return events, True
 
 
+def _candelabrum_name(world: World, otmp: Item) -> str:
+    """C's `xname(otmp)` for the candelabrum attach line.
+
+    The port's `xname` reads the per-game knowledge tables (an
+    undiscovered row renders as its description, "candelabrum");
+    the fixtures carry the row name on `Item.name`, which is what
+    C's known row answers.  Prefer a stored name that is not the
+    generic demo placeholder, else fall back to `xname`."""
+    from .objnam import xname
+
+    if otmp.name and not otmp.name.startswith("item "):
+        return otmp.name
+    return xname(world, otmp)
+
+
 def _is_candle(item: Item) -> bool:
     """C: Is_candle(obj) -- a wax / tallow candle."""
     return int(item.otyp) in (int(O.WAX_CANDLE), int(O.TALLOW_CANDLE))
 
 
-def use_candle(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
-    """C: apply.c 1389-1440 -- `use_candle(&obj)`: with no
-    candelabrum carried (or one at spe == 7) it routes to
-    `use_lamp`; the candelabrum attach arm is a named skip."""
-    if you(world.actors[hero_id]).uswallow:
-        return [
-            MessageEvent("You have no elbow room."),
-        ], False
-    return use_lamp(world, hero_id, item_id, rng)
+def _lamp_word(item: Item) -> "str | None":
+    """C: use_lamp's `lamp` (apply.c 1634-1637) -- "lamp" for an
+    oil / magic lamp, "lantern" for a brass lantern, None for a
+    candle."""
+    if int(item.otyp) in (int(O.OIL_LAMP), int(O.MAGIC_LAMP)):
+        return "lamp"
+    if int(item.otyp) == int(O.BRASS_LANTERN):
+        return "lantern"
+    return None
+
+
+def _rn2(rng, n: int) -> int:
+    """C: `rn2(n)` (0..n-1) over the rng duck-type `doapply` rides
+    in: the `SeqRng` test stand-in's `rn2`, or `randint(0, n - 1)`
+    for a plain `randint` rng (the throw.py precedent)."""
+    if rng is not None and hasattr(rng, "rn2"):
+        return rng.rn2(n)
+    return rng.randint(0, n - 1)
+
+
+def _d(rng, n: int, x: int) -> int:
+    """C: `d(n, x)` -- the sum of `n` dice of `x` sides (1..x each)
+    over the rng duck-type (`SeqRng`'s `randint` stream, the
+    potions.py `_dice` precedent)."""
+    return sum(rng.randint(1, x) for _ in range(n))
+
+
+def use_candle(
+    world: World, hero_id: str, item_id: str, rng=None, confirm: bool = True
+) -> tuple:
+    """C: apply.c 1389-1471 -- `use_candle(&obj)`.
+
+    With no candelabrum carried (or one at spe == 7) it routes to
+    `use_lamp`; a `'n'` answer to the attach prompt does the same
+    (`confirm` is the `doapply` house answer channel, the
+    `pick_lock` precedent: True = C's `'y'`, False = `'n'`).
+    Otherwise the attach arm lands: the splitobj cap at 7 (the
+    leftover parent keeps the rest; `*optr = 0` -- the whole stack
+    is consumed -- when it fits), the `end_burn` on a lit candle,
+    the age merge and `spe` increment, the "magically ignite" /
+    "goes out" half, the "now has seven candles" line, the
+    `obj_merge_light_sources` re-range of a lit candelabrum, the
+    `useupall` of the attached candles and the candelabrum's
+    `weight` refresh.  The unpaid candle's shop-verbalize arm
+    (1448-1457) is a ledger row (`shop-billing`); `update_inventory`
+    is a no-op (the renderer redraws).
+
+    Returns `(events, spent_turn)`; the uswallow refusal spends no
+    turn, every other path does (C's `res` default)."""
+    hero = world.actors[hero_id]
+    if you(hero).uswallow:
+        return [MessageEvent("You have no elbow room.")], False
+    item = world.items.get(item_id)
+    if item is None or item.carrier != hero_id:
+        return [], False
+    otmp = _find_carried(world, hero_id, int(O.CANDELABRUM_OF_INVOCATION))
+    if otmp is None or otmp.spe == 7:
+        return use_lamp(world, hero_id, item_id, rng)
+    if not confirm:
+        return use_lamp(world, hero_id, item_id, rng)
+    from .mkobj import splitobj, weight
+    from .timeout import end_burn
+    from .invent import useupall
+
+    events: List[Event] = []
+    s = "candles" if item.quan != 1 else "candle"
+    attached = item
+    if otmp.spe + item.quan > 7:
+        attached = splitobj(world, item, 7 - otmp.spe)
+        s = "candles" if attached.quan != 1 else "candle"
+    was_lamplit = attached.lamplit
+    if was_lamplit:
+        end_burn(world, attached, True)
+    from .objnam import the
+
+    events.append(
+        MessageEvent(
+            f"You attach {attached.quan}{' more' if otmp.spe else ''} {s} to {the(_candelabrum_name(world, otmp))}."
+        )
+    )
+    if not otmp.spe or otmp.age > attached.age:
+        otmp.age = attached.age
+    otmp.spe += attached.quan
+    if otmp.lamplit and not was_lamplit:
+        from .hacklib_inflection import vtense
+
+        events.append(MessageEvent(f"The new {s} magically {vtense(s, 'ignite')}!"))
+    elif not otmp.lamplit and was_lamplit:
+        events.append(
+            MessageEvent(f"{'They go' if attached.quan > 1 else 'It goes'} out.")
+        )
+    # C 1448-1457: the unpaid candle's shop verbalize (SetVoice /
+    # verbalize / shop_keeper) is a ledger row (shop-billing).
+    if attached.quan < 7 and otmp.spe == 7:
+        events.append(
+            MessageEvent(
+                f"The {_candelabrum_name(world, otmp)} now has seven{' lit' if otmp.lamplit else ''} candles attached."
+            )
+        )
+    if otmp.lamplit:
+        from .light import obj_merge_light_sources
+
+        obj_merge_light_sources(world, otmp, otmp)
+    useupall(world, hero_id, attached)
+    otmp.owt = weight(world, otmp)
+    return events, True
 
 
 def use_lamp(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
     """C: apply.c 1630-1703 -- `use_lamp(obj)`: light / snuff a
     lamp, lantern or candle.
 
-    Live: the lamplit toggle (the on / off lines), the Underwater
-    refusal (constant False in the port -- named), the no-oil
+    Live: the lamplit toggle (the on / off lines, through
+    `timeout.end_burn` on the off half), the Underwater refusal
+    (the `uinwater` field, PLAN-LIGHT phase E3), the no-oil
     refusal (`age == 0` for a non-candle, `spe == 0` for a magic
-    lamp).  The cursed-flicker / oil-spill lotteries are named
-    skips (the `light` rows).  Returns `(events, spent_turn)` --
-    a turn is spent on every path (C's `res` default)."""
+    lamp, with the blind brass-lantern half answering the
+    "Nothing seems to happen." line), the cursed lotteries
+    (`rn2(2)` then, for oil / magic lamps, `rn2(3)` -- the spill
+    glib + the flicker / blind half), and the uncursed light
+    (the lamp / lantern on line, the candle flame line with the
+    blind punctuation, through `begin_burn`).  The
+    `check_unpaid` and candle costly-spot shop arms are ledger
+    rows (`shop-billing`).  Returns `(events, spent_turn)` -- a
+    turn is spent on every path (C's `res` default)."""
+    from .hacklib import is_blind
+    from .timeout import begin_burn, end_burn
+
     item = world.items.get(item_id)
     if item is None or item.carrier != hero_id:
         return [], False
+    hero = world.actors[hero_id]
+    lamp = _lamp_word(item)
     if item.lamplit:
-        item.lamplit = False  # C's end_burn(obj, TRUE)
-        if int(item.otyp) in (int(O.OIL_LAMP), int(O.MAGIC_LAMP)):
-            return [MessageEvent("Your lamp is now off.")], True
-        if int(item.otyp) == int(O.BRASS_LANTERN):
-            return [MessageEvent("Your lantern is now off.")], True
-        return [
-            MessageEvent(f"You snuff out {item.name}."),
-        ], True
-    # no-oil refusal
+        end_burn(world, item, True)
+        if lamp is not None:
+            return [
+                MessageEvent(f"{_snuff_owner_prefix(world, item)}{lamp} is now off.")
+            ], True
+        return [MessageEvent(f"You snuff out {item.name}.")], True
+    if you(hero).uinwater:
+        if _is_candle(item):
+            return [MessageEvent("Sorry, fire and water don't mix.")], True
+        return [MessageEvent("This is not a diving lamp.")], True
+    # magic lamps with an spe == 0 (wished for) cannot be lit
     if (not _is_candle(item) and item.age == 0) or (
         int(item.otyp) == int(O.MAGIC_LAMP) and item.spe == 0
     ):
         if int(item.otyp) == int(O.BRASS_LANTERN):
-            return [MessageEvent("Your lantern is out of power.")], True
+            if not is_blind(hero):
+                return [MessageEvent("Your lantern is out of power.")], True
+            return [MessageEvent("Nothing seems to happen.")], True
         return [MessageEvent(f"This {item.name} has no oil.")], True
-    item.lamplit = True
-    if int(item.otyp) in (int(O.OIL_LAMP), int(O.MAGIC_LAMP)):
-        return [MessageEvent("Your lamp is now on.")], True
-    if int(item.otyp) == int(O.BRASS_LANTERN):
-        return [MessageEvent("Your lantern is now on.")], True
-    # a candle: C's flame line
-    return [
+    if item.cursed and not _rn2(rng, 2):
+        if int(item.otyp) in (int(O.OIL_LAMP), int(O.MAGIC_LAMP)) and not _rn2(rng, 3):
+            from .rules import make_glib
+            from .worn import fingers_or_gloves
+
+            events: List[Event] = [
+                MessageEvent(
+                    f"The lamp spills and covers your {fingers_or_gloves(world, hero, True)} with oil."
+                )
+            ]
+            events += make_glib(world, hero_id, hero.glib + _d(rng, 2, 10))
+            return events, True
+        if not is_blind(hero):
+            from .hacklib_inflection import vtense
+
+            return [
+                MessageEvent(
+                    f"The {item.name} flickers for a moment, then "
+                    f"{vtense(None if item.quan == 1 else 'they', 'die')}."
+                )
+            ], True
+        return [MessageEvent("Nothing seems to happen.")], True
+    if lamp is not None:
+        # C 1685: check_unpaid(obj) -- a ledger row (shop-billing);
+        # the on line lands, then begin_burn (1701).
+        begin_burn(world, item, False)
+        return [
+            MessageEvent(f"{_snuff_owner_prefix(world, item)}{lamp} is now on.")
+        ], True
+    # a candle: C's flame line (1688-1689): `s_suffix(Yname2(obj))`
+    # + `plur(quan)` + `otense(obj, "burn")`.  Yname2 is the
+    # `_snuff_owner_prefix` + the bare name ("Your wax candle" /
+    # "Your wax candles"); the possessive keeps the C shape.
+    from .hacklib_inflection import makeplural, s_suffix
+
+    blind = is_blind(hero)
+    bare = item.name or "object"
+    if item.quan != 1:
+        bare = makeplural(bare)
+    events = [
         MessageEvent(
-            f"{item.name} flame{'s' if item.quan == 1 else ''} burns brightly!"
+            f"{s_suffix(_snuff_owner_prefix(world, item) + bare)} "
+            f"flame{'s' if item.quan != 1 else ''} "
+            f"{'burn' if item.quan != 1 else 'burns'}"
+            + ("." if blind else " brightly!")
         )
-    ], True
+    ]
+    # C 1690-1699: the unpaid costly-spot shop verbalize /
+    # bill_dummy_object arm is a ledger row (shop-billing).
+    begin_burn(world, item, False)
+    return events, True
 
 
-def light_cocktail(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
-    """C: apply.c 1705-1760 -- `light_cocktail(&obj)`: light a
+def light_cocktail(
+    world: World, hero_id: str, item_id: str, rng=None, confirm: bool = True
+) -> tuple:
+    """C: apply.c 1705-1768 -- `light_cocktail(&obj)`: light a
     potion of oil (or snuff a lit one).
 
-    Live: the lamplit toggle (the "You snuff the lit potion." /
-    "You light potion." lines).  The split1off and unpaid-charge
-    arms are named skips (`light` rows)."""
+    Live: the uswallow refusal, the lamplit snuff (through
+    `end_burn`, with the `!owornmask` freeinv / addinv re-merge),
+    the Underwater refusal, the split1off head (one potion split
+    off with `splitobj`, the original stack kept in the pack), the
+    light line, `makeknown` (through `apply_discovery`'s
+    DiscoveryEvent choke point), and `begin_burn` after the shop
+    billing.  The unpaid `costly_spot` charge arm (1744-1755) is a
+    ledger row (`shop-billing`) and the split1off tail's
+    `obj_extract_self` / `hold_another_object` drop (1759-1765) is
+    a ledger row (`hold-another-object`) -- the port keeps the
+    split-off potion lit in the hero's pack.  `confirm` is the
+    `doapply` house answer channel (accepted for signature
+    symmetry with `use_candle`; `light_cocktail` asks no prompt).
+    Returns `(events, spent_turn)`; the refusals spend no turn."""
+    from .invent import addinv, freeinv
+    from .mkobj import splitobj
+    from .timeout import begin_burn, end_burn
+
     item = world.items.get(item_id)
     if item is None or item.carrier != hero_id:
         return [], False
+    hero = world.actors[hero_id]
+    if you(hero).uswallow:
+        return [MessageEvent("You have no elbow room.")], False
     if item.lamplit:
-        item.lamplit = False
+        end_burn(world, item, True)
+        if not item.owornmask:
+            freeinv(world, hero_id, item)
+            item = addinv(world, hero_id, item)
         return [MessageEvent("You snuff the lit potion.")], True
-    item.lamplit = True
-    return [MessageEvent("You light potion.  It gives off a dim light.")], True
+    if you(hero).uinwater:
+        return [MessageEvent("There is not enough oxygen to sustain a fire.")], True
+    split1off = item.quan > 1
+    # C's shk_your reads the (still carried) obj before the split
+    # tail drops it; capture the prefix before splitobj frees the
+    # child, or the port's where-state would read it as "the".
+    prefix = _snuff_owner_prefix(world, item).lower()
+    if split1off:
+        item = splitobj(world, item, 1)
+    from .hacklib import is_blind
+
+    blind = is_blind(hero)
+    events: List[Event] = [
+        MessageEvent(
+            f"You light {prefix}potion."
+            + ("" if blind else "  It gives off a dim light.")
+        )
+    ]
+    # C 1744-1755: the unpaid costly_spot shop charge
+    # (check_unpaid / verbalize / bill_dummy_object) is a ledger
+    # row (shop-billing).
+    from .events import DiscoveryEvent
+    from .rules import process_events
+
+    # C 1756: makeknown(obj->otyp) -- the discovery choke point.
+    process_events(
+        world,
+        [DiscoveryEvent(otyp=int(item.otyp), item_id=item.id, mark_known=True)],
+        rng,
+    )
+    begin_burn(world, item, False)  # after shop billing
+    # C 1759-1765: obj_extract_self / hold_another_object drop is a
+    # ledger row (hold-another-object); the split potion stays lit
+    # in the pack.
+    return events, True
 
 
 def _snuff_owner_prefix(world: World, item: Item) -> str:

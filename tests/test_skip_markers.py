@@ -1620,7 +1620,18 @@ def test_the_ledger_size_is_pinned():
     # KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit):
     # `snuff-candle` (kick x2), `candles` (throw x2 + mthrowu) and
     # `lit-object` (mhitm + uhitm): 467 - 3 = 464 tokens.
-    assert len(skips) == 2005 and len(tokens) == 464 and bad == [], facts
+    # PLAN-LIGHT phase E3 (the three `light` rows in core/apply.py
+    # -- use_candle's candelabrum attach arm, use_lamp's cursed-
+    # flicker / oil-spill arms, light_cocktail's split1off /
+    # unpaid arms): 3 rows CLOSED, 5 rows OPENED -- use_candle's
+    # unpaid shop-verbalize (1448-1457, `shop-billing`), use_lamp's
+    # check_unpaid (1684-1685, `shop-billing`) and candle costly-
+    # spot arm (1690-1699, `shop-billing`), light_cocktail's
+    # unpaid costly_spot charge (1744-1755, `shop-billing`) and
+    # the split1off drop tail (1759-1765, `hold-another-object`):
+    # 2005 - 3 + 5 = 2007 rows; the `light` token keeps its 8 rows
+    # in core/light.py, so no token moves: tokens remain 464.
+    assert len(skips) == 2007 and len(tokens) == 464 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

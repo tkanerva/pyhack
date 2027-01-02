@@ -1,3 +1,47 @@
+# PLAN-LIGHT phase E3: the three `light` rows in core/apply.py
+
+The three remaining `light` rows close. `use_candle` (apply.c
+1389-1471) gains the candelabrum attach arm: no candelabrum
+carried, one at spe == 7, or a `'n'` answer (`confirm`, threaded
+from `doapply`) routes to `use_lamp`; otherwise the splitobj cap
+at 7 (the leftover parent keeps the rest, `*optr = 0` when it
+fits), the `end_burn` on a lit candle, the age merge and `spe`
+increment, the "magically ignite" / "goes out" half, the "now has
+seven candles" line, the `obj_merge_light_sources` re-range of a
+lit candelabrum, the `useupall` and the candelabrum's `weight`
+refresh. `use_lamp` (apply.c 1630-1703) gains the cursed
+lotteries (`rn2(2)`, then `rn2(3)` for oil / magic lamps: the oil
+spill through `make_glib` / `fingers_or_gloves`, the flicker and
+blind "Nothing seems to happen." half), the Underwater refusals,
+the blind brass-lantern no-oil line, and `begin_burn` / `end_burn`
+on every light / snuff. `light_cocktail` (apply.c 1705-1768)
+gains the snuff re-merge (`freeinv` / `addinv` when unworn), the
+Underwater refusal, the split1off head (one potion split off,
+the light line, `makeknown` through the DiscoveryEvent choke
+point, `begin_burn` after the billing). The Underwater reads now
+land on a real `You.uinwater` field (you.h 431, the `Underwater`
+macro), filed in `conftest.YOU_FIELDS` and the frozen
+`test_monster_shape` list.
+
+What moved in the ledger: 3 rows closed, 5 opened -- the unpaid
+candle's shop-verbalize (apply.c 1448-1457), `use_lamp`'s
+`check_unpaid` (1684-1685) and candle costly-spot arm
+(1690-1699), `light_cocktail`'s unpaid `costly_spot` charge
+(1744-1755), all `shop-billing`, and the split1off drop tail
+(1759-1765, `hold-another-object`). **2005 - 3 + 5 = 2007 rows /
+464 tokens** (`light` keeps its 8 `core/light.py` rows, so no
+token moves). 14 new pins in `tests/test_light.py` (the cap
+boundary, the lit-candelabrum ignite / re-range, the lit-candle
+goes-out, the cursed spill / flicker lotteries, the flame
+wording, the refusals, the split and the re-merge); the
+`test_applyD` fixtures were re-grounded (the cocktail needs fuel
+in `age`, the light line carries `shk_your`'s "your "). Mutation
+check: the cap `> 7` -> `> 8` first survived, so the cap pin
+gained a spe 6 + quan 2 boundary case; the mutation then killed
+it and was restored with read-back. mypy / flake8 / Black
+clean; suite **6232 passed / 64 skipped** (6218 + 14 pins);
+`skip_marker` 8 passed.
+
 # PLAN-LIGHT phase E2: the snuff
 
 `core/apply.py` gains the apply.c snuff pair -- `snuff_candle`

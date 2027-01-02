@@ -67,7 +67,7 @@ from core.timeout import (
 )
 from core.types import TimerFunc
 from core.objects import ObjType, W_ARM
-from core.types import DoorMask, Item, ObjectType, TerrainType, Tile
+from core.types import DoorMask, Item, ObjectType, TerrainType, Tile, you
 from core.vision import (
     COULD_SEE,
     IN_SIGHT,
@@ -3144,3 +3144,618 @@ def _throwit_landing_snuffs():
 
 def test_throwit_landing_snuffs():
     _throwit_landing_snuffs()
+
+
+# ============================================================
+# Phase E3: the three `light` rows in core/apply.py
+# ============================================================
+#
+# use_candle's candelabrum attach arm (apply.c 1389-1471), use_lamp's
+# cursed-flicker / oil-spill arms (1630-1703) and light_cocktail's
+# split1off / unpaid arms (1705-1768), over the landed
+# timeout.begin_burn / end_burn and invent.splitobj / useupall /
+# freeinv / addinv.  The fixtures use `_burn_world` / `_burn_obj`
+# (carried items go through `_carry`, so begin_burn resolves the
+# hero's square) and `SeqRng` for the cursed lotteries: rn2(2)
+# first (0 = the cursed arm), then rn2(3) for oil / magic lamps
+# (0 = the spill), then d(2, 10) as two randint(1, 10) draws.
+
+
+def _e3_carry(world, item, mon_id="player"):
+    item.pos = None
+    _carry(world, item, mon_id)
+    world.items[item.id] = item
+    return item
+
+
+def _use_candle_no_candelabrum_routes_to_use_lamp():
+    """Pin (E3): use_candle with no candelabrum carried routes to
+    use_lamp (apply.c 1404-1407): the candle lights through
+    begin_burn, with the flame line, and draws nothing (uncursed)."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    candle = _e3_carry(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    events, spent = apply.use_candle(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != ["Your wax candle's flame burns brightly!"]:
+        facts.append(f"messages {_messages(events)!r}")
+    if not candle.lamplit:
+        facts.append("candle not lit")
+    if [ls.id for ls in world.light_sources] != ["candle_0"]:
+        facts.append(f"sources {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_use_candle_no_candelabrum_routes_to_use_lamp():
+    _use_candle_no_candelabrum_routes_to_use_lamp()
+
+
+def _use_candle_confirm_no_routes_to_use_lamp():
+    """Pin (E3): a `'n'` answer to the attach prompt routes to
+    use_lamp (apply.c 1418-1421): the candelabrum keeps its spe
+    and the candle lights on its own."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    lab = _e3_carry(
+        world,
+        _burn_obj(
+            "lab_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            30,
+            spe=2,
+            name="candelabrum of invocation",
+        ),
+    )
+    _e3_carry(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    events, spent = apply.use_candle(
+        world, "player", "candle_0", rng=SeqRng(), confirm=False
+    )
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != ["Your wax candle's flame burns brightly!"]:
+        facts.append(f"messages {_messages(events)!r}")
+    if lab.spe != 2 or "candle_0" not in world.items:
+        facts.append(
+            f"candelabrum spe {lab.spe} / candle present: {'candle_0' in world.items}"
+        )
+    assert not facts, str(facts)
+
+
+def test_use_candle_confirm_no_routes_to_use_lamp():
+    _use_candle_confirm_no_routes_to_use_lamp()
+
+
+def _use_candle_attach_basic():
+    """Pin (E3): the attach arm (apply.c 1422-1470): the candle is
+    consumed, spe increments, the age merges toward the younger
+    candle, and the attach line carries the plural / "more" shape."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    lab = _e3_carry(
+        world,
+        _burn_obj(
+            "lab_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            40,
+            spe=2,
+            name="candelabrum of invocation",
+        ),
+    )
+    _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=3, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_candle(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != [
+        "You attach 3 more candles to the candelabrum of invocation."
+    ]:
+        facts.append(f"messages {_messages(events)!r}")
+    if lab.spe != 5:
+        facts.append(f"candelabrum spe {lab.spe}, expected 5")
+    if lab.age != 30:
+        facts.append(f"candelabrum age {lab.age}, expected 30 (younger candle wins)")
+    if "candle_0" in world.items:
+        facts.append("attached candle was not consumed (useupall)")
+    if lab.owt <= 0:
+        facts.append(f"candelabrum owt not refreshed: {lab.owt}")
+    assert not facts, str(facts)
+
+
+def test_use_candle_attach_basic():
+    _use_candle_attach_basic()
+
+
+def _use_candle_attach_cap_at_seven_splits():
+    """Pin (E3): the cap (apply.c 1423-1427): spe 5 + quan 4 > 7
+    splits only 2 candles off; the parent keeps 2, the candelabrum
+    reaches 7 and the "now has seven candles" line fires."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    lab = _e3_carry(
+        world,
+        _burn_obj(
+            "lab_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            40,
+            spe=5,
+            name="candelabrum of invocation",
+        ),
+    )
+    candle = _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=4, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_candle(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != [
+        "You attach 2 more candles to the candelabrum of invocation.",
+        "The candelabrum of invocation now has seven candles attached.",
+    ]:
+        facts.append(f"messages {_messages(events)!r}")
+    if lab.spe != 7:
+        facts.append(f"candelabrum spe {lab.spe}, expected 7")
+    if candle.quan != 2 or candle.id not in world.items:
+        facts.append(
+            f"parent stack: quan {candle.quan} present {candle.id in world.items}"
+        )
+    # boundary: spe 6 + quan 2 = 8 > 7 splits exactly one (7 - 6);
+    # a cap of 8 would attach both and reach spe 8.
+    world = _burn_world()
+    lab = _e3_carry(
+        world,
+        _burn_obj(
+            "lab_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            40,
+            spe=6,
+            name="candelabrum of invocation",
+        ),
+    )
+    candle = _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=2, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_candle(world, "player", "candle_0", rng=SeqRng())
+    if spent is not True or _messages(events) != [
+        "You attach 1 more candle to the candelabrum of invocation.",
+        "The candelabrum of invocation now has seven candles attached.",
+    ]:
+        facts.append(f"boundary: spent {spent!r} {_messages(events)!r}")
+    if lab.spe != 7:
+        facts.append(f"boundary: candelabrum spe {lab.spe}, expected 7")
+    if candle.quan != 1:
+        facts.append(f"boundary: parent quan {candle.quan}, expected 1")
+    assert not facts, str(facts)
+
+
+def test_use_candle_attach_cap_at_seven_splits():
+    _use_candle_attach_cap_at_seven_splits()
+
+
+def _use_candle_attach_lit_candelabrum_ignites_and_reranges():
+    """Pin (E3): attaching an unlit candle to a lit candelabrum
+    (apply.c 1444-1445, 1462-1463): the "magically ignite" line
+    and obj_merge_light_sources re-ranges the candelabrum's
+    source to candle_light_range(spe)."""
+    from conftest import SeqRng
+    from core import apply
+    from core.timeout import begin_burn
+
+    world = _burn_world()
+    lab = _e3_carry(
+        world,
+        _burn_obj(
+            "lab_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            30,
+            spe=2,
+            name="candelabrum of invocation",
+        ),
+    )
+    begin_burn(world, lab, False)  # spe 2 -> radius 2
+    _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=1, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_candle(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != [
+        "You attach 1 more candle to the candelabrum of invocation.",
+        "The new candle magically ignites!",
+    ]:
+        facts.append(f"messages {_messages(events)!r}")
+    if lab.spe != 3 or not lab.lamplit:
+        facts.append(f"candelabrum spe {lab.spe} lamplit {lab.lamplit}")
+    if [ls.range for ls in world.light_sources] != [2]:
+        facts.append(f"source range {[ls.range for ls in world.light_sources]!r}")
+    assert not facts, str(facts)
+
+
+def test_use_candle_attach_lit_candelabrum_ignites_and_reranges():
+    _use_candle_attach_lit_candelabrum_ignites_and_reranges()
+
+
+def _use_candle_attach_lit_candle_to_unlit_candelabrum_goes_out():
+    """Pin (E3): attaching a lit candle to an unlit candelabrum
+    (apply.c 1435-1437, 1446-1447): end_burn snuffs the candle
+    (source gone, lamplit clear) before the attach, and the
+    "It goes out." line follows the attach line."""
+    from conftest import SeqRng
+    from core import apply
+    from core.timeout import begin_burn
+
+    world = _burn_world()
+    lab = _e3_carry(
+        world,
+        _burn_obj(
+            "lab_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            30,
+            spe=1,
+            name="candelabrum of invocation",
+        ),
+    )
+    candle = _e3_carry(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    begin_burn(world, candle, False)
+    if not candle.lamplit:
+        raise AssertionError("fixture: candle not lit")
+    events, spent = apply.use_candle(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != [
+        "You attach 1 more candle to the candelabrum of invocation.",
+        "It goes out.",
+    ]:
+        facts.append(f"messages {_messages(events)!r}")
+    if lab.spe != 2 or lab.lamplit:
+        facts.append(f"candelabrum spe {lab.spe} lamplit {lab.lamplit}")
+    if world.light_sources:
+        facts.append(f"light sources survived the end_burn: {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_use_candle_attach_lit_candle_to_unlit_candelabrum_goes_out():
+    _use_candle_attach_lit_candle_to_unlit_candelabrum_goes_out()
+
+
+def _use_lamp_cursed_spill_glib():
+    """Pin (E3): the cursed oil-lamp spill (apply.c 1672-1676):
+    rn2(2) == 0 and rn2(3) == 0, the spill line and
+    make_glib(hero.glib + d(2, 10)) -- SeqRng(0, 0, 4, 5) draws
+    rn2(2)=0, rn2(3)=0, then two randint(1, 10) dice = 9."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    hero = world.hero
+    hero.glib = 3
+    lamp = _e3_carry(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, cursed=True, name="oil lamp"),
+    )
+    events, spent = apply.use_lamp(world, "player", "lamp_0", rng=SeqRng(0, 0, 4, 5))
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != ["The lamp spills and covers your fingers with oil."]:
+        facts.append(f"messages {_messages(events)!r}")
+    if hero.glib != 3 + 9:
+        facts.append(f"glib {hero.glib}, expected 12")
+    if lamp.lamplit:
+        facts.append("spill left the lamp lit")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_cursed_spill_glib():
+    _use_lamp_cursed_spill_glib()
+
+
+def _use_lamp_cursed_flicker_and_blind():
+    """Pin (E3): the cursed flicker (apply.c 1677-1681): rn2(2)
+    == 0 and rn2(3) != 0 -- the die line when sighted, the
+    "Nothing seems to happen." line when blind.  A cursed
+    brass lantern takes the flicker arm too (no rn2(3) draw)."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    lamp = _e3_carry(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, cursed=True, name="oil lamp"),
+    )
+    events, spent = apply.use_lamp(world, "player", "lamp_0", rng=SeqRng(0, 2))
+    facts = []
+    if spent is not True or _messages(events) != [
+        "The oil lamp flickers for a moment, then dies."
+    ]:
+        facts.append(f"sighted flicker: spent {spent!r} {_messages(events)!r}")
+    if lamp.lamplit:
+        facts.append("flicker left the lamp lit")
+    world = _burn_world(blind=5)
+    lamp = _e3_carry(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, cursed=True, name="oil lamp"),
+    )
+    events, spent = apply.use_lamp(world, "player", "lamp_0", rng=SeqRng(0, 2))
+    if spent is not True or _messages(events) != ["Nothing seems to happen."]:
+        facts.append(f"blind flicker: spent {spent!r} {_messages(events)!r}")
+    world = _burn_world()
+    _e3_carry(
+        world,
+        _burn_obj(
+            "lantern_0",
+            ObjType.BRASS_LANTERN,
+            (6, 4),
+            30,
+            cursed=True,
+            name="brass lantern",
+        ),
+    )
+    events, spent = apply.use_lamp(world, "player", "lantern_0", rng=SeqRng(0))
+    if spent is not True or _messages(events) != [
+        "The brass lantern flickers for a moment, then dies."
+    ]:
+        facts.append(f"lantern flicker: spent {spent!r} {_messages(events)!r}")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_cursed_flicker_and_blind():
+    _use_lamp_cursed_flicker_and_blind()
+
+
+def _use_lamp_uncursed_lights_and_snuffs_via_burn():
+    """Pin (E3): the uncursed light (apply.c 1684-1686, 1701)
+    lights through begin_burn (timer + source, age debited) and
+    the off half end_burns it (source gone, timer stopped)."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    lamp = _e3_carry(
+        world, _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp")
+    )
+    events, spent = apply.use_lamp(world, "player", "lamp_0", rng=SeqRng())
+    facts = []
+    if spent is not True or _messages(events) != ["Your lamp is now on."]:
+        facts.append(f"on: spent {spent!r} {_messages(events)!r}")
+    if not lamp.lamplit or lamp.age != 25:
+        facts.append(f"begin_burn state: lamplit {lamp.lamplit} age {lamp.age}")
+    if [ls.id for ls in world.light_sources] != ["lamp_0"]:
+        facts.append(f"sources {world.light_sources!r}")
+    events, spent = apply.use_lamp(world, "player", "lamp_0", rng=SeqRng())
+    if spent is not True or _messages(events) != ["Your lamp is now off."]:
+        facts.append(f"off: spent {spent!r} {_messages(events)!r}")
+    if lamp.lamplit or world.light_sources:
+        facts.append(f"end_burn left: lamplit {lamp.lamplit} {world.light_sources!r}")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_uncursed_lights_and_snuffs_via_burn():
+    _use_lamp_uncursed_lights_and_snuffs_via_burn()
+
+
+def _use_lamp_candle_flame_wording_and_blind():
+    """Pin (E3): the candle flame line (apply.c 1688-1689):
+    "Your wax candle's flame burns brightly!" sighted,
+    "Your wax candle's flame burns." blind, and a stack's
+    plural possessive with no `s` on flame."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    candle = _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=1, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_lamp(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True or _messages(events) != [
+        "Your wax candle's flame burns brightly!"
+    ]:
+        facts.append(f"sighted: spent {spent!r} {_messages(events)!r}")
+    if not candle.lamplit:
+        facts.append("candle not lit")
+    world = _burn_world(blind=5)
+    _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=1, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_lamp(world, "player", "candle_0", rng=SeqRng())
+    if spent is not True or _messages(events) != ["Your wax candle's flame burns."]:
+        facts.append(f"blind: spent {spent!r} {_messages(events)!r}")
+    world = _burn_world()
+    _e3_carry(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=3, name="wax candle"
+        ),
+    )
+    events, spent = apply.use_lamp(world, "player", "candle_0", rng=SeqRng())
+    if spent is not True or _messages(events) != [
+        "Your wax candles' flames burn brightly!"
+    ]:
+        facts.append(f"stack: spent {spent!r} {_messages(events)!r}")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_candle_flame_wording_and_blind():
+    _use_lamp_candle_flame_wording_and_blind()
+
+
+def _use_lamp_underwater_refusals():
+    """Pin (E3): the Underwater refusals (apply.c 1653-1658) read
+    `uinwater`: a candle answers the fire-and-water line, a lamp
+    the diving-lamp line, and neither lights."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    you(world.hero).uinwater = True
+    candle = _e3_carry(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    events, spent = apply.use_lamp(world, "player", "candle_0", rng=SeqRng())
+    facts = []
+    if spent is not True or _messages(events) != ["Sorry, fire and water don't mix."]:
+        facts.append(f"candle: spent {spent!r} {_messages(events)!r}")
+    world = _burn_world()
+    you(world.hero).uinwater = True
+    lamp = _e3_carry(
+        world, _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp")
+    )
+    events, spent = apply.use_lamp(world, "player", "lamp_0", rng=SeqRng())
+    if spent is not True or _messages(events) != ["This is not a diving lamp."]:
+        facts.append(f"lamp: spent {spent!r} {_messages(events)!r}")
+    if candle.lamplit or lamp.lamplit or world.light_sources:
+        facts.append("underwater arm lit something")
+    assert not facts, str(facts)
+
+
+def test_use_lamp_underwater_refusals():
+    _use_lamp_underwater_refusals()
+
+
+def _light_cocktail_splits_one_off_and_lights():
+    """Pin (E3): the split1off head (apply.c 1737-1742): a stack
+    of 3 splits one potion off (the parent keeps 2), the light
+    line carries the shk_your prefix, and begin_burn lights the
+    split potion at radius 1."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    oil = _e3_carry(
+        world,
+        _burn_obj("oil_0", ObjType.POT_OIL, (6, 4), 10, quan=3, name="potion of oil"),
+    )
+    events, spent = apply.light_cocktail(world, "player", "oil_0", rng=SeqRng())
+    facts = []
+    if spent is not True:
+        facts.append(f"spent {spent!r}")
+    if _messages(events) != ["You light your potion.  It gives off a dim light."]:
+        facts.append(f"messages {_messages(events)!r}")
+    if oil.quan != 2:
+        facts.append(f"parent quan {oil.quan}, expected 2")
+    lit = [
+        it
+        for it in world.items.values()
+        if it.otyp == int(ObjType.POT_OIL) and it.lamplit
+    ]
+    if len(lit) != 1 or lit[0].quan != 1:
+        facts.append(f"lit potions: {[(it.id, it.quan) for it in lit]!r}")
+    # C 1762 drops the split potion; the port keeps it lit in the
+    # pack (the hold-another-object ledger row), so no source is
+    # created: begin_burn's free-item guard is C's impossible() arm.
+    assert not facts, str(facts)
+
+
+def test_light_cocktail_splits_one_off_and_lights():
+    _light_cocktail_splits_one_off_and_lights()
+
+
+def _light_cocktail_snuff_remerges():
+    """Pin (E3): the snuff re-merge (apply.c 1717-1731): a lit
+    potion snuffs through end_burn and, unworn, goes through
+    freeinv / addinv -- back in the hero's pack, unlit."""
+    from conftest import SeqRng
+    from core import apply
+    from core.timeout import begin_burn
+
+    world = _burn_world()
+    oil = _e3_carry(
+        world, _burn_obj("oil_0", ObjType.POT_OIL, (6, 4), 10, name="potion of oil")
+    )
+    begin_burn(world, oil, False)
+    if not oil.lamplit:
+        raise AssertionError("fixture: oil not lit")
+    events, spent = apply.light_cocktail(world, "player", "oil_0", rng=SeqRng())
+    facts = []
+    if spent is not True or _messages(events) != ["You snuff the lit potion."]:
+        facts.append(f"snuff: spent {spent!r} {_messages(events)!r}")
+    if oil.lamplit or world.light_sources:
+        facts.append(f"end_burn left: lamplit {oil.lamplit} {world.light_sources!r}")
+    if oil.carrier != "player" or oil not in world.hero.inventory:
+        facts.append(f"re-merge lost the potion: carrier {oil.carrier!r}")
+    assert not facts, str(facts)
+
+
+def test_light_cocktail_snuff_remerges():
+    _light_cocktail_snuff_remerges()
+
+
+def _light_cocktail_refusals():
+    """Pin (E3): the refusals (apply.c 1712-1715, 1732-1735):
+    uswallow answers "You have no elbow room." and Underwater
+    the oxygen line, both without a turn and without lighting."""
+    from conftest import SeqRng
+    from core import apply
+
+    world = _burn_world()
+    you(world.hero).uswallow = True
+    oil = _e3_carry(
+        world, _burn_obj("oil_0", ObjType.POT_OIL, (6, 4), 10, name="potion of oil")
+    )
+    events, spent = apply.light_cocktail(world, "player", "oil_0", rng=SeqRng())
+    facts = []
+    if spent is not False or _messages(events) != ["You have no elbow room."]:
+        facts.append(f"uswallow: spent {spent!r} {_messages(events)!r}")
+    world = _burn_world()
+    you(world.hero).uinwater = True
+    oil = _e3_carry(
+        world, _burn_obj("oil_0", ObjType.POT_OIL, (6, 4), 10, name="potion of oil")
+    )
+    events, spent = apply.light_cocktail(world, "player", "oil_0", rng=SeqRng())
+    if spent is not True or _messages(events) != [
+        "There is not enough oxygen to sustain a fire."
+    ]:
+        facts.append(f"underwater: spent {spent!r} {_messages(events)!r}")
+    if oil.lamplit or world.light_sources:
+        facts.append("refusal lit the potion")
+    assert not facts, str(facts)
+
+
+def test_light_cocktail_refusals():
+    _light_cocktail_refusals()

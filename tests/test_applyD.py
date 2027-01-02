@@ -91,13 +91,18 @@ def test_use_lamp_no_oil():
 
 def test_light_cocktail_toggle():
     hero = make_hero()
-    oil = _item(O.POT_OIL)
+    # age > 0: C potions carry fuel in age and begin_burn no-ops
+    # at age == 0 (timeout.c 1718), so the stub's age-0 fixture
+    # cannot light (PLAN-LIGHT phase E3 re-grounding).
+    oil = _item(O.POT_OIL, age=10)
     w = make_world(hero=hero, items=[oil])
     equip(w, hero, oil)
     events, spent = apply.light_cocktail(w, "player", oil.id, rng=SeqRng())
     assert spent is True
     assert oil.lamplit is True
-    assert events == [MessageEvent("You light potion.  It gives off a dim light.")]
+    # C 1741: "You light %spotion." with shk_your's "your " prefix
+    # (PLAN-LIGHT phase E3 re-grounding of the stub's bare line).
+    assert events == [MessageEvent("You light your potion.  It gives off a dim light.")]
     events, spent = apply.light_cocktail(w, "player", oil.id, rng=SeqRng())
     assert spent is True
     assert oil.lamplit is False

@@ -107,6 +107,7 @@ YOU_FIELDS = (
     "ustuck_mid",  # C: u.ustuck_mid -- the gulpmm mid-swap marker
     "uswallow",  # C: u.uswallow -- the hero is inside u.ustuck
     "uswldtim",  # C: u.uswldtim -- the swallow countdown
+    "uinwater",  # C: u.uinwater -- the hero is in water (Underwater)
     "digging",  # C: svc.context.digging -- the multi-turn dig state (PLAN-APPLY phase 0)
 )
 

@@ -1,11 +1,10 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A, B1, B2, C, D, E1 AND E2 LANDED; review-fix
-round 3 landed (see the phase-E section); phase E continues with E3
-(the three `light` rows in `core/apply.py`) and E4 (`potions.py`
-298 / 1191 / 1861 / 1991 and `scrolls.py` 425 / 1760), then phase H
-(the wizard / sanity rows) and phase F (the artifact light, which
-waits on the artifact table).**  Phase B is
+**Status: PHASES 0, A, B1, B2, C, D, E1, E2 AND E3 LANDED; review-fix
+round 3 landed (see the phase-E section); phase E continues with E4
+(`potions.py` 298 / 1191 / 1861 / 1991 and `scrolls.py` 423 / 1758),
+then phase H (the wizard / sanity rows) and phase F (the artifact
+light, which waits on the artifact table).**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
@@ -22,7 +21,11 @@ snuff (`core/apply.py`'s `snuff_candle` / `snuff_lit`, apply.c
 mhitm, uhitm, mhitu, scrolls' `_stripspe`): **2015 - 10 = 2005
 rows / 467 - 3 = 464 tokens** (three tokens retired:
 `snuff-candle`, `candles` and `lit-object`), suite **6218 passed /
-64 skipped** (6196 + 22 pins).  And review-fix round 3 fixed
+64 skipped** (6196 + 22 pins).  Phase E3 landed the three `light`
+rows in `core/apply.py` (use_candle's candelabrum attach arm,
+use_lamp's cursed-flicker / oil-spill arms, light_cocktail's
+split1off / unpaid arms): **2005 - 3 + 5 = 2007 rows / 464
+tokens**, suite **6232 passed / 64 skipped** (6218 + 14 pins).  And review-fix round 3 fixed
 the five issues from the A-E1
 code review without moving the ledger.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
@@ -365,11 +368,20 @@ tokens** (three tokens retired: `snuff-candle`, `candles`,
 `lamp-state` keeps its other rows); suite **6218 passed / 64
 skipped** (6196 + 22 pins).  The rest of phase E splits into:
 
-- **E3** -- the three `light` rows in `core/apply.py`
+- **E3 LANDED** -- the three `light` rows in `core/apply.py`
   (use_candle's candelabrum attach arm, use_lamp's cursed-flicker /
-  oil-spill arms, light_cocktail's split1off / unpaid arms),
+  oil-spill arms, light_cocktail's split1off / unpaid arms): the
+  attach arm (splitobj cap at 7, `end_burn` / `spe` merge,
+  `obj_merge_light_sources`), the cursed lotteries (`rn2(2)` /
+  `rn2(3)`, spill glib), the Underwater refusals (a real
+  `You.uinwater`), `begin_burn` / `end_burn` on every light / snuff,
+  and `light_cocktail`'s split1off head and snuff re-merge.  3 rows
+  closed, 5 opened (4 `shop-billing`, 1 `hold-another-object`):
+  **2005 - 3 + 5 = 2007 rows / 464 tokens**; 14 new pins, suite
+  **6232 passed / 64 skipped**.  (Commit sha: see CHANGES.md /
+  `git log`.)
 - **E4** -- `core/potions.py` 298 / 1191 / 1861 / 1991 and
-  `core/scrolls.py` 425 / 1760 (litroom's dousing walk),
+  `core/scrolls.py` 423 / 1758 (litroom's dousing walk),
 - then phase H (the wizard / sanity rows) and phase F (the
   artifact light, which waits on the artifact table).
 
