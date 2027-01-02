@@ -378,8 +378,7 @@ skipped** (6196 + 22 pins).  The rest of phase E splits into:
   and `light_cocktail`'s split1off head and snuff re-merge.  3 rows
   closed, 5 opened (4 `shop-billing`, 1 `hold-another-object`):
   **2005 - 3 + 5 = 2007 rows / 464 tokens**; 14 new pins, suite
-  **6232 passed / 64 skipped**.  (Commit sha: see CHANGES.md /
-  `git log`.)
+  **6232 passed / 64 skipped**.  Commit `7f005e0`.
 - **E4** -- `core/potions.py` 298 / 1191 / 1861 / 1991 and
   `core/scrolls.py` 423 / 1758 (litroom's dousing walk),
 - then phase H (the wizard / sanity rows) and phase F (the
