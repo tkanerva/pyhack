@@ -1,6 +1,6 @@
 # PLAN-ARTIFACTS.md — the artifact subsystem (`src/artifact.c` + `include/artilist.h`)
 
-**Status: NOT STARTED (phase 0).**  Written against the tree at commit
+**Status: phase 0 LANDED; phase A in progress.**  Phase 0 added five `artifacts` `SKIP:` rows (mkobj.c 889-893, 1098-1102, 1252-1256; objnam.c 660-661, 1006-1008) for a ledger of 2011 rows / 462 tokens.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Companion to `PLAN-EQUIPMENT.md` §5 phase G, which named the
 three phases G1/G2/G3 and the design decisions; this file is the
@@ -46,7 +46,7 @@ artifact naming in `objnam`, no `#invoke`, no `artifact_hit`.
 
 | Phase | Module | C (fn) | Effort | Depends on |
 |---|---|---|---|---|
-| 0 | the ledger truth (no code) | — | S | — |
+| 0 | the ledger truth (no code) | — | S | — | LANDED -- five rows added, 2006 + 5 = 2011 rows / 462 tokens |
 | A | `core/artifact_data.py` (generated) + the table loader | artifact.c 86-116, 150-156 | S | — |
 | B | `core/artifact.py` — the state + the queries | artifact.c 328-513, 1112-1143, 2807-2833, 2298-2305 | M | A |
 | C | `core/artifact.py` — the predicates | artifact.c 515-571, 574-623, 625-709, 715-893, 978-1109, 2319-2370, 2375-2424, 2774-2803 | L | B |
@@ -57,13 +57,17 @@ artifact naming in `objnam`, no `#invoke`, no `artifact_hit`.
 | H | `core/artifact.py` — the 5.0 touch family | artifact.c 2507-2705 | M | C |
 | I | the disclosure + the closure sweep | artifact.c 1146-1209 | M | all |
 
-### Phase 0 — the ledger truth (S, comments only)
+### Phase 0 — the ledger truth (S, comments only) — LANDED (2006 + 5 = 2011 rows, tokens remain 462)
 
 - The 72 home rows exist already (`core/artifact.py`'s docstring).  The
-  wave adds the **only missing rows**: the three `mkobj` / `objnam` /
-  `wish` sites that read a `oartifact` today without a marker, and the
-  `artifact.c 118-146` pair is re-tokenised from `save-format` to the
-  save plan's own bookkeeping (it stays `save-format`).
+  wave added the **only missing rows**: the three `mkobj` `mk_artifact`
+  call sites (mkobj.c 889-893, 1098-1102, 1252-1256) and the two
+  `objnam` `xname` / `doname` artifact arms (objnam.c 660-661,
+  1006-1008).  The wish path needed none: `zap.py` already carries the
+  `zap.c 6327-6436` `makewish` row, `objnam.py` the `objnam.c
+  4906-4915` and `5405-5415` rows, and `invent.py` the `objnam.c
+  1828-1829` row.  The `artifact.c 118-146` pair stays closed by
+  deletion (PLAN-SAVE-RESTORE); it is not re-tokenised here.
 - **No new tokens**: the six existing ones (`artifacts`, `artifact`,
   `artifact-dmgval`, `artifact-immovable`, `quest-artifacts`,
   `quest-art`) are the vocabulary.  `tests/test_skip_markers.py`'s

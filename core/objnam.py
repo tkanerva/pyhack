@@ -443,7 +443,10 @@ def _xname(world: World, item: Item) -> str:
     """C: xname_flags (objnam.c 580-1029), the class switch (671-935)
     and the plural (951-959); the wizard-mode disclosure (961-996),
     the personal-name arms (998-1009) and the "the " strip (1011-1012)
-    are named out above."""
+    are named out above.
+
+    SKIP: objnam.c 660-661 -- needs artifacts -- find_artifact on a dknown artifact (the unseen-artifact discovery half of xname_flags; Item.oartifact is always 0)
+    """
     tables = world.obj_tables
     otyp = item.otyp
     row = OBJECTS[otyp]
@@ -880,7 +883,10 @@ def _doname(world: World, item: Item) -> str:
     (1284-1301, 1320-1373), the class tail switch (1384-1557), the
     "a " -> "an " agreement (1696-1703).  The price / unpaid arms
     (1658-1694) are PLAN-SPECIAL-ROOMS; the candle / candelabrum /
-    leash / tin arms are named out above."""
+    leash / tin arms are named out above.
+
+    SKIP: objnam.c 1006-1008 -- needs artifacts -- the downcased "The" on an artifact's personal name (the has_oname tail; Item.oartifact is always 0)
+    """
     row = OBJECTS[item.otyp]
     ocls = int(row.oclass)
     bp = _xname(world, item)

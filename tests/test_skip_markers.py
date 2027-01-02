@@ -191,7 +191,7 @@ def test_the_ledger_size_is_pinned():
     # rows OPENED inside zap_updown (mapseen x1, hole-trap x2,
     # drawbridge x1, utrap-type x1, quests x1, hiding x1):
     # 2001 - 4 + 7 = 2004 rows, tokens UNCHANGED at 461.
-    facts = "rows=%d (pinned 2006), tokens=%d (pinned 462), malformed=%d" % (
+    facts = "rows=%d (pinned 2011), tokens=%d (pinned 462), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1654,7 +1654,17 @@ def test_the_ledger_size_is_pinned():
     # `burning` loses its LAST row and RETIRES (out of
     # KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit):
     # 463 - 1 = 462 tokens.
-    assert len(skips) == 2006 and len(tokens) == 462 and bad == [], facts
+    # PLAN-ARTIFACTS phase 0 (the ledger truth, comments only): five
+    # prose-only sites gain a real row -- mkobj.c's three mk_artifact
+    # calls (the WEAPON / ARMOR lotteries 889-893 and 1098-1102, and the
+    # unique-object tail 1252-1256) and objnam.c's xname find_artifact
+    # discovery half (660-661) and doname's artifact "The" downcase
+    # (1006-1008).  The wish path already has its rows (zap.c 6327-6436
+    # in zap.py, objnam.c 4906-4915 and 5405-5415 in objnam.py) and
+    # invent.py's 1828-1829 row exists, so nothing is duplicated:
+    # 2006 + 5 = 2011 rows; the `artifacts` token keeps 128 rows, so
+    # tokens remain 462.
+    assert len(skips) == 2011 and len(tokens) == 462 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

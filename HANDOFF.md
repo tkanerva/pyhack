@@ -13,6 +13,23 @@ still bind.
 
 ## 2. Status
 
+**PLAN-ARTIFACTS PHASE 0 LANDED -- the artifact ledger truth
+(comments only).** Five prose-only sites gain a real `artifacts`
+`SKIP:` row: `core/mkobj.py`'s three `mk_artifact` call sites
+(`mkobj.c 889-893` WEAPON lottery, `1098-1102` ARMOR lottery,
+`1252-1256` unique-object tail) and `core/objnam.py`'s `xname` /
+`doname` artifact arms (`objnam.c 660-661` `find_artifact` discovery,
+`1006-1008` the artifact "The" downcase).  The wish path and
+`invent.py`'s `1828-1829` row already had rows -- verified before
+adding, nothing duplicated.  Ledger **2006 + 5 = 2011 rows / 462
+tokens** (`artifacts` 123 -> 128 rows); pin + `facts` updated with
+the arithmetic comment.  mypy / flake8 / Black clean; `skip_marker`
+8 passed; suite unchanged at 6258 passed / 64 skipped (comments
+only).  Next: PLAN-ARTIFACTS phase A -- `tools/convert_artifacts.py`
++ the generated `core/artifact_data.py` + `core/artifact.py`'s
+`artilist` / `artiname`, closing the three `artifact.py` loader rows
+(86-107, 110-116, 150-156) for 2011 - 3 = 2008 rows.
+
 **PLAN-LIGHT PHASE E4b LANDED -- `fire_damage` / `catch_lit`, the
 `burning` token retires.** Phase E is now all closed: the last
 `burning` row (`potions.py` 2004's burning-oil arm) calls

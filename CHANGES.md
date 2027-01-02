@@ -1,3 +1,51 @@
+# PLAN-ARTIFACTS phase 0: the artifact ledger truth
+
+Comments only: five prose-only sites gain a real `SKIP:` row, on the
+standing `artifacts` token; no code changes, no new token.
+
+What landed:
+
+- **`core/mkobj.py`** (the module docstring's new "the artifact
+  lottery" bullet): the three `mk_artifact` call sites that today
+  carry only the "`artif` is accepted and ignored" prose -- the WEAPON
+  arm `mkobj.c 889-893` (the `artif && !rn2(20 + 10 * nartifact_exist())`
+  lottery in `mksobj_init`, verified against `NetHack/src/mkobj.c`),
+  the ARMOR arm `mkobj.c 1098-1102` (`rn2(40 + ...)`), and the
+  `mksobj` unique-object tail `mkobj.c 1252-1256` (`oc_unique &&
+  !otmp->oartifact`).
+- **`core/objnam.py`** (in the `_xname` / `_doname` docstrings, the
+  two `xname` / `doname` artifact arms that had no row): `objnam.c
+  660-661` (`find_artifact` on a `dknown` artifact, `xname_flags`'s
+  unseen-artifact discovery half) and `objnam.c 1006-1008` (the
+  downcased "The" on an artifact's personal name in the `has_oname`
+  tail).  `objnam.c 1280-1282`'s fruit `fake_arti` arm and `the`'s
+  `artifact_name` proper-name arm (2219-2222) stay prose-only on
+  purpose: the port has no `artifact_name` call site there at all, so
+  there is no silently stand-in'd `oartifact` read to mark.
+
+Checked and NOT duplicated (the task asked for the check before
+adding): the wish path already carries rows -- `zap.py`'s
+`zap.c 6327-6436` `makewish` row (its `otmp->oartifact` /
+`artifact_origin` tail, 6395-6398), `objnam.py`'s `objnam.c
+4906-4915` `artifact_name` lookup by actual name and `objnam.c
+5405-5415` quest-artifact wish disappearance -- and `invent.py`
+line 2325 already holds the `objnam.c 1828-1829`
+`undiscovered_artifact` row.  No row was moved, re-tokenised or
+removed; `artifact.c 118-146` stays closed by deletion under
+PLAN-SAVE-RESTORE.
+
+Ledger: **2006 + 5 = 2011 rows; tokens remain 462** (the `artifacts`
+token goes 123 -> 128 rows).  The `test_skip_markers.py` pin and its
+`facts` string move with the arithmetic comment.
+
+Gates: mypy clean, flake8 / Black clean, `skip_marker` 8 passed, and
+the whole suite green (baseline 6258 passed / 64 skipped, unchanged
+by a comments-only wave -- the mutation check is moot here: no code
+or pin logic moved, only the ledger recount pin's count, which the
+recount above verified independently of the test).  Phase A (the
+generated `core/artifact_data.py` + `core/artifact.py` loader) is
+next.
+
 # PLAN-LIGHT phase E4b: `fire_damage` / `catch_lit` land, the `burning` token retires
 
 Phase E's last row closes.  The one `burning` ledger row

@@ -131,6 +131,12 @@ STUBs / simplifications (documented, not bugs):
     SKIP: mkobj.c 2267-2282 -- needs objname -- mk_named_object (the personal-name maker; no Item name field)
     SKIP: mkobj.c 2005-2014 -- needs tree-fruit -- is_treefruit (the tree-fruit test; no trees)
     SKIP: mkobj.c 1263-1295 -- needs polymorph -- stone_object_type / stone_furniture_type (the stone-to-flesh mapping; no polymorph of objects)
+  - the artifact lottery (C: mksobj_init's WEAPON / ARMOR arms and the
+    mksobj unique-object tail): `artif` is accepted and ignored, so the
+    mk_artifact call never fires and oartifact stays 0:
+    SKIP: mkobj.c 889-893 -- needs artifacts -- the WEAPON mk_artifact lottery (artif accepted and ignored in mksobj_init)
+    SKIP: mkobj.c 1098-1102 -- needs artifacts -- the ARMOR mk_artifact lottery (artif accepted and ignored in mksobj_init)
+    SKIP: mkobj.c 1252-1256 -- needs artifacts -- the unique-object mk_artifact tail (oc_unique and !oartifact; no artifact table yet)
 """
 
 from __future__ import annotations
