@@ -92,7 +92,6 @@ SKIP: mhitm.c 513-519 -- needs shade -- the AT_ENGL Shade-futility arm (no shade
 # steed is never engulfed (strike = 0, no to-hit draw).
 SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- no trapped-monster state beyond the ``stuck`` stand-in the ``mtrapped`` gate reads)
 SKIP: mhitm.c 875-890 -- needs poly -- the vampirshifter newcham arm (no polymorph)
-SKIP: mhitm.c 870-873 -- needs lit-object -- the flaming snuff loop (no lit objects in packs)
 
   - SKIP: mhitm.c 460-473 -- needs clone-mon -- the pudding-splitting arm (clone_mon)
 SKIP: mhitm.c 1085-1096 -- needs zombie -- the zombie_maker zombify bookkeeping (the gz.zombify write + the corpse-shape reads)
@@ -154,6 +153,7 @@ from .mhitu import (
 from .mondata import (
     digests,
     enfolds,
+    flaming,
     hates_silver,
     is_elf,
     is_orc,
@@ -1225,8 +1225,10 @@ def _gulpmm(
     display correct"); the port has no display grid, so the two
     monsters never actually share a square here.
     SKIP: mhitm.c 916-950 -- needs mintrap -- the defender-/aggressor-death fixups (goodpos / minliquid / mintrap -- with no swap there is nothing to fix; the module docstring's row)
-    The module docstring's rows carry the rest: the snuff loop
-    (870-873), the vampirshifter arm (875-890)."""
+    The module docstring's rows carry the rest: the vampirshifter arm
+    (875-890).  The snuff loop (868-871, PLAN-LIGHT phase E2) is LIVE:
+    a non-flaming aggressor snuffs the defender's pack through
+    ``apply.snuff_lit`` (``flaming(magr->data)`` is the gate)."""
     if not _engulf_target(world, magr, mdef):
         yield from _apply_now(events)
         return M_ATTK_MISS
@@ -1243,8 +1245,20 @@ def _gulpmm(
             else:
                 verb = "engulfs"
         events.append(MessageEvent(f"{_monnam(magr)} {verb} {_mon_nam(mdef)}."))
-    # C 868-890: the snuff loop + the vampirshifter arm -- named
-    # skips (no lit objects in packs, no polymorph)
+    # C 868-871: the snuff loop (PLAN-LIGHT phase E2) -- a flaming
+    # swallower does not snuff; otherwise every lit object in the
+    # swallowed monster's pack snuffs through apply.snuff_lit.  The
+    # loop walks a snapshot of the pack: snuffing never removes the
+    # item, but a later end_burn read must see the pack as it was
+    # (C's chain walk is likewise read-then-advance).
+    if magr.mdata is not None and not flaming(magr.mdata):
+        from .apply import snuff_lit as _snuff_lit
+
+        for _obj in list(mdef.inventory):
+            _ev, _snuffed = _snuff_lit(world, _obj)
+            if _snuffed:
+                events += _ev
+    # C 875-890: the vampirshifter arm -- named skip (no polymorph)
     # C 894-907: the position swap -- NAMED DIVERGENCE (display
     # bookkeeping only; no display grid, the docstring's row)
     # C 909-911: gm.mswallower = magr ("corpse_chance() wants this")

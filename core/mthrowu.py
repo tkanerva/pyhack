@@ -1651,11 +1651,13 @@ def return_from_mtoss(
     it back (858's 0) snaps its tether: "You hear a loud snap!" and
     the weapon lands where it stopped (930-931).  The notcaught
     landing (941-961) is the floor chain (flooreffects ->
-    place_object -> stackobj) plus C's water / lava splash lines.
+    place_object -> stackobj) plus C's water / lava splash lines; C's
+    942 ``snuff_candle`` (PLAN-LIGHT phase E2) snuffs a lit candle or
+    candelabrum before the chain, its line riding the yielded batch
+    ahead of the landing's splash lines.
 
     The named skips, each with its C span:
     SKIP: mthrowu.c 883-889 — needs annoyance-throttle — the ``do_not_annoy`` throttle of the catch line (C's static state; the port speaks every time)
-    SKIP: mthrowu.c 942 — needs candles — ``snuff_candle`` (no candles)
     SKIP: mthrowu.c 943 — needs shop-shipobj — ``ship_object`` (the landing's shop gate, §5.3)
     SKIP: mthrowu.c 909-911 — needs vision — the ``You_hear`` / deaf variant of the feet line (the module's vision divergence: the seen form is always spoken)
     SKIP: mthrowu.c 918-921 — needs vision — the ``You_hear`` / deaf variant of the arm line (the same divergence)
@@ -1752,16 +1754,23 @@ def _land_returned(
     the module's named skip pair).  This is drop_throw's chain WITHOUT
     its breakage half: C's return path never breaks the missile.
     The local imports are the module's existing edges (``drop_throw``
-    imports flooreffects and should_mulch_missile the same way)."""
+    imports flooreffects and should_mulch_missile the same way).
+    C 942 (PLAN-LIGHT phase E2): ``snuff_candle`` snuffs a lit candle
+    or candelabrum BEFORE the floor chain -- its line rides the
+    returned batch ahead of the splash lines."""
+    from .apply import snuff_candle as _snuff_candle
     from .drop import flooreffects
     from .throw import _splash_lines
 
+    snuff_events, _snuffed = _snuff_candle(world, otmp)
     if flooreffects(world, otmp, pos[0], pos[1], "drop"):
-        return []  # the item is gone (C 944-948: the early return)
+        # C 944-948: the item is gone; the 942 snuff line already
+        # printed (it precedes the chain in C's order)
+        return snuff_events
     mkobj.place_object(world, otmp, pos, mon.lev, rng)
     invent.stackobj(world, otmp)
     splash: List[Event] = list(_splash_lines(world, otmp, pos[0], pos[1]))
-    return splash
+    return snuff_events + splash
 
 
 # ------------------------------------------------------------

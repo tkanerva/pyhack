@@ -99,8 +99,10 @@ Named skips that are NOT ledger rows (documented, not counted):
 
 from __future__ import annotations
 
+from typing import List, Tuple
+
 from .attrib import acurr
-from .events import MessageEvent
+from .events import Event, MessageEvent
 from .invent import EXT_ENCUMBER, near_capacity
 from .items import wielded_of
 from .lock import LOCK_TOOL_OTYPS, pick_lock
@@ -117,6 +119,8 @@ __all__ = [
     "use_candle",
     "use_lamp",
     "light_cocktail",
+    "snuff_candle",
+    "snuff_lit",
 ]
 
 
@@ -501,3 +505,142 @@ def light_cocktail(world: World, hero_id: str, item_id: str, rng=None) -> tuple:
         return [MessageEvent("You snuff the lit potion.")], True
     item.lamplit = True
     return [MessageEvent("You light potion.  It gives off a dim light.")], True
+
+
+def _snuff_owner_prefix(world: World, item: Item) -> str:
+    """C: ``Shk_Your`` (shk.c 5898-5904) over ``shk_your`` (5884-5896):
+    the capitalized ownership prefix for a snuff line.
+
+    C's ``shk_your`` answers ``shk_owns`` (the shopkeeper's name, or
+    the generic "the") when the object is unpaid / on a costly floor
+    square, ``mon_owns`` -- ``s_suffix(y_monnam(carrier))`` -- when
+    ``where == OBJ_MINVENT``, and ``the_your[carried(obj) ? 1 : 0]``
+    ("your" / "the") otherwise, always plus a trailing space.
+
+    The port's stand-in follows the timeout.py precedent
+    (``_owner_name``): the shop-ownership half is unported (there is
+    no ``costly_spot`` / shopkeeper-name read here), so a carried
+    item answers "Your " for the hero's pack and "The <name>'s " for
+    a monster's, and a floor / in-transit item answers "The " -- the
+    prefix's trailing space is the message's separator in both C and
+    the port.
+    """
+    from .revive import _obj_where, OBJ_MINVENT
+
+    if _obj_where(world, item) == OBJ_MINVENT:
+        carrier = world.actors.get(item.carrier or "")
+        if carrier is not None and not carrier.is_hero:
+            return f"The {carrier.name}'s "
+        return "Your "
+    if item.carrier is not None:
+        carrier = world.actors.get(item.carrier)
+        if carrier is not None and carrier.is_hero:
+            return "Your "
+    return "The "
+
+
+def _snuff_visible(world: World, item: Item) -> bool:
+    """C's ``where == OBJ_MINVENT ? cansee(x, y) : !Blind`` gate
+    (apply.c 1486, 1508) over the port's where-states.
+
+    The monster-pack arm reads ``vision.can_see`` at the item's
+    square (C's ``get_obj_location`` + ``cansee(x, y)``); every
+    other where-state reads ``!Blind`` -- the port's
+    ``hacklib.is_blind(hero)`` (the timed counter only; worn
+    blindfolds ride the ``worn._blind`` property read, which the
+    timeout.py helpers do not use either).  When the monster-pack
+    location cannot be resolved, C's gate still runs on the
+    ``x, y`` of 0, 0; the port answers the same "no location"
+    verdict (``can_see`` is only queried on a resolved square).
+    """
+    from .revive import _obj_where, get_obj_location, OBJ_MINVENT
+
+    if _obj_where(world, item) == OBJ_MINVENT:
+        ok, x, y = get_obj_location(world, item, 0)
+        if not ok:
+            return False
+        from .vision import can_see
+
+        return can_see(world, (x, y))
+    from .hacklib import is_blind
+
+    return not is_blind(world.hero)
+
+
+def snuff_candle(world: World, item: Item) -> Tuple[List[Event], bool]:
+    """C: apply.c 1474-1494 -- ``snuff_candle(otmp)``.
+
+    Returns ``(events, snuffed)`` -- the snuffed bool is C's return
+    value.  A lit candle or candelabrum (``Is_candle`` or
+    ``CANDELABRUM_OF_INVOCATION`` with ``lamplit``) is snuffed
+    through ``timeout.end_burn(item, True)`` and, when the
+    visibility gate (``_snuff_visible``) holds, the message is C's:
+    ``Shk_Your`` + (candelabrum arm: "candelabrum's ") + "candle"
+    + ("s'" for many, "'s" otherwise) + " flame" + ("s are" for
+    many, " is" otherwise) + " extinguished." -- "Your candle's
+    flame is extinguished." / "Your candles' flames are
+    extinguished." / "Your candelabrum's candles' flames are
+    extinguished." (``many`` is ``quan > 1`` for a candle, ``spe >
+    1`` for a candelabrum, C 1483).  Anything else answers
+    ``([], False)``.
+    """
+    candle = _is_candle(item)
+    if not (
+        (candle or int(item.otyp) == int(O.CANDELABRUM_OF_INVOCATION)) and item.lamplit
+    ):
+        return [], False
+    many = item.quan > 1 if candle else item.spe > 1
+    events: List[Event] = []
+    if _snuff_visible(world, item):
+        lead = "" if candle else "candelabrum's "
+        poss = "s'" if many else "'s"
+        verb = "s are" if many else " is"
+        events.append(
+            MessageEvent(
+                f"{_snuff_owner_prefix(world, item)}{lead}candle{poss} flame{verb} extinguished."
+            )
+        )
+    from .timeout import end_burn
+
+    end_burn(world, item, True)
+    return events, True
+
+
+def snuff_lit(world: World, item: Item) -> Tuple[List[Event], bool]:
+    """C: apply.c 1499-1517 -- ``snuff_lit(obj)``.
+
+    Returns ``(events, snuffed)`` -- the snuffed bool is C's return
+    value.  A lit oil lamp / magic lamp / brass lantern / potion of
+    oil is snuffed through ``timeout.end_burn(item, True)`` and,
+    when the visibility gate (``_snuff_visible``) holds, the message
+    is C's ``Yname2(obj)`` + " " + ``otense(obj, "go")`` + " out!"
+    -- "Your oil lamp goes out!" (the singular verb; ``otense``
+    reads ``quan != 1`` for plural, obj.h 421, so the port's
+    ``vtense(None, "go")`` stand-in takes the singular form for a
+    single object).  Otherwise the call delegates to
+    ``snuff_candle`` (which answers ``False`` for a lit non-candle).
+    Anything unlit answers ``([], False)``.
+    """
+    if not item.lamplit:
+        return [], False
+    if int(item.otyp) in (
+        int(O.OIL_LAMP),
+        int(O.MAGIC_LAMP),
+        int(O.BRASS_LANTERN),
+        int(O.POT_OIL),
+    ):
+        events: List[Event] = []
+        if _snuff_visible(world, item):
+            from .hacklib_inflection import vtense
+
+            verb = vtense(None, "go") if item.quan == 1 else "go"
+            events.append(
+                MessageEvent(
+                    f"{_snuff_owner_prefix(world, item)}{item.name or 'object'} {verb} out!"
+                )
+            )
+        from .timeout import end_burn
+
+        end_burn(world, item, True)
+        return events, True
+    return snuff_candle(world, item)

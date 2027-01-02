@@ -1605,7 +1605,22 @@ def test_the_ledger_size_is_pinned():
     # The closed rows carried the standing `lamp-state` / `light`
     # tokens, both of which keep other rows, so no token moves:
     # 2017 - 2 = 2015 rows; tokens remain 467.
-    assert len(skips) == 2015 and len(tokens) == 467 and bad == [], facts
+    # PLAN-LIGHT phase E2 (the snuff -- core/apply.py's snuff_candle /
+    # snuff_lit, apply.c 1474-1517, over timeout.end_burn(TRUE), with
+    # the call sites wired): 10 rows CLOSED -- kick.py x2 (the two
+    # dokick.c 734 copies, `snuff-candle`), throw.py x2 (dothrow.c
+    # 1491 / 1874, `candles`), mthrowu.py x1 (mthrowu.c 942,
+    # `candles`), mhitm.py x1 (mhitm.c 870-873, `lit-object`),
+    # uhitm.py x1 (uhitm.c 4984-4987, `lit-object`), mhitu.py x1
+    # (mhitu.c 1397-1402, `burning` -- the token keeps the potions.py
+    # 1991 fire_damage row), and scrolls.py x2 (read.c 652-665,
+    # `lamp-state` -- stripspe's oil-lamp / brass-lantern age = 0
+    # tail; the token keeps its other rows): 2015 - 10 = 2005 rows.
+    # THREE tokens lose their LAST row and RETIRE (out of
+    # KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the same commit):
+    # `snuff-candle` (kick x2), `candles` (throw x2 + mthrowu) and
+    # `lit-object` (mhitm + uhitm): 467 - 3 = 464 tokens.
+    assert len(skips) == 2005 and len(tokens) == 464 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

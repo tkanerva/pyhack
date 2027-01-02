@@ -244,7 +244,6 @@ docstrings point at them):
   SKIP: dothrow.c 1417-1418 — needs poly — the ``harmless`` hit("... but doesn't hurt.") line
   SKIP: dothrow.c 1442-1458 — needs display — ``sho_obj_return_to_u`` (the return-flight ``tmp_at`` animation)
   SKIP: dothrow.c 1488-1490 — needs shop-billing — the shopkeeper-catch arm of throwit_mon_hit (``isshk && OBJ_MINVENT``)
-  SKIP: dothrow.c 1491 — needs candles — ``snuff_candle(obj)``
   SKIP: dothrow.c 1498-1501 — needs shop-billing — the ``hot_pursuit(mon)`` call site (hot_pursuit IS ported in core.shk; the arm's ``in_rooms`` / ``u.ushops`` gate is not wired)
   SKIP: dothrow.c 1522-1523 — needs stun — the ``Stunned`` term of throwit's ``impaired`` (Confusion / Blind / Hallucination ARE read)
   SKIP: dothrow.c 1522-1523 — needs fumbling — the ``Fumbling`` term of throwit's ``impaired``
@@ -268,7 +267,6 @@ docstrings point at them):
   SKIP: dothrow.c 1797 — needs shop-shipobj — the ``ship_object`` call before the ``dropy``
   SKIP: dothrow.c 1850 — needs deafness — the ``!Deaf && !Underwater`` gate of the splash lines
   SKIP: dothrow.c 1865-1873 — needs shop-billing — the shopkeeper-snatch arm (``is_pick`` / ``check_shop_obj`` / ``mpickobj``)
-  SKIP: dothrow.c 1874 — needs candles — the landing's ``snuff_candle(obj)``
   SKIP: dothrow.c 1875-1878 — needs shop-shipobj — the landing's ``ship_object`` arm
   SKIP: dothrow.c 1884-1888 — needs item-destruction — ``container_impact_dmg`` (and the 1887 ``impact_disturbs_zombies``)
   SKIP: dothrow.c 1891-1892 — needs shop-billing — the landing's ``check_shop_obj`` charge
@@ -1581,6 +1579,13 @@ def _throwit_gen(
         yield from _apply_now(events)
         return events  # the item is gone (C: throwit_return(TRUE))
     # SKIP: dothrow.c 1865-1873 — needs shop-billing — the shopkeeper-snatch arm
+    # C 1874: the landing's snuff_candle (PLAN-LIGHT phase E2) -- before
+    # the ship_object arm (named, above) and the place_object landing
+    from .apply import snuff_candle as _snuff_candle
+
+    _snuff_ev, _snuffed = _snuff_candle(world, item)
+    if _snuffed:
+        events += _snuff_ev
     # SKIP: dothrow.c 1875-1878 — needs shop-shipobj — the ship_object arm
     mkobj.place_object(world, item, (x, y), mon.lev, rng)
     invent.stackobj(world, item)  # the floor pile may eat it (the id may go)
@@ -2483,16 +2488,26 @@ def _throwit_mon_hit_gen(
     OBJ_MINVENT`` half -- the hero's throw never arrives from a
     monster's pack) and the ``hot_pursuit`` call site (``hot_pursuit``
     itself IS ported in core.shk; the arm's ``in_rooms`` / ``u.ushops``
-    gate is not wired -- it is in the ledger below); the snuff_candle
-    line (1491) is named (no candle snuffing).
+    gate is not wired -- it is in the ledger below).  The snuff_candle
+    line (1491) is LIVE (PLAN-LIGHT phase E2): a lit candle or
+    candelabrum snuffs before the hit, its line flushing through
+    ``_apply_now`` ahead of ``_thitmonst_gen``'s own stream.
 
-    The generator ``yield from``s ``_thitmonst_gen`` and returns its
-    ``(events, gone)`` pair unchanged -- the hand-off adds nothing of
-    its own (C's arms are all named skips).
+    The generator snuffs first (C's order: snuff, then thitmonst)
+    and ``yield from``s ``_thitmonst_gen`` -- the hand-off adds the
+    snuff's line to the hit resolution's ``(events, gone)`` pair.
 
     The port's argument order is ``(mon, item, target)`` -- C's is
     ``thitmonst(target, obj)`` (done/HANDOFF-lessons-213-216.md).
     """
+    from .apply import snuff_candle as _snuff_candle
+
+    # C 1491: the snuff, before the hit resolution (the line flushes
+    # through _apply_now ahead of _thitmonst_gen's own stream; the
+    # _throwit_gen yield-from pumps this generator directly, so the
+    # snuff lives here, not in a driver wrapper)
+    snuff_events, _snuffed = _snuff_candle(world, item)
+    yield from _apply_now(snuff_events)
     return (yield from _thitmonst_gen(world, mon, target, item, rng, shot, shots))
 
 
@@ -2528,7 +2543,15 @@ def throwit_mon_hit(
     The port's argument order is ``(mon, item, target)`` -- C's is
     ``thitmonst(target, obj)`` (done/HANDOFF-lessons-213-216.md).
     """
-    return _thitmonst(world, mon, target, item, rng, shot, shots)
+    # Pump the generator (C's order: the 1491 snuff, then the hit
+    # resolution), the _thitmonst driver's own pump shape: the
+    # generator's RETURNED events ride the tail of the applied
+    # stream (the Wave-263 vanish-arm rule).
+    _gen_ret, applied = run_effects(
+        world, _throwit_mon_hit_gen(world, mon, item, target, rng, shot, shots), rng
+    )
+    _returned, gone = _gen_ret  # type: ignore[misc]
+    return applied + list(_returned), bool(gone)
 
 
 def _thitmonst(

@@ -123,7 +123,6 @@ the C clone and `nethack_index/symbols/mhitu.json`):
   SKIP: mhitu.c 1143-1267 — needs resistances — hitmu's mdamageu special arms beyond the disease / confusion / sleep statuses (energy drains, silver, jousting, ...)
   SKIP: mhitu.c 1349-1355 — needs leash — gulpmu's leash arms (the port has no leash machinery)
   SKIP: mhitu.c 1375-1376 — needs display — gulpmu's flush_screen / swallowed(1) display (no map display)
-  SKIP: mhitu.c 1397-1402 — needs burning — gulpmu's snuff_lit inventory loops (no lit objects in the port)
   SKIP: mhitu.c 1590-1664 — needs resistances — explmu's defended / resists_blnd / ugolemeffects halves (the port applies the blast unconditionally)
   SKIP: mhitu.c 1667-1898 — needs los-vision — gazemu (the STUB: LOS, stone resistance, polymorph)
   SKIP: mhitu.c 1933-1981 — needs gender-state — could_seduce's 2nd return (the wrong-gender nymph answer; the port has no gender mechanic)
@@ -994,13 +993,19 @@ def gulpmu(
     (1405-1585) and the regurgitate tail (1565-1585).
 
     Named skips: the leash arms (1349-1355 -- no leash machinery), the
-    snuff_lit loops (1397-1402 -- no lit objects), the swallowed(1)
-    display (1396 -- no map display), the Slow_digestion / Half-
-    physical_damage / Amphibious / Breathless reads (the prop-system
-    reads that have no port home yet -- the arms degrade to C's
-    non-resistant shape), the gm.mswallower display scratch (C 1559 /
-    1561 -- the port keeps it on World; set around the damage for the
-    shape)."""
+    swallowed(1) display (1396 -- no map display), the
+    Slow_digestion / Half-physical_damage / Amphibious / Breathless
+    reads (the prop-system reads that have no port home yet -- the
+    arms degrade to C's non-resistant shape), the gm.mswallower
+    display scratch (C 1559 / 1561 -- the port keeps it on World; set
+    around the damage for the shape).  The snuff_lit loop
+    (1397-1402, PLAN-LIGHT phase E2) is LIVE: a non-flaming swallower
+    snuffs the hero's pack through ``apply.snuff_lit``
+    (``flaming(mtmp->data)`` is the gate); the loop walks a snapshot
+    of the hero's pack (C's ``nextobj`` pre-fetch), so the read sees
+    the pack as it was -- the snuff's events ride the batch flushed
+    by the per-attack arm's first ``yield events`` (C 1406's gate
+    flushes them there too, if the ustuck read misses)."""
     from .mhitm import _engulf_target
     from .mondata import is_whirly as _is_whirly
 
@@ -1126,7 +1131,19 @@ def gulpmu(
             tim_tmp = _rnd(rng, mon.m_lev + 10 // 2)
         you(hero).uswldtim = tim_tmp if tim_tmp >= 2 else 2
         # C 1396: swallowed(1) -- named skip (no map display)
-        # C 1397-1402: the snuff_lit loops -- NAMED SKIP (no lit objects)
+        # C 1397-1402: the snuff_lit loop (PLAN-LIGHT phase E2) -- a
+        # flaming swallower does not snuff; otherwise every lit
+        # object in the hero's pack snuffs through apply.snuff_lit.
+        # The loop walks a snapshot of the pack (C's ``nextobj``
+        # pre-fetch): snuffing never removes the item, but the read
+        # must see the pack as it was.
+        if pa is not None and not flaming(pa):
+            from .apply import snuff_lit as _snuff_lit
+
+            for _obj in list(hero.inventory):
+                _ev, _snuffed = _snuff_lit(world, _obj)
+                if _snuffed:
+                    events += _ev
 
     # ---- the per-attack arm (C 1405-1585) ----
     # C 1405-1406: the mtmp != u.ustuck return

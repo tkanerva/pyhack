@@ -13,6 +13,28 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE E2 LANDED -- the snuff.** `core/apply.py` gains
+`snuff_candle` / `snuff_lit` (apply.c 1474-1517) over
+`timeout.end_burn(TRUE)`: the visibility-gated message is C's
+(`Shk_Your` + "candle" / "candelabrum's candle", `many` off
+`quan > 1` / `spe > 1`; `Yname2` + `otense("go")` for the lamps),
+the `OBJ_MINVENT ? cansee : !Blind` gate through apply.py's own
+`_snuff_visible` / `_snuff_owner_prefix` helpers.  All 10 call
+sites wired: kick (dokick.c 734), throw x2 (dothrow.c 1491 /
+1874), mthrowu's notcaught landing (mthrowu.c 942), the
+`flaming`-gated snuff loops of gulpmm / gulpum / gulpmu
+(mhitm.c 868-871, uhitm.c 4984-4987, mhitu.c 1397-1402) and
+`_stripspe`'s oil-lamp / brass-lantern `age = 0` tail (read.c
+652-665).  19 new pins; mutation-checked (`spe > 1` -> `spe >= 1`
+and the `_gulpmm` `flaming` gate, both killed and restored).
+Ledger **2015 - 10 = 2005 rows, 467 - 3 = 464 tokens**
+(`snuff-candle` / `candles` / `lit-object` retired; `burning`
+and `lamp-state` keep rows).  mypy / flake8 / Black clean;
+suite 6215 passed / 64 skipped (6196 + 19).  Next: phase E's
+remaining call sites -- apply.py's candelabrum attach / use_lamp
+flicker / light_cocktail split, scrolls.py's litroom dousing
+walk, potions.py's oil arms and fire_damage's burning oil.
+
 **REVIEW-FIX ROUND 3 LANDED -- the PLAN-LIGHT A-E1 review.**
 Five issues from the code review of the six PLAN-LIGHT commits, all
 fixed.  (1) `vision_recalc`'s door / wall neighbour rule was applied

@@ -155,7 +155,6 @@ branch; every C span read against the clone, Wave 104):
     SKIP: dokick.c 696-709 -- needs gold-scatter -- the gold scatter CALL SITE ("Thwwpingg!", scatter, newsym); no generated floor holds a coin, and the helper ghitm IS ported below
     SKIP: dokick.c 710-713 -- needs gold-scatter -- the >300-coin Thump fallback
     SKIP: dokick.c 717-719 -- needs ice-slide -- the "Whee!  %s slides across the %s" line
-    SKIP: dokick.c 734 -- needs snuff-candle -- snuff_candle(gk.kickedobj)
     SKIP: dokick.c 739-740 -- needs in-flight-breakage -- !gk.kickedobj (the port's walker never destroys)
     SKIP: dokick.c 743-745 -- needs shopkeeper-catch -- the mon->isshk && OBJ_MINVENT catch
     SKIP: dokick.c 747 -- needs gold-scatter -- the isgold ? ghitm(...) : thitmonst(...) dispatch (the port always takes the thitmonst half)
@@ -1048,7 +1047,6 @@ def _kick_object(
     SKIP: dokick.c 679-680 -- needs hero-breaks -- hero_breaks
     SKIP: dokick.c 696-713 -- needs gold-scatter -- the gold scatter and its >300-coin Thump fallback
     SKIP: dokick.c 717-719 -- needs ice-slide -- the "Whee!" slide line
-    SKIP: dokick.c 734 -- needs snuff-candle -- snuff_candle
     SKIP: dokick.c 739-740 -- needs in-flight-breakage -- !gk.kickedobj
     SKIP: dokick.c 743-745 -- needs shopkeeper-catch -- the shk catch
     SKIP: dokick.c 747 -- needs gold-scatter -- the isgold ? ghitm : thitmonst dispatch
@@ -1185,6 +1183,15 @@ def _kick_object(
         item = splitobj(world, item, 1)  # C: splitobj(obj, 1L)
         # SKIP: dokick.c 696-713 -- needs gold-scatter -- the gold scatter
 
+    # C 733-735: obj_extract_self + snuff_candle before the bhit
+    # walk (the port's place_object extracts at the landing; the
+    # snuff's own gate reads the where-state of the un-extracted
+    # item -- PLAN-LIGHT phase E2).
+    from .apply import snuff_candle as _snuff_candle
+
+    _ev, _snuffed = _snuff_candle(world, item)
+    if _snuffed:
+        events += _ev
     flight = bhit(world, hero.pos, (dx, dy), kick_range, BhitType.KICKED_WEAPON)
     # C: `if (!gk.kickedobj) return 1;` -- the object broke in flight:
     # SKIP: dokick.c 739-740 -- needs in-flight-breakage -- the walker never destroys

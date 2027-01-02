@@ -257,7 +257,6 @@ their C provenance:
                     (the caller consumes).
 
     SKIP: read.c 729-1009 -- needs identification -- recharge's six state-hungry tool cases (896-976: oil lamp / brass lantern / crystal ball / horn of plenty / bag of tricks / can of grease); the port answers them C's not_chargable line
-    SKIP: read.c 652-665 -- needs lamp-state -- stripspe's oil-lamp / brass-lantern age = 0 tail
     SKIP: read.c 666-686 -- needs display -- p_glow1-3's hcolor colour words (the port drops the colour word)
     SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
     SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
@@ -360,7 +359,6 @@ line each -- a wrapped row's note is silently truncated (the Wave-104
 lesson).
 
 SKIP: read.c 618-642 -- needs scroll-discovery -- doread's learnscroll / trycall disclosure bookkeeping and the blessed destroy-armor / fire / charging scrolls' "This is a scroll of X!" lines (the port's demo items are fully known)
-SKIP: read.c 652-665 -- needs lamp-state -- stripspe's oil-lamp / brass-lantern age = 0 tail (no Item.lamplit / oil state)
 SKIP: read.c 666-686 -- needs display -- p_glow1-3's hcolor colour words (the port drops the colour word)
 SKIP: read.c 743-745 -- needs shop-billing -- recharge's cancel undo is ported; a billed wand's reprice (costly_alteration) is not
 SKIP: read.c 795-799 -- needs shop-billing -- recharge's #if 0'd shop bill update (dead in C too)
@@ -3244,13 +3242,17 @@ def _stripspe(world: World, mon: Monster, item: Item) -> List[Event]:
     A blessed item or an already-stripped one does nothing (C's
     ``pline1(nothing_happens)`` -- the port's "Nothing happens.");
     otherwise the vibration line, ``spe = 0`` and the C 662-663
-    oil-lamp / brass-lantern ``age = 0`` (no lamp state -- named skip).
-    C's ``costly_alteration(obj, COST_UNCHRG)`` is the shop repricing,
+    oil-lamp / brass-lantern ``age = 0`` (PLAN-LIGHT phase E2: the
+    ``Item.age`` half of the lamp state is live -- the lamp is not
+    snuffed here, C's ``stripspe`` writes only ``age``).  C's
+    ``costly_alteration(obj, COST_UNCHRG)`` is the shop repricing,
     a named skip (the chwepon alter_cost precedent)."""
     if item.blessed or item.spe <= 0:
         return [MessageEvent("Nothing happens.")]
     events: List[Event] = [MessageEvent(f"{_yname(mon, item)} vibrates briefly.")]
     item.spe = 0
+    if int(item.otyp) in (int(O.OIL_LAMP), int(O.BRASS_LANTERN)):
+        item.age = 0
     return events
 
 

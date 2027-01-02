@@ -141,7 +141,6 @@ SKIP: uhitm.c 4834-4884 -- needs hero-weapon -- damageum's hero damage applicati
 SKIP: uhitm.c 4890-4928 -- needs hero-weapon -- explum's explosion-on-hit effect
 SKIP: uhitm.c 4930-4946 -- needs display -- start_engulf's tmp_at display half (the message half landed with gulpum, Wave 250)
 SKIP: uhitm.c 4948-4955 -- needs display -- end_engulf's tmp_at display half (paired with start_engulf)
-SKIP: uhitm.c 4984-4987 -- needs lit-object -- gulpum's snuff_lit inventory loops (the port has no lit objects)
 SKIP: uhitm.c 4989-5008 -- needs cham -- gulpum's vampshifter newcham arm (the port carries no per-monster cham field)
 SKIP: uhitm.c 5016-5017 -- needs conduct -- gulpum's eating_conducts call (the port has no conduct system)
 SKIP: uhitm.c 5052-5054 -- needs lifesaving -- gulpum's mlifesaver read (the port has no lifesaving state)
@@ -2222,13 +2221,15 @@ def gulpum(
     the petrify kill return DEF_DIED / AGR_DIED).
 
     Named skips (the standing tokens, one row each in the module
-    docstring): the snuff_lit loops (4984-4987 -- no lit objects), the
-    vampshifter newcham arm (4989-5008 -- no cham field), the
-    mlifesaver read (5052-5054 -- no lifesaving state), the
-    eating_conducts call (5016-5017 -- no conduct system), the
+    docstring): the vampshifter newcham arm (4989-5008 -- no cham
+    field), the mlifesaver read (5052-5054 -- no lifesaving state),
+    the eating_conducts call (5016-5017 -- no conduct system), the
     corpsenm_digested / afternmv writes (5091-5092), the make_slimed
     call (5099 -- no slime state) and the start/end_engulf display
-    halves (4930-4955 -- no map display)."""
+    halves (4930-4955 -- no map display).  The snuff_lit loop
+    (4984-4987, PLAN-LIGHT phase E2) is LIVE: a non-flaming hero
+    snuffs the swallowed monster's pack through ``apply.snuff_lit``
+    (``flaming(gy.youmonst.data)`` is the gate)."""
     pd = mon.mdata
     assert pd is not None
     # C 4962: the entry draw comes FIRST (the mhitu gulpmu precedent)
@@ -2255,7 +2256,19 @@ def gulpum(
     # digesting hero) runs the head unless the hero is ALREADY
     # swallowed (the per-attack arm).
     if (not (u_digest and you(hero).uhunger >= 1500)) and not you(hero).uswallow:
-        # C 4984-4987: the snuff_lit loops -- NAMED SKIP (no lit objects)
+        # C 4984-4987: the snuff_lit loop (PLAN-LIGHT phase E2) -- a
+        # flaming hero does not snuff; otherwise every lit object in
+        # the swallowed monster's pack snuffs through apply.snuff_lit.
+        # The loop walks a snapshot of the pack: snuffing never
+        # removes the item, but the read must see the pack as it was
+        # (C's chain walk is likewise read-then-advance).
+        if hpd is not None and not flaming(hpd):
+            from .apply import snuff_lit as _snuff_lit
+
+            for _obj in list(mon.inventory):
+                _ev, _snuffed = _snuff_lit(world, _obj)
+                if _snuffed:
+                    events += _ev
         # C 4989-5008: the vampshifter newcham arm -- NAMED SKIP (the
         # port carries no per-monster cham field; the standing `cham` row)
         # C 5010-5014: fatal_gulp

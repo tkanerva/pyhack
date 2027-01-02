@@ -2305,3 +2305,693 @@ def test_objnam_lit_wish_calls_begin_burn():
         if not any(t.func == TimerFunc.BURN_OBJECT for t in world.timers):
             facts.append(f"lit wish got no BURN_OBJECT timer: {world.timers!r}")
     assert not facts, str(facts)
+
+
+# ============================================================
+# Phase E2: the snuff (apply.c 1474-1517)
+# ============================================================
+#
+# snuff_candle / snuff_lit under their C names, in core/apply.py,
+# over timeout.end_burn(TRUE).  The messages are C's: Shk_Your +
+# "candle" / "candelabrum's candle" with many read off quan > 1
+# (candles) or spe > 1 (candelabrum), and Yname2 + otense("go")
+# for the lamps.  The visibility gate is apply.py's _snuff_visible
+# (OBJ_MINVENT ? cansee : !Blind).  The call sites (kick / throw /
+# mthrowu / mhitm / uhitm / mhitu / scrolls) each get a pin that
+# the branch now runs.
+# ============================================================
+
+
+def _snuff_setup(world, item, mon_id=None):
+    """Register `item` as lit in `world`, carrying it in `mon_id`'s
+    pack when given (the _carry half); otherwise leave it on the
+    floor at its pos.  Returns the item."""
+    if mon_id is not None:
+        carrier = world.actors[mon_id]
+        item.pos = None
+        _carry(world, item, mon_id)
+        _lit(world, item, range=3, x=carrier.pos[0], y=carrier.pos[1])
+    else:
+        item.carrier = None
+        _lit(world, item, range=3)
+    return item
+
+
+def _snuff_candle_carried_singular():
+    """Pin (E2): a lit wax candle in the hero's pack snuffs with C's
+    exact singular line, end_burns (lamplit clear, source gone) and
+    returns True (apply.c 1487-1491)."""
+    from core.apply import snuff_candle
+
+    world = _burn_world()
+    candle = _snuff_setup(
+        world,
+        _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle"),
+        "player",
+    )
+    events, snuffed = snuff_candle(world, candle)
+    facts = []
+    if snuffed is not True:
+        facts.append(f"snuff_candle returned {snuffed!r}")
+    if _messages(events) != ["Your candle's flame is extinguished."]:
+        facts.append(f"messages: {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_snuff_candle_carried_singular():
+    _snuff_candle_carried_singular()
+
+
+def _snuff_candle_stack_plural():
+    """Pin (E2): a lit candle STACK (quan > 1) takes C's plural
+    "candles' flames are extinguished." (apply.c 1483, 1488-1489)."""
+    from core.apply import snuff_candle
+
+    world = _burn_world()
+    candle = _snuff_setup(
+        world,
+        _burn_obj(
+            "candle_0", ObjType.WAX_CANDLE, (6, 4), 30, quan=3, name="wax candle"
+        ),
+        "player",
+    )
+    events, snuffed = snuff_candle(world, candle)
+    assert snuffed is True
+    assert _messages(events) == ["Your candles' flames are extinguished."], _messages(
+        events
+    )
+    assert not candle.lamplit and not world.light_sources
+
+
+def test_snuff_candle_stack_plural():
+    _snuff_candle_stack_plural()
+
+
+def _snuff_candelabrum_plural_and_singular():
+    """Pin (E2): a lit candelabrum reads ``many`` off ``spe > 1``
+    (apply.c 1483), not ``quan``: spe 2 gives "candelabrum's
+    candles' flames are extinguished.", spe 1 the singular
+    "candelabrum's candle's flame is extinguished."."""
+    from core.apply import snuff_candle
+
+    world = _burn_world()
+    many = _snuff_setup(
+        world,
+        _burn_obj(
+            "menorah_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            30,
+            spe=2,
+            name="candelabrum of invocation",
+        ),
+        "player",
+    )
+    events, snuffed = snuff_candle(world, many)
+    assert snuffed is True
+    assert _messages(events) == [
+        "Your candelabrum's candles' flames are extinguished."
+    ], _messages(events)
+    assert not many.lamplit and not world.light_sources
+    world = _burn_world()
+    one = _snuff_setup(
+        world,
+        _burn_obj(
+            "menorah_0",
+            ObjType.CANDELABRUM_OF_INVOCATION,
+            (6, 4),
+            30,
+            spe=1,
+            name="candelabrum of invocation",
+        ),
+        "player",
+    )
+    events, snuffed = snuff_candle(world, one)
+    assert snuffed is True
+    assert _messages(events) == [
+        "Your candelabrum's candle's flame is extinguished."
+    ], _messages(events)
+    assert not one.lamplit and not world.light_sources
+
+
+def test_snuff_candelabrum_plural_and_singular():
+    _snuff_candelabrum_plural_and_singular()
+
+
+def _snuff_candle_unlit_and_non_candle():
+    """Pin (E2): an unlit candle answers False with no message and
+    no state change; a lit non-candle non-candelabrum (an oil lamp)
+    is not snuff_candle's business -- False, still lit, source
+    intact (apply.c 1479-1492)."""
+    from core.apply import snuff_candle
+
+    world = _burn_world()
+    candle = _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    _carry(world, candle, "player")
+    events, snuffed = snuff_candle(world, candle)
+    assert snuffed is False and events == []
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp"),
+        "player",
+    )
+    events, snuffed = snuff_candle(world, lamp)
+    assert snuffed is False and events == []
+    assert lamp.lamplit and [ls.id for ls in world.light_sources] == ["lamp_0"]
+
+
+def test_snuff_candle_unlit_and_non_candle():
+    _snuff_candle_unlit_and_non_candle()
+
+
+def _snuff_lit_lamps():
+    """Pin (E2): a lit oil lamp / magic lamp / brass lantern / potion
+    of oil snuffs with C's "Your X goes out!" (apply.c 1509),
+    end_burns and returns True."""
+    from core.apply import snuff_lit
+
+    for otyp, name in (
+        (ObjType.OIL_LAMP, "oil lamp"),
+        (ObjType.MAGIC_LAMP, "magic lamp"),
+        (ObjType.BRASS_LANTERN, "brass lantern"),
+        (ObjType.POT_OIL, "potion of oil"),
+    ):
+        world = _burn_world()
+        item = _snuff_setup(
+            world, _burn_obj("lamp_0", otyp, (6, 4), 30, name=name), "player"
+        )
+        events, snuffed = snuff_lit(world, item)
+        facts = []
+        if snuffed is not True:
+            facts.append(f"{name}: snuff_lit returned {snuffed!r}")
+        if _messages(events) != [f"Your {name} goes out!"]:
+            facts.append(f"{name}: messages {_messages(events)!r}")
+        if item.lamplit or world.light_sources:
+            facts.append(
+                f"{name}: end_burn left state lamplit={item.lamplit} sources={world.light_sources!r}"
+            )
+        assert not facts, str(facts)
+
+
+def test_snuff_lit_lamps():
+    _snuff_lit_lamps()
+
+
+def _snuff_lit_delegates_and_refuses():
+    """Pin (E2): snuff_lit delegates a lit candle to snuff_candle
+    (apply.c 1513-1514) and returns True; an unlit object and a lit
+    non-lamp non-candle (a dagger) answer False untouched."""
+    from core.apply import snuff_lit
+
+    world = _burn_world()
+    candle = _snuff_setup(
+        world,
+        _burn_obj("candle_0", ObjType.TALLOW_CANDLE, (6, 4), 30, name="tallow candle"),
+        "player",
+    )
+    events, snuffed = snuff_lit(world, candle)
+    assert snuffed is True
+    assert _messages(events) == ["Your candle's flame is extinguished."], _messages(
+        events
+    )
+    assert not candle.lamplit and not world.light_sources
+    world = _burn_world()
+    lamp = _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp")
+    _carry(world, lamp, "player")
+    events, snuffed = snuff_lit(world, lamp)
+    assert snuffed is False and events == []
+    assert lamp.lamplit is False
+    world = _burn_world()
+    dagger = _snuff_setup(
+        world,
+        _burn_obj("dagger_0", ObjType.DAGGER, (6, 4), 30, name="dagger"),
+        "player",
+    )
+    events, snuffed = snuff_lit(world, dagger)
+    assert snuffed is False and events == []
+    assert dagger.lamplit and len(world.light_sources) == 1
+
+
+def test_snuff_lit_delegates_and_refuses():
+    _snuff_lit_delegates_and_refuses()
+
+
+def _snuff_monster_pack_message():
+    """Pin (E2): a lit candle in a monster's pack snuffs with the
+    monster's ownership prefix ("The Goblin's ...") when the hero
+    can see the monster's square (apply.c 1486's cansee arm)."""
+    from core.apply import snuff_candle
+    from core.vision import vision_recalc
+
+    world = _burn_world()
+    from conftest import make_monster
+
+    goblin = make_monster("goblin", pos=(6, 4), hp=8, max_hp=8, ac=7, damage=2)
+    world.actors[goblin.id] = goblin
+    vision_recalc(world)
+    candle = _snuff_setup(
+        world,
+        _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle"),
+        goblin.id,
+    )
+    events, snuffed = snuff_candle(world, candle)
+    assert snuffed is True
+    assert _messages(events) == [
+        "The Goblin's candle's flame is extinguished."
+    ], _messages(events)
+    assert not candle.lamplit and not world.light_sources
+
+
+def test_snuff_monster_pack_message():
+    _snuff_monster_pack_message()
+
+
+def _snuff_blind_hero_no_message():
+    """Pin (E2): the ``!Blind`` gate (apply.c 1486) -- a blind hero
+    snuffs a carried candle silently: the burn still ends, but no
+    line is spoken."""
+    from core.apply import snuff_candle
+
+    world = _burn_world(blind=5)
+    candle = _snuff_setup(
+        world,
+        _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle"),
+        "player",
+    )
+    events, snuffed = snuff_candle(world, candle)
+    assert snuffed is True
+    assert events == [], _messages(events)
+    assert not candle.lamplit and not world.light_sources
+
+
+def test_snuff_blind_hero_no_message():
+    _snuff_blind_hero_no_message()
+
+
+def _snuff_floor_the_prefix():
+    """Pin (E2): a lit candle on the floor snuffs with C's generic
+    "the" prefix (shk_your's the_your[0]) when the hero is sighted
+    (apply.c 1486's !Blind arm)."""
+    from core.apply import snuff_candle
+
+    world = _burn_world()
+    candle = _snuff_setup(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    events, snuffed = snuff_candle(world, candle)
+    assert snuffed is True
+    assert _messages(events) == ["The candle's flame is extinguished."], _messages(
+        events
+    )
+    assert not candle.lamplit and not world.light_sources
+
+
+def test_snuff_floor_the_prefix():
+    _snuff_floor_the_prefix()
+
+
+def _snuff_lit_monster_pack_message():
+    """Pin (E2): a lit oil lamp in a monster's pack snuffs with
+    "The Goblin's oil lamp goes out!" (Yname2, apply.c 1509) when
+    the square is visible."""
+    from core.apply import snuff_lit
+    from core.vision import vision_recalc
+    from conftest import make_monster
+
+    world = _burn_world()
+    goblin = make_monster("goblin", pos=(6, 4), hp=8, max_hp=8, ac=7, damage=2)
+    world.actors[goblin.id] = goblin
+    vision_recalc(world)
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp"),
+        goblin.id,
+    )
+    events, snuffed = snuff_lit(world, lamp)
+    assert snuffed is True
+    assert _messages(events) == ["The Goblin's oil lamp goes out!"], _messages(events)
+    assert not lamp.lamplit and not world.light_sources
+
+
+def test_snuff_lit_monster_pack_message():
+    _snuff_lit_monster_pack_message()
+
+
+def _throw_lit_candle_at_monster_snuffs():
+    """Pin (E2): dothrow.c 1491 -- a lit candle thrown at a monster
+    is snuffed BEFORE the hit (the throwit_mon_hit hand-off), its
+    line leading the hit stream and the candle ending unlit, on the
+    floor, source-free."""
+    from conftest import SeqRng, make_monster
+    from core.throw import throwit_mon_hit
+
+    world = _burn_world()
+    hero = world.hero
+    from core.monst import MONS, PM_NAMES
+
+    goblin = make_monster("goblin", pos=(8, 4), hp=30, max_hp=30, ac=7, damage=2)
+    goblin.mdata = MONS[PM_NAMES.index("goblin")]
+    world.actors[goblin.id] = goblin
+    candle = _snuff_setup(
+        world,
+        _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle"),
+        "player",
+    )
+    events, _gone = throwit_mon_hit(world, hero, candle, goblin, SeqRng(1, 2))
+    msgs = _messages(events)
+    facts = []
+    if "Your candle's flame is extinguished." not in msgs:
+        facts.append(f"snuff line missing: {msgs!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    if not any("hits" in m or "misses" in m for m in msgs):
+        facts.append(f"no hit line after the snuff: {msgs!r}")
+    assert not facts, str(facts)
+
+
+def test_throw_lit_candle_at_monster_snuffs():
+    _throw_lit_candle_at_monster_snuffs()
+
+
+def _kick_lit_candle_snuffs():
+    """Pin (E2): dokick.c 734 -- kicking a lit floor candle snuffs
+    it before the bhit walk (the _kick_object hand-off), its line
+    leading the stream and the candle ending unlit, source-free."""
+    from conftest import SeqRng
+    from core.kick import _kick_object
+
+    world = _burn_world()
+    hero = world.hero
+    candle = _snuff_setup(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (7, 4), 30, name="wax candle")
+    )
+    candle.owt = 10
+    events = _kick_object(world, hero, (7, 4), 1, 0, SeqRng(1))
+    facts = []
+    if "The candle's flame is extinguished." not in _messages(events):
+        facts.append(f"snuff line missing: {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_kick_lit_candle_snuffs():
+    _kick_lit_candle_snuffs()
+
+
+def _notcaught_landing_snuffs():
+    """Pin (E2): mthrowu.c 942 -- a lit candle on the notcaught
+    landing (the _land_returned chain) snuffs before place_object,
+    its line riding the returned batch."""
+    from conftest import SeqRng, make_monster
+    from core.mthrowu import _land_returned
+
+    world = _burn_world()
+    goblin = make_monster("goblin", pos=(8, 4), hp=8, max_hp=8, ac=7, damage=2)
+    world.actors[goblin.id] = goblin
+    candle = _snuff_setup(
+        world, _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle")
+    )
+    events = _land_returned(world, goblin, candle, (8, 4), SeqRng())
+    facts = []
+    if "The candle's flame is extinguished." not in _messages(events):
+        facts.append(f"snuff line missing: {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    if candle.pos != (8, 4) or candle.carrier is not None:
+        facts.append(
+            f"landing did not place the candle: pos={candle.pos} carrier={candle.carrier}"
+        )
+    assert not facts, str(facts)
+
+
+def test_notcaught_landing_snuffs():
+    _notcaught_landing_snuffs()
+
+
+def _engulf_arm_snuffs_defender_pack():
+    """Pin (E2): mhitm.c 868-871 -- a non-flaming swallower's engulf
+    snuffs a lit lamp in the swallowed monster's pack (the gulpmm
+    arm), its line leading the stream."""
+    from conftest import SeqRng, make_monster
+    from core import mhitm, rules
+
+    world = _burn_world()
+    trapper = make_monster("trapper", pos=(8, 4), hp=30, max_hp=30, ac=10, damage=2)
+    from core.monst import MONS, PM_NAMES
+
+    trapper.mdata = MONS[PM_NAMES.index("trapper")]
+    goblin = make_monster("goblin", pos=(7, 4), hp=20, max_hp=20, ac=10, damage=2)
+    goblin.mdata = MONS[PM_NAMES.index("goblin")]
+    world.actors[trapper.id] = trapper
+    world.actors[goblin.id] = goblin
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (7, 4), 30, name="oil lamp"),
+        goblin.id,
+    )
+    from core.vision import vision_recalc
+
+    vision_recalc(world)
+    from core.monst import Attack, AT_ENGL, AD_WRAP
+    from core.monst import NATTK
+
+    slots = [Attack(AT_ENGL, AD_WRAP, 1, 6)] + [Attack(0, 0, 0, 0)] * (NATTK - 1)
+    from dataclasses import replace
+
+    trapper.mdata = replace(trapper.mdata, mattk=tuple(slots))
+    result, events = rules.run_effects(
+        world, mhitm.mattackm(world, trapper, goblin, SeqRng(1, 4)), SeqRng(1, 4)
+    )
+    msgs = _messages(events)
+    facts = []
+    if "The Goblin's oil lamp goes out!" not in msgs:
+        facts.append(f"snuff line missing: {msgs!r}")
+    if lamp.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_engulf_arm_snuffs_defender_pack():
+    _engulf_arm_snuffs_defender_pack()
+
+
+def _engulf_arm_flaming_swallower_does_not_snuff():
+    """Pin (E2): mhitm.c 868's flaming gate -- a FLAMING swallower
+    (the fire vortex) does NOT snuff the swallowed monster's pack,
+    so the lamp stays lit with its source intact."""
+    from conftest import SeqRng, make_monster
+    from core import mhitm, rules
+    from core.monst import MONS, PM_NAMES, Attack, AT_ENGL, AD_PHYS, NATTK
+    from dataclasses import replace
+
+    world = _burn_world()
+    vortex = make_monster("fire vortex", pos=(8, 4), hp=30, max_hp=30, ac=10, damage=2)
+    vortex.mdata = MONS[PM_NAMES.index("fire vortex")]
+    goblin = make_monster("goblin", pos=(7, 4), hp=20, max_hp=20, ac=10, damage=2)
+    goblin.mdata = MONS[PM_NAMES.index("goblin")]
+    world.actors[vortex.id] = vortex
+    world.actors[goblin.id] = goblin
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (7, 4), 30, name="oil lamp"),
+        goblin.id,
+    )
+    slots = [Attack(AT_ENGL, AD_PHYS, 1, 6)] + [Attack(0, 0, 0, 0)] * (NATTK - 1)
+    vortex.mdata = replace(vortex.mdata, mattk=tuple(slots))
+    from core.vision import vision_recalc
+
+    vision_recalc(world)
+    result, events = rules.run_effects(
+        world, mhitm.mattackm(world, vortex, goblin, SeqRng(1, 4, 0)), SeqRng(1, 4, 0)
+    )
+    msgs = _messages(events)
+    facts = []
+    if any("goes out" in m for m in msgs):
+        facts.append(f"flaming swallower snuffed: {msgs!r}")
+    if not lamp.lamplit or not world.light_sources:
+        facts.append(
+            f"flaming swallower snuffed the lamp: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_engulf_arm_flaming_swallower_does_not_snuff():
+    _engulf_arm_flaming_swallower_does_not_snuff()
+
+
+def _hero_pack_snuffed_when_swallowed():
+    """Pin (E2): mhitu.c 1397-1402 -- a non-flaming swallower snuffs
+    the hero's pack when it swallows the hero (the gulpmu arm); the
+    hero's lit oil lamp goes out."""
+    from conftest import SeqRng, make_monster
+    from core import rules
+    from core.mhitu import gulpmu
+    from core.monst import MONS, PM_NAMES, Attack, AT_ENGL, AD_DGST, NATTK
+    from dataclasses import replace
+
+    world = _burn_world()
+    hero = world.hero
+    worm = make_monster("purple worm", pos=(2, 2), hp=30, max_hp=30, ac=10, damage=2)
+    worm.mdata = MONS[PM_NAMES.index("purple worm")]
+    world.actors[worm.id] = worm
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp"),
+        "player",
+    )
+    atk = Attack(AT_ENGL, AD_DGST, 1, 10)
+    slots = [atk] + [Attack(0, 0, 0, 0)] * (NATTK - 1)
+    worm.mdata = replace(worm.mdata, mattk=tuple(slots))
+    result, events = rules.run_effects(
+        world, gulpmu(world, worm, hero, atk, SeqRng(5, 1, 4)), SeqRng(5, 1, 4)
+    )
+    msgs = _messages(events)
+    facts = []
+    if "Your oil lamp goes out!" not in msgs:
+        facts.append(f"snuff line missing: {msgs!r}")
+    if lamp.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_hero_pack_snuffed_when_swallowed():
+    _hero_pack_snuffed_when_swallowed()
+
+
+def _hero_pack_not_snuffed_by_flaming_swallower():
+    """Pin (E2): mhitu.c 1397's flaming gate -- a FLAMING swallower
+    (the fire vortex) leaves the hero's pack lit."""
+    from conftest import SeqRng, make_monster
+    from core import rules
+    from core.mhitu import gulpmu
+    from core.monst import MONS, PM_NAMES, Attack, AT_ENGL, AD_FIRE, NATTK
+    from dataclasses import replace
+
+    world = _burn_world()
+    hero = world.hero
+    vortex = make_monster("fire vortex", pos=(2, 2), hp=30, max_hp=30, ac=10, damage=2)
+    vortex.mdata = MONS[PM_NAMES.index("fire vortex")]
+    world.actors[vortex.id] = vortex
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp"),
+        "player",
+    )
+    atk = Attack(AT_ENGL, AD_FIRE, 1, 10)
+    slots = [atk] + [Attack(0, 0, 0, 0)] * (NATTK - 1)
+    vortex.mdata = replace(vortex.mdata, mattk=tuple(slots))
+    from core.vision import vision_recalc
+
+    vision_recalc(world)
+    result, events = rules.run_effects(
+        world, gulpmu(world, vortex, hero, atk, SeqRng(5, 1, 4)), SeqRng(5, 1, 4)
+    )
+    msgs = _messages(events)
+    facts = []
+    if any("goes out" in m for m in msgs):
+        facts.append(f"flaming swallower snuffed: {msgs!r}")
+    if not lamp.lamplit or not world.light_sources:
+        facts.append(
+            f"flaming swallower snuffed the lamp: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_hero_pack_not_snuffed_by_flaming_swallower():
+    _hero_pack_not_snuffed_by_flaming_swallower()
+
+
+def _gulpum_snuffs_swallowed_pack():
+    """Pin (E2): uhitm.c 4984-4987 -- a non-flaming hero snuffs the
+    swallowed monster's pack (the gulpum arm); the goblin's lit oil
+    lamp goes out."""
+    from conftest import SeqRng, make_hero_poly, make_monster
+    from core import rules
+    from core.uhitm import gulpum
+    from core.monst import MONS, PM_NAMES, Attack, AT_ENGL, AD_PHYS
+    from core.types import you
+    from dataclasses import replace
+
+    world = _burn_world()
+    hero = make_hero_poly(
+        hp=25, mnum=MONS[PM_NAMES.index("purple worm")].pmidx, stuck=0
+    )
+    hero.mdata = MONS[PM_NAMES.index("purple worm")]
+    you(hero).uhunger = 0
+    world.actors["player"] = hero
+    orc = make_monster("orc", pos=(3, 2), hp=30, max_hp=30, ac=10, damage=2)
+    orc.mdata = MONS[PM_NAMES.index("orc")]
+    world.actors[orc.id] = orc
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp"),
+        orc.id,
+    )
+    atk = Attack(AT_ENGL, AD_PHYS, 1, 10)
+    hero.mdata = replace(hero.mdata, mattk=(atk,), msize=orc.mdata.msize)
+    from core.vision import vision_recalc
+
+    vision_recalc(world)
+    _scratch: list = []
+    result, applied = rules.run_effects(
+        world, gulpum(world, hero, orc, atk, SeqRng(5), _scratch), SeqRng(5)
+    )
+    events = applied
+    msgs = _messages(events)
+    facts = []
+    if "The Orc's oil lamp goes out!" not in msgs:
+        facts.append(f"snuff line missing: {msgs!r}")
+    if lamp.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_gulpum_snuffs_swallowed_pack():
+    _gulpum_snuffs_swallowed_pack()
+
+
+def _stripspe_age_zero_tail():
+    """Pin (E2): read.c 662-663 -- _stripspe on a lit oil lamp / brass
+    lantern resets age to 0 (and spe); another type's age is alone."""
+    from core.scrolls import _stripspe
+
+    world = _burn_world()
+    hero = world.hero
+    for otyp, name, expect_age in (
+        (ObjType.OIL_LAMP, "oil lamp", 0),
+        (ObjType.BRASS_LANTERN, "brass lantern", 0),
+        (ObjType.WAX_CANDLE, "wax candle", 42),
+    ):
+        item = _burn_obj("item_0", otyp, (6, 4), 42, spe=2, name=name)
+        item.carrier = "player"
+        world.items["item_0"] = item
+        events = _stripspe(world, hero, item)
+        facts = []
+        if item.spe != 0:
+            facts.append(f"{name}: spe not stripped: {item.spe}")
+        if item.age != expect_age:
+            facts.append(f"{name}: age {item.age}, expected {expect_age}")
+        if not _messages(events):
+            facts.append(f"{name}: no vibration line")
+        assert not facts, str(facts)
+
+
+def test_stripspe_age_zero_tail():
+    _stripspe_age_zero_tail()

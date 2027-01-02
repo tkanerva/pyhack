@@ -365,6 +365,31 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # deletion: the save_* / rest_* family is never ported one by
     # one, and the token left KNOWN_NEED_TOKENS in the same commit)
     "save-format": "core/save.py (SaveGame / save_game / restore_game -- the pickle IS the serialiser; the save_* / rest_* family closes by deletion)",
+    # the snuff (PLAN-LIGHT phase E2: the apply.c 1474-1517 pair
+    # landed as core/apply.py's snuff_candle / snuff_lit -- the
+    # visibility-gated, end_burn(TRUE) snuff of a lit candle /
+    # candelabrum / oil lamp / magic lamp / brass lantern / potion
+    # of oil -- and every ledger call site wired: the kick's
+    # pre-bhit snuff (dokick.c 734), the throw's monster-hit and
+    # landing snuffs (dothrow.c 1491 / 1874) and the monster
+    # tether-return landing (mthrowu.c 942).  The LAST
+    # `snuff-candle` row closed, so the token left KNOWN_NEED_TOKENS
+    # and entered LANDED_SYSTEMS in the same commit)
+    "snuff-candle": "core/apply.py (snuff_candle / snuff_lit) + core/kick.py / core/throw.py / core/mthrowu.py / core/mhitm.py / core/uhitm.py / core/mhitu.py (the call sites)",
+    # the candles token (PLAN-LIGHT phase E2: the throw's two
+    # `snuff_candle` rows (dothrow.c 1491 / 1874) and the monster
+    # tether-return landing's (mthrowu.c 942) closed with the
+    # apply.c snuff pair landing -- the LAST `candles` row closed,
+    # so the token left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS
+    # in the same commit)
+    "candles": "core/apply.py (snuff_candle / snuff_lit) + core/throw.py / core/mthrowu.py (the call sites)",
+    # the lit-object token (PLAN-LIGHT phase E2: the flaming-gated
+    # snuff_lit inventory loops of gulpmm (mhitm.c 868-871) and
+    # gulpum (uhitm.c 4984-4987) closed with the apply.c snuff pair
+    # landing -- the LAST `lit-object` row closed, so the token
+    # left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same
+    # commit)
+    "lit-object": "core/apply.py (snuff_candle / snuff_lit) + core/mhitm.py / core/uhitm.py / core/mhitu.py (the flaming-gated snuff loops)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -383,7 +408,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     bear-traps beg beliefs bhit bhitpos bill-sentinel boxlock branch-visited branch-walk
     blessings blind-feedback blind-variant blood-not-gold bones boomerang
     beginner-option boulders boundary-grace box-knowledge breathing bulky-armor buried-obj burning
-    caitiff cancellation candles ceiling cham chant chest-trap
+    caitiff cancellation ceiling cham chant chest-trap
     cold commands command-queue conf-erode-flip
     conflict containers corpse corpse-look corpses
     conduct credit credit-report cursed-items customer-name
@@ -407,7 +432,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     kops lamp-state large-stacks leash leprechauns level-system
     light
     levitation levname lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
-    liquid-namer lit-object livelog lizard loadstone-awareness los-vision
+    liquid-namer livelog lizard loadstone-awareness los-vision
     level-detects level-specific-nocorpse luck m2-greedy mail makemon map-display
     mapseen
     marcher mb_trapped mdefend
@@ -440,7 +465,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     shades shkgone shop shop-billing shop-damage shop-networking
     shop-object shop-replace shop-resident shop-room-tracking shop-sellobj shop-shipobj
     shopkeeper-catch shortsighted silver-haters sink sleep-duration slime slimed
-    sling snuff-candle sokoban sound sound-effect sound-effects
+    sling sokoban sound sound-effect sound-effects
     special-levels special-rooms special-stock speed-system spells splitting
     spot-effects
     stamina stashed-gold statue-trap status-hilite status-updates stoning strangulation strategy
