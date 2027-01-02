@@ -390,6 +390,19 @@ LANDED_SYSTEMS: Dict[str, str] = {
     # left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in the same
     # commit)
     "lit-object": "core/apply.py (snuff_candle / snuff_lit) + core/mhitm.py / core/uhitm.py / core/mhitu.py (the flaming-gated snuff loops)",
+    # the lamp-state token (PLAN-LIGHT phase E4a: the last five
+    # `lamp-state` rows closed -- potions.py's peffect_oil
+    # burn_away_slime tail and its module-docstring twin, the
+    # potion-dip case-4 mkobj / fixup_oil arm, and scrolls.py's
+    # litroom dousing walk (module-docstring + litroom docstring).
+    # The work lives in core/timeout.py's burn_away_slime, over
+    # core/rules.py's make_slimed; core/mkobj.py's fixup_oil (the
+    # transforms._fixup_oil copy now delegates to it); and
+    # core/scrolls.py's litroom walk over core/apply.py's snuff_lit.
+    # The token left KNOWN_NEED_TOKENS and entered LANDED_SYSTEMS in
+    # the same commit.  The burning potions.py 1991 fire_damage row
+    # is E4b, not this wave.)
+    "lamp-state": "core/timeout.py (burn_away_slime, over core/rules.py make_slimed) + core/potions.py (peffect_oil / _dip_mix case 4) + core/mkobj.py (fixup_oil) + core/scrolls.py (litroom's dousing walk, over core/apply.py snuff_lit)",
 }
 
 # The token spellings the tree actually uses (the 2026-12-17 histogram:
@@ -429,7 +442,7 @@ KNOWN_NEED_TOKENS: Tuple[str, ...] = tuple("""
     hunger-goal ice-slide identification in-flight-breakage instruments inventory-redraw
     invisibility invisible-state iron-shoes ironbars item-destruction item-drain itemized-pay
     kicked kicked-location kickstr kill-bookkeeping killed knockback
-    kops lamp-state large-stacks leash leprechauns level-system
+    kops large-stacks leash leprechauns level-system
     light
     levitation levname lich-quests lifesaving likes-gems likes_gems lined-up-stand-in
     liquid-namer livelog lizard loadstone-awareness los-vision

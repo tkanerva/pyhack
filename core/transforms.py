@@ -169,22 +169,14 @@ def _dead_species(world: World, mndx: int) -> bool:
 
 
 def _fixup_oil(world: World, potion: Item, source: Optional[Item]) -> None:
-    """C: fixup_oil (mkobj.c 2040-2063) -- the age / odiluted
-    bookkeeping when an item turns into or out of a potion of oil.
-    DRAW-FREE.  C's ``svm.moves`` (2058) is the turn counter -- the
-    port reads ``world.turn``."""
-    from .mkobj import MAX_OIL_IN_FLASK
+    """Thin delegation to core.mkobj.fixup_oil (C: mkobj.c 2039-2063
+    -- the age / odiluted bookkeeping when an item turns into or out
+    of a potion of oil).  The real implementation lives in mkobj,
+    C's home file; this name keeps the zap.c 1873-1875 call site
+    above unchanged."""
+    from .mkobj import fixup_oil
 
-    if int(potion.otyp) == int(O.POT_OIL):
-        if source is not None and int(source.otyp) == int(O.POT_OIL):
-            potion.age = source.age
-        else:
-            potion.age = MAX_OIL_IN_FLASK
-    elif source is not None and int(source.otyp) == int(O.POT_OIL):
-        if potion.age == source.age:
-            potion.age = world.turn  # C: svm.moves
-        if source.age < MAX_OIL_IN_FLASK:
-            potion.odiluted = True
+    fixup_oil(world, potion, source)
 
 
 def _wearslot_bits(item: Item) -> int:

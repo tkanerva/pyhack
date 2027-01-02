@@ -285,8 +285,8 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
 #
 # The arms CANNOT all land in one wave: several read machinery the
 # port has not got (enlightenment's do_enlightenment_effect, speed's
-# speed_up / heal_legs, levitation's float_up, oil's burn_away_slime,
-# gain_level's Can_rise_up).  Those stay NAMED SKIPs (the ledger rows
+# speed_up / heal_legs, levitation's float_up, gain_level's
+# Can_rise_up).  Those stay NAMED SKIPs (the ledger rows
 # below); the arms that CAN land, land.  C's ``peffects`` return-1 arm
 # (the detectors) is the only non-negative return; the port's arms
 # return ``(c_int, events)`` or a bare ``List[Event]`` (the
@@ -295,7 +295,6 @@ def quaff(world: World, monster_id: str, item_id: str, rng) -> List[Event]:
 # SKIP: potion.c 794-808 -- needs enlightenment -- peffect_enlightenment's do_enlightenment_effect (the cursed / blessed halves ARE ported below)
 # SKIP: potion.c 1051-1070 -- needs speed-system -- peffect_speed's speed_up / heal_legs (the HFast timeout + the intrinsic line ARE ported below)
 # SKIP: potion.c 1164-1221 -- needs fly-state -- peffect_levitation (no float_up / stairway_at; the HLevitation timeout exists but the levitation system does not)
-# SKIP: potion.c 1259-1294 -- needs lamp-state -- peffect_oil's burn_away_slime (the lamplit fire arm + the taste lines ARE ported below)
 # SKIP: potion.c 1082-1116 -- needs map-display -- peffect_gain_level's cursed arm (Can_rise_up / goto_level to a shallower level; the pluslvl half IS ported below)
 # SKIP: potion.c 871-877 -- needs map-display -- peffect_see_invisible's set_mimic_blocking / see_monsters / newsym display half
 # SKIP: potion.c 627-638 -- needs display -- dopotion's trycall disclosure half (the feel line + the makeknown / more_experienced split ARE ported below)
@@ -1156,8 +1155,8 @@ def peffect_oil(world: World, actor: Monster, item: Item, rng) -> List[Event]:
     "refreshing drink" for a fire-licker, the "burn your FACE" +
     losehp(d(vulnerable?4:2, 4)) otherwise) + the cursed "castor oil" /
     "That was smooth!" taste lines + exercise(A_WIS, good_for_you).
-    The burn_away_slime tail (1287) is the named skip (no slime
-    state)."""
+    The burn_away_slime tail (1287) is the timeout.c 447-453 port
+    (core.timeout.burn_away_slime, over rules.make_slimed)."""
     from .attrib import A_WIS, exercise
     from .objects_defs import Prop
     from .props import has_property
@@ -1188,7 +1187,12 @@ def peffect_oil(world: World, actor: Monster, item: Item, rng) -> List[Event]:
             "quaffing a burning potion of oil",
             rng=rng,
         )
-        # SKIP: potion.c 1287 — needs lamp-state — burn_away_slime (no slime state)
+        # C 1287: burn_away_slime (timeout.c 447-453) -- the slime
+        # burns away off a slimed hero (the make_slimed(0L, ...) flip
+        # prints the line; an unslimed actor gets no line).
+        from .timeout import burn_away_slime
+
+        events += burn_away_slime(world, actor.id)
     elif item.cursed:
         # C 1288-1289: "This tastes like castor oil."
         events.append(
@@ -1858,8 +1862,17 @@ def _dip_mix(world: World, hero: Monster, obj: Item, potion: Item, rng):
         elif roll in (2, 3):
             obj.otyp = int(ObjType.POT_SICKNESS)
         elif roll == 4:
-            # SKIP: potion.c 2562-2567 -- needs lamp-state -- the mkobj random-pick + fixup_oil arms (the oil age fixup)
-            obj.otyp = int(ObjType.POT_WATER)
+            # C 2562-2567: the random-pick arm -- a fresh potion of
+            # any class, only its otyp survives; fixup_oil runs when
+            # either side is oil, then C's obfree(otmp, 0) (the port's
+            # delobj removes the unplaced pick from the registry).
+            from .mkobj import fixup_oil, mkobj
+
+            otmp = mkobj(world, rng, int(ObjClass.POTION), False, False)
+            obj.otyp = otmp.otyp
+            if obj.otyp == int(ObjType.POT_OIL) or otmp.otyp == int(ObjType.POT_OIL):
+                fixup_oil(world, obj, otmp)
+            delobj(world, otmp.id)
         else:
             # C 2570-2573: the mixture evaporates
             useupall(world, hero.id, obj)

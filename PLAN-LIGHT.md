@@ -1,10 +1,11 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
-**Status: PHASES 0, A, B1, B2, C, D, E1, E2 AND E3 LANDED; review-fix
-round 3 landed (see the phase-E section); phase E continues with E4
-(`potions.py` 298 / 1191 / 1861 / 1991 and `scrolls.py` 423 / 1758),
-then phase H (the wizard / sanity rows) and phase F (the artifact
-light, which waits on the artifact table).**  Phase B is
+**Status: PHASES 0, A, B1, B2, C, D, E1, E2, E3 AND E4a LANDED; review-fix
+round 3 landed (see the phase-E section); phase E continues with E4b
+(`potions.py` 1991 -- the `burning` `fire_damage(obj, TRUE, ux, uy)`
+arm, which needs `trap.c`'s `fire_damage` ported), then phase H (the
+wizard / sanity rows) and phase F (the artifact light, which waits on
+the artifact table).**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
@@ -25,7 +26,15 @@ rows / 467 - 3 = 464 tokens** (three tokens retired:
 rows in `core/apply.py` (use_candle's candelabrum attach arm,
 use_lamp's cursed-flicker / oil-spill arms, light_cocktail's
 split1off / unpaid arms): **2005 - 3 + 5 = 2007 rows / 464
-tokens**, suite **6232 passed / 64 skipped** (6218 + 14 pins).  And review-fix round 3 fixed
+tokens**, suite **6232 passed / 64 skipped** (6218 + 14 pins).  Phase E4a landed the five `lamp-state` rows: `core/timeout.py`'s
+`burn_away_slime` (timeout.c 447-453, over `rules.make_slimed`) wired
+into `peffect_oil`'s lamplit arm, `core/mkobj.py`'s `fixup_oil`
+(mkobj.c 2039-2063; `transforms._fixup_oil` now delegates to it) wired
+into `_dip_mix` case 4, and `litroom`'s carried-lamp dousing walk over
+`snuff_lit`: **2007 - 5 + 2 = 2004 rows / 464 - 1 = 463 tokens**
+(the `lamp-state` token retires; the 2 opened rows are `artifacts`
+rows for litroom's 2517-2522 artifact-light arm), suite **6238 passed /
+64 skipped** (6234 + 4 pins).  And review-fix round 3 fixed
 the five issues from the A-E1
 code review without moving the ledger.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
@@ -388,8 +397,24 @@ skipped** (6196 + 22 pins).  The rest of phase E splits into:
   sub-branch (every shop / drop arm is already a row), so the
   ledger stays **2007 rows / 464 tokens**; 2 new pins, suite
   **6234 passed / 64 skipped**.
-- **E4** -- `core/potions.py` 298 / 1191 / 1861 / 1991 and
-  `core/scrolls.py` 423 / 1758 (litroom's dousing walk),
+- **E4a LANDED** -- the five `lamp-state` rows: `core/potions.py`
+  298 / 1191 (peffect_oil's `burn_away_slime` tail -- `core/timeout.py`'s
+  `burn_away_slime`, timeout.c 447-453, over `rules.make_slimed`),
+  `core/potions.py` 1861 (`_dip_mix` case 4's mkobj random-pick +
+  `fixup_oil` arm -- `core/mkobj.py`'s `fixup_oil`, mkobj.c
+  2039-2063, with `transforms._fixup_oil` delegating to it) and
+  `core/scrolls.py` 423 / 1758 (litroom's carried-lamp dousing walk
+  over `snuff_lit`; `still_lit` stays 0 and the ambient-light line
+  is unreachable, with the 2517-2522 artifact-light arm a new
+  `artifacts` row -- the blessed artifact walk, Punished, rogue /
+  Sunsword and gremlin rows stay).  5 rows closed, 2 opened (both
+  `artifacts`): **2007 - 5 + 2 = 2004 rows / 464 - 1 = 463 tokens**
+  (`lamp-state` retires to `LANDED_SYSTEMS`); 4 new pins, suite
+  **6238 passed / 64 skipped**.
+- **E4b** -- `core/potions.py` 1991 (the `burning` row: the
+  burning-oil arm's `fire_damage(obj, TRUE, ux, uy)` call,
+  potion.c 1991), which needs `trap.c`'s `fire_damage` ported --
+  not this wave.
 - then phase H (the wizard / sanity rows) and phase F (the
   artifact light, which waits on the artifact table).
 

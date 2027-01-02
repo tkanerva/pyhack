@@ -1,3 +1,96 @@
+# PLAN-LIGHT phase E4a: the five `lamp-state` rows close, the token retires
+
+Phase E4 split into two waves.  E4a is the five `lamp-state` rows
+(`potions.py` 298 / 1191 / 1861, `scrolls.py` 423 / 1758); E4b is the
+one `burning` row -- `potions.py` 1991's `fire_damage(obj, TRUE, ux,
+uy)` arm, which needs `trap.c`'s `fire_damage` ported, not this wave.
+
+What landed:
+
+- **`burn_away_slime`** -- `core/timeout.py` gains `burn_away_slime`
+  (timeout.c 447-453): if the actor is slimed, `rules.make_slimed`
+  clears the counter with the "The slime that covers you is burned
+  away!" line (printed only on the nonzero -> 0 flip, C's own gate).
+  Wired into `peffect_oil`'s lamplit arm immediately after the fire
+  damage (potion.c 1287), closing the potions.py 298 and 1191 rows.
+  The row prose was stale ("no slime state"): `Monster.slimed` /
+  `TimedStatus.slimed` and `make_slimed` have been there since
+  phase A.
+- **`fixup_oil`** -- promoted from the private `_fixup_oil` copy in
+  `core/transforms.py` to `core/mkobj.py` as `fixup_oil(world,
+  potion, source)` (mkobj.c 2039-2063, C's home file; `world.turn`
+  for `svm.moves`, `MAX_OIL_IN_FLASK` already defined there).
+  `transforms._fixup_oil` is now a thin delegation to it.  Wired into
+  `_dip_mix` case 4 (potion.c 2562-2567): `mkobj(world, rng,
+  int(ObjClass.POTION), False, False)` (C's `mkobj(POTION_CLASS,
+  FALSE)`, `init=False`), `obj.otyp = otmp.otyp`, `fixup_oil` when
+  either side is oil, then `delobj` for C's `obfree`.  `_dip_mix`
+  already had an `rng` in scope, so no signature change was needed.
+  Closing the potions.py 1861 row.
+- **`litroom`'s dousing walk** -- `core/scrolls.py`'s `litroom`
+  darkening arm now walks the hero's pack over `snuff_lit`
+  (read.c 2504-2542): a lit oil lamp / magic lamp / brass lantern /
+  potion of oil gets the "Your X goes out!" line, `lamplit` clears
+  and the light source goes; the `still_lit` message arm is present
+  in C's shape but unreachable (the port has no `artifact_light`, so
+  every lit item takes the snuff arm).  The artifact-light arm
+  (`artifact_light` / `impact_arti_light`, 2517-2522) is a new
+  `artifacts` ledger row -- written twice, in the module docstring
+  and the `litroom` docstring, as a docstring row plus its inline
+  twin.  Closing the scrolls.py 423 and 1758 rows; the neighbouring
+  `read.c` 2543-2567 display, 2578-2617 ball-chain and 2620-2634
+  polymorph rows are untouched.  The stale "no Item.lamplit" prose
+  (both docstrings and the SCR_LIGHT bullet) was rewritten -- the
+  field exists since phase E1.
+
+Ledger: **2007 - 5 + 2 = 2004 rows / 464 - 1 = 463 tokens**.  The two
+opened rows are the docstring + inline `artifacts` rows for
+litroom's 2517-2522 artifact-light arm (both on the standing
+`artifacts` token, so no token is added).  `lamp-state` loses its
+last row and retires: out of `KNOWN_NEED_TOKENS`, into
+`LANDED_SYSTEMS` in `tools/list_skips.py` with the four home modules
+(`core.timeout` / `core.potions` / `core.mkobj` / `core.scrolls`),
+and the `test_skip_markers.py` pin updated with the E4a arithmetic.
+
+Pins (4 new, house `_pin_*` shape): `test_peffects.py` -- a slimed
+hero drinking a lit potion of oil ends with `slimed == 0` and the
+burn-away line, and an unslimed hero gets no such line (C's
+`if (Slimed)` gate).  `test_dip.py` -- the case-4 draw producing a
+potion of oil sets `age == MAX_OIL_IN_FLASK` (driven end-to-end
+through `potion_dip` with a `_DipRng` SeqRng budget counted from the
+source: mixtype draw-free, `amt + rnd(9)` and the explosion gate,
+the `rnd(8)` case roll, then `mkobj`'s single `rnd` draw), and
+`fixup_oil`'s own arms driven directly (oil<-oil copies the source
+age, oil<-non-oil / no source takes MAX_OIL_IN_FLASK, non-oil<-oil
+with matching ages takes `world.turn` and dilutes on a partly-used
+source).  `test_swallow256_pins.py` -- a hero carrying a lit oil lamp
+gets the snuff line, `lamplit` clears and the light source is gone,
+and the "It seems even darker in here than before." / "You are
+surrounded by darkness!" lines still hold when nothing is lit (the
+existing Wave 256 pins).
+
+Mutation check: dropping the `if Slimed` gate in `burn_away_slime`
+was behaviorally invisible (`make_slimed`'s own flip gate suppresses
+the line, so the pin stayed green) -- restored with read-back in the
+same sandbox script.  The mutation that counted was `fixup_oil`'s
+`potion.age = MAX_OIL_IN_FLASK` -> `age = 0`, which made
+`test_fixup_oil_age_and_dilution_arms` fail ("oil<-non-oil: expected
+MAX_OIL_IN_FLASK, got 0"); restored and verified by read-back, then
+re-run green.
+
+Gates: mypy clean (Success, 487 files); flake8 clean on every
+changed file; Black reformatted `test_peffects.py` / `test_dip.py`
+(flakes + tests re-run after); affected suites (peffects / dip /
+swallow256 / light / zap_h2b / timeout / mkobj) 780 passed;
+`skip_marker` 8 passed; whole suite **6238 passed / 64 skipped**
+(6234 baseline + 4 new pins).
+
+Left untouched, as specified: the `slime`-token rows in `zap.py` /
+`mcastu.py` that say burn_away_slime has "no slimed state" -- their
+wording is now stale (the state exists and `burn_away_slime` is
+ported), but re-tokenising them is not this wave's work.  E4b
+(potions.py 1991) is next.
+
 # Review-fix round 4: the E3 cursed-flicker verb agreement, plus a use_lamp snuff-line fix
 
 Review fix on the just-landed PLAN-LIGHT phase E3 (`7f005e0`).

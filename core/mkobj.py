@@ -1138,6 +1138,25 @@ def _pick_class(rng, probs: Tuple[Tuple[int, int], ...]) -> int:
     return probs[-1][1]
 
 
+def fixup_oil(world: World, potion: Item, source: Optional[Item]) -> None:
+    """C: fixup_oil (mkobj.c 2039-2063) -- the age / odiluted
+    bookkeeping when an item turns into or out of a potion of oil.
+    DRAW-FREE.  C's ``svm.moves`` (2058) is the turn counter -- the
+    port reads ``world.turn``.  Promoted here (C's home file) from
+    the private ``_fixup_oil`` copy that core.transforms carried;
+    that name now delegates to this one."""
+    if int(potion.otyp) == int(O.POT_OIL):
+        if source is not None and int(source.otyp) == int(O.POT_OIL):
+            potion.age = source.age
+        else:
+            potion.age = MAX_OIL_IN_FLASK
+    elif source is not None and int(source.otyp) == int(O.POT_OIL):
+        if potion.age == source.age:
+            potion.age = world.turn  # C: svm.moves
+        if source.age < MAX_OIL_IN_FLASK:
+            potion.odiluted = True
+
+
 def rnd_class(world: World, rng, o_low: int, o_high: int) -> int:
     """A random object type between o_low and o_high, weighted by the
     current per-type probability (C: mkobj.c#rnd_class).
@@ -1488,6 +1507,7 @@ __all__ = [
     "coarse_otype",
     "curse",
     "delete_contents",
+    "fixup_oil",
     "gold_at",
     "hero_gold",
     "is_container",

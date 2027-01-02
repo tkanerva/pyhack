@@ -72,9 +72,10 @@ their C provenance:
                       CONFUSED reader summons PM_YELLOW_LIGHT (plain /
                       blessed) or PM_BLACK_LIGHT (cursed) around the
                       hero -- the G_GONE species sparkle arm first.
-                      The port has no Item.lamplit, so litroom's
-                      douse-lamps / bless-artifact-lights walks are
-                      named skips; initedog (no tameness) and the
+                      litroom's dousing walk is ported over
+                      snuff_lit (its artifact-light arm is a named
+                      skip); the blessed artifact-light walk is a
+                      named skip too; initedog (no tameness) and the
                       gremlins / rogue / Sunsword / Punished arms are
                       named skips too (the module docstring lists
                       them)
@@ -420,7 +421,6 @@ SKIP: read.c 2338-2338 -- needs lifesaving -- drop_boulder_on_player's Maybe_Hal
 SKIP: read.c 2364-2364 -- needs display -- drop_boulder_on_monster's invisible-monster map update (map_invisible)
 SKIP: read.c 2408-2408 -- needs display -- drop_boulder_on_monster's newsym (the renderer redraws every frame)
 SKIP: read.c 2414-2458 -- needs option-system -- wand_explode's !chg "suddenly" zapping-caller arm and the exercise(A_STR) tail (attrib.c 488-518)
-SKIP: read.c 2491-2636 -- needs lamp-state -- litroom's carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
 SKIP: read.c 2543-2567 -- needs display -- litroom's blessed artifact-light walk (Sunsword / gold scales)
 SKIP: read.c 2578-2617 -- needs ball-chain -- litroom's Punished ball-and-chain arms and the rogue-level whole-room loop / Sunsword spot-light arm
 SKIP: read.c 2620-2634 -- needs polymorph -- litroom's gremlins list walk (the light-damages-gremlins tail that pairs with lightdamage)
@@ -1729,10 +1729,11 @@ def litroom(
     ``do_clear_area(u.ux, u.uy, blessed_effect ? 9 : 5, set_lit, ...)``
     -- both radii exist in the port's vision).  The message lines:
 
-    - darkening (2504-2542): C's carried-lamp dousing walk is a named
-      skip (the port's Item has no ``lamplit`` field, so ``still_lit``
-      is always 0 and the "The ambient light seems dimmer." arm is
-      unreachable); the swallowed answer (Wave 256) is "It seems even
+    - darkening (2504-2542): the carried-lamp dousing walk is ported
+      over ``snuff_lit`` (the artifact-light arm -- ``artifact_light``
+      / ``impact_arti_light`` -- is unported, so ``still_lit`` stays
+      0 and the "The ambient light seems dimmer." arm is unreachable
+      in this wave); the swallowed answer (Wave 256) is "It seems even
       darker in here than before."; the sighted answer is "You are
       surrounded by darkness!".
     - lighting (2543-2567): the blessed artifact-light walk a named
@@ -1755,7 +1756,7 @@ def litroom(
     list walk (2620-2634 -- the light-damages-gremlins tail that
     pairs with lightdamage) are named skips: no gremlin list exists.
 
-    SKIP: read.c 2491-2636 -- needs lamp-state -- the carried-lamp dousing walk (no Item.lamplit; still_lit always 0)
+    SKIP: read.c 2517-2522 -- needs artifacts -- litroom's artifact-light arm (artifact_light / impact_arti_light: the wielded Sunsword / worn gold dragon scales arm; the port has no artifact_light, so still_lit stays 0 and the ambient-light line is unreachable)
     SKIP: read.c 2543-2567 -- needs display -- the blessed artifact-light walk (Sunsword / gold scales)
     SKIP: read.c 2578-2617 -- needs ball-chain -- the Punished ball-and-chain arms and the rogue-level loop / Sunsword spot-light arm
     SKIP: read.c 2620-2634 -- needs polymorph -- the gremlins list walk (pairs with lightdamage)
@@ -1798,11 +1799,23 @@ def litroom(
         elif not is_blind(mon):
             events.append(MessageEvent("A lit field surrounds you!"))
     else:
-        # C 2530-2542: still_lit is always 0 (no lamplit walk), so the
-        # swallowed answer is the "even darker in here" line and the
-        # sighted answer is the plain darkness line
+        # C 2504-2542: the carried-lamp dousing walk.  The port has no
+        # artifact_light, so every lit item takes the snuff_lit arm and
+        # still_lit stays 0 (the ambient-light line is C's shape, but
+        # unreachable until the artifact-light half lands).
+        from .apply import snuff_lit
+
+        still_lit = 0
+        for item in list(hero.inventory):
+            if item.lamplit:
+                # SKIP: read.c 2517-2522 -- needs artifacts -- the artifact_light / impact_arti_light arm (the wielded Sunsword / worn gold dragon scales arm)
+                events += snuff_lit(world, item)[0]
+                if item.lamplit:
+                    still_lit += 1
         if not is_blind(mon):
-            if you(hero).uswallow:
+            if still_lit:
+                events.append(MessageEvent("The ambient light seems dimmer."))
+            elif you(hero).uswallow:
                 events.append(MessageEvent("It seems even darker in here than before."))
             else:
                 events.append(MessageEvent("You are surrounded by darkness!"))

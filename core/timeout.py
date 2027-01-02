@@ -595,6 +595,21 @@ def end_burn(world: World, item: Item, timer_attached: bool) -> None:
     item.lamplit = False
 
 
+def burn_away_slime(world: World, actor_id: str) -> List[Event]:
+    """C: burn_away_slime (timeout.c 447-453): a burning flame burns
+    the slime off the hero.  ``make_slimed(0L, ...)`` prints the line
+    only on the nonzero -> 0 flip, C's own gate (the call below adds
+    the ``if (Slimed)`` check, so an unslimed actor gets neither a
+    state change nor a line)."""
+    from .rules import make_slimed
+
+    if world.actors[actor_id].slimed:
+        return make_slimed(
+            world, actor_id, 0, "The slime that covers you is burned away!"
+        )
+    return []
+
+
 def cleanup_burn(world: World, item: Item, expire_time: int) -> None:
     """C: cleanup_burn (timeout.c 1827-1844) -- the stop_timer
     cleanup for a BURN_OBJECT timer: remove the source, credit

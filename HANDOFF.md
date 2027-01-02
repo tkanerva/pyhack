@@ -13,6 +13,38 @@ still bind.
 
 ## 2. Status
 
+**PLAN-LIGHT PHASE E4a LANDED -- the five `lamp-state` rows, and the
+token retires.** Phase E4 split into two waves: E4a (this wave) is
+the five `lamp-state` rows; E4b is the one `burning` row
+(`potions.py` 1991's `fire_damage(obj, TRUE, ux, uy)` arm, which
+needs `trap.c`'s `fire_damage` ported).  Landed: `core/timeout.py`'s
+`burn_away_slime` (timeout.c 447-453, over `rules.make_slimed` --
+prints only on the 0<->nonzero flip) wired into `peffect_oil`'s
+lamplit arm immediately after the fire damage; `core/mkobj.py`'s
+`fixup_oil(world, potion, source)` (mkobj.c 2039-2063, `world.turn`
+for `svm.moves`) with `transforms._fixup_oil` now a thin delegation,
+wired into `_dip_mix` case 4 (`mkobj(POTION_CLASS, FALSE)` +
+`fixup_oil` + `delobj` for C's `obfree`; `_dip_mix` already had an
+`rng` in scope, so no signature change); and `litroom`'s
+carried-lamp dousing walk over `snuff_lit` (read.c 2504-2542, the
+`still_lit` message arm present but unreachable -- the
+`artifact_light` / `impact_arti_light` arm is a new `artifacts`
+ledger row at 2517-2522, in both the module docstring and the
+function docstring).  Ledger **2007 - 5 + 2 = 2004 rows / 464 - 1 =
+463 tokens** (`lamp-state` left `KNOWN_NEED_TOKENS`, entered
+`LANDED_SYSTEMS` with the four home modules).  4 new pins
+(`test_peffects` slimed / unslimed, `test_dip` case-4 oil pick +
+`fixup_oil` arms, `test_swallow256_pins` dousing walk);
+mutation-checked (`fixup_oil`'s `MAX_OIL_IN_FLASK` -> 0 killed the
+`fixup_oil` pin; the dropped `if Slimed` gate was behaviorally
+invisible through `make_slimed`'s own flip gate, so it was
+restored and the `fixup_oil` mutation is the one that counts).
+mypy / flake8 / Black clean; suite **6238 passed / 64 skipped**
+(6234 + 4); `skip_marker` 8 passed.  Note: `zap.py` / `mcastu.py`
+still carry `slime`-token rows saying burn_away_slime has "no
+slimed state" -- that wording is now stale; left untouched this
+wave.  Next: E4b (potions.py 1991), then phase H and F.
+
 **REVIEW-FIX ROUND 4 LANDED -- the E3 cursed-flicker verb agreement
 and a fidelity pass over `use_candle` / `use_lamp` / `light_cocktail`
 (apply.c 1389-1471, 1629-1703, 1705-1768).** `use_lamp`'s cursed

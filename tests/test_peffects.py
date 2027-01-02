@@ -360,6 +360,50 @@ def test_oil_arm_cursed_is_castor_oil():
     assert any("castor oil" in e.text for e in events)
 
 
+def _pin_oil_burn_away_slime():
+    """Pin (PLAN-LIGHT phase E4a): a slimed hero drinking a LIT
+    potion of oil burns the slime off (potion.c 1287 ->
+    timeout.c 447-453): the hero ends with slimed == 0 and the
+    "The slime that covers you is burned away!" line.  The unslimed
+    control (C's ``if (Slimed)`` gate) gets no such line.
+
+    Draw order through dopotion / peffect_oil: ``_dice`` (the fire
+    damage, d(4, 4) for a vulnerable hero -- 4 randint(1, 4) draws)
+    then the WIS exercise loss (1 rn2(2) draw through ``_rn2``,
+    i.e. randint(0, 1)).  The pins use a ``random.Random`` seeded
+    here and read only the slime state + the message, so the exact
+    damage roll does not matter; the hero has 25 hp and survives."""
+    facts = []
+    w, pot = _world_with(int(ObjType.POT_OIL), hp=25, max_hp=25)
+    pot.lamplit = True
+    w.hero.slimed = 10
+    events = dopotion(w, w.hero, pot, random.Random(1))
+    if w.hero.slimed != 0:
+        facts.append(f"slimed: expected 0 after the burning oil, got {w.hero.slimed}")
+    if "The slime that covers you is burned away!" not in [
+        e.text for e in events if type(e).__name__ == "MessageEvent"
+    ]:
+        facts.append(f"burn-away line missing: {[e.text for e in events]!r}")
+    if not any(
+        "burn your face" in e.text for e in events if type(e).__name__ == "MessageEvent"
+    ):
+        facts.append("burn-your-face line missing (the lamplit arm did not fire)")
+    w2, pot2 = _world_with(int(ObjType.POT_OIL), hp=25, max_hp=25)
+    pot2.lamplit = True
+    events2 = dopotion(w2, w2.hero, pot2, random.Random(1))
+    if w2.hero.slimed != 0:
+        facts.append(f"unslimed control: slimed changed to {w2.hero.slimed}")
+    if "The slime that covers you is burned away!" in [
+        e.text for e in events2 if type(e).__name__ == "MessageEvent"
+    ]:
+        facts.append("unslimed control: burn-away line printed with no slime")
+    assert not facts, str(facts)
+
+
+def test_oil_burn_away_slime():
+    _pin_oil_burn_away_slime()
+
+
 def test_speed_arm_writes_hfast():
     """C: peffect_speed (potion.c 1063): speed_up(rn1(10, 100 +
     60*bcsign)) -- the port's HFast timeout field gets 100 + rn2(10)

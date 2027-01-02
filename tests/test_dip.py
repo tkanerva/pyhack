@@ -45,6 +45,16 @@ def _carry(w, item):
     return item
 
 
+class _DipRng(SeqRng):
+    """A SeqRng with the ``rnd`` the mkobj draw needs (``mkobj`` calls
+    ``rng.rnd(prob_total)``, C's ``rnd`` = 1..n -- the conftest SeqRng
+    deliberately has no ``rnd``; the preset pops in the same order, so
+    the value is the ``rnd`` answer, not a ``randint`` pair)."""
+
+    def rnd(self, x):
+        return self._values.pop(0)
+
+
 # ------------------------------------------------------------
 # mixtype (potion.c 2121-2209) -- the pure mix table
 # ------------------------------------------------------------
@@ -633,6 +643,125 @@ def test_potion_dip_cursed_potion_explodes():
     # the hero took damage (the alchemic blast, 2433-2434)
     assert w.hero.hp < hp_before
     assert any("explode" in e.text for e in events)
+
+
+def _pin_mix_case4_oil_pick_sets_max_flask_age():
+    """Pin (PLAN-LIGHT phase E4a): _dip_mix's case-4 random-pick
+    arm (potion.c 2562-2567) -- ``mkobj(POTION_CLASS, FALSE)`` picks
+    a potion of oil, ``fixup_oil(obj, otmp)`` sets the mixture's
+    ``age`` to ``MAX_OIL_IN_FLASK`` (the source is also oil, so
+    C's ``potion->age = source->age`` reads the fresh flask's age,
+    which mksobj sets to MAX_OIL_IN_FLASK even with init=False),
+    and the pick is freed (the port's ``delobj``).
+
+    Draw budget through potion_dip with a SeqRng, counted from the
+    source: mixtype (draw-free for POT_HEALING + POT_PARALYSIS);
+    the amt cap (quan 1, no draw); the explosion gate ``amt +
+    rnd(9)`` (1 randint(0, 8) draw -- ``rnd(9)`` through ``_rnd``)
+    then the gate itself (1 randint(0, 9) draw -- ``_rn2(rng, 10)``
+    via ``_dip_explode``, which returns after the cursed / acid /
+    burning checks fail; preset 1, since a 0 draw means the 1-in-10
+    blast fires); the case roll ``rnd(8)`` (1 draw,
+    preset 3 -> roll 4); mkobj's within-class roll (1 ``rnd`` draw,
+    preset 900 -> oil, whose cumulative band is 890-919 over the
+    potion class total of 920); ``mksobj_init`` is skipped
+    (``init=False``), so no blessorcurse draw.  The pin drives
+    ``potion_dip`` end to end with ``_DipRng(0, 1, 3, 900)``."""
+    from core.mkobj import MAX_OIL_IN_FLASK
+
+    facts = []
+    w = _world_with(make_hero(hp=25, max_hp=25))
+    w.turn = 5
+    obj = _carry(w, _pot("obj", int(ObjType.POT_HEALING)))
+    potion = _carry(w, _pot("potion", int(ObjType.POT_PARALYSIS)))
+    events, spent = potion_dip(w, w.hero, obj, potion, _DipRng(0, 1, 3, 900))
+    if spent is not True:
+        facts.append(f"spent: expected True, got {spent!r}")
+    if obj.otyp != int(ObjType.POT_OIL):
+        facts.append(f"obj.otyp: expected POT_OIL, got {obj.otyp}")
+    if obj.age != MAX_OIL_IN_FLASK:
+        facts.append(
+            f"obj.age: expected MAX_OIL_IN_FLASK ({MAX_OIL_IN_FLASK}), got {obj.age}"
+        )
+    if "potion" in w.items:
+        facts.append("the dippee was not used up")
+    # the random pick is freed: no extra potion item remains
+    if len(w.items) != 1 or "obj" not in w.items:
+        facts.append(f"random pick not freed: items={sorted(w.items)!r}")
+    assert not facts, str(facts)
+
+
+def test_mix_case4_oil_pick_sets_max_flask_age():
+    _pin_mix_case4_oil_pick_sets_max_flask_age()
+
+
+def _pin_fixup_oil_age_and_dilution_arms():
+    """Pin (PLAN-LIGHT phase E4a): core.mkobj.fixup_oil (mkobj.c
+    2039-2063) -- the two arms, driven directly (the _dip_mix
+    case-4 arm can only reach the oil arm, since
+    ``obj.otyp = otmp.otyp`` makes the ``source`` test identical
+    to the ``potion`` test there; the non-oil arm is the
+    transforms poly_obj shape, so it is pinned here):
+
+    - potion of oil from an oil source: ``age`` copies the
+      source's (partly-used flask, 600).
+    - potion of oil from a non-oil / no source: ``age`` becomes
+      MAX_OIL_IN_FLASK.
+    - non-oil from an oil source with matching ages:
+      ``age`` becomes ``world.turn`` (C's ``svm.moves``) and a
+      partly-used source marks ``odiluted``.
+    - non-oil from an oil source with differing ages: ``age``
+      stays, the partly-used source still marks ``odiluted``.
+    """
+    from core.mkobj import MAX_OIL_IN_FLASK, fixup_oil
+
+    facts = []
+    w = _world_with(make_hero(hp=25, max_hp=25))
+    w.turn = 42
+    oil = _pot("oil", int(ObjType.POT_OIL), age=600)
+    other = _pot("other", int(ObjType.POT_HEALING))
+    # oil <- oil
+    p = _pot("p1", int(ObjType.POT_OIL), age=1)
+    fixup_oil(w, p, oil)
+    if p.age != 600:
+        facts.append(f"oil<-oil: expected age 600, got {p.age}")
+    # oil <- non-oil
+    p = _pot("p2", int(ObjType.POT_OIL), age=1)
+    fixup_oil(w, p, other)
+    if p.age != MAX_OIL_IN_FLASK:
+        facts.append(f"oil<-non-oil: expected MAX_OIL_IN_FLASK, got {p.age}")
+    # oil <- no source
+    p = _pot("p3", int(ObjType.POT_OIL), age=1)
+    fixup_oil(w, p, None)
+    if p.age != MAX_OIL_IN_FLASK:
+        facts.append(f"oil<-None: expected MAX_OIL_IN_FLASK, got {p.age}")
+    # non-oil <- oil, ages match
+    p = _pot("p4", int(ObjType.POT_HEALING), age=600)
+    fixup_oil(w, p, oil)
+    if p.age != w.turn:
+        facts.append(f"non-oil<-oil match: expected world.turn ({w.turn}), got {p.age}")
+    if not p.odiluted:
+        facts.append("non-oil<-oil match: expected odiluted (partly-used source)")
+    # non-oil <- oil, ages differ
+    p = _pot("p5", int(ObjType.POT_HEALING), age=7)
+    fixup_oil(w, p, oil)
+    if p.age != 7:
+        facts.append(f"non-oil<-oil differ: expected age 7 unchanged, got {p.age}")
+    if not p.odiluted:
+        facts.append("non-oil<-oil differ: expected odiluted (partly-used source)")
+    # non-oil <- oil, source full flask: no dilution
+    full = _pot("full", int(ObjType.POT_OIL), age=MAX_OIL_IN_FLASK)
+    p = _pot("p6", int(ObjType.POT_HEALING), age=MAX_OIL_IN_FLASK)
+    fixup_oil(w, p, full)
+    if p.age != w.turn:
+        facts.append(f"non-oil<-full oil: expected world.turn ({w.turn}), got {p.age}")
+    if p.odiluted:
+        facts.append("non-oil<-full oil: odiluted must stay clear")
+    assert not facts, str(facts)
+
+
+def test_fixup_oil_age_and_dilution_arms():
+    _pin_fixup_oil_age_and_dilution_arms()
 
 
 # ------------------------------------------------------------

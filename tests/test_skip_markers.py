@@ -191,7 +191,7 @@ def test_the_ledger_size_is_pinned():
     # rows OPENED inside zap_updown (mapseen x1, hole-trap x2,
     # drawbridge x1, utrap-type x1, quests x1, hiding x1):
     # 2001 - 4 + 7 = 2004 rows, tokens UNCHANGED at 461.
-    facts = "rows=%d (pinned 2000), tokens=%d (pinned 464), malformed=%d" % (
+    facts = "rows=%d (pinned 2004), tokens=%d (pinned 463), malformed=%d" % (
         len(skips),
         len(tokens),
         len(bad),
@@ -1631,7 +1631,19 @@ def test_the_ledger_size_is_pinned():
     # the split1off drop tail (1759-1765, `hold-another-object`):
     # 2005 - 3 + 5 = 2007 rows; the `light` token keeps its 8 rows
     # in core/light.py, so no token moves: tokens remain 464.
-    assert len(skips) == 2007 and len(tokens) == 464 and bad == [], facts
+    # PLAN-LIGHT phase E4a (the last five `lamp-state` rows closed:
+    # potions.py 298 / 1191 -- peffect_oil's burn_away_slime tail, now
+    # core/timeout.py's burn_away_slime over rules.make_slimed;
+    # potions.py 1861 -- _dip_mix case 4's mkobj random-pick +
+    # fixup_oil arm, now core/mkobj.py's fixup_oil; scrolls.py 423 /
+    # 1758 -- litroom's carried-lamp dousing walk, now the snuff_lit
+    # walk): 5 rows CLOSED, 2 rows OPENED (the docstring + inline
+    # `artifacts` rows for litroom's 2517-2522 artifact-light arm,
+    # both on the standing `artifacts` token, so no token is added):
+    # 2007 - 5 + 2 = 2004 rows.  `lamp-state` loses its LAST row and
+    # RETIRES (out of KNOWN_NEED_TOKENS, into LANDED_SYSTEMS in the
+    # same commit): 464 - 1 = 463 tokens.
+    assert len(skips) == 2004 and len(tokens) == 463 and bad == [], facts
 
 
 def test_every_ledger_token_is_known_and_the_known_tokens_are_used():

@@ -8,8 +8,10 @@ C ground truth:
   jellyfish tentacle + floating-eye cornea 2087-2097, the class ladder
   2098-2139).  The port's divergence: the ``impossible`` arm (2057-
   2060) answers "mystery part".
-- read.c 2504-2542 (darkening): ``still_lit`` is always 0 (no
-  Item.lamplit), so the swallowed answer is "It seems even darker in
+- read.c 2504-2542 (darkening): the carried-lamp dousing walk
+  (PLAN-LIGHT phase E4a) snuffs a lit oil lamp in the hero's pack
+  -- ``still_lit`` stays 0 (no artifact_light), so the swallowed
+  answer is "It seems even darker in
   here than before." (2538-2539) and the sighted answer is the plain
   darkness line.
 - read.c 2543-2567 (lighting): swallowed -> ``digests(ustuck)`` reads
@@ -143,6 +145,50 @@ def test_litroom_darkening_swallowed_says_even_darker():
     _swallowed_by(w, mon)
     events = litroom(w, w.hero, False)
     assert _msgs(events) == ["It seems even darker in here than before."]
+
+
+def _pin_litroom_dousing_walk_snuffs_carried_lamp():
+    """Pin (PLAN-LIGHT phase E4a): ``litroom(w, hero, False)`` douses
+    the hero's lit oil lamp (read.c 2504-2542).  The lamp is built
+    lit with a light source at the hero's square, the same wiring
+    tests/test_light.py's _snuff_setup uses; after the darkening the
+    snuff line has printed, ``lamplit`` is clear and no light source
+    remains, and the answer is still the surrounded-by-darkness line
+    (still_lit == 0 -- the artifact-light arm is unported)."""
+    from core.light import LS_OBJECT, new_light_source
+    from core.objects import ObjType
+    from core.types import Item, ObjectType
+
+    facts = []
+    w = _world()
+    hero = w.hero
+    lamp = Item(
+        id="lamp_0",
+        otype=ObjectType.TOOL,
+        name="oil lamp",
+        otyp=int(ObjType.OIL_LAMP),
+        carrier="player",
+        age=200,
+        lamplit=True,
+    )
+    w.items["lamp_0"] = lamp
+    hero.inventory.append(lamp)
+    new_light_source(w, hero.pos[0], hero.pos[1], 3, LS_OBJECT, "lamp_0")
+    events = litroom(w, hero, False)
+    msgs = _msgs(events)
+    if "Your oil lamp goes out!" not in msgs:
+        facts.append(f"snuff line missing: {msgs!r}")
+    if lamp.lamplit:
+        facts.append("lamplit still set after the dousing walk")
+    if w.light_sources:
+        facts.append(f"light source not removed: {w.light_sources!r}")
+    if msgs[-1:] != ["You are surrounded by darkness!"]:
+        facts.append(f"darkening answer wrong: {msgs!r}")
+    assert not facts, str(facts)
+
+
+def test_litroom_dousing_walk_snuffs_carried_lamp():
+    _pin_litroom_dousing_walk_snuffs_carried_lamp()
 
 
 def test_litroom_darkening_not_swallowed_says_surrounded():
