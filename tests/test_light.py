@@ -2739,6 +2739,55 @@ def test_notcaught_landing_snuffs():
     _notcaught_landing_snuffs()
 
 
+def _notcaught_landing_snuff_precedes_the_splash():
+    """Pin (E2): mthrowu.c 941-961's order -- the 942 snuff_candle
+    runs BEFORE the floor chain (flooreffects -> place_object ->
+    stackobj) and the splash lines (952-958), so on a pool landing
+    the snuff line leads the "Splash!" line in _land_returned's
+    returned batch.  A pool landing is the discriminating arm:
+    flooreffects is a no-op there (the registry is empty), so the
+    landing survives to the splash."""
+    from conftest import SeqRng, make_monster
+
+    from core.mthrowu import _land_returned
+
+    world = _burn_world()
+    goblin = make_monster("goblin", pos=(8, 4), hp=8, max_hp=8, ac=7, damage=2)
+    world.actors[goblin.id] = goblin
+    candle = _snuff_setup(
+        world,
+        _burn_obj(
+            "candle_0",
+            ObjType.WAX_CANDLE,
+            (6, 4),
+            30,
+            name="wax candle",
+            owt=20,
+        ),
+    )
+    world.map.tiles[4][8] = Tile(typ=TerrainType.POOL, lit=True)
+    events = _land_returned(world, goblin, candle, (8, 4), SeqRng())
+    facts = []
+    if _messages(events) != [
+        "The candle's flame is extinguished.",
+        "Splash!",
+    ]:
+        facts.append(f"order: {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    if candle.pos != (8, 4) or candle.carrier is not None:
+        facts.append(
+            f"landing did not place the candle: pos={candle.pos} carrier={candle.carrier}"
+        )
+    assert not facts, str(facts)
+
+
+def test_notcaught_landing_snuff_precedes_the_splash():
+    _notcaught_landing_snuff_precedes_the_splash()
+
+
 def _engulf_arm_snuffs_defender_pack():
     """Pin (E2): mhitm.c 868-871 -- a non-flaming swallower's engulf
     snuffs a lit lamp in the swallowed monster's pack (the gulpmm
@@ -2967,6 +3016,60 @@ def test_gulpum_snuffs_swallowed_pack():
     _gulpum_snuffs_swallowed_pack()
 
 
+def _gulpum_flaming_hero_does_not_snuff():
+    """Pin (E2): uhitm.c 4984's flaming gate -- a FLAMING hero
+    (the fire vortex form) does NOT snuff the swallowed monster's
+    pack, so the orc's lit oil lamp stays lit with its source
+    intact.  The hero keeps the purple worm's engulf attack shape:
+    only the form row's ``pmidx`` changes, to the fire vortex's,
+    which is exactly what ``flaming(gy.youmonst.data)`` reads."""
+    from conftest import SeqRng, make_hero_poly, make_monster
+    from core import rules
+    from core.monst import MONS, PM_NAMES, Attack, AT_ENGL, AD_PHYS
+    from core.types import you
+    from core.uhitm import gulpum
+    from dataclasses import replace
+
+    world = _burn_world()
+    hero = make_hero_poly(
+        hp=25, mnum=MONS[PM_NAMES.index("purple worm")].pmidx, stuck=0
+    )
+    hero.mdata = replace(hero.mdata, pmidx=MONS[PM_NAMES.index("fire vortex")].pmidx)
+    you(hero).uhunger = 0
+    world.actors["player"] = hero
+    orc = make_monster("orc", pos=(3, 2), hp=30, max_hp=30, ac=10, damage=2)
+    orc.mdata = MONS[PM_NAMES.index("orc")]
+    world.actors[orc.id] = orc
+    lamp = _snuff_setup(
+        world,
+        _burn_obj("lamp_0", ObjType.OIL_LAMP, (6, 4), 30, name="oil lamp"),
+        orc.id,
+    )
+    atk = Attack(AT_ENGL, AD_PHYS, 1, 10)
+    hero.mdata = replace(hero.mdata, mattk=(atk,), msize=orc.mdata.msize)
+    from core.vision import vision_recalc
+
+    vision_recalc(world)
+    _scratch: list = []
+    result, applied = rules.run_effects(
+        world, gulpum(world, hero, orc, atk, SeqRng(5), _scratch), SeqRng(5)
+    )
+    events = applied
+    msgs = _messages(events)
+    facts = []
+    if any("goes out" in m for m in msgs):
+        facts.append(f"flaming hero snuffed: {msgs!r}")
+    if not lamp.lamplit or not world.light_sources:
+        facts.append(
+            f"flaming hero snuffed the lamp: lamplit={lamp.lamplit} sources={world.light_sources!r}"
+        )
+    assert not facts, str(facts)
+
+
+def test_gulpum_flaming_hero_does_not_snuff():
+    _gulpum_flaming_hero_does_not_snuff()
+
+
 def _stripspe_age_zero_tail():
     """Pin (E2): read.c 662-663 -- _stripspe on a lit oil lamp / brass
     lantern resets age to 0 (and spe); another type's age is alone."""
@@ -2995,3 +3098,49 @@ def _stripspe_age_zero_tail():
 
 def test_stripspe_age_zero_tail():
     _stripspe_age_zero_tail()
+
+
+def _throwit_landing_snuffs():
+    """Pin (E2): dothrow.c 1874 -- the landing snuff.  A lit wax
+    candle thrown east from the hero's pack flies to the range
+    square (the demo hero's ustr 12 -> range 6) and the landing
+    snuffs it before place_object: the snuff line rides the
+    returned stream, the candle ends unlit, source-free, on the
+    floor.  C's order is splash (1850-1859) BEFORE the snuff
+    (1874); on ROOM terrain there is no splash line, so this
+    pin only asserts the snuff + the landing state.  The flight
+    ends at (12, 4) -- six steps east, the last square of
+    the 13-wide _E1 map -- and no SeqRng draw is spent:
+    the candle is neither cursed nor greased, and the plain
+    landing draws nothing."""
+    from conftest import SeqRng
+
+    from core.throw import throwit
+
+    world = _burn_world()
+    hero = world.hero
+    candle = _snuff_setup(
+        world,
+        _burn_obj("candle_0", ObjType.WAX_CANDLE, (6, 4), 30, name="wax candle"),
+        "player",
+    )
+    candle.owt = 10
+    candle.pos = None
+    candle.carrier = None
+    events = throwit(world, hero, candle, 1, 0, 0, SeqRng())
+    facts = []
+    if "The candle's flame is extinguished." not in _messages(events):
+        facts.append(f"snuff line missing: {_messages(events)!r}")
+    if candle.lamplit or world.light_sources:
+        facts.append(
+            f"end_burn left state: lamplit={candle.lamplit} sources={world.light_sources!r}"
+        )
+    if candle.pos != (12, 4) or candle.carrier is not None:
+        facts.append(
+            f"landing did not place the candle: pos={candle.pos} carrier={candle.carrier}"
+        )
+    assert not facts, str(facts)
+
+
+def test_throwit_landing_snuffs():
+    _throwit_landing_snuffs()

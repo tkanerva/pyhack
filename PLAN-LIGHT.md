@@ -1,9 +1,11 @@
 # PLAN-LIGHT.md — the light sources (`src/light.c`)
 
 **Status: PHASES 0, A, B1, B2, C, D, E1 AND E2 LANDED; review-fix
-round 3 landed (see the phase-E section); the rest of phase E (the
-apply.py candelabrum attach / flicker / split, the litroom dousing
-walk, the potions oil arms and fire_damage's burning oil) is next.**  Phase B is
+round 3 landed (see the phase-E section); phase E continues with E3
+(the three `light` rows in `core/apply.py`) and E4 (`potions.py`
+298 / 1191 / 1861 / 1991 and `scrolls.py` 425 / 1760), then phase H
+(the wizard / sanity rows) and phase F (the artifact light, which
+waits on the artifact table).**  Phase B is
 split: B1 landed `do_light_sources` (light.c 168-250) -- the TEMP_LIT
 sweep, additive and changing nothing about IN_SIGHT; B2 landed the
 IN_SIGHT switch-over (vision.c 703, 755-784) plus the re-grounding of
@@ -18,9 +20,10 @@ wiring: **2017 - 2 = 2015 rows / 467 tokens**.  Phase E2 landed the
 snuff (`core/apply.py`'s `snuff_candle` / `snuff_lit`, apply.c
 1474-1517, plus all ten call sites -- kick, throw x2, mthrowu,
 mhitm, uhitm, mhitu, scrolls' `_stripspe`): **2015 - 10 = 2005
-rows / 467 - 3 = 464 tokens** (the `snuff-candle`, `candles` and
-`lit-object` tokens retired), suite 6215 passed / 64 skipped (6196
-+ 19).  And review-fix round 3 fixed the five issues from the A-E1
+rows / 467 - 3 = 464 tokens** (three tokens retired:
+`snuff-candle`, `candles` and `lit-object`), suite **6218 passed /
+64 skipped** (6196 + 22 pins).  And review-fix round 3 fixed
+the five issues from the A-E1
 code review without moving the ledger.  Written against the tree at commit
 `391c929` (ledger **2016 rows / 468 tokens**, suite 6077 passed / 64
 skipped).  Phase A landed as PLAN-LIGHT phase A (the light-source list,
@@ -355,21 +358,20 @@ every ledger call site wired -- the kick's pre-bhit snuff
 (mthrowu.c 942), the flaming-gated snuff loops of `gulpmm`
 (mhitm.c 868-871) and `gulpum` (uhitm.c 4984-4987), `gulpmu`'s hero
 pack (mhitu.c 1397-1402) and `stripspe`'s oil-lamp / brass-lantern
-`age = 0` tail (read.c 662-663).  19 new pins in `tests/test_light.py`; **2015 - 10 = 2005 rows /
-467 - 3 = 464 tokens** (`snuff-candle`, `candles` and `lit-object`
-retired; `burning` keeps its potions.py 1991 row and `lamp-state`
-keeps its other rows); suite **6215 passed / 64 skipped** (6196 +
-19).  The rest of phase E is the **call sites and the
-state** the callbacks close:
+`age = 0` tail (read.c 662-663).  22 new pins in
+`tests/test_light.py`; **2015 - 10 = 2005 rows / 467 - 3 = 464
+tokens** (three tokens retired: `snuff-candle`, `candles`,
+`lit-object`; `burning` keeps its potions.py 1991 row and
+`lamp-state` keeps its other rows); suite **6218 passed / 64
+skipped** (6196 + 22 pins).  The rest of phase E splits into:
 
-- `des.py` 3140 (`begin_burn`'s `lit=` flag on a special level),
-- `apply.py` 75-77 (the candelabrum attach, `use_lamp`'s cursed
-  flicker, `light_cocktail`'s split),
-- `scrolls.py` 425 / 1760 (`litroom`'s carried-lamp dousing walk),
-- `potions.py` 298 (`peffect_oil`'s `burn_away_slime`), 1191,
-  1861 (the oil fixup),
-- `potions.py` 1991 (the burning-oil `fire_damage`),
-- `objnam.py` 2691 (a lit wish: `place_object` + `begin_burn`).
+- **E3** -- the three `light` rows in `core/apply.py`
+  (use_candle's candelabrum attach arm, use_lamp's cursed-flicker /
+  oil-spill arms, light_cocktail's split1off / unpaid arms),
+- **E4** -- `core/potions.py` 298 / 1191 / 1861 / 1991 and
+  `core/scrolls.py` 425 / 1760 (litroom's dousing walk),
+- then phase H (the wizard / sanity rows) and phase F (the
+  artifact light, which waits on the artifact table).
 
 ### Phase F — the artifact light (S)
 

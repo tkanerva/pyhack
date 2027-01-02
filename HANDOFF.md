@@ -25,15 +25,22 @@ sites wired: kick (dokick.c 734), throw x2 (dothrow.c 1491 /
 `flaming`-gated snuff loops of gulpmm / gulpum / gulpmu
 (mhitm.c 868-871, uhitm.c 4984-4987, mhitu.c 1397-1402) and
 `_stripspe`'s oil-lamp / brass-lantern `age = 0` tail (read.c
-652-665).  19 new pins; mutation-checked (`spe > 1` -> `spe >= 1`
-and the `_gulpmm` `flaming` gate, both killed and restored).
-Ledger **2015 - 10 = 2005 rows, 467 - 3 = 464 tokens**
-(`snuff-candle` / `candles` / `lit-object` retired; `burning`
-and `lamp-state` keep rows).  mypy / flake8 / Black clean;
-suite 6215 passed / 64 skipped (6196 + 19).  Next: phase E's
-remaining call sites -- apply.py's candelabrum attach / use_lamp
-flicker / light_cocktail split, scrolls.py's litroom dousing
-walk, potions.py's oil arms and fire_damage's burning oil.
+662-663).  One driver fix: `throwit_mon_hit` now pumps
+`_throwit_mon_hit_gen`, so the 1491 snuff lives where the
+docstring claimed.  22 new pins in `tests/test_light.py` (10
+for the functions, 12 for the call sites); mutation-checked
+(`spe > 1` -> `spe >= 1` and the `_gulpmm` `flaming` gate, both
+killed and restored).  Ledger **2015 - 10 = 2005 rows, 467 - 3
+= 464 tokens** (`snuff-candle` / `candles` / `lit-object`
+retired; `burning` and `lamp-state` keep rows).  mypy / flake8
+/ Black clean; suite **6218 passed / 64 skipped** (6196 + 22).
+Next: phase E3 (the three `light` rows in `core/apply.py` --
+use_candle's candelabrum attach, use_lamp's cursed-flicker /
+oil-spill arms, light_cocktail's split / unpaid arms), then
+E4 (potions.py 298 / 1191 / 1861 / 1991 and scrolls.py 425 /
+1760 -- litroom's dousing walk), then phase H (wizard / sanity)
+and phase F (the artifact light, waiting on the artifact
+table).
 
 **REVIEW-FIX ROUND 3 LANDED -- the PLAN-LIGHT A-E1 review.**
 Five issues from the code review of the six PLAN-LIGHT commits, all

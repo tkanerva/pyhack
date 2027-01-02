@@ -28,19 +28,21 @@ brass-lantern `age = 0` tail (read.c 662-663).  One driver fix:
 `throwit_mon_hit` now pumps `_throwit_mon_hit_gen` (the 1491
 snuff lives there, instead of bypassing it).
 
-19 new pins in `tests/test_light.py`; the mutation check flipped
-`spe > 1` to `spe >= 1` (the candelabrum pin failed) and dropped
-the `flaming` gate in `mhitm._gulpmm` (the fire-vortex pin
-failed), both restored with read-back.  Ledger **2015 - 10 =
+22 new pins in `tests/test_light.py` -- 10 for the two functions
+themselves and 12 for the call sites (kick, both throw arms, the
+mthrowu notcaught landing, the three swallow loops with their
+flaming gates, and the `_stripspe` age tail); the mutation check
+flipped `spe > 1` to `spe >= 1` (the candelabrum pin failed) and
+dropped the `flaming` gate in `mhitm._gulpmm` (the fire-vortex
+pin failed), both restored with read-back.  Ledger **2015 - 10 =
 2005 rows / 467 - 3 = 464 tokens** -- `snuff-candle`, `candles`
 and `lit-object` lose their last row and retire (out of
 `KNOWN_NEED_TOKENS`, into `LANDED_SYSTEMS`); `burning` keeps its
-potions.py 1991 row and `lamp-state` keeps its other rows.
-mypy / flake8 / Black clean; suite **6215 passed / 64 skipped**
-(6196 + 19 pins); `skip_marker` 8 passed.
+potions.py 1991 row and `lamp-state` keeps its other rows.  mypy
+/ flake8 / Black clean; suite **6218 passed / 64 skipped**
+(6196 + 22 pins); `skip_marker` 8 passed.
 
 # Review-fix round 3: the PLAN-LIGHT A-E1 review (five issues)
-
 The code review of the last six commits (PLAN-LIGHT phases A, B1, B2, C,
 D, E1) raised five things that had to be fixed.  Four are fidelity bugs,
 one is a pin that was never running.
